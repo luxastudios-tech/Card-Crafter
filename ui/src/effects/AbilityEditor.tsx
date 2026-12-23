@@ -34,6 +34,7 @@ import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./step
 import { LibraryDialog } from "./LibraryDialog";
 import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbilities, UseSharedAbility } from "./shared";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
+import { AbilityFindings } from "./checker";
 import { useEffectLibrary } from "./library";
 
 export { decisionKeys } from "./stepKinds";
@@ -1102,6 +1103,7 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
                 Remove
               </button>
             </div>
+            <AbilityFindings id={a.id} />
             {!isOpen && <p className="small ability-summary">{(original ?? a).text || describeAbility(original ?? a, ctx)}</p>}
             {isOpen && original && <LinkedAbility value={a} shared={original} snap={snap} ctx={ctx} disabled={disabled} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
             {isOpen && !original && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? unlinked(n) : x)))} />}

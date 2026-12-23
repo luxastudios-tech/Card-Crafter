@@ -3,6 +3,7 @@
 import { CARD_AUTO_TEXT_KEY, type Asset, type CardBackSide, type FieldKind, type SetupSnapshot } from "../api/types";
 import { AutoTextSwitch, isAutoText } from "./AutoTextFields";
 import { FieldInput, fieldProblem } from "./FieldInput";
+import { CardFindings } from "../effects/checker";
 import { backTypeId } from "../render/back";
 
 /** Field kinds the engine reads only on an other side, so a "more information" back leaves them out. */
@@ -131,6 +132,7 @@ export function BackSideSection({
           </div>
         ))}
       </div>
+      <CardFindings />
     </fieldset>
   );
 }

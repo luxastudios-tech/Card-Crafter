@@ -263,6 +263,7 @@ pub fn run() {
             commands_rules::shared_ability_uses,
             commands_rules::auto_text_cards,
             commands_rules::save_auto_texts,
+            commands_rules::check_abilities,
             commands_rules::effect_starters,
             commands_rules::open_effect,
             commands_rules::read_earlier_effect,

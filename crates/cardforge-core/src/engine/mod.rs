@@ -13,6 +13,7 @@
 
 mod abilities;
 pub mod actions;
+pub mod advice;
 pub mod ai;
 pub mod bench;
 pub mod board;

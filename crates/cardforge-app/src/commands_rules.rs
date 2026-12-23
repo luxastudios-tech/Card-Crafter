@@ -2,6 +2,7 @@
 
 use crate::commands::registry;
 use crate::state::AppState;
+use cardforge_core::engine::advice;
 use cardforge_core::engine::tryout::{self, ScriptProblem, ScriptTrial, TryScript};
 use cardforge_core::engine::{GameDef, Script};
 use cardforge_core::extensions::authoring::{self, EffectDraft, Places, SaveEffect};
@@ -43,6 +44,17 @@ pub fn auto_text_cards(state: State<'_, AppState>) -> Cmd<Vec<Card>> {
 #[tauri::command]
 pub fn save_auto_texts(state: State<'_, AppState>, texts: Vec<NewText>) -> Cmd<usize> {
     state.with_project(|p| auto_text::save(p, &texts))
+}
+
+/// What is probably wrong with the game's abilities; with a draft, with the
+/// card being edited.
+#[tauri::command]
+pub async fn check_abilities(
+    state: State<'_, AppState>,
+    draft: Option<advice::Draft>,
+) -> Cmd<Vec<advice::Finding>> {
+    let game = state.with_project(|p| SetupState::load(&p.db().conn()))?;
+    Ok(advice::check(game, draft))
 }
 
 #[tauri::command]

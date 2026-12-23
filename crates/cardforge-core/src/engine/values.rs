@@ -479,9 +479,12 @@ pub(crate) fn player_changes(def: &GameDef, s: &MatchState, inst: &CardInstance)
 /// matches what the deck builder treats as tags. Trimmed; compare them
 /// case-insensitively.
 pub fn tags(def: &GameDef, inst: &CardInstance) -> Vec<String> {
-    let Some(card) = def.cards.get(&inst.card_id) else {
-        return vec![];
-    };
+    let card = def.cards.get(&inst.card_id);
+    card.map(|c| tags_of(def, c)).unwrap_or_default()
+}
+
+/// The same for a card outside a match.
+pub(crate) fn tags_of(def: &GameDef, card: &Card) -> Vec<String> {
     let mut out: Vec<String> = def
         .fields_of(card, FieldKind::Tags)
         .chain(def.fields_of(card, FieldKind::Choice))

@@ -18,6 +18,7 @@ import { Notice, PageHeader } from "../components/ui";
 import { CardHistoryDialog } from "../cards/CardHistoryDialog";
 import { TrashCardsDialog } from "../cards/TrashCardsDialog";
 import { useAssetsRefresh } from "../components/ImageSelect";
+import { CardFindings, FindingsOf, useCardFindings } from "../effects/checker";
 import { formatFieldValue, nameOf } from "../setup/format";
 import { useApp } from "../state/AppContext";
 import { CardNotesPanel } from "../studio/CardNotesPanel";
@@ -173,6 +174,7 @@ export function CardEditor() {
   /** The card's values, with a text that follows the abilities written anew. */
   const write = useAutoText(snap);
   const values = useMemo(() => write(typed, typeId), [write, typed, typeId]);
+  const findings = useCardFindings(project?.summary.id, tab === "config" && !!type, { id: card?.id ?? "", cardTypeId: typeId, name, values });
   const problems = useMemo(() => {
     const out: Record<string, string> = {};
     type?.data.fields.forEach((f) => {
@@ -566,11 +568,16 @@ export function CardEditor() {
             {tab === "config" && (
               <>
         {type?.data.fields.length === 0 && <p className="muted">This card type has no fields besides the name.</p>}
+        <FindingsOf list={findings} back={false}>
         <div className="field-grid">
           {type?.data.fields.map((f) => fieldBox(f, true))}
         </div>
+        <CardFindings />
+        </FindingsOf>
         {back && (
-          <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />
+          <FindingsOf list={findings} back>
+            <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />
+          </FindingsOf>
         )}
         <VersionsSection snap={snap} assets={assets} type={type} values={values} versions={versions} packsOn={packsOn} disabled={readOnly} onChange={setVersions} onShow={(id) => setSide(`v:${id}`)} />
         {leaderStatsShown && (
