@@ -473,8 +473,8 @@ impl Run {
         let Some(m) = m else { return };
         if player == LEARNER {
             // A message that does not hold the player up may be left behind.
-            let next = t.steps.iter().enumerate().skip(self.step);
-            let next = next.skip_while(|(_, s)| s.wait.is_none() && s.free).next();
+            let mut left = t.steps.iter().enumerate().skip(self.step);
+            let next = left.find(|(_, s)| s.wait.is_some() || !s.free);
             if let Some((i, s)) = next {
                 if s.wait.as_ref().is_some_and(|w| same(w, m)) {
                     self.step = i + 1;
