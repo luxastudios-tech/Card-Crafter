@@ -1,5 +1,5 @@
 // Undo and redo of saved changes in the real app: a card from its own editor with
-// the buttons and the keys, then the trash and a deck.
+// the buttons and the keys, the card list, then the trash and a deck.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -87,6 +87,20 @@ describe("undo everywhere", () => {
     const all = await invoke("list_cards", { query: {} });
     await nav("Cards");
     await heading("Cards");
+    // The list on screen follows an undo.
+    const count = (n) => browser.waitUntil(async () => (await $("main").getText()).includes(`${n} cards in this project`), { timeout: 10000, timeoutMsg: `${n} cards are listed` });
+    await count(all.length);
+    await browser.execute((id) => (location.hash = `#/cards/${id}`), all[0].id);
+    await heading(all[0].name);
+    await (await $("button=Move to trash")).click();
+    await untilFresh(async () => (await $('[role="dialog"]')).$("button*=Move to trash").click(), "confirm the trash");
+    await heading("Cards");
+    await count(all.length - 1);
+    await (await undo(`Move to trash: ${all[0].name}`)).waitForDisplayed();
+    await (await $("h1")).click();
+    await browser.keys(["Control", "z"]);
+    await count(all.length);
+
     await invoke("trash_cards", { ids: all.slice(0, 5).map((c) => c.id) });
     const deck = (await invoke("list_decks"))[0];
     await invoke("delete_deck", { id: deck.id, confirmed: true });

@@ -69,8 +69,7 @@ export function OtherWindows({ children }: { children: ReactNode }) {
     () =>
       onWentBack((touched) => {
         const at = path.current;
-        // The library reads its cards again by itself.
-        if (OWN.has(at) && touched.every((t) => t.table === "cards")) return;
+        if (OWN.has(at)) return;
         const id = at.split("/").pop();
         if (touched.some((t) => t.gone && t.id === id)) navigate(at.slice(0, at.lastIndexOf("/")), { replace: true });
         setStale(false);

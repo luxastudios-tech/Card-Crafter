@@ -138,6 +138,7 @@ pub(super) fn install(conn: &Connection) -> CoreResult<()> {
     const ON: &str = "(SELECT noting FROM undo_flag)";
     for table in WATCHED {
         let cols = columns(conn, table)?;
+        // Only a database of an unusual schema lacks one of them.
         if cols.key.is_empty() {
             continue;
         }
@@ -165,11 +166,13 @@ pub(super) fn install(conn: &Connection) -> CoreResult<()> {
         );
     }
     // Deleted files do not come back, so what used them can not either.
-    sql += &format!(
-        "CREATE TEMP TRIGGER undo_assets_delete AFTER DELETE ON main.assets WHEN {ON} BEGIN
-             INSERT INTO undo_log(tbl, key, before) VALUES ('assets', OLD.id, '{{}}');
-         END;"
-    );
+    if !columns(conn, "assets")?.key.is_empty() {
+        sql += &format!(
+            "CREATE TEMP TRIGGER undo_assets_delete AFTER DELETE ON main.assets WHEN {ON} BEGIN
+                 INSERT INTO undo_log(tbl, key, before) VALUES ('assets', OLD.id, '{{}}');
+             END;"
+        );
+    }
     conn.execute_batch(&sql)?;
     Ok(())
 }
