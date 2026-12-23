@@ -7,6 +7,7 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Card, Deck, SetupItem, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { BossEditor } from "../opponents/BossEditor";
 import { uniqueName } from "../scenarios/model";
 import {
   AFTER_LAST,
@@ -1025,6 +1026,10 @@ export function AiOpponentEditor() {
               Each-turn bonuses start from round
               <Num label="Bonuses from round" value={h.fromRound} min={1} onChange={(n) => setH({ fromRound: n })} />
             </label>
+          </Part>
+
+          <Part title="Boss battle" help="Makes it a boss: its own amount of Health or another resource, and phases that change the fight as it falls." open={!!data.boss}>
+            <BossEditor value={data.boss} snap={snap} cards={cards} disabled={readOnly} onChange={(boss) => set({ boss })} />
           </Part>
 
           <Part title="Deck" help="Which deck it plays.">

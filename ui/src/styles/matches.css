@@ -150,3 +150,12 @@ button.can-use { box-shadow: 0 0 0 2px var(--accent); }
 .tutorial-step.broken { border-color: var(--bad); }
 .tutorial-step select, .tutorial-script select { max-width: 220px; }
 .tutorial-script ol { margin: 8px 0; padding-left: 24px; display: flex; flex-direction: column; gap: 6px; }
+
+/* -------------------------------------------------------- boss battles */
+.boss-bar { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border: 1px solid var(--border); border-left: 4px solid var(--bad); border-radius: 8px; background: var(--panel); color: var(--text); }
+.boss-left { margin-left: auto; font-variant-numeric: tabular-nums; }
+.boss-meter { position: relative; height: 14px; border-radius: 7px; background: var(--border); overflow: hidden; }
+.boss-fill { position: absolute; inset: 0 auto 0 0; background: var(--bad); transition: width 0.3s; }
+.boss-mark { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--text); }
+.boss-mark.begun { opacity: 0.35; }
+@media (prefers-reduced-motion: reduce) { .boss-fill { transition: none; } }

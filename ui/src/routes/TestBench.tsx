@@ -2,6 +2,7 @@
 // rules and cards. Pick a list of cards for each player, start, then act for
 // either player, answer target choices, and read the log. Every action goes
 // through the same engine commands the game table will use.
+import { BossBar } from "../table/boss";
 import { StatesBar } from "../table/states";
 import { BoardCards, onBoard, SpacePicker, SpaceSelect, tableZones } from "../table/board";
 import { FightButtons, fightBadge, FightPanel } from "../table/fight";
@@ -1747,6 +1748,7 @@ export function TestBench() {
         <div className="stack">
           {selectedCard ? <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} /> : <p className="muted small panel">Click a card to see it and act with it.</p>}
           <ComputerStudy table={bench} open={studyOpen || undefined} />
+          <BossBar view={view} nameOf={playerName} />
           {!!view.states?.length && (
             <section className="panel" aria-label="Match states">
               <h3>Match states</h3>

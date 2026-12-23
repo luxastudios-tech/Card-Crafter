@@ -17,6 +17,7 @@ pub mod ability;
 pub mod artwork;
 pub mod back;
 pub mod board;
+pub mod boss;
 pub mod card_io;
 pub mod cards;
 pub mod checkpoints;

@@ -2138,6 +2138,15 @@ export interface MatchView {
   fight?: FightView;
   /** Match-wide states as they are now. `number`: the position of the value, or the number. */
   states?: { id: string; name: string; value?: string; number: number; text: string; description: string; color?: string }[];
+  /** Bosses in this match: what is left counts from `full`; `phase` phases have begun. */
+  bosses?: BossView[];
+}
+export interface BossView {
+  player: number;
+  resource: string;
+  full: number;
+  phases: { name: string; at: number }[];
+  phase: number;
 }
 export interface BenchView {
   view: MatchView;

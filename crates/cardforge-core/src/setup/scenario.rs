@@ -51,6 +51,9 @@ pub struct ScenarioData {
     /// With `numbers` only: steps waiting for a later moment.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub scheduled: Vec<Scheduled>,
+    /// How each boss stood, on a board kept to go on from.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub bosses: super::boss::Bosses,
     /// Set for a board taken from the middle of a match whose later moves
     /// are played on it (card tests): every card keeps its number, its `key`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -96,6 +99,7 @@ impl Default for ScenarioData {
             scratch: BTreeMap::new(),
             states: BTreeMap::new(),
             scheduled: vec![],
+            bosses: Default::default(),
             numbers: None,
             puzzle: None,
             tutorial: None,

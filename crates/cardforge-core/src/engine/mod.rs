@@ -16,6 +16,7 @@ pub mod actions;
 pub mod ai;
 pub mod bench;
 pub mod board;
+pub mod boss;
 pub mod card_tests;
 pub mod coach;
 mod conditions;
@@ -55,6 +56,7 @@ pub use types::*;
 pub use view::{MatchView, Viewer};
 
 use crate::setup::model::{CardStateKind, DrawMode, PlayFace, Speed, WinCondition, ZoneRole};
+use crate::setup::opponents::Handicap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -235,6 +237,11 @@ pub(crate) fn player_resource(
             d.max_value = Some(v);
         }
     }
+    if let Some(b) = s.bosses.get(&player) {
+        if def.bosses.get(&player).is_some_and(|x| x.resource == id) {
+            d.max_value = d.max_value.map(|m| m.max(b.full));
+        }
+    }
     d
 }
 
@@ -274,6 +281,7 @@ impl Game {
     /// Start a match: build the zones, shuffle each deck, set starting
     /// resources, draw starting hands and begin the first turn.
     pub fn new(def: Arc<GameDef>, setup: MatchSetup) -> Result<Game, EngineError> {
+        let def = boss::with_bosses(def, &setup);
         let players = def.rules.players as usize;
         if setup.decks.len() != players {
             return Err(EngineError::Setup(format!(
@@ -454,23 +462,20 @@ impl Game {
             scheduled: vec![],
             states: states::at_start(&def),
             fight: None,
-            handicaps: if setup
-                .seats
-                .iter()
-                .any(|s| s.handicap.as_ref().is_some_and(|h| !h.is_empty()))
-            {
-                (0..players)
+            handicaps: {
+                let list: Vec<Handicap> = (0..players)
                     .map(|p| {
-                        setup
-                            .seats
-                            .get(p)
-                            .and_then(|s| s.handicap.clone())
-                            .unwrap_or_default()
+                        let own = setup.seats.get(p).and_then(|s| s.handicap.clone());
+                        boss::handicap(&def, p, own.unwrap_or_default())
                     })
-                    .collect()
-            } else {
-                vec![]
+                    .collect();
+                if list.iter().all(Handicap::is_empty) {
+                    vec![]
+                } else {
+                    list
+                }
             },
+            bosses: BTreeMap::new(),
         };
         let mut game = Game {
             def,
@@ -1965,6 +1970,7 @@ impl Runner<'_> {
                 }
             }
         }
+        self.start_bosses();
         for p in 0..players {
             let Some(h) = self.s.handicaps.get(p).cloned() else {
                 continue;

@@ -194,22 +194,26 @@ pub fn validate(list: &[MatchStateDef]) -> Result<(), String> {
     Ok(())
 }
 
-/// What the abilities of a state cannot do: there is no card behind them.
-pub(crate) fn ability_fits(a: &Ability) -> Result<(), String> {
+/// What the abilities of a state or a boss cannot do: there is no card behind them.
+pub(crate) fn ability_fits(a: &Ability, what: &str) -> Result<(), String> {
     if matches!(a.trigger, Trigger::Activated { .. }) {
-        return Err("a state's abilities cannot be used by a player; pick a trigger".into());
+        return Err(format!(
+            "{what}'s abilities cannot be used by a player; pick a trigger"
+        ));
     }
     if a.trigger
         .source()
         .is_some_and(|s| s.who == SourceWho::This || s.memory.is_some())
     {
-        return Err("a state is not a card, so its triggers are about any card".into());
+        return Err(format!(
+            "{what} is not a card, so its triggers are about any card"
+        ));
     }
     if a.works_in.is_some() || matches!(a.trigger, Trigger::Ongoing { zone: Some(_) }) {
-        return Err("a state's abilities are not in a zone".into());
+        return Err(format!("{what}'s abilities are not in a zone"));
     }
     if a.link.is_some() {
-        return Err("a state cannot use a shared ability".into());
+        return Err(format!("{what} cannot use a shared ability"));
     }
     Ok(())
 }

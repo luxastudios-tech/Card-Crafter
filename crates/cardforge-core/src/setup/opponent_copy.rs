@@ -5,6 +5,8 @@
 //! a setting whose thing does not exist there is left out and reported, so
 //! the copy is always one this game can use.
 
+use super::ability::Ability;
+use super::boss::BossData;
 use super::model::{SetupItem, SetupKind};
 use super::opponents::{AiOpponentData, CardFilter, DeckChoice, GoalKind, TalkTrigger};
 use super::{list_items, load_rules_row, save_item, ItemInput};
@@ -47,6 +49,7 @@ enum Thing {
     Deck,
     Zone,
     Phase,
+    State,
 }
 
 impl Thing {
@@ -58,6 +61,7 @@ impl Thing {
             "keywordId" => Thing::Keyword,
             "zoneId" | "zone" | "to" => Thing::Zone,
             "phase" => Thing::Phase,
+            "state" => Thing::State,
             _ => return None,
         })
     }
@@ -129,6 +133,10 @@ fn things(conn: &Connection) -> CoreResult<Things> {
         out.insert(
             Thing::Phase,
             r.phases.into_iter().map(|p| (p.id, p.name)).collect(),
+        );
+        out.insert(
+            Thing::State,
+            r.states.into_iter().map(|s| (s.id, s.name)).collect(),
         );
     }
     Ok(out)
@@ -272,7 +280,7 @@ impl Match<'_> {
         // another game, so a name counts more; elsewhere the id is unique.
         let by_id = to.iter().find(|(i, _)| i == id);
         let found = match thing {
-            Thing::Zone | Thing::Phase => name.as_ref().and_then(by_name).or(by_id),
+            Thing::Zone | Thing::Phase | Thing::State => name.as_ref().and_then(by_name).or(by_id),
             _ => by_id.or_else(|| name.as_ref().and_then(by_name)),
         };
         if let Some((i, _)) = found {
@@ -339,6 +347,81 @@ impl Match<'_> {
             }),
             _ => true,
         }
+    }
+
+    /// Abilities, by the names of what they use. What an effect uses can be
+    /// in a setting of any name, so an id is known by what it belongs to.
+    /// An ability that needs something this game lacks is left out whole.
+    fn abilities(&mut self, list: Vec<Ability>, what: &str) -> Vec<Ability> {
+        list.into_iter()
+            .filter_map(|a| {
+                let mut v = serde_json::to_value(&a).ok()?;
+                if !self.ability(&mut v, what) {
+                    return None;
+                }
+                let mut a: Ability = serde_json::from_value(v).ok()?;
+                // The shared original stays in its own game.
+                a.link = None;
+                Some(a)
+            })
+            .collect()
+    }
+
+    fn ability(&mut self, v: &mut Value, what: &str) -> bool {
+        match v {
+            Value::Array(a) => a.iter_mut().all(|x| self.ability(x, what)),
+            Value::Object(o) => o.iter_mut().all(|(k, x)| match (Thing::of_key(k), &*x) {
+                (Some(_), Value::String(s)) if s.is_empty() => true,
+                (Some(t @ (Thing::Zone | Thing::Phase | Thing::State)), Value::String(s)) => {
+                    let id = self.find(t, s, what);
+                    id.map(|id| *x = Value::String(id)).is_some()
+                }
+                _ => self.ability(x, what),
+            }),
+            Value::String(s) => {
+                let front = s.strip_suffix("#back").unwrap_or(s);
+                let kind = [
+                    Thing::Resource,
+                    Thing::Element,
+                    Thing::CardType,
+                    Thing::Keyword,
+                    Thing::Card,
+                ]
+                .into_iter()
+                .find(|t| {
+                    let list = self.from.get(t);
+                    list.is_some_and(|l| l.iter().any(|(i, _)| i == front))
+                });
+                match kind.map(|t| self.find(t, s, what)) {
+                    None => true,
+                    Some(None) => false,
+                    Some(Some(id)) => {
+                        *s = id;
+                        true
+                    }
+                }
+            }
+            _ => true,
+        }
+    }
+
+    /// Without the resource it counts on there is no boss.
+    fn boss(&mut self, mut b: BossData) -> Option<BossData> {
+        b.resource = self.find(Thing::Resource, &b.resource, "Boss battle")?;
+        b.abilities = self.abilities(b.abilities, "Boss abilities");
+        for p in &mut b.phases {
+            let what = format!("Boss phase \"{}\"", p.name);
+            p.summon = std::mem::take(&mut p.summon)
+                .into_iter()
+                .filter_map(|mut c| {
+                    c.card_id = self.find(Thing::Card, &c.card_id, &what)?;
+                    c.zone = c.zone.and_then(|z| self.find(Thing::Zone, &z, &what));
+                    Some(c)
+                })
+                .collect();
+            p.abilities = self.abilities(std::mem::take(&mut p.abilities), &what);
+        }
+        Some(b)
     }
 
     fn goal(&mut self, kind: GoalKind) -> Option<GoalKind> {
@@ -492,6 +575,7 @@ impl Match<'_> {
                 Some(t)
             })
             .collect();
+        d.boss = d.boss.take().and_then(|b| self.boss(b));
         d
     }
 }

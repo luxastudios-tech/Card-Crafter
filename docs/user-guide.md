@@ -1079,6 +1079,7 @@ The editor has these sections (only Identity, Winning and Goals start open; clic
 - **Staged goals**: a target that rises over the match, such as 30 Health by round 5 and then 100 by round 20, with what to do if a checkpoint is missed and after the last one (including switching to playing to win).
 - **Mistakes**: how often it picks a weaker move and how much weaker, fewer when losing, and never a mistake that throws the game away.
 - **Handicaps**: extra resources, element pool and cards at the start and on each of its turns (optionally from a later round).
+- **Boss battle**: makes it a boss with phases. See [Boss battles](#boss-battles).
 - **Deck**: let the player choose its deck (with an optional suggested deck), or always play one deck.
 - **Play style**: sliders for aggression, caution, card hoarding, life value, board value, pressure, risk appetite and focus (with three or more players). A slider you haven't touched follows the base skill; **Reset to base skill** puts it back.
 - **Thinking**: how many of its own moves it plans in a row, how many options it compares, whether it thinks about your reply, and the most seconds per move.
@@ -1100,6 +1101,20 @@ The panel on the right, **How it plays**, sums up the opponent in words as you c
 To play against one, pick it under **Player 2 is played by** in Game Studio, or for either seat on the test bench. Picking an opponent that always plays one deck switches that seat to its deck; a suggested deck is picked for you, and you can change it.
 
 ---
+
+### Boss battles
+
+A boss is a computer opponent that is stronger than a player and changes as the fight goes on. Open an opponent in **AI Opponents**, open **Boss battle**, and turn on **This opponent is a boss**.
+
+- **It is beaten by losing its** resource, such as Health. Your rules need a win condition for running out of it; the summary on the right says so when they do not have one.
+- **It starts with** its own amount, which can be more than the game normally allows a player. Healing can bring it back up to that amount, never past it. Leave it empty to start like any player.
+- **For each player beyond the first** makes the boss stronger when more people fight it: more of its resource, more cards at the start and more cards each turn.
+- **Abilities it always has** work all match long without a card. "You" is the boss, and "your turn" is its turn.
+- **Phases** begin when the boss has fallen to a share of its starting amount, or to an amount. Each begins once, in order, even if the boss is healed again. A phase can say a line, draw cards, bring cards into play for free, change how the boss plays, and give it more abilities. What a phase changes stays for the rest of the fight. A hit that ends the match begins no phase.
+
+Its deck, extra resources, extra cards each turn and other talk lines are set in the rest of the editor, as for any opponent.
+
+At the table, a bar shows how much of the boss is left, with a mark where each phase begins and the name of the phase it is in. Boss battles work in the test bench, Game Studio and a published game, wherever you can choose the computer opponent. Starting a match from a scenario works too: the boss begins with what the board gives it, and its phases count from there.
 
 ## 15. The table designer
 
