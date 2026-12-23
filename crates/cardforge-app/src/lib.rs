@@ -4,9 +4,9 @@
 mod commands;
 mod commands_rules;
 mod commands_studio;
-mod progress;
 mod look_commands;
 mod match_commands;
+mod progress;
 mod protocol;
 mod state;
 mod windows;

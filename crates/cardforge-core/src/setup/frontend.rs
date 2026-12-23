@@ -68,7 +68,10 @@ impl FrontEnd {
         for (what, a) in [
             (
                 "binder cover",
-                self.collection.binder.as_ref().map_or(&None, |b| &b.cover_asset_id),
+                self.collection
+                    .binder
+                    .as_ref()
+                    .map_or(&None, |b| &b.cover_asset_id),
             ),
             ("front end background", &t.background_asset_id),
             ("front end logo", &t.logo_asset_id),

@@ -124,6 +124,8 @@ describe("Homebrew campaigns", () => {
     await nameInput.setValue("Campaign Game");
     await press(await (await $('[role="dialog"]')).$("button=Create project"));
     await heading("Campaign Game");
+    const saved = await invoke("save_setup_item", { kind: "scenario", item: { id: null, name: "Ambush", data: { turn: 5, activePlayer: 0 } } });
+    assert.equal(saved.err, undefined, JSON.stringify(saved.err));
     await nav("Rewards");
     await press(await $("button=Currencies"));
     await press(await $("button=Add a currency"));
@@ -140,6 +142,7 @@ describe("Homebrew campaigns", () => {
     const decks = (await invoke("list_decks", {})).ok;
     await choose(await editing("Battle"), "Plays this deck", decks[0].name);
     await choose(await editing("Battle"), "The player uses", decks[1].name);
+    await choose(await editing("Battle"), "Starts from", "Ambush");
     await press(await $("button=Pay something for every win"));
     await drag(await handle("Battle"), 40, -90);
     await press(await $("button=Add shop"));
@@ -195,6 +198,8 @@ describe("Homebrew campaigns", () => {
     await press(await stop("Battle"));
     await snap("9-test-battle");
     await press(await $("button=Fight"));
+    await said("Turn 5");
+    await snap("9b-test-ambush");
     await press(await $("button=Concede"));
     await said("The battle is not won");
     await press(await $("button=← Campaign 1"));
