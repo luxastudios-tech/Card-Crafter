@@ -32,6 +32,7 @@ pub mod model;
 pub mod opponents;
 pub mod refs;
 pub mod ruleset;
+pub mod scenario;
 pub mod sheet;
 pub mod sound;
 pub mod states;
@@ -68,6 +69,8 @@ pub struct SetupSnapshot {
     pub ai_opponents: Vec<SetupItem>,
     /// Sets of cards the creator releases together.
     pub card_sets: Vec<SetupItem>,
+    /// Boards set up by hand, to start matches from.
+    pub scenarios: Vec<SetupItem>,
     /// Version, draft and usage status of each template.
     pub template_info: Vec<templates::TemplateInfo>,
     /// Published template versions needed to draw the project's cards.
@@ -171,6 +174,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         visual_effects: list(SetupKind::VisualEffect)?,
         ai_opponents: list(SetupKind::AiOpponent)?,
         card_sets: list(SetupKind::CardSet)?,
+        scenarios: list(SetupKind::Scenario)?,
         template_info: templates::info(&conn, &state)?,
         template_versions: templates::versions_in_use(&conn, &state)?,
         rules,
@@ -526,6 +530,18 @@ pub fn check(state: &State) -> Vec<Problem> {
             out.push(Problem {
                 source: format!("{} \"{}\"", r.from.source_label(), r.from.source_name),
                 message: format!("{}: {}", r.from.detail, state.describe_missing(&r.target)),
+            });
+        }
+    }
+    for (i, d) in &state.scenarios {
+        let gone = scenario::missing_cards(d, state);
+        if gone > 0 {
+            out.push(Problem {
+                source: format!("Scenario \"{}\"", i.name),
+                message: format!(
+                    "{gone} placed card{} no longer in the game (deleted or in the trash)",
+                    if gone == 1 { " is" } else { "s are" }
+                ),
             });
         }
     }

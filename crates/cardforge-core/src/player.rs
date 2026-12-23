@@ -64,6 +64,9 @@ pub struct InstalledGame {
     pub package_hash: String,
     pub deck_mode: DeckMode,
     pub premade_decks: usize,
+    /// A version for testers: players can write reports to the creator.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
     /// File name of the cover inside the game's folder.
     pub cover: Option<String>,
     pub published_at: String,
@@ -575,6 +578,7 @@ impl Library {
                 package_hash: g.package_hash.clone(),
                 deck_mode: m.decks,
                 premade_decks: g.decks.len(),
+                tester: m.tester,
                 cover,
                 published_at: m.published_at.clone(),
                 installed_at: now_iso(),

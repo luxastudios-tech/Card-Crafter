@@ -11,6 +11,26 @@ pub fn seed(seed: u64) -> u64 {
     (z ^ (z >> 31)).max(1)
 }
 
+/// The seed that puts the generator in `state`: `seed(unseed(s)) == s`.
+/// Lets a match started from the middle of another roll the same dice.
+pub fn unseed(state: u64) -> u64 {
+    // Undo `z ^= z >> n` by repeating it until every bit is back.
+    let unshift = |z: u64, n: u32| {
+        let mut out = z;
+        let mut done = n;
+        while done < 64 {
+            out = z ^ (out >> n);
+            done += n;
+        }
+        out
+    };
+    let mut z = unshift(state, 31);
+    z = z.wrapping_mul(0x3196_42B2_D24D_8EC3);
+    z = unshift(z, 27);
+    z = z.wrapping_mul(0x96DE_1B17_3F11_9089);
+    unshift(z, 30).wrapping_sub(0x9E37_79B9_7F4A_7C15)
+}
+
 pub fn next(state: &mut u64) -> u64 {
     let mut x = (*state).max(1);
     x ^= x >> 12;
@@ -55,6 +75,15 @@ mod tests {
         let mut c = seed(43);
         let zs: Vec<u64> = (0..10).map(|_| below(&mut c, 100)).collect();
         assert_ne!(xs, zs);
+    }
+
+    #[test]
+    fn a_state_can_be_turned_back_into_its_seed() {
+        let mut s = seed(1234);
+        for _ in 0..500 {
+            assert_eq!(seed(unseed(s)), s);
+            next(&mut s);
+        }
     }
 
     #[test]

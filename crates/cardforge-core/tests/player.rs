@@ -117,6 +117,7 @@ fn a_game_installs_opens_and_plays() {
     let game = Game::new(
         def,
         MatchSetup {
+            board: None,
             format: None,
             secondary: vec![],
             seed: 1,

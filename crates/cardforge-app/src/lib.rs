@@ -5,6 +5,7 @@ mod commands;
 mod commands_rules;
 mod commands_studio;
 mod look_commands;
+mod match_commands;
 mod protocol;
 mod state;
 mod windows;
@@ -126,6 +127,22 @@ pub fn run() {
             commands::list_test_replays,
             commands::delete_test_replay,
             commands::open_test_replay,
+            match_commands::coach_match,
+            match_commands::match_recap,
+            match_commands::add_match_note,
+            match_commands::edit_match_note,
+            match_commands::save_match_as_scenario,
+            match_commands::save_card_test,
+            match_commands::run_card_tests,
+            match_commands::accept_card_test,
+            match_commands::rename_card_test,
+            match_commands::delete_card_test,
+            match_commands::open_card_test,
+            match_commands::tester_reports,
+            match_commands::add_tester_report,
+            match_commands::set_tester_report_done,
+            match_commands::delete_tester_report,
+            match_commands::open_tester_report,
             commands::start_table_match,
             commands::table_match_view,
             commands::table_match_command,

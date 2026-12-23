@@ -253,6 +253,7 @@ fn start(p: &Project, id: &str, seats: Vec<Seat>) -> Game {
     Game::new(
         def(p),
         MatchSetup {
+            board: None,
             format: None,
             seed: 11,
             decks: vec![vec![id.to_string(); 20]; 2],

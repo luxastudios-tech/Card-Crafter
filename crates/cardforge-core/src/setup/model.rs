@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub use super::ability::*;
 pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
+pub use super::scenario::ScenarioData;
 pub use super::sound::SoundRules;
 pub use super::states::{MatchStateDef, StateAdvance, StateEvery, StateValue};
 pub use super::visuals::*;
@@ -30,12 +31,14 @@ pub enum SetupKind {
     AiOpponent,
     /// A set of cards released together (with its own symbol and packs).
     CardSet,
+    /// A board set up by hand, to start matches from.
+    Scenario,
 }
 
 impl SetupKind {
     /// In dependency order: an item only refers to kinds listed before it
     /// (card types name templates, so templates come first).
-    pub const ALL: [SetupKind; 10] = [
+    pub const ALL: [SetupKind; 11] = [
         SetupKind::Template,
         SetupKind::Rarity,
         SetupKind::CardSet,
@@ -46,6 +49,7 @@ impl SetupKind {
         SetupKind::VisualEffect,
         SetupKind::CardType,
         SetupKind::AiOpponent,
+        SetupKind::Scenario,
     ];
 
     pub fn table(self) -> &'static str {
@@ -60,6 +64,7 @@ impl SetupKind {
             SetupKind::VisualEffect => "visual_effects",
             SetupKind::AiOpponent => "ai_opponents",
             SetupKind::CardSet => "card_sets",
+            SetupKind::Scenario => "scenarios",
         }
     }
 
@@ -76,6 +81,7 @@ impl SetupKind {
             SetupKind::VisualEffect => "visual effect",
             SetupKind::AiOpponent => "computer opponent",
             SetupKind::CardSet => "set",
+            SetupKind::Scenario => "scenario",
         }
     }
 }
@@ -1663,6 +1669,10 @@ pub struct TableLayout {
     /// show in a box in the middle of the table, not only in the side panel.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub center_popups: bool,
+    /// Battle screen in the published game: players may ask the computer
+    /// for a suggested move.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub coach: bool,
 }
 
 /// Enlarge a card when the pointer rests on it.

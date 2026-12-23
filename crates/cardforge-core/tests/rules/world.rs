@@ -178,6 +178,7 @@ impl World {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                board: None,
             },
         )
         .unwrap()

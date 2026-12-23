@@ -922,6 +922,73 @@ A computer player moves on its own, and a status line shows its last move. **Pau
 
 If a card uses a custom effect that cannot run, the bench lists it at the top.
 
+### Help while you play
+
+These work on the test bench and at the game table in Game Studio. **Match help** in the bar turns each kind on or off; your choice is kept on this computer. Players of a published game have the same switches.
+
+- **What can be played**: cards that can be played, or have an ability that can be used right now, glow. On the test bench with **See everything** on, it shows what the player who must act can do. In a card's details, abilities that can be used now are outlined.
+- **Arrows**: a red arrow runs from an attacker or an ability to each card or player it targets, a blue one from a blocker to the attacker, and a dashed yellow one to the cards you are picking. When something happens at once, its arrow shows for a moment.
+- **Keywords and numbers explained**: rest the pointer on a card to see, beside it, what each of its keywords means (its reminder text, or its description when it has none) and how each changed number was reached, such as "2 printed, +1 from Tide Warden until the end of the turn, −2 damage from Fireball". The card details panel shows the same. A card you may not see is never named.
+- **Suggest a move** asks the computer what it would do in the player's place, with a short reason, and marks the cards it means. **Do it** plays the move; nothing happens until you press it. The coach knows only what that player can see. Published games have this button only when you tick **Let players of the published game ask the computer to suggest a move** in Game setup > Rules > Table > Battle screen.
+
+### Playtest notes
+
+Press **N** during a match (or **Add note**) to write a note about this exact moment, such as "this card came down too early". The computer and the decision timer wait while you write; Ctrl+Enter saves. **Playtest notes** lists them: click one on the test bench to see the board as it was then, and **Back to now** to return.
+
+The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
+
+### Match recap
+
+When a match is over, press **Match recap** on the test bench, in Game Studio or in a published game. It shows:
+
+- **Turning point**: the round in which the winner took the lead for good, or pulled furthest ahead, with what happened in it. A match with no clear swing has none.
+- A chart of the resources, starting with the ones that decide the match, such as Health. Point at it to read a turn's amounts, or open **Show the numbers**.
+- **Cards that did the most**: damage to players, cards defeated, cards drawn, and resources taken or given.
+- **Turn by turn**: what each player played, attacked with and lost. On the test bench, **Show the board** goes to the end of that turn.
+
+### Scenarios
+
+A **scenario** is a board you set up by hand, so you can test a card on exactly the board you care about without playing up to it. Open **Scenarios** in the sidebar and press **New scenario**, or play on the test bench and press **Save as scenario** to keep the board on the screen (also while looking back at an earlier step).
+
+In the editor:
+
+- Say which turn it is, whose turn, and the phase the match starts in. Inside a phase, everything that happens at its start is already done. **At the start of the turn** lets the turn begin as usual, with its draw, resources and abilities.
+- Type each player's resources. A box left empty keeps the game's starting amount.
+- Press **Add cards** in a zone. Click a placed card to change it: how many, tapped or face down, damaged or changed values, counters, what it is attached to, and who owns and controls it.
+- Choose a saved deck for a player, leave it open to pick one when the match starts, or place cards in the deck zone to decide what is drawn: the first card is on top. **Also draws** gives a player that many random cards from the deck.
+
+Placing a card does not play it, so its "when played" abilities do not go off. Its ongoing abilities work at once.
+
+In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
+
+**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out. They can be added to an addon by ticking them, together with the cards they use.
+
+### Tester feedback
+
+Let friends try your game before it is finished, and get their remarks together with a replay of what happened.
+
+1. On the **Publish** screen, tick **This is a version for testers** and publish. Send the game to your testers as usual.
+2. A tester version shows a **Report** button in the corner. The tester writes what happened and saves a report file, with a replay of the match they are in or have just finished. Nothing is sent by itself: they send you the file, by email or chat for example.
+3. Open **Tester reports** and press **Add reports**. **Watch** opens the match on the test bench at the moment the report was written, with the tester's note beside it. Step back from there to see how it came about. If you changed the game since, the match may go differently, and Homebrew says so.
+
+Mark a report as **Done** once you have dealt with it. A report holds the note, the name the tester typed, the game's version, and the match with both players' decks and names.
+
+Remember to turn the option off for the final version, and give that a higher version number so testers can update to it.
+
+### Card tests
+
+A **card test** remembers what a card should do, so you notice when a later change breaks it. Play the card on the test bench, or start from a scenario, until it has done what it should, then press **Save as card test**. Say in the name what should happen, and choose the first move that belongs to the test. Everything before that move is kept as a ready board, so tests stay short.
+
+Homebrew plays every test again by itself after each change to your cards, abilities or rules. When one ends differently, a message appears and **Card tests** in the sidebar shows a number. The screen lists what changed in words, such as "Tide Warden (Player 2) has Health 9, not 4." Then:
+
+- Fix the card, and the test turns good again by itself.
+- Or press **Accept new result** when the change was what you wanted.
+- **Watch** opens the test on the test bench, to go through it move by move.
+
+A test compares the turn and phase, each player's resources, where every card is, and the values, counters, keywords and state of the cards in play. Renaming a card or adding a field to a card type does not count as a change. If a move is no longer allowed, the test says which one and why.
+
+Turn off **Run after every change** to run tests only with **Run all now**. After editing a custom effect's files outside Homebrew, press **Run all now**. Card tests are kept in your project and are never part of a published game or an addon.
+
 ### Computer opponents of your own
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
@@ -989,7 +1056,7 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 
 In a game with several formats, pick the **Format** first: the decks offered are the ones built for it.
 
-Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later.
+Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later. The highlights, arrows, explanations, suggested moves and notes from [Help while you play](#help-while-you-play) work here too.
 
 ---
 

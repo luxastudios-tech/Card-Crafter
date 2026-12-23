@@ -15,15 +15,20 @@ mod abilities;
 pub mod actions;
 pub mod ai;
 pub mod bench;
+pub mod board;
+pub mod card_tests;
+pub mod coach;
 mod conditions;
 mod contests;
 mod def;
 mod effects;
+pub mod explain;
 pub(crate) mod markets;
 mod payment;
 mod play;
 mod priority;
 pub mod quick;
+pub mod recap;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;
@@ -98,10 +103,29 @@ pub struct MatchSetup {
     /// card ids, one entry per copy. It starts in the rule's zone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub secondary: Vec<Vec<String>>,
+    /// Start from this board instead of dealing opening hands. Each
+    /// player's deck above goes, shuffled, under the cards the board puts
+    /// in their deck zone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<Box<crate::setup::scenario::ScenarioSnapshot>>,
     /// The format of the game the match is played in; none: the main one.
     /// Whoever builds the game definition reads it (see `bench::game_def`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+}
+
+impl MatchSetup {
+    /// Every card each player starts with: their deck, and what a scenario
+    /// puts on the board for them (what a computer player studies).
+    pub fn cards_by_player(&self) -> Vec<Vec<String>> {
+        let mut out = self.decks.clone();
+        for c in self.board.iter().flat_map(|b| &b.data.cards) {
+            if let Some(cards) = out.get_mut(c.owner()) {
+                cards.extend((0..c.copies).map(|_| c.card_id.clone()));
+            }
+        }
+        out
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -342,6 +366,10 @@ impl Game {
             if f >= players {
                 return Err(EngineError::Setup(format!("there is no player {}", f + 1)));
             }
+        }
+
+        if let Some(b) = &setup.board {
+            board::check(&def, &b.data).map_err(EngineError::Setup)?;
         }
 
         let mut zones = vec![];
@@ -1495,6 +1523,9 @@ impl Runner<'_> {
         self.s.leaders = vec![None; setup.decks.len()];
         for (p, leader) in setup.leaders.iter().enumerate() {
             let Some(card_id) = leader else { continue };
+            if board::places_leader(setup, p) {
+                continue;
+            }
             let zone = self.player_zone(&leader_zone, p)?;
             let id = self.s.next_instance;
             self.s.next_instance += 1;
@@ -1553,7 +1584,11 @@ impl Runner<'_> {
                 }
             }
         }
-        self.open_markets();
+        if let Some(b) = &setup.board {
+            self.assign_prints(setup);
+            return self.start_from_board(b);
+        }
+        self.open_markets(|_| true);
         self.assign_prints(setup);
         let players = self.s.players.len();
         self.s.first_player = match setup.first_player {

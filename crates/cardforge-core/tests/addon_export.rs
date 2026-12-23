@@ -688,3 +688,72 @@ fn a_card_an_ability_names_comes_along() {
     assert!(!text.contains(&skeleton.id), "no raw card ids in the file");
     assert!(text.contains(&format!("\"{}\"", skeleton.key)));
 }
+
+#[test]
+fn a_scenario_goes_along_with_its_cards() {
+    let d = tempfile::tempdir().unwrap();
+    let mut a = author_project(&d);
+    let all = cards::list(a.db(), &Default::default()).unwrap();
+    let zone = setup::get_rules(a.db()).unwrap().zones[0].id.clone();
+    let board = setup::save_item(
+        &a,
+        SetupKind::Scenario,
+        setup::ItemInput {
+            id: None,
+            name: "Board".into(),
+            data: serde_json::json!({
+                "turn": 3, "activePlayer": 0,
+                "players": [{ "deckId": uuid::Uuid::new_v4().to_string(), "draw": 2 }],
+                "cards": [{ "cardId": all[0].id, "player": 0, "zone": zone }],
+            }),
+        },
+    )
+    .unwrap();
+    // One that says nothing about the players goes along too.
+    let bare = setup::save_item(
+        &a,
+        SetupKind::Scenario,
+        setup::ItemInput {
+            id: None,
+            name: "Bare".into(),
+            data: serde_json::json!({ "turn": 1, "activePlayer": 0 }),
+        },
+    )
+    .unwrap();
+    let mut req = request(&a);
+    // Left out unless it is picked.
+    assert!(req.items.iter().all(|i| i.kind != SetupKind::Scenario));
+    req.items.extend([board.id, bare.id].map(|id| ItemRef {
+        kind: SetupKind::Scenario,
+        id,
+    }));
+    req.cards = all.iter().map(|c| c.id.clone()).collect();
+    let reg = registry(&a);
+    let r = export::export(&mut a, &reg, &sandbox(), &req, None).unwrap();
+    assert_eq!(r.report.status, AddonStatus::Valid, "{:?}", r.report.errors);
+
+    let d2 = tempfile::tempdir().unwrap();
+    let mut b = Project::create(d2.path(), "Other", "").unwrap();
+    install::install(
+        &mut b,
+        &read(&r.path),
+        &sandbox(),
+        &InstallOptions {
+            include_cards: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let got = setup::list_items(&b.db().conn(), SetupKind::Scenario).unwrap();
+    assert_eq!(got.len(), 2);
+    let board = got.iter().find(|s| s.name == "Board").unwrap();
+    let id = board.data["cards"][0]["cardId"].as_str().unwrap();
+    let card = cards::list(b.db(), &Default::default())
+        .unwrap()
+        .into_iter()
+        .find(|c| c.id == id)
+        .expect("the placed card came along and is linked");
+    assert_eq!(card.name, all[0].name);
+    // Saved decks stay behind; the rest of the player's setup is kept.
+    assert_eq!(board.data["players"][0], serde_json::json!({ "draw": 2 }));
+}

@@ -282,6 +282,7 @@ pub(crate) fn content_key(kind: SetupKind) -> &'static str {
         SetupKind::VisualEffect => "visualEffects",
         SetupKind::AiOpponent => "aiOpponents",
         SetupKind::CardSet => "cardSets",
+        SetupKind::Scenario => "scenarios",
     }
 }
 

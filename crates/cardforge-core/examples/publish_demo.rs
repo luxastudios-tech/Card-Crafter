@@ -1,13 +1,14 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--tester] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
+//! `--tester` makes it a version for testers, with a Report button.
 
 use cardforge_core::decks;
 use cardforge_core::extensions::{self, EffectSource};
@@ -28,6 +29,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(_) => return Err("--pack needs the path of the Player program".into()),
         None => None,
     };
+    let tester = all.iter().any(|a| a == "--tester");
+    all.retain(|a| a != "--tester");
     let mut args = all.into_iter();
     let out = PathBuf::from(
         args.next()
@@ -61,6 +64,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     req.game_id = "demo.five-realms".into();
     req.version = version.clone();
     req.deck_mode = DeckMode::Builder;
+    req.tester = tester;
     req.decks = decks::list(project.db())?
         .into_iter()
         .take(2)
