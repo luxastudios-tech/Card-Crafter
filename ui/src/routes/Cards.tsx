@@ -1,4 +1,7 @@
 // Card library: browse, search, filter, sort and select the project's cards.
+import { looksApi } from "../api/looks";
+import { GalleryDialog } from "../gallery/GalleryDialog";
+import { artResult, BulkArtworkModal } from "../cards/BulkArtwork";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { TrashCardsDialog } from "../cards/TrashCardsDialog";
@@ -75,7 +78,7 @@ export function Cards() {
   const [flippedTiles, setFlippedTiles] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<ReactNode>(null);
-  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "checkpoints" | "images" | "columns" | null>(null);
+  const [modal, setModal] = useState<"import" | "export" | "bulk" | "trash" | "replace" | "checkpoints" | "images" | "artwork" | "gallery" | "columns" | null>(null);
   const [version, setVersion] = useState(0);
   const debouncedSearch = useDebounced(search, 250);
 
@@ -186,6 +189,9 @@ export function Cards() {
             </Link>
             <button onClick={() => setModal("import")} disabled={readOnly || !snap?.cardTypes.length}>
               Import…
+            </button>
+            <button onClick={() => setModal("artwork")} disabled={readOnly || !snap?.cardCount}>
+              Import artwork…
             </button>
             <button onClick={() => setModal("export")} disabled={!snap?.cardCount}>
               Export…
@@ -524,6 +530,48 @@ export function Cards() {
           }}
         />
       )}
+      {modal === "artwork" && snap && (
+        <BulkArtworkModal
+          snap={snap}
+          onClose={() => setModal(null)}
+          onDone={(r) => {
+            setModal(null);
+            setNotice(
+              <>
+                {artResult(r)}{" "}
+                {r.before.length > 0 && (
+                  <button
+                    className="link"
+                    onClick={() =>
+                      void looksApi.setCardImages(r.before).then(
+                        () => {
+                          setNotice("The earlier pictures are back.");
+                          refresh();
+                        },
+                        (e) => setNotice(errorMessage(e)),
+                      )
+                    }
+                  >
+                    Undo
+                  </button>
+                )}
+              </>,
+            );
+            refresh();
+          }}
+        />
+      )}
+      {modal === "gallery" && snap && (
+        <GalleryDialog
+          snap={snap}
+          projectName={project.summary.name}
+          onClose={() => setModal(null)}
+          onDone={(m) => {
+            setModal(null);
+            setNotice(m);
+          }}
+        />
+      )}
       {modal === "export" && (
         <ExportCardsModal
           query={query}
@@ -532,6 +580,7 @@ export function Cards() {
           totalCount={snap?.cardCount ?? 0}
           projectName={project.summary.name}
           onClose={() => setModal(null)}
+          onGallery={() => setModal("gallery")}
           onDone={(m) => {
             setModal(null);
             setNotice(m);
