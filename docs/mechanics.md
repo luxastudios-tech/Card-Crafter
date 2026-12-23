@@ -451,7 +451,7 @@ Damage goes through `cardforge.damage`, so damage triggers, protection, preventi
 
 ## The board
 
-`rules.board` (`setup/board.rs`, `engine/board.rs`) gives one Play zone spaces. A card's `place` is `{ column, row, side }`, counted from 0. In lanes, `row` counts a player's own spaces from the front and `side` is that player. A grid has no `side`; row 0 is at the top, Player 2's edge.
+`rules.board` (`setup/board.rs`, `engine/spaces.rs`) gives one Play zone spaces. A card's `place` is `{ column, row, side }`, counted from 0. In lanes, `row` counts a player's own spaces from the front and `side` is that player. A grid has no `side`; row 0 is at the top, Player 2's edge.
 
 - After every action the engine drops places of cards that left the zone and gives cards without one the first free space, so a board can never hold two cards on one space.
 - Distance counts steps between touching spaces (with `diagonals`, corners too). Across a lane, the two front spaces are one step apart.
