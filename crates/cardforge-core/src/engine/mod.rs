@@ -23,6 +23,7 @@ mod contests;
 mod def;
 mod effects;
 pub mod explain;
+mod fight;
 pub(crate) mod markets;
 mod payment;
 mod play;
@@ -32,6 +33,7 @@ pub mod recap;
 pub mod report;
 pub(crate) mod rng;
 mod scripts;
+mod spaces;
 pub(crate) mod states;
 mod steps;
 pub mod talk;
@@ -235,7 +237,7 @@ pub(crate) fn player_resource(
 
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
-pub const ENGINE_RULES_VERSION: u32 = 3;
+pub const ENGINE_RULES_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -448,6 +450,7 @@ impl Game {
             mulligan: None,
             scheduled: vec![],
             states: states::at_start(&def),
+            fight: None,
             handicaps: if setup
                 .seats
                 .iter()
@@ -960,6 +963,7 @@ impl Runner<'_> {
             labels,
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested { player, prompt });
         true
@@ -1303,6 +1307,8 @@ impl Runner<'_> {
                 inst.tapped = false;
                 inst.face_down = face_down;
                 inst.x = None;
+                inst.place = None;
+                inst.arrived = None;
                 if arrives_in_play {
                     inst.memory.clear();
                 }
@@ -1761,6 +1767,7 @@ impl Runner<'_> {
             labels: vec!["Keep".into(), format!("Mulligan (draw {next})")],
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested {
             player: m.player,
@@ -1872,6 +1879,7 @@ impl Runner<'_> {
             labels,
             see: false,
             secret: false,
+            spaces: vec![],
         });
         self.emit(Event::ChoiceRequested { player: p, prompt });
     }
@@ -2474,6 +2482,22 @@ impl Runner<'_> {
                 )));
             }
         }
+        if self.s.fight.is_some()
+            && self.s.choice.is_none()
+            && self.s.priority.is_none()
+            && !matches!(
+                command,
+                Command::Attack { .. }
+                    | Command::Block { .. }
+                    | Command::SplitDamage { .. }
+                    | Command::FightOn
+                    | Command::TimeOut
+                    | Command::Concede
+            )
+            && !command.is_developer()
+        {
+            return Err(EngineError::Invalid("finish the attack first".into()));
+        }
         match command {
             Command::Pass => self.pass(player),
             Command::DrawCard => {
@@ -2579,8 +2603,10 @@ impl Runner<'_> {
                 face_down,
                 x,
                 materials,
+                space,
             } => {
                 let args = PlayArgs {
+                    space: *space,
                     zone: zone.as_deref(),
                     onto: *onto,
                     payment,
@@ -2615,6 +2641,12 @@ impl Runner<'_> {
                 Ok(())
             }
             Command::Buy { instance } => self.buy(player, *instance),
+            Command::Attack { instance, target } => self.attack(player, *instance, *target),
+            Command::Block { instance, attacker } => self.block(player, *instance, *attacker),
+            Command::SplitDamage { attacker, amounts } => {
+                self.split_damage(player, *attacker, amounts)
+            }
+            Command::FightOn => self.fight_on(player),
             Command::Choose { options } => self.choose(player, options),
             Command::TimeOut => self.time_out(player),
             Command::Discard { instance } => {

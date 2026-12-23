@@ -132,6 +132,15 @@ impl World {
                 json!({"key": "note", "sameName": r.chance(50)}),
             );
         }
+        if r.chance(12) {
+            f.insert(
+                "near".into(),
+                json!({"how": *r.pick(&["sameLane", "sameRow", "opposite", "nextTo", "within"]), "spaces": 1 + r.below(3)}),
+            );
+        }
+        if r.chance(4) {
+            f.insert("lane".into(), json!(1 + r.below(4)));
+        }
         if depth == 0 && r.chance(10) {
             f.insert("condition".into(), self.condition(r, "candidate", 1));
         }
@@ -140,6 +149,10 @@ impl World {
 
     fn condition(&self, r: &mut R, subject: &str, depth: usize) -> Value {
         let cmp = *r.pick(&["atLeast", "atMost", "exactly"]);
+        if depth > 0 && r.chance(10) {
+            return json!({"type": "matching", "filter": {"near": {"how": "nextTo"}, "owner": self.owner(r)},
+                "comparison": cmp, "count": r.below(3)});
+        }
         match r.below(if depth > 1 { 12 } else { 15 }) {
             0 => {
                 json!({"type": "resourceAtLeast", "resourceId": r.pick(&self.resources), "amount": r.below(6)})
@@ -181,7 +194,8 @@ impl World {
     }
 
     fn trigger(&self, r: &mut R) -> Value {
-        let mut t = match r.below(24) {
+        let mut t = match r.below(25) {
+            24 => json!({"event": "movedOnBoard"}),
             0..=2 => json!({"event": "played"}),
             3 => json!({"event": "entersZone", "zone": r.pick(&self.zones)}),
             4 => json!({"event": "leavesZone", "zone": r.pick(&self.zones)}),
@@ -318,7 +332,7 @@ impl World {
                 let again = |r: &mut R, n: &mut usize| {
                     self.steps(r, ongoing, cards, players, depth + 1, n)
                 };
-                match r.below(if ongoing { 2 } else { 14 }) {
+                match r.below(if ongoing { 2 } else { 15 }) {
                     5 => json!({"do": "rollDice", "key": "roll", "count": at_least_one(self.number(r, cards)),
                         "sides": 2 + r.below(19), "plus": r.below(3),
                         "keep": *r.pick(&["all", "highest", "lowest"])}),
@@ -367,6 +381,8 @@ impl World {
                         s["tie"] = json!(*r.pick(&["random", "controller", "nobody"]));
                         s
                     }
+                    14 => json!({"do": "moveOnBoard", "swap": r.chance(40), "optional": r.chance(40),
+                        "chooser": *r.pick(&["controller", "opponent", "random"])}),
                     10 => json!({"do": "setState", "state": "sky", "change": match r.below(4) {
                         0 => json!({"kind": "next"}),
                         1 => json!({"kind": "random"}),
@@ -590,6 +606,49 @@ impl World {
             cardforge_core::setup::markets::validate(&markets, &def.rules.zones).unwrap();
             def.rules.markets = markets;
         }
+        if r.chance(60) {
+            let lanes = r.chance(50);
+            let types: Vec<String> = def.card_types.keys().cloned().collect();
+            let mut board = json!({"layout": if lanes { "lanes" } else { "grid" }, "zone": "field",
+                "columns": 2 + r.below(4), "rows": if lanes { 1 + r.below(3) } else { 2 + r.below(4) },
+                "diagonals": r.chance(30)});
+            if r.chance(30) {
+                board["cardTypes"] = json!([r.pick(&types)]);
+            }
+            if !lanes && r.chance(40) {
+                board["placement"] = json!({"kind": "ownRows", "rows": 1 + r.below(2)});
+            } else if r.chance(30) {
+                board["placement"] = json!({"kind": "nextToOwn"});
+            }
+            def.rules.board = serde_json::from_value(board).unwrap();
+            cardforge_core::setup::board::validate(def.rules.board.as_ref(), &def.rules.zones)
+                .unwrap();
+        }
+        if r.chance(60) {
+            let mut c = json!({"attack": "attack", "health": "health", "resource": r.pick(&self.resources),
+                "taps": r.chance(60), "atOnce": r.chance(60), "fightBack": r.chance(70),
+                "maxBlockers": r.below(3), "excess": r.chance(40), "once": r.chance(30)});
+            if r.chance(40) {
+                c["phase"] = json!(r.pick(&self.phases));
+            }
+            if r.chance(30) {
+                c["defense"] = json!("defense");
+            }
+            if def.rules.board.is_some() && r.chance(60) {
+                c["reach"] = if r.chance(50) {
+                    json!({"kind": "lane"})
+                } else {
+                    json!({"kind": "within", "spaces": 1 + r.below(4)})
+                };
+            }
+            def.rules.combat.system = serde_json::from_value(c).unwrap();
+            def.rules.combat.blocking = r.chance(80);
+            cardforge_core::setup::combat::validate(
+                def.rules.combat.system.as_ref(),
+                def.rules.board.as_ref(),
+            )
+            .unwrap();
+        }
         // Cards that cost nothing keep the board busy.
         let costs: Vec<String> = def
             .card_types
@@ -687,6 +746,52 @@ fn check_state(def: &GameDef, s: &MatchState) -> Result<(), String> {
             ));
         }
     }
+    if let Some(b) = &def.rules.board {
+        let mut taken = std::collections::HashSet::new();
+        let mut waiting = vec![];
+        for i in s.instances.values() {
+            let zone = &s.zones[i.zone];
+            let on = zone.zone_id == b.zone
+                && i.attached_to.is_none()
+                && !i.left_play
+                && (b.card_types.is_empty()
+                    || b.card_types.contains(&def.cards[&i.card_id].card_type_id));
+            match i.place {
+                Some(at) => {
+                    if !on {
+                        return Err(format!("card {} has a space but should not", i.id));
+                    }
+                    if at.column >= b.columns || at.row >= b.rows {
+                        return Err(format!("card {} is off the board: {at:?}", i.id));
+                    }
+                    if at.side != zone.owner.filter(|_| b.is_lanes()) {
+                        return Err(format!("card {} is on the wrong side: {at:?}", i.id));
+                    }
+                    if !taken.insert(at) {
+                        return Err(format!("two cards share {at:?}"));
+                    }
+                }
+                None if on => waiting.push(zone.owner),
+                None => {}
+            }
+        }
+        for owner in waiting {
+            let side = owner.filter(|_| b.is_lanes());
+            let used = taken.iter().filter(|t| t.side == side).count();
+            if used < (b.columns * b.rows) as usize && s.status == Status::Playing {
+                return Err("a card waits although there is a free space".into());
+            }
+        }
+    }
+    if let Some(f) = &s.fight {
+        let waits = s.choice.is_some()
+            || s.priority.is_some()
+            || matches!(f.step, FightStep::Attackers | FightStep::Split)
+            || f.step == FightStep::Blockers && !f.defenders.is_empty();
+        if f.attacks.is_empty() || s.status == Status::Playing && !waits {
+            return Err(format!("the attack is stuck: {f:?}"));
+        }
+    }
     for (p, pl) in s.players.iter().enumerate() {
         for (rid, v) in &pl.resources {
             if let Some(res) = def.resource(rid) {
@@ -776,16 +881,27 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
     }
     let v = g.view(Viewer::Player(p)).unwrap();
     let a = v.actions.unwrap();
+    let fight = v.combat.unwrap_or_default();
     let mut list: Vec<Command> = vec![];
     for c in &a.play {
         for z in &c.zones {
             let mut cmd = Command::play(c.instance, Some(z.clone()));
             if let Command::PlayCard {
-                onto, face_down, ..
+                onto,
+                face_down,
+                space,
+                ..
             } = &mut cmd
             {
                 *onto = c.onto.first().copied();
                 *face_down = c.face == PlayFace::Down;
+                if v.board.as_ref().is_some_and(|b| b.zone == *z)
+                    && !c.spaces.is_empty()
+                    && c.onto.is_empty()
+                    && r.chance(80)
+                {
+                    *space = Some(*r.pick(&c.spaces));
+                }
             }
             if c.pay_with.is_empty() {
                 list.push(cmd.clone());
@@ -807,6 +923,33 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
     }
     for i in &a.buy {
         list.push(Command::Buy { instance: *i });
+    }
+    for x in &fight.attack {
+        for t in &x.targets {
+            list.push(Command::Attack {
+                instance: x.instance,
+                target: Some(*t),
+            });
+        }
+    }
+    for x in &fight.block {
+        for t in &x.attackers {
+            list.push(Command::Block {
+                instance: x.instance,
+                attacker: Some(*t),
+            });
+        }
+    }
+    if fight.fight_on {
+        list.push(Command::FightOn);
+        list.push(Command::FightOn);
+        let f = s.fight.as_ref().unwrap();
+        for x in f.attacks.iter().filter(|_| f.step == FightStep::Attackers) {
+            list.push(Command::Attack {
+                instance: x.attacker,
+                target: None,
+            });
+        }
     }
     if a.pass {
         list.push(Command::Pass);
@@ -842,6 +985,11 @@ fn actor(s: &MatchState) -> usize {
     }
     if let Some(p) = &s.priority {
         return p.player;
+    }
+    if let Some(f) = &s.fight {
+        if f.step == FightStep::Blockers {
+            return f.defenders[0];
+        }
     }
     s.active_player
 }

@@ -5,14 +5,14 @@
 
 use super::conditions::{Ctx, Eval};
 use super::types::*;
-use super::{values, MoveCause, Runner};
+use super::{values, GameDef, MoveCause, Runner};
 use crate::effects::catalog;
 use crate::setup::model::*;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
 /// What the steps of one ability are running with.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Exec {
     pub controller: usize,
     pub source: Option<InstanceId>,
@@ -51,6 +51,8 @@ pub(crate) struct Paused {
     pub labels: Vec<String>,
     /// The other players must not learn the answer yet.
     pub secret: bool,
+    /// The spaces of the board the labels stand for, when it picks one.
+    pub spaces: Vec<Option<Space>>,
 }
 
 impl Exec {
@@ -63,6 +65,20 @@ impl Exec {
             None => key,
         }
     }
+}
+
+/// The value at which a card field counts as lethal: the highest "at or
+/// below" of the state checks on that field that send cards to a
+/// discard zone (default 0).
+pub(crate) fn lethal_at(def: &GameDef, field: &str) -> i64 {
+    def.rules
+        .state_checks
+        .iter()
+        .filter(|c| c.field == field)
+        .filter(|c| def.zone(&c.move_to).map(|z| z.role) == Some(ZoneRole::Discard))
+        .map(|c| c.at_or_below)
+        .max()
+        .unwrap_or(0)
 }
 
 fn int(v: Option<&Value>) -> i64 {
@@ -193,6 +209,7 @@ impl Runner<'_> {
                             prompt.clone()
                         };
                         self.pause = Some(Paused {
+                            spaces: vec![],
                             secret: false,
                             key: k,
                             player: ex.controller,
@@ -232,6 +249,7 @@ impl Runner<'_> {
                                 prompt.clone()
                             };
                             self.pause = Some(Paused {
+                                spaces: vec![],
                                 secret: false,
                                 key: k,
                                 player,
@@ -257,6 +275,7 @@ impl Runner<'_> {
                 Step::Later { when, steps } => self.do_later(when, steps, ex),
                 Step::Remember { key, what } => self.remember(key, what, ex),
                 Step::SetState { state, change } => self.state_step(state, change, ex),
+                Step::MoveOnBoard { .. } => self.move_on_board(step, ex),
                 Step::Bid { .. } => self.bid(step, ex),
                 Step::Vote { .. } => self.vote(step, ex),
             }
@@ -624,6 +643,7 @@ impl Runner<'_> {
                 let player = self.s.instances[&id].controller;
                 let name = self.public_name(id);
                 self.pause = Some(Paused {
+                    spaces: vec![],
                     secret: false,
                     key,
                     player,
@@ -679,7 +699,9 @@ impl Runner<'_> {
                         .unwrap_or(false);
                 // A card with "excess damage goes through" (trample)
                 // tramples with every hit, onto its resource.
-                let card_trample = if heal {
+                // Fighting back does not (the combat system).
+                let stops = p.get("noExcess") == Some(&Value::Bool(true));
+                let card_trample = if heal || stops {
                     None
                 } else {
                     source.and_then(|s| self.s.instances.get(&s)).and_then(|i| {
@@ -715,7 +737,7 @@ impl Runner<'_> {
                                 if !heal {
                                     self.emit_damage(source, Some(*c), None, -delta);
                                     if let Some(before) = before {
-                                        let lethal_at = self.lethal_at(&f);
+                                        let lethal_at = lethal_at(self.def, &f);
                                         // What it took to bring the field to the lethal value;
                                         // the rest is excess.
                                         let needed = (before - lethal_at).max(0);
@@ -898,6 +920,7 @@ impl Runner<'_> {
                                     })
                                     .collect();
                                 self.pause = Some(Paused {
+                                    spaces: vec![],
                                     secret: false,
                                     key,
                                     player: ex.controller,
@@ -1473,6 +1496,17 @@ impl Runner<'_> {
                     self.add_modifier(c, kind.clone(), p, ex);
                 }
             }
+            "cardforge.combat-trait" => {
+                let Some(what) = text(p.get("trait"))
+                    .as_deref()
+                    .and_then(crate::setup::combat::CombatTrait::parse)
+                else {
+                    return;
+                };
+                for c in cards {
+                    self.add_modifier(c, ModKind::Combat { what }, p, ex);
+                }
+            }
             "cardforge.trample" => {
                 let Some(resource) = text(p.get("resource")) else {
                     return;
@@ -1667,21 +1701,6 @@ impl Runner<'_> {
             }
             None => (ex.source, ex.controller),
         }
-    }
-
-    /// The value at which a card field counts as lethal: the highest "at or
-    /// below" of the state checks on that field that send cards to a
-    /// discard zone (default 0).
-    fn lethal_at(&self, field: &str) -> i64 {
-        self.def
-            .rules
-            .state_checks
-            .iter()
-            .filter(|c| c.field == field)
-            .filter(|c| self.def.zone(&c.move_to).map(|z| z.role) == Some(ZoneRole::Discard))
-            .map(|c| c.at_or_below)
-            .max()
-            .unwrap_or(0)
     }
 
     /// How much of `amount` damage dealt by `by`'s effect gets through to

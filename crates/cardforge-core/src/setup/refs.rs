@@ -833,6 +833,35 @@ pub fn collect(s: &State) -> Vec<Ref> {
             push("phase", Target::Phase(p.clone()));
         }
     }
+    {
+        let mut push = |detail: &str, target: Target| {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail, true),
+                target,
+            })
+        };
+        if let Some(b) = &s.rules.board {
+            push("board", Target::Zone(b.zone.clone()));
+            for t in &b.card_types {
+                push("board", Target::Item(SetupKind::CardType, t.clone()));
+            }
+        }
+        if let Some(c) = &s.rules.combat.system {
+            if !c.phase.is_empty() {
+                push("combat phase", Target::Phase(c.phase.clone()));
+            }
+            for t in &c.card_types {
+                push(
+                    "cards that fight",
+                    Target::Item(SetupKind::CardType, t.clone()),
+                );
+            }
+            push(
+                "what an attacked player loses",
+                Target::Item(SetupKind::Resource, c.resource.clone()),
+            );
+        }
+    }
     for pack in &s.rules.packs.packs {
         let detail = format!("card pack \"{}\"", pack.name);
         if let Some(set) = &pack.set_id {

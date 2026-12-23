@@ -670,6 +670,7 @@ fn element_pools_fill_and_pay_costs() {
             0,
             Command::PlayCard {
                 materials: vec![],
+                space: None,
                 instance: d,
                 zone: None,
                 onto: None,
@@ -686,6 +687,7 @@ fn element_pools_fill_and_pay_costs() {
         0,
         Command::PlayCard {
             materials: vec![],
+            space: None,
             instance: d,
             zone: None,
             onto: None,
@@ -780,6 +782,7 @@ fn sacrifice_pays_by_level() {
         0,
         Command::PlayCard {
             materials: vec![],
+            space: None,
             instance: t,
             zone: None,
             onto: None,
@@ -880,6 +883,7 @@ fn evolution_with_attached_energy() {
         0,
         Command::PlayCard {
             materials: vec![],
+            space: None,
             instance: d,
             zone: None,
             onto: Some(h),
@@ -1545,6 +1549,7 @@ fn face_down_cards_are_hidden_and_silent_until_turned_up() {
         0,
         Command::PlayCard {
             materials: vec![],
+            space: None,
             instance: t,
             zone: None,
             onto: None,

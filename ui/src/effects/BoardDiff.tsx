@@ -38,6 +38,7 @@ export function cardChanges(before: Where | undefined, after: Where | undefined,
   const words = (c: MatchCardView) => c.keywords.map((k) => k.name);
   for (const k of words(b)) if (!words(a).includes(k)) out.push(`gains ${k}`);
   for (const k of words(a)) if (!words(b).includes(k)) out.push(`loses ${k}`);
+  if (b.place && !(a.place && a.place.column === b.place.column && a.place.row === b.place.row && a.place.side === b.place.side)) out.push(`now on column ${b.place.column + 1}, row ${b.place.row + 1}`);
   if (a.tapped !== b.tapped) out.push(b.tapped ? "tapped" : "untapped");
   if (a.faceDown !== b.faceDown) out.push(b.faceDown ? "face down" : "face up");
   if (a.controller !== b.controller) out.push(`now Player ${b.controller + 1}'s`);

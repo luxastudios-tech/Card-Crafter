@@ -130,8 +130,11 @@ impl Runner<'_> {
         // and the deck stays below.
         let mut next: HashMap<usize, usize> = HashMap::new();
         let mut placed: Vec<(usize, InstanceId)> = vec![];
+        let mut taken = std::collections::HashSet::new();
         for (n, c) in d.cards.iter().enumerate() {
             let zone = self.player_zone(&c.zone, c.player)?;
+            let zone_owner = self.s.zones[zone].owner;
+            let in_play = self.is_play_zone(zone);
             for _ in 0..c.copies {
                 let id = match (d.numbers, c.key) {
                     (Some(_), Some(k)) => k,
@@ -139,6 +142,18 @@ impl Runner<'_> {
                 };
                 self.s.next_instance = self.s.next_instance.max(id.saturating_add(1));
                 let mut card = placed_card(c, id, zone);
+                if let Some(to) = c
+                    .place
+                    .filter(|to| spaces::is_space(self.def, zone_owner, *to) && taken.insert(*to))
+                {
+                    card.place = Some(to);
+                }
+                card.arrived = fight::system(self.def)
+                    .filter(|_| in_play)
+                    .map(|_| Arrival {
+                        turn: if c.just_arrived { d.turn } else { 0 },
+                        player: card.controller,
+                    });
                 if card.common || markets::is_market_zone(self.def, &c.zone) {
                     card.common = true;
                     (card.owner, card.controller) = (0, 0);
@@ -376,6 +391,8 @@ fn placed_card(c: &ScenarioCard, id: InstanceId, zone: usize) -> CardInstance {
         from_secondary: c.from_secondary,
         common: c.common,
         memory: Default::default(),
+        place: None,
+        arrived: None,
     }
 }
 
@@ -405,11 +422,12 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
     if s.choice.is_some()
         || s.priority.is_some()
         || s.building.is_some()
+        || s.fight.is_some()
         || !s.stack.is_empty()
         || !s.pending_triggers.is_empty()
     {
         return Err(
-            "finish what is waiting (a choice, a response or an ability) first, then save the board"
+            "finish what is waiting (a choice, a response, an attack or an ability) first, then save the board"
                 .into(),
         );
     }
@@ -453,6 +471,8 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
             c.from_secondary = i.from_secondary;
             c.common = i.common;
             c.memory = i.memory.clone();
+            c.place = i.place;
+            c.just_arrived = i.arrived.is_some_and(|a| a.turn == s.turn.max(1));
             cards.push(c);
         }
     }

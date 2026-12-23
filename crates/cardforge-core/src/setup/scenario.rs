@@ -7,7 +7,7 @@
 //! specific to one game, so zones, resources and card values are the
 //! project's own.
 
-use crate::engine::{Modifier, PlayerCostChange, PlayerReplacement, Remembered, Scheduled};
+use crate::engine::{Modifier, PlayerCostChange, PlayerReplacement, Remembered, Scheduled, Space};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -189,6 +189,14 @@ pub struct ScenarioCard {
     /// From a saved board: what it remembers. Cards named inside are `key`s.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub memory: BTreeMap<String, Remembered>,
+    /// The space of the board it stands on (the first copy, with several).
+    /// Missing, or no longer there: the first free one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Space>,
+    /// It came into play this turn, so with the combat system it can't
+    /// attack yet.
+    #[serde(default, skip_serializing_if = "no")]
+    pub just_arrived: bool,
 }
 
 impl ScenarioCard {
@@ -216,6 +224,8 @@ impl ScenarioCard {
             from_secondary: false,
             common: false,
             memory: BTreeMap::new(),
+            place: None,
+            just_arrived: false,
         }
     }
 

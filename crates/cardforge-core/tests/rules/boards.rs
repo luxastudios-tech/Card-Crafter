@@ -1,10 +1,15 @@
 //! Scenario boards with markets, match-wide states, memories and steps that
 //! wait for later.
 
+use crate::combat::set_combat;
 use crate::markets::{market, save, shared};
+use crate::spaces::{at, lanes};
 use crate::world::*;
+use cardforge_core::engine::bench::{Bench, BenchSetup};
 use cardforge_core::engine::board::capture;
+use cardforge_core::engine::card_tests::{differences, outcomes};
 use cardforge_core::engine::*;
+use cardforge_core::extensions::Registry;
 use cardforge_core::setup;
 use cardforge_core::setup::scenario::{ScenarioData, ScenarioSnapshot};
 use serde_json::{json, Value};
@@ -148,4 +153,115 @@ fn states_and_memories_come_along_with_a_saved_board() {
     assert!(e.contains("to do later"), "{e}");
     to_turn(&mut g, 2);
     assert!(capture(g.def(), g.state()).is_ok());
+}
+
+/// Lanes and the combat system, with a card ready to attack in lane 3 and
+/// one that came into play this turn.
+fn lane_fight(w: &World) -> (String, Value) {
+    set_combat(w, json!({}), lanes(3, 1)).unwrap();
+    let c = w.card(&w.unit, "Guard", json!({"power": 2, "health": 3}));
+    let board = json!({"phase": "main", "turn": 5, "cards": [
+        {"cardId": c, "zone": "field", "place": {"column": 2, "row": 0, "side": 0}},
+        {"cardId": c, "zone": "field", "justArrived": true},
+        // These spaces are not on the board, or taken: the first free ones.
+        {"cardId": c, "zone": "field", "player": 1, "place": {"column": 7, "row": 0, "side": 1}},
+        {"cardId": c, "zone": "field", "player": 1, "place": {"column": 2, "row": 0, "side": 0}},
+    ]});
+    (c, board)
+}
+
+#[test]
+fn cards_stand_where_the_scenario_puts_them() {
+    let w = World::new();
+    let (_, board) = lane_fight(&w);
+    let mut g = from_board(&w, read(board));
+    let ids = |g: &Game, p| zone(g, "field", p).cards.clone();
+    let (mine, theirs) = (ids(&g, 0), ids(&g, 1));
+    assert_eq!(
+        [mine[0], mine[1], theirs[0], theirs[1]].map(|i| at(&g, i)),
+        [Some((2, 0)), Some((0, 0)), Some((0, 0)), Some((1, 0))]
+    );
+    let hit = |instance| Command::Attack {
+        instance,
+        target: Some(TargetValue::Player { player: 1 }),
+    };
+    let saved = capture(g.def(), g.state()).unwrap();
+    assert_eq!(
+        saved
+            .cards
+            .iter()
+            .map(|c| c.just_arrived)
+            .collect::<Vec<_>>(),
+        [false, true, false, false]
+    );
+    // The saved board stands the same way.
+    let again = from_board(&w, saved);
+    for p in 0..2 {
+        let place = |g: &Game| ids(g, p).into_iter().map(|i| at(g, i)).collect::<Vec<_>>();
+        assert_eq!(place(&again), place(&g));
+    }
+    let e = g.apply(0, hit(mine[1])).unwrap_err().to_string();
+    assert!(e.contains("arrived this turn"), "{e}");
+    let before = outcomes(&g);
+    g.apply(0, hit(mine[0])).unwrap();
+    assert!(capture(g.def(), g.state())
+        .unwrap_err()
+        .contains("an attack"));
+    check_replay(&g);
+
+    // A card test notices a card that stands somewhere else.
+    let mut moved = before.clone();
+    moved.cards.get_mut(&mine[0]).unwrap().place = Some(Space {
+        column: 1,
+        row: 0,
+        side: Some(0),
+    });
+    assert_eq!(
+        differences(g.def(), &moved, &before),
+        ["Guard (Player 1) stands on Lane 3, not Lane 2."]
+    );
+}
+
+#[test]
+fn the_coach_helps_with_attacks_and_blocks() {
+    let w = World::new();
+    let (_, mut board) = lane_fight(&w);
+    board["cards"].as_array_mut().unwrap().truncate(1);
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.win_conditions = serde_json::from_value(
+        json!([{"type": "resourceAtOrBelow", "resourceId": w.life, "value": 0}]),
+    )
+    .unwrap();
+    setup::save_rules(&w.p, &rules).unwrap();
+    let id = item(&w.p, setup::model::SetupKind::Scenario, "Lane fight", board);
+    let mut b = Bench::start(
+        &w.p,
+        &Registry {
+            effects: vec![],
+            conflicts: vec![],
+        },
+        BenchSetup {
+            scenario: Some(id),
+            format: None,
+            secondary: vec![],
+            decks: vec![vec![]; 2],
+            seed: Some(3),
+            first_player: None,
+            developer: false,
+            seats: vec![],
+            always_ask: false,
+            leaders: vec![],
+            opponents: vec![],
+        },
+    )
+    .unwrap();
+    let mut said = vec![];
+    for _ in 0..3 {
+        let Some(job) = b.coach_job(0) else { break };
+        let tip = b.coach_tip(job.run()).unwrap();
+        said.push(tip.text);
+        b.apply(0, tip.command, Viewer::Player(0)).unwrap();
+    }
+    assert_eq!(said[0], "Attack Player 2 with Guard", "{said:?}");
+    assert_eq!(said[1], "Attack with the cards picked so far", "{said:?}");
 }

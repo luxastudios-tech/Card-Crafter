@@ -330,6 +330,26 @@ A market is a row of cards for sale that refills from a common deck, for deck-bu
 
 In a match, select a card in the row and press **Buy**. Cards nobody bought belong to nobody. "When this is bought" is a trigger, and the computer opponent buys too.
 
+### Lanes and grid
+
+Cards in play normally lie in rows. **Lanes and grid** gives them places to stand instead. It is off until you pick a board:
+
+- **Lanes**: 2 to 7 columns that both sides share. Each player has 1 to 4 spaces of their own in every lane, and you can name the lanes. The zone must be a Play zone that each player has their own of.
+- **Grid**: one board of up to 8 by 8 squares. Players 1 and 2 sit at the bottom and top edges, players 3 and 4 at the sides, and each player sees the board from their own edge.
+
+Then choose where cards can be played (any free space, the rows at the player's own edge, or next to a card they control), whether corners count as "next to", and which card types stand on spaces. Each space holds one card, with attached cards under it. Cards that don't stand on spaces lie below the board. When there is no free space, a card can't be played there, and a card an effect brings waits beside the board until a space is free.
+
+Cards stay where they are unless you let them move: give a card or a card type the **Move** ability from the ability library, and set its cost and how far it goes.
+
+Abilities can ask where cards stand:
+
+- **Where on the board** in every card filter: in the same lane, opposite, next to, within a number of spaces, or in the same row, compared with this card or another card of the ability. **Lane** picks one lane.
+- The **Move on the board** step moves cards. Choose how far, who picks the space, whether cards may change places, and whether staying put is allowed.
+- The **Count cards that match** condition, for example "there is no enemy card opposite this card".
+- The **When a card moves on the board** trigger.
+
+At the table, drag a card onto the space you want, or click it and pick a **Space**.
+
 ### Starting the match
 
 - **Mulligans**: tick **Players may mulligan** to let each player, in turn order, shuffle their opening hand back and draw a new one before the first turn. Set the **most mulligans per player**, how many **cards fewer** each new hand has, and whether **the first mulligan is free**. The line under the settings spells out the hand sizes ("drawing 7, then 6 cards").
@@ -427,6 +447,25 @@ first, so lands tapped by hand still count.
 **Resources in matches** turns each resource on, off, or onto the demo's settings. Turn Energy off when your game doesn't use it: it disappears from the match, and anything that costs Energy becomes free. **Demo energy** uses the demo's Energy (starts at 0, +2 each turn, up to 10) without changing your own Energy settings.
 
 **Combat** decides whether creatures can attack opposing creatures, only the opposing player, or both, and whether defenders may block. It works on abilities you mark in the ability editor: set **Combat** on an attack ability to "An attack on a card" or "An attack on a player", and tick **The chosen card blocks an attack** on a blocker target (with "At least" 0). The demo's Units are already set up this way.
+
+### The combat system
+
+A game can fight in one of two ways, picked under **Combat**, **How cards fight**. **With attack abilities** is described above. **With the combat system**, players pick attackers and blockers and the match deals the damage, so cards need no attack abilities (any they have can't be used).
+
+An attack goes like this:
+
+1. The active player picks what each card attacks: a card or a player. Several cards can attack together, each with its own target. Nothing happens until they press **Attack**, so they can still change their mind.
+2. Attacked players pick blockers, if blocking is on.
+3. If several cards block one attacker, the attacking player splits its damage among them. A split that destroys as many as possible is filled in.
+4. First strike damage is dealt, then the rest at the same time.
+
+In a game with responses, players may respond after attackers and after blockers are picked.
+
+Set which number deals damage, which one a card uses when it blocks or hits back, which one damage lowers, and what a player loses. If nothing destroys a card whose number runs out, a button adds that check for you. You also choose the phase to attack in, whether attacking taps the card, whether cards can attack on the turn they arrive, whether there is one attack a turn, how many cards can block one attacker, and whether damage past what destroys a card also hits its controller. With a board, an attack can reach everything, only its own lane, or a number of spaces.
+
+**First strike**, **Double strike**, **Haste** and **Vigilance** are in the common keyword list for this system. Flying, Unblockable, Defender, Trample, Lifelink and Deathtouch work in both.
+
+At the table, use the **Attack** panel, click a card and pick what it attacks or blocks, or drag it onto its target.
 
 ### Table
 
@@ -959,7 +998,7 @@ In the editor:
 
 Placing a card does not play it, so its "when played" abilities do not go off. Its ongoing abilities work at once.
 
-In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
+In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. In a game with lanes or a grid, click a placed card and choose the space it **Stands on**; without a choice it takes the first free one. With the combat system, tick **Came into play this turn** for a card that should not be able to attack yet. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
 
 **Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out. They can be added to an addon by ticking them, together with the cards they use.
 

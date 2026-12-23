@@ -32,6 +32,9 @@ pub struct CardFact {
     pub face_down: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<InstanceId>,
+    /// The space of the board it stands on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Space>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub counters: BTreeMap<String, i64>,
     /// Cards in play: their numbers and keywords as they stand.
@@ -145,6 +148,7 @@ fn card_fact(def: &GameDef, s: &MatchState, i: &CardInstance) -> CardFact {
         tapped: i.tapped,
         face_down: i.face_down,
         attached_to: i.attached_to,
+        place: i.place,
         counters: i
             .counters
             .iter()
@@ -325,6 +329,20 @@ pub fn differences(def: &GameDef, expected: &Outcomes, got: &Outcomes) -> Vec<St
                 on(expected, want.attached_to)
             ));
         }
+        // A board added to the game later is no change of result.
+        if let Some(a) = want.place.filter(|a| have.place != Some(*a)) {
+            out.push(match have.place {
+                Some(b) => format!(
+                    "{who} stands on {}, not {}.",
+                    spaces::space_words(def, b),
+                    spaces::space_words(def, a)
+                ),
+                None => format!(
+                    "{who} stands on no space, not on {}.",
+                    spaces::space_words(def, a)
+                ),
+            });
+        }
         for (label, a, b) in [
             ("counters", &want.counters, &have.counters),
             ("", &want.values, &have.values),
@@ -381,7 +399,10 @@ fn played_cards(game: &Game, record: &MatchRecord) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for c in &record.commands {
         let id = match &c.command {
-            Command::PlayCard { instance, .. } | Command::Activate { instance, .. } => instance,
+            Command::PlayCard { instance, .. }
+            | Command::Activate { instance, .. }
+            | Command::Attack { instance, .. }
+            | Command::Block { instance, .. } => instance,
             _ => continue,
         };
         let Some(i) = game.state().instances.get(id) else {

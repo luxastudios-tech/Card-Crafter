@@ -281,6 +281,7 @@ All of these need `game.read`. They show the match as **the controller** sees it
 | `attachedTo` | The card number it is attached to, or `nil` |
 | `token` | `true` for a token |
 | `tapped`, `faceDown` | Its state |
+| `place` | Its space in a game with lanes or a grid: `{ column, row, side }`, counted from 0 (`side` only in lanes), else `nil` |
 | `leader` | `true` for a deck's leader (only present when true) |
 
 A face-down card the controller does not control shows only its number and state, with `hidden = true`.

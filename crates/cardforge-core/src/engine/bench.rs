@@ -1372,6 +1372,18 @@ fn describe_command(def: &GameDef, s: &super::MatchState, c: &Command) -> String
         Command::TimeOut => "ran out of time".into(),
         Command::Discard { .. } => "discarded a card".into(),
         Command::Concede => "conceded".into(),
+        Command::Attack {
+            instance,
+            target: Some(_),
+        } => format!("attacks with {}", name(instance)),
+        Command::Block {
+            instance,
+            attacker: Some(at),
+        } => format!("blocks {} with {}", name(at), name(instance)),
+        Command::Attack { .. }
+        | Command::Block { .. }
+        | Command::SplitDamage { .. }
+        | Command::FightOn => "went on with the attack".into(),
         _ => "acted".into(),
     }
 }
@@ -1451,5 +1463,6 @@ fn to_act(game: &Game) -> usize {
         .as_ref()
         .map(|c| c.player)
         .or(s.priority.as_ref().map(|p| p.player))
+        .or(super::fight::waits_for(s))
         .unwrap_or(s.active_player)
 }

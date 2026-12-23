@@ -20,6 +20,7 @@ import type {
 } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
+import { FightPanel } from "../table/fight";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
@@ -37,8 +38,8 @@ const conn: MatchConnection = tableConnection;
  * with a button for the next player. Online (Phase 8): "waiting for" with no
  * button. One state, so both modes behave the same.
  */
-export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "handover" | "waiting"; player: string; reason: "turn" | "choice" | "respond"; away: string | null; onReady?: () => void }) {
-  const why = reason === "choice" ? `${player} has a choice to make.` : reason === "respond" ? `${player} may respond.` : `It is ${player}'s turn.`;
+export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "handover" | "waiting"; player: string; reason: "turn" | "choice" | "respond" | "block"; away: string | null; onReady?: () => void }) {
+  const why = reason === "choice" ? `${player} has a choice to make.` : reason === "respond" ? `${player} may respond.` : reason === "block" ? `${player} is attacked and may block.` : `It is ${player}'s turn.`;
   return (
     <div className="table-handover" role="dialog" aria-modal="true" aria-label={mode === "handover" ? "Pass the device" : "Waiting"}>
       <h2>{mode === "handover" ? `Pass the device to ${player}` : `Waiting for ${player}`}</h2>
@@ -571,8 +572,8 @@ export function PlayTable({
   const selectedCard = view.zones.flatMap((z) => z.cards ?? []).find((c) => c.instance === selected) ?? null;
   // Hotseat: buttons follow the engine's list of what this player may do now.
   const can = view.actions;
-  const canNext = developer ? !view.priority && !view.choice : !!can?.nextPhase;
-  const canEnd = developer ? !view.priority && !view.choice : !!can?.endTurn;
+  const canNext = developer ? !view.priority && !view.choice && !view.fight : !!can?.nextPhase;
+  const canEnd = developer ? !view.priority && !view.choice && !view.fight : !!can?.endTurn;
   const nameOf = (p: number) => view.players[p]?.name || playerName(p);
   // The game's "pop-ups in the middle of the screen" setting: choices,
   // responding and the result show over the table instead of in the side panel.
@@ -598,6 +599,7 @@ export function PlayTable({
           </button>
         </div>
       )}
+      <FightPanel view={view} act={act} busy={busy} />
     </>
   );
   const restart = () =>
@@ -728,7 +730,7 @@ export function PlayTable({
         <WaitingScreen
           mode="handover"
           player={nameOf(table.toAct)}
-          reason={view.choice ? "choice" : view.priority ? "respond" : "turn"}
+          reason={view.choice ? "choice" : view.priority ? "respond" : view.fight?.step === "blockers" ? "block" : "turn"}
           away={table.toAct !== seat ? nameOf(seat) : null}
           onReady={() => {
             setSeat(table.toAct);

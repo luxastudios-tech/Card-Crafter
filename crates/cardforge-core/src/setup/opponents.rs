@@ -88,6 +88,8 @@ impl CardFilter {
 }
 
 /// What a creator goal asks for.
+// The condition goal holds a whole condition; opponents have few goals.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     rename_all = "camelCase",

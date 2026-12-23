@@ -4,6 +4,7 @@ import { api, onCardsChanged } from "../api/client";
 import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
 import { ALL_ELEMENTS, ANY_ELEMENT, colorlessName } from "../api/types";
 import { SOURCE_LABELS } from "./library";
+import { BoardFilterFields } from "./board";
 import { MemoryTestPick, nameOptions, useAbilityNames } from "./names";
 
 export interface Option {
@@ -104,8 +105,10 @@ export function Num({ label, value, onChange, min, max, disabled, step }: { labe
   );
 }
 
+const THIS_CARD: Option[] = [{ value: "this", label: "This card" }];
+
 /** Which cards: zone, owner, type, element, keyword, value and more. */
-export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean }) {
+export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true, subjects }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean; /** Cards that "where on the board" can compare with. */ subjects?: Option[] }) {
   const set = (patch: Partial<CardFilter>) => {
     const next: CardFilter = { ...value, ...patch };
     for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || (k === "excludeSelf" && next[k] === false)) delete next[k];
@@ -191,6 +194,7 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
         />
       </label>
       <MemoryTestPick value={value.memory} disabled={disabled} onChange={(memory) => set({ memory })} />
+      <BoardFilterFields value={value} snap={snap} disabled={disabled} subjects={subjects ?? (allowSelf && !inState ? THIS_CARD : [])} onChange={set} />
       {allowSelf && !inState && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
@@ -372,7 +376,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
     input = (
       <span className="stack tight">
         <span className="small muted">{label}: the number of cards (whose: relative to you)</span>
-        <CardFilterEditor value={o.$count ?? {}} snap={snap} disabled={disabled} onChange={($count) => onChange({ $count })} />
+        <CardFilterEditor value={o.$count ?? {}} snap={snap} disabled={disabled} subjects={scope.cardRefs} onChange={($count) => onChange({ $count })} />
       </span>
     );
   } else {
@@ -573,6 +577,10 @@ const CHOICE_LABELS: Record<string, string> = {
   "what.attack": "Attack",
   "what.block": "Block",
   "what.beBlocked": "Be blocked",
+  "trait.firstStrike": "deal combat damage first",
+  "trait.doubleStrike": "deal combat damage first and again with the others",
+  "trait.attacksAtOnce": "can attack on the turn they arrive",
+  "trait.staysUntapped": "stay untapped when they attack",
 };
 
 export function ParamForm({ effect, params, onChange, scope, disabled, skip = [] }: { effect: LibraryEffect; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; scope: ParamScope; disabled?: boolean; skip?: string[] }) {

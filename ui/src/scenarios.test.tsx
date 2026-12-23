@@ -159,6 +159,23 @@ describe("Scenarios screens", () => {
     expect(saved().states).toEqual({ weather: 1 });
   });
 
+  it("puts a card on a space of the board", async () => {
+    snap = { ...snap, rules: { ...snap.rules, board: { layout: "lanes", zone: field.id, columns: 2, rows: 1, names: ["North"] }, combat: { ...snap.rules.combat!, system: { attack: "a", health: "h", resource: health.id, taps: true, fightBack: true } as never } } };
+    snap.scenarios = [scenario({ ...blank, cards: [{ cardId: first.id, player: 0, zone: field.id, place: { column: 0, row: 0, side: 0 } }, { cardId: second.id, player: 0, zone: field.id }] })];
+    const user = userEvent.setup();
+    open("#/scenarios/sc-1");
+    const card = await screen.findByRole("button", { name: second.name });
+    await user.click(card);
+    const where = screen.getByLabelText("Stands on");
+    expect(within(where).getByRole("option", { name: "North" })).toBeDisabled();
+    await user.selectOptions(where, "Lane 2");
+    await user.click(screen.getByLabelText("Came into play this turn"));
+    expect(screen.getByRole("button", { name: second.name })).toHaveTextContent("Lane 2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.saveSetupItem).toHaveBeenCalled());
+    expect(saved().cards![1]).toEqual({ cardId: second.id, player: 0, zone: field.id, place: { column: 1, row: 0, side: 0 }, justArrived: true });
+  });
+
   it("asks before leaving with changes, and cleans up cards that are gone", async () => {
     const user = userEvent.setup();
     snap = { ...snap, scenarios: [scenario({ ...blank, cards: [{ cardId: "gone", zone: field.id }, { cardId: first.id, zone: field.id }] })] };
