@@ -28,7 +28,7 @@ interface Sent {
 
 const SWITCHES = new Set(["open_project", "close_project", "create_project", "create_project_from_addon", "restore_backup"]);
 /** Commands that leave the project itself alone, though their names read as if not. */
-const ELSEWHERE = new Set(["create_backup", "create_publisher_key", "restore_publisher_key", "rename_publisher", "remove_recent", "import_project", "duplicate_project", "save_test_replay", "delete_test_replay"]);
+const ELSEWHERE = new Set(["create_backup", "create_publisher_key", "restore_publisher_key", "rename_publisher", "remove_recent", "import_project", "duplicate_project", "save_test_replay", "delete_test_replay", "add_match_note"]);
 const NOTES = new Set(["save_studio_document", "save_card_notes", "set_card_status", "save_card_board", "note_card_state", "note_deck_version", "create_checkpoint", "rename_checkpoint", "delete_checkpoint"]);
 const CHANGES = /^(save|create|delete|remove|rename|duplicate|import|restore|set|trash|empty|bulk|apply|add|update|install|publish_template|reorder|promote|accept|adopt|note|find_replace|generator_(create|undo|clear|save|delete|import))(_|$)/;
 

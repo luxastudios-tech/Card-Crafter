@@ -117,4 +117,38 @@ describe("Homebrew Player", () => {
     const decks = (await invoke("list_decks", {})).ok;
     assert.ok(decks.some((d) => d.name === "My deck" && !d.premade), "the player's deck survives the update");
   });
+
+  it("has a Report button in a tester version, which writes the match to a file", async () => {
+    // The standalone copy itself was updated too, as a new download would be.
+    const bundle = process.env.CARDFORGE_PLAYER_BUNDLE_DIR;
+    fs.rmSync(path.join(bundle, "five-realms-1.0.0.cfgame"));
+    fs.copyFileSync(path.join(games(), "next", "five-realms-1.1.0.cfgame"), path.join(bundle, "five-realms-1.1.0.cfgame"));
+    await browser.refresh();
+    await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
+    const report = await $("button=Report");
+    await report.waitForDisplayed();
+    const premade = (await invoke("list_decks", {})).ok.filter((d) => d.premade);
+    const label = (d) => `${d.name} (${d.cards.reduce((n, c) => n + c.count, 0)} cards)`;
+    await (await $('select[aria-label="Player 1 deck"]')).selectByVisibleText(label(premade[0]));
+    await (await $('select[aria-label="Player 2 deck"]')).selectByVisibleText(label(premade[1]));
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await press(await $("button=Start match"));
+    await (await side(1)).waitForDisplayed();
+    await press(report);
+    const dialog = await $('[role="dialog"][aria-label="Report to the creator"]');
+    await dialog.waitForDisplayed();
+    await (await dialog.$("textarea")).setValue("The golem did nothing.");
+    await (await dialog.$("label*=Add a replay of this match")).waitForDisplayed();
+    await snap("player-report");
+    // The file picker is the system's own; the command behind Save writes the file.
+    const dest = path.join(games(), "first.cfreport");
+    const out = await invoke("write_tester_report", { tester: "Kim", note: "The golem did nothing.", withMatch: true, dest });
+    assert.equal(out.ok, dest, JSON.stringify(out.err));
+    const file = JSON.parse(fs.readFileSync(dest, "utf8"));
+    assert.equal(file.gameVersion, "1.1.0");
+    assert.equal(file.match.record.setup.decks.length, 2);
+    const card = file.match.record.setup.decks[0][0];
+    assert.equal(file.match.items[card][0], "card", "cards are named by their published key");
+    await press(await dialog.$("button=Cancel"));
+  });
 });

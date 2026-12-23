@@ -83,6 +83,7 @@ fn every_library_ability_saves_and_plays() {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                board: None,
             },
         )
         .unwrap();

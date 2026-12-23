@@ -32,6 +32,7 @@ impl Fixture {
 fn demo_setup(seed: u64, a: usize, b: usize) -> MatchSetup {
     let decks = demo::decks();
     MatchSetup {
+        board: None,
         format: None,
         secondary: vec![],
         seed,
@@ -618,6 +619,7 @@ fn it_judges_a_gamble_on_its_average() {
             })
             .collect();
         let setup = MatchSetup {
+            board: None,
             format: None,
             secondary: vec![],
             seed,
@@ -695,6 +697,7 @@ fn it_learns_a_game_unlike_the_demo() {
         deck.extend([gem.clone(), thief.clone(), dud.clone()]);
     }
     let setup = MatchSetup {
+        board: None,
         format: None,
         secondary: vec![],
         seed: 4,
@@ -757,6 +760,7 @@ fn three_computer_players_finish_a_points_race() {
         deck.extend([gem.clone(), dud.clone()]);
     }
     let setup = MatchSetup {
+        board: None,
         format: None,
         secondary: vec![],
         seed: 9,
@@ -817,6 +821,7 @@ fn it_targets_the_leading_opponent() {
         d
     };
     let setup = MatchSetup {
+        board: None,
         format: None,
         secondary: vec![],
         seed: 3,

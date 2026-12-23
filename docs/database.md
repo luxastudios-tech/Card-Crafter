@@ -176,6 +176,14 @@ checkpoint_states(id, data JSON)
 
 A named moment of the card library. `checkpoint_states` stores what a card was once (its id is the SHA-256 of the data), so a second checkpoint only adds the cards that changed; states no checkpoint uses go away with the last one that did. `card_id` is not a foreign key, so a card deleted for good can still be put back. Written and compared by `setup::checkpoints`; never part of card files, rule sets, addons or published games. Full DDL: [`0016_checkpoints.sql`](../crates/cardforge-core/migrations/0016_checkpoints.sql).
 
+## Schema version 17 (scenarios)
+
+```
+scenarios(id, name UNIQUE NOCASE, sort_order, is_demo, data JSON, created_at, updated_at)
+```
+
+The same shape as the other setup tables; `data` is `setup::scenario::ScenarioData`: the turn, each player's amounts and deck, and the placed cards. Full DDL: [`0017_scenarios.sql`](../crates/cardforge-core/migrations/0017_scenarios.sql).
+
 ## Conventions for later phases
 
 Matches and other later features get their own migrations in the phase that needs them. Every table follows these rules:

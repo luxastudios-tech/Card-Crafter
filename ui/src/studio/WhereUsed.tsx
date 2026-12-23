@@ -30,6 +30,7 @@ function linkFor(u: UsePlace): string {
   if (u.kind === "pack" || u.name === "Card packs") return "/packs";
   if (u.name === "Front end") return "/front-end";
   if (u.kind === "setup" && u.detail === "computer opponent") return `/opponents/${u.id}`;
+  if (u.kind === "setup" && u.detail === "scenario") return `/scenarios/${u.id}`;
   if (u.kind === "setup" && u.detail === "template") return `/templates/${u.id}`;
   if (u.kind === "setup" && SECTIONS[u.detail]) return `/setup?tab=${SECTIONS[u.detail]}&item=${u.id}`;
   return "/setup?tab=rules";
