@@ -3,6 +3,7 @@
 // settings and extra table looks). The canvas is the real screen renderer;
 // handles on top move and resize the selected block. Saves `rules.frontEnd`
 // (only that part of the rules).
+import { applyStyle, StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
@@ -211,7 +212,9 @@ export function FrontEndStudio() {
 
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   const shown = drag ?? doc;
-  const shownScreen = shown.screens?.find((s) => s.id === screen?.id);
+  // As drawn, with the colors and fonts of the game's style filled in.
+  const styled = applyStyle(shown, snap?.rules.style);
+  const shownScreen = styled.screens?.find((s) => s.id === screen?.id);
   const gameName = project.summary.name;
   const designHost: FrontHost = { gameName, snap, cards: cardMap, profile: previewProfile, ownership, run: () => {}, designing: true };
 
@@ -563,8 +566,8 @@ export function FrontEndStudio() {
           </aside>
           <div className="front-canvas">
             {screen && shownScreen ? (
-              <FrontRoot front={shown}>
-                <ScreenView screen={shownScreen} front={shown} host={designHost} overlay={handles} />
+              <FrontRoot front={styled}>
+                <ScreenView screen={shownScreen} front={styled} host={designHost} overlay={handles} />
               </FrontRoot>
             ) : (
               <div className="panel stack">
@@ -614,8 +617,8 @@ export function FrontEndStudio() {
             Logo
             <ImageSelect label="Logo" kind="artwork" value={t.logoAssetId ?? null} images={images} emptyLabel="None (show the game's name)" onChange={(id) => set({ logoAssetId: id ?? undefined })} />
           </label>
-          <FontSelect label="Font" value={t.fontAssetId} assets={assets} onChange={(fontAssetId) => set({ fontAssetId })} />
-          <FontSelect label="Heading font" value={t.headingFontAssetId} assets={assets} onChange={(headingFontAssetId) => set({ headingFontAssetId })} />
+          <FontSelect label="Font" value={t.fontAssetId} named={t.namedFont} assets={assets} onChange={(fontAssetId, namedFont) => set({ fontAssetId, namedFont })} />
+          <FontSelect label="Heading font" value={t.headingFontAssetId} named={t.namedHeadingFont} assets={assets} onChange={(headingFontAssetId, namedHeadingFont) => set({ headingFontAssetId, namedHeadingFont })} />
           <label>
             Installed font name (used when no font file is chosen)
             <input aria-label="Installed font name" maxLength={60} value={t.fontFamily ?? ""} onChange={(e) => set({ fontFamily: e.target.value || undefined })} />
@@ -624,10 +627,10 @@ export function FrontEndStudio() {
         </section>
         <section className="panel stack" aria-label="Theme preview">
           <h3>Preview</h3>
-          <FrontRoot front={doc}>
+          <FrontRoot front={styled}>
             <ScreenView
-              screen={screen ?? { id: "sample", name: "Sample", blocks: [newBlock("title", { id: "s", name: "s" }, doc), { ...newBlock("menu", { id: "s", name: "s" }, doc), id: "menu" }] }}
-              front={doc}
+              screen={shownScreen ?? { id: "sample", name: "Sample", blocks: [newBlock("title", { id: "s", name: "s" }, doc), { ...newBlock("menu", { id: "s", name: "s" }, doc), id: "menu" }] }}
+              front={styled}
               host={designHost}
             />
           </FrontRoot>
@@ -824,6 +827,7 @@ export function FrontEndStudio() {
   }
 
   return (
+    <StyleContext.Provider value={snap.rules.style}>
     <div className="stack front-studio">
       <PageHeader
         title="Front End"
@@ -887,6 +891,7 @@ export function FrontEndStudio() {
         />
       )}
     </div>
+    </StyleContext.Provider>
   );
 }
 

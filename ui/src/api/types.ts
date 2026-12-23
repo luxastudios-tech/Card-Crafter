@@ -113,6 +113,8 @@ export interface Asset {
   importedAt: string;
   /** Who made it; missing until the creator writes it down. */
   credit?: AssetCredit;
+  /** Set on a picture touched up in the app: the picture it was made from, and how. */
+  edited?: { from: string; edits: unknown };
 }
 
 /** Who made an asset, where it came from and how it may be used. */
@@ -878,6 +880,53 @@ export interface GameRules {
   states?: MatchStateDef[];
   /** Rows of cards for sale that refill from a common deck. */
   markets?: MarketDef[];
+  /** The game's named colors and fonts. Missing: none. */
+  style?: StylePalette;
+  /** What the creator changed in the rulebook. Missing: nothing. */
+  rulebook?: Rulebook;
+}
+
+/** The game's rulebook. What is missing here is written from the rules. */
+export interface Rulebook {
+  title?: string;
+  intro?: string;
+  sections?: RulebookSection[];
+  look?: RulebookLook;
+}
+export interface RulebookSection {
+  id: string;
+  /** The section the app writes; missing: the creator's own section. */
+  part?: string;
+  title?: string;
+  text?: string;
+  /** A mark of the written text `text` started from. */
+  basis?: string;
+  hidden?: boolean;
+}
+export interface RulebookLook {
+  paper?: "letter" | "a4" | "halfLetter" | "a5";
+  columns?: number;
+  accent?: string;
+  namedFont?: string;
+  namedHeadingFont?: string;
+  coverAssetId?: string;
+  sampleCardId?: string;
+}
+
+/**
+ * Colors and fonts named once. A color setting of a template, the table or
+ * the front end follows one when it reads `#rrggbb@id`, and a font when
+ * `namedFont` holds its id.
+ */
+export interface StylePalette {
+  colors?: { id: string; name: string; color: string }[];
+  fonts?: NamedFont[];
+}
+export interface NamedFont {
+  id: string;
+  name: string;
+  assetId?: string;
+  family: "sans" | "serif" | "mono";
 }
 
 /** A way to play the game with some rules of its own. A part left out follows the game's rules, also when those change. */
@@ -944,7 +993,10 @@ export interface FrontTheme {
   panelBorderColor?: string;
   fontFamily?: string;
   fontAssetId?: string;
+  /** A font of the game's style, used instead. */
+  namedFont?: string;
   headingFontAssetId?: string;
+  namedHeadingFont?: string;
   logoAssetId?: string;
   button?: ButtonStyle;
 }
@@ -1338,6 +1390,8 @@ export interface TableTheme {
   fontFamily?: string;
   /** A font file from the project's assets, used before `fontFamily`. */
   fontAssetId?: string;
+  /** A font of the game's style, used instead. */
+  namedFont?: string;
   /** The turn bar behind its text. */
   barColor?: string;
   /** Buttons on the table (Next phase, End turn, Pass). */
@@ -1595,6 +1649,8 @@ export type Align = "start" | "center" | "end";
 export interface FontStyle {
   assetId: string | null;
   family: "sans" | "serif" | "mono";
+  /** A font of the game's style, used instead of the two above. */
+  namedFont?: string;
   size: number;
   weight: number;
   italic: boolean;
@@ -1606,6 +1662,8 @@ export interface FontStyle {
   minSize: number;
   uppercase: boolean;
   letterSpacing: number;
+  /** Degrees of a circle the lines follow: up in the middle, or down when negative. */
+  curve?: number;
   outline: Paint | null;
   outlineWidth: number;
   shadow: Shadow | null;
@@ -1680,7 +1738,26 @@ export interface Component {
   rarityIcon?: boolean;
   /** Symbols: how the number is repeated; missing = defaults. */
   symbols?: SymbolStyle;
+  /** Text and keywords: the box takes the height of its text, and others make room. */
+  grow?: Grow;
+  /** Image: pixels over which the picture fades out at its edges. */
+  softEdge?: number;
+  /** How it mixes with what is drawn below it (CSS names). */
+  blend?: BlendMode;
 }
+
+export type BlendMode = "multiply" | "screen" | "overlay" | "darken" | "lighten" | "hard-light" | "soft-light" | "color-dodge" | "color-burn" | "color" | "luminosity";
+
+/** How a text box follows the height of its text. */
+export interface Grow {
+  direction: "down" | "up";
+  /** The box is never lower or higher than this. */
+  min: number;
+  max: number;
+  others?: { id: string; how: GrowHow }[];
+}
+/** Move out of the way; give up the room; or follow with the far edge (a panel behind the text). */
+export type GrowHow = "move" | "shrink" | "stretch";
 
 /** How a number is drawn as repeated symbols. */
 export interface SymbolStyle {

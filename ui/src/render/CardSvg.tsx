@@ -25,7 +25,9 @@ import {
   type CardLike,
   type RenderContext,
 } from "./resolve";
-import { layoutInBox } from "./componentLayout";
+import { applyStyle } from "./gameStyle";
+import { CurvedText, CurvePaths } from "./curvedText";
+import { arcOf, layoutInBox, selfArrange } from "./componentLayout";
 import { ICON_GAP, ICON_SIZE, type Line, type Measure, measureText } from "./textLayout";
 
 export interface CardSvgProps {
@@ -48,12 +50,15 @@ export interface CardSvgProps {
   onDoubleClick?: (e: React.MouseEvent<SVGSVGElement>) => void;
   /** A foil shine over the card (the copy a player owns). */
   foil?: FoilKind | null;
+  /** Leave growing boxes at the size they were drawn (designer). */
+  asDesigned?: boolean;
 }
 
-export function CardSvg({ template, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick, foil }: CardSvgProps) {
+export function CardSvg({ template: designed, card, ctx, width, className, title, children, showHidden, measure = measureText, styleText, svgRef, onPointerDown, onDoubleClick, foil, asDesigned }: CardSvgProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   useFontsLoaded();
-  useEffect(() => ensureFonts(fontAssets(template, card)), [template, card]);
+  const template = asDesigned ? applyStyle(designed, ctx.snap.rules?.style) : selfArrange(designed, card, ctx.snap, measure);
+  useEffect(() => ensureFonts(fontAssets(applyStyle(designed, ctx.snap.rules?.style), card)), [designed, card, ctx.snap.rules?.style]);
   const bgColors = paintColors(template.background, card, ctx.snap);
   const bg = bgColors.length > 1 ? `url(#bg-${uid})` : (bgColors[0] ?? null);
   return (
@@ -176,6 +181,7 @@ function ComponentView({ c, card, ctx, uid, measure, tagSeparator, dim }: ViewPr
       data-component={c.id}
       opacity={dim ? c.opacity * 0.35 : c.opacity}
       transform={c.rotation ? `rotate(${c.rotation} ${cx} ${cy})` : undefined}
+      style={c.blend ? { mixBlendMode: c.blend } : undefined}
     >
       <defs>
         {fillColors.length > 1 && <MultiGradient id={ids.grad} colors={fillColors} angle={angle} sharp={sharp} />}
@@ -247,7 +253,8 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   const outline = f.outline && f.outlineWidth > 0 ? resolvePaint(f.outline, card, ctx.snap) : null;
   const shadowColor = f.shadow ? resolvePaint(f.shadow.color, card, ctx.snap) : null;
   const shadowId = `ts-${uid}-${c.id}`;
-  const total = lay.lines.length * lay.lineHeight;
+  const arc = arcOf(c);
+  const total = lay.lines.length * lay.lineHeight + (arc?.sag ?? 0);
   const top = c.y + pad + (f.valign === "center" ? (h - total) / 2 : f.valign === "end" ? h - total : 0);
   const anchor = f.align === "center" ? "middle" : f.align === "end" ? "end" : "start";
   const x = f.align === "center" ? c.x + c.w / 2 : f.align === "end" ? c.x + c.w - pad : c.x + pad;
@@ -304,6 +311,7 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
         <ShadowFilter id={shadowId} shadow={f.shadow} color={shadowColor} />
       </defs>
     )}
+    {arc && <CurvePaths arc={arc} c={c} lay={lay} id={`arc-${uid}-${c.id}`} baseline={lineBaseline(0)} />}
     <text
       filter={f.shadow && shadowColor ? `url(#${shadowId})` : undefined}
       stroke={outline ?? undefined}
@@ -319,7 +327,10 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
       textAnchor={anchor}
       xmlSpace="preserve"
     >
-      {lay.lines.map((line, i) => {
+      {arc ? (
+        <CurvedText c={c} lay={lay} id={`arc-${uid}-${c.id}`} segment={segmentSpan} />
+      ) : (
+        lay.lines.map((line, i) => {
         const baseline = lineBaseline(i);
         if (!line.segments.some((sg) => sg.icon)) {
           return (
@@ -336,9 +347,10 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
             {line.segments.map((sg, j) => (sg.icon ? null : segmentSpan(sg, j, line.segments[j - 1]?.icon ? start + line.offsets[j] : undefined)))}
           </tspan>
         );
-      })}
+      })
+      )}
     </text>
-    {icons}
+    {arc ? null : icons}
     </>
   );
 }
@@ -348,6 +360,8 @@ function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: 
   if (!asset) return null;
   const crop = card.layout?.[c.id]?.crop ?? c.crop;
   const clip = `img-${uid}-${c.id}`;
+  // At most to the middle, so something of the picture always shows.
+  const soft = c.shape === "custom" && !c.shapeAssetId ? 0 : Math.min(c.softEdge ?? 0, c.w * 0.4, c.h * 0.4);
   const zw = c.w * crop.zoom;
   const zh = c.h * crop.zoom;
   const x = c.x - (zw - c.w) * crop.x;
@@ -356,7 +370,23 @@ function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: 
   const par = c.fit === "stretch" ? "none" : `${align} ${c.fit === "cover" ? "slice" : "meet"}`;
   return (
     <>
-      {c.shape !== "custom" && (
+      {soft > 0 && (
+        <defs>
+          <filter id={`${clip}-blur`} filterUnits="userSpaceOnUse" x={c.x - soft} y={c.y - soft} width={c.w + soft * 2} height={c.h + soft * 2}>
+            <feGaussianBlur stdDeviation={soft / 2.5} />
+          </filter>
+          <mask id={`${clip}-soft`} maskUnits="userSpaceOnUse" x={c.x} y={c.y} width={c.w} height={c.h} style={{ maskType: "alpha" }}>
+            <g filter={`url(#${clip}-blur)`}>
+              {c.shape === "custom" ? (
+                <image href={ctx.assetHref(c.shapeAssetId!)} x={c.x + soft} y={c.y + soft} width={c.w - soft * 2} height={c.h - soft * 2} preserveAspectRatio="xMidYMid meet" />
+              ) : (
+                <ShapeOutline shape={c.shape} x={c.x + soft} y={c.y + soft} w={c.w - soft * 2} h={c.h - soft * 2} radius={Math.max(0, c.radius - soft)} fill="#ffffff" />
+              )}
+            </g>
+          </mask>
+        </defs>
+      )}
+      {c.shape !== "custom" && !soft && (
         <clipPath id={clip}>
           <ShapeOutline shape={c.shape} x={c.x} y={c.y} w={c.w} h={c.h} radius={c.radius} />
         </clipPath>
@@ -368,8 +398,8 @@ function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: 
         width={zw}
         height={zh}
         preserveAspectRatio={par}
-        clipPath={c.shape !== "custom" ? `url(#${clip})` : undefined}
-        mask={c.shape === "custom" && c.shapeAssetId ? `url(#m-${uid}-${c.id})` : undefined}
+        clipPath={c.shape !== "custom" && !soft ? `url(#${clip})` : undefined}
+        mask={soft ? `url(#${clip}-soft)` : c.shape === "custom" && c.shapeAssetId ? `url(#m-${uid}-${c.id})` : undefined}
       />
     </>
   );

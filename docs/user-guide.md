@@ -473,6 +473,14 @@ Every component can take any shape, a fill of up to 5 colors (blended or split i
 
 **Sizes**: standard (750 × 1050), tarot, mini, square, landscape, or any custom size. Fonts are the built-in families or any font you upload.
 
+**Self-arranging text.** Tick **Grow with its text** on a text layer and its box takes the height of each card's text, between the lowest and highest you allow. Homebrew suggests what makes room: the panel behind it stretches, the type line moves, the picture gives up the space. Change any of them in the list. Tick **As on this card** above the canvas to see the result for the preview card; untick it to move and resize the layers again.
+
+**Curves, soft edges and blending.** **Curve** bends a text layer up or down along a circle (inline icons are left out of curved text). **Soft edge** fades a picture out at its edges. **Blend** mixes a layer with what lies below it, such as a paper texture set to Multiply.
+
+### A style for your game
+
+Name colors and fonts once under **Game setup → Style**, such as "Gold" or "Titles". They then appear next to every color and font in the template designer, the table designer and the front end, and changing one there changes it everywhere, on published templates too. The Style tab lists the colors your game uses most, so you can name them with a click. In a template with no layer selected, **Connect matching colors** makes existing colors follow the style without changing how they look.
+
 ### Versions
 
 - **Save draft** keeps your working copy. Cards never see a draft.
@@ -497,8 +505,19 @@ In the editor you can also:
 - use the **Designer** tab to pick a different **Template** for this one card;
 - **Adjust this card** to hide a layer, change a text size or move the picture crop for this card only;
 - **Save as PNG** to export the card as an image;
+- **Touch up…** next to a picture field to edit the picture (see below);
 - **Duplicate** the card;
 - use the **Effects** tab to choose this card's animations.
+
+### Touching up a picture
+
+**Touch up…** next to a card's picture, or on any picture in the Assets panel, opens a small picture editor:
+
+- **Crop** by dragging the frame, free or in a fixed shape, such as the picture window of one of your templates. **Turn**, **flip** and **straighten** the picture.
+- **Brightness**, **contrast** and **color**.
+- **Remove a plain background**, such as a white page behind a drawing. Raise **How much** until it is gone, or pick the color yourself. It works for one plain color; it cannot cut a figure out of a scene.
+
+Saving makes a **new picture** and keeps the original file. In the Assets panel you can switch every card that shows the old picture to the new one at the same time. Opening a touched-up picture again starts from the original with your earlier changes, so nothing is lost by editing twice.
 
 ### Your own notes, and where a card is used
 
@@ -595,6 +614,16 @@ A card fills one slot at most. When it fits several, the planner puts it where i
 - Artwork and abilities are shown but can not be typed: click one to open the card.
 
 Nothing is saved until you choose **Save changes** (Ctrl+S). Changed cells are tinted. A cell that can not be saved turns red and says why; its card waits while the others save. Undo (Ctrl+Z) takes back changes you have not saved. Unsaved cells stay while you look at other screens, until Homebrew closes. If a card changed in another window in the meantime, only a cell that both changed asks you to look again.
+
+### Importing artwork for many cards
+
+**Import artwork…** in the card library takes a whole folder of pictures and matches them to your cards by file name: `Ember Scout.png`, `ember_scout_v2.jpg` and `012 - Ember Scout final.webp` all find Ember Scout. Add `(back)` for the back of a double-sided card.
+
+Every match is listed before anything changes. Names that are only similar are shown but not ticked; type another card's name next to a picture to change where it goes. **Leave cards that already have a picture** fills only the empty ones. After applying, **Undo** puts the earlier pictures back.
+
+### A card gallery to share
+
+**Export… → save a card gallery** writes a folder with a web page of your cards: search, filters by type, element, rarity and set, and a large view of each card with its text and artist. Open `index.html` in any browser, without the internet, or put the folder on a website. Homebrew uploads nothing.
 
 ### Importing and exporting cards
 
@@ -780,6 +809,7 @@ In games with a leader rule, click **★** next to a card in the collection to m
 
 - **Export** saves the deck as a `.cfdeck` file. **Import deck** (top of the Deck Builder) adds it back as a new deck. A file from your published game in Homebrew Player imports here too, and a deck you export here imports into the published game, because cards are matched by their key in the game, not just by name. Cards with no match are listed and left out.
 - **Print sheets** saves every card of the deck at its real size on US Letter or A4 pages, as PNG images in a folder you pick, with a small gap between cards (2 mm by default) for cutting them out. Print them at **actual size** (100%), not "fit to page". Choose **Low-ink playtest slips** under **Print as** for plain black text cards to slide into sleeves. Homebrew remembers what you printed: new and changed cards are marked, and **Only new and changed cards** prints just those next time.
+- **Print-shop files** (under **Print as** in Print sheets) are for a print shop or careful printing at home: a PDF of sheets with **bleed**, **cut marks** and a page of matching **backs** behind every page of fronts; a PDF with one card per page; or a picture per card for card printing websites. Print the deck or one of every card. If the backs do not line up, change the edge your printer turns the paper on.
 - **Tabletop Simulator** saves the deck for that program: card sheets, a card back and a `.json` file. Save into its `Saved Objects` folder (`Documents\My Games\Tabletop Simulator\Saves\Saved Objects`), then pick the deck in the game under Objects, Saved Objects. Before playing online, upload the pictures with the game's Cloud Manager and save the deck again, or other players will not see them.
 
 Players have the same Export, Import deck and Print sheets buttons on the Decks screen of a published game.
@@ -1022,6 +1052,10 @@ A published game contains only the published parts: draft templates, trashed car
 **What a signature does and does not do.** It proves who made the file and that nobody changed it. It does not hide the contents: someone determined can still look at the card data and art inside.
 
 More detail: [publishing.md](publishing.md).
+
+### A rulebook to print
+
+**Rulebook** (under Share) writes your game's rulebook from its settings and keeps it up to date: how to win, building a deck, setting up, the turn, combat, kinds of cards, keywords and more. Rename, hide, move or rewrite any section, add your own, pick a color, fonts, paper size (also booklet pages) and a card whose parts are explained. Your own text is never replaced; a section is marked **Rules changed** when the game has moved on since you wrote it. Print it, save it as a PDF from the print window, or save it as a web page or text. Details: [game-setup.md](game-setup.md#rulebook).
 
 ---
 

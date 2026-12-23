@@ -488,6 +488,61 @@ pub fn import_bytes(
     out
 }
 
+/// Save a picture edited in the app as a new asset. The picture it was made
+/// from stays as it is; the new one remembers it and the edits, and keeps its
+/// credit. When the result is identical to a file already in the project,
+/// that one is returned.
+pub fn save_edited(
+    project: &Project,
+    from: &str,
+    file_name: &str,
+    data_base64: &str,
+    edits: serde_json::Value,
+) -> CoreResult<Asset> {
+    use base64::Engine;
+    let source = get(project, from)?;
+    if !source.mime.starts_with("image/") {
+        return Err(CoreError::Validation(format!(
+            "{} is not a picture",
+            source.original_filename
+        )));
+    }
+    let raw = data_base64
+        .split_once("base64,")
+        .map(|(_, d)| d)
+        .unwrap_or(data_base64);
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(raw.trim())
+        .map_err(|e| CoreError::Validation(format!("the picture data is not readable: {e}")))?;
+    let mut asset = match import_bytes(
+        project,
+        file_name,
+        &bytes,
+        source.kind,
+        ImportOptions::default(),
+    )? {
+        ImportOutcome::Duplicate { existing } => return Ok(existing),
+        ImportOutcome::Imported { asset } => asset,
+    };
+    asset.edited = Some(AssetEdit {
+        from: from.into(),
+        edits,
+    });
+    asset.credit = source.credit;
+    project.db().with_transaction(|tx| {
+        tx.execute(
+            "UPDATE assets SET credit = ?2, edited = ?3 WHERE id = ?1",
+            params![
+                asset.id,
+                AssetCredit::to_column(asset.credit.as_ref())?,
+                serde_json::json!(asset.edited).to_string()
+            ],
+        )?;
+        Ok(())
+    })?;
+    Ok(asset)
+}
+
 fn normalized_file_name(original: &str, t: FileType) -> String {
     let stem = Path::new(original)
         .file_stem()

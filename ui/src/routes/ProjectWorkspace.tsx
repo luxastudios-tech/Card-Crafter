@@ -1,3 +1,4 @@
+import { ArtworkEditor } from "../components/ArtworkEditor";
 import { CreditsDialog, creditLine } from "../components/CreditsDialog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -133,6 +134,7 @@ function DetailsPanel() {
 function AssetsPanel() {
   const { project } = useApp();
   const [crediting, setCrediting] = useState(false);
+  const [editing, setEditing] = useState<Asset | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [kind, setKind] = useState<AssetKind>("artwork");
   const [onConflict, setOnConflict] = useState<"rename" | "cancel">("rename");
@@ -289,13 +291,33 @@ function AssetsPanel() {
                 {a.credit && <div className="muted">{creditLine(a.credit) || a.credit.source}</div>}
               </div>
               {!readOnly && (
-                <button className="link danger-text" onClick={() => setRemoving(a)}>
-                  Remove
-                </button>
+                <div className="row">
+                  {a.mime.startsWith("image/") && (
+                    <button className="link nowrap" aria-label={`Touch up ${a.originalFilename}`} onClick={() => setEditing(a)}>
+                      Touch up…
+                    </button>
+                  )}
+                  <button className="link danger-text" onClick={() => setRemoving(a)}>
+                    Remove
+                  </button>
+                </div>
               )}
             </li>
           ))}
         </ul>
+      )}
+      {editing && (
+        <ArtworkEditor
+          asset={editing}
+          assets={assets}
+          offerSwitch
+          onClose={() => setEditing(null)}
+          onSaved={(r) => {
+            setEditing(null);
+            setResults([`Saved as ${r.asset.relativePath}.${r.switched ? ` ${r.switched} card${r.switched === 1 ? " uses" : "s use"} it now.` : ""}`]);
+            void load();
+          }}
+        />
       )}
       {crediting && <CreditsDialog assets={assets} readOnly={readOnly} onClose={() => setCrediting(false)} onChanged={load} />}
       {removing && (

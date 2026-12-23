@@ -142,3 +142,7 @@ Only looks can differ. Values for other field kinds are dropped on save, and the
 ## The table view
 
 `setup::grid` turns the cards of one type into rows of text and saves changed cells. It writes and reads cells with the same code as CSV export and spreadsheet import (`csv_value`, `read_cell`), so a cell means the same in the table, in a file and on the clipboard. A change carries what the cell said when it was typed; if the card says something else by now, that cell is refused instead of written over, while changes to other fields of the same card go together. Checking runs the real save in a transaction and takes it back. Each card saves on its own savepoint: one bad card never holds up the rest.
+
+## Card gallery
+
+**Export… → save a card gallery** (`ui/src/gallery/`) writes `<title> gallery/index.html` and one JPEG per card side into a folder that does not exist yet. The page holds its styles, script and card list itself, loads nothing from the internet (a content security policy forbids it) and only ever inserts card text as text. Card values can be left out.
