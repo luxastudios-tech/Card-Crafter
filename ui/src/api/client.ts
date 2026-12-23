@@ -1,8 +1,12 @@
 // The only module that talks to the Rust side. Components import `api`,
 // which makes the whole UI testable with a mocked client.
 
+import type { Current, RunStep, TestedRun } from "../runs/types";
+import type { Journey, Step, Tested } from "../campaigns/types";
 import { invoke } from "@tauri-apps/api/core";
-import type { CraftAction, CraftOutcome } from "../progression/types";
+import type { ProgressView } from "../progression/goalTypes";
+import type { CardChanges, CraftAction, CraftOutcome } from "../progression/types";
+import { tellOthers } from "../studio/windows";
 import type {
   GenBatch,
   GenCreateReport,
@@ -119,7 +123,12 @@ const CHANGES_CARDS = new Set([
   "delete_cards_forever",
   "empty_card_trash",
   "import_cards",
+  "apply_artwork",
+  "set_card_images",
   "find_replace_cards",
+  "save_card_grid",
+  "restore_card_state",
+  "restore_checkpoint_cards",
   "import_card_sheet",
   "apply_template_version",
   "create_project",
@@ -149,10 +158,34 @@ export function cardsChanged(): void {
   for (const fn of [...cardListeners]) fn();
 }
 
+// Commands that leave the cards alone but can change how a match plays out.
+const CHANGES_RULES = new Set([
+  "save_setup_item",
+  "delete_setup_item",
+  "reorder_setup_items",
+  "save_rules",
+  "promote_demo_content",
+  "generator_create",
+  "generator_undo_batch",
+  "accept_effect_versions",
+  "copy_effect_into_project",
+]);
+
+const gameListeners = new Set<() => void>();
+/** Runs `fn` whenever the cards, setup or rules may have changed. Returns an unsubscribe function. */
+export function onGameChanged(fn: () => void): () => void {
+  gameListeners.add(fn);
+  return () => {
+    gameListeners.delete(fn);
+  };
+}
+
 /** Runs one command of the Rust side. Feature modules (such as `looks.ts`) build their own calls on it. */
 export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
+  if (CHANGES_CARDS.has(cmd) || CHANGES_RULES.has(cmd)) for (const fn of [...gameListeners]) fn();
+  tellOthers(cmd, args);
   return result;
 };
 
@@ -218,9 +251,18 @@ export const api = {
   duplicateDeck: (id: string) => call<Deck>("duplicate_deck", { id }),
   deleteDeck: (id: string, confirmed: boolean) => call<void>("delete_deck", { id, confirmed }),
   checkDeck: (id: string) => call<DeckReport>("check_deck", { id }),
-  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null }),
+  checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind, formatId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null, formatId: formatId ?? null }),
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
+  sampleProgress: () => call<ProgressView>("sample_progress"),
+  testCampaign: (id: string, journey: Journey, step: Step | null) => call<Tested>("test_campaign", { id, journey, step }),
+  testCampaignBattle: (id: string, journey: Journey, stop: string, deckId: string | null) => call<{ journey: Journey; table: BenchView }>("test_campaign_battle", { id, journey, stop, deckId }),
+  testRun: (id: string, run: Current | null, step: RunStep | null, wins = 0) => call<TestedRun>("test_run", { id, run, step, wins }),
+  testRunFight: (id: string, run: Current) => call<{ run: Current; table: BenchView }>("test_run_fight", { id, run }),
+  testRunWin: (id: string, run: Current) => call<TestedRun>("test_run_win", { id, run }),
+  testRunFought: (id: string, run: Current) => call<TestedRun>("test_run_fought", { id, run }),
+  testCampaignFought: (id: string, journey: Journey) => call<Tested>("test_campaign_fought", { id, journey }),
+  changesSincePublish: () => call<CardChanges | null>("changes_since_publish"),
   testCraft: (collection: TestCollection, action: CraftAction) => call<CraftOutcome>("test_craft", { collection, action }),
   testLimitedStart: (mode: LimitedMode) => call<LimitedTest>("test_limited_start", { mode, seed: null }),
   testLimitedView: (event: unknown) => call<LimitedTest>("test_limited_view", { event }),

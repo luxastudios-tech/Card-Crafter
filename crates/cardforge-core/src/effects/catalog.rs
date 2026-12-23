@@ -300,6 +300,10 @@ fn build() -> Vec<EffectInfo> {
             p("unlessKeyword", "Can't be blocked: except by cards with this keyword (none: by nothing)", Keyword),
             duration(),
         ]),
+        e("cardforge.combat-trait", "Fights differently", "Target cards deal combat damage first, or first and again with the others, can attack on the turn they arrive, or stay untapped when they attack, for a duration. For games that use the combat system.", Targets::Cards, true, vec![
+            p("trait", "They", Choice).def(json!("firstStrike")).opts(&["firstStrike", "doubleStrike", "attacksAtOnce", "staysUntapped"]),
+            duration(),
+        ]),
         e("cardforge.trample", "Excess damage goes through", "While it lasts, damage target cards deal past lethal to a card also hits that card's controller (lowering this resource), as trample does. Damage to a card counts as lethal at the value the game's state checks destroy it at (0 by default).", Targets::Cards, true, vec![
             p("resource", "Resource the excess lowers", Resource).req(),
             duration(),

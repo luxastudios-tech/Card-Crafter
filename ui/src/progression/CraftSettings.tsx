@@ -65,7 +65,7 @@ export function CraftSettings({ value, snap, copies, onChange, disabled }: { val
               Symbol
               <input aria-label="Material symbol" placeholder="none" maxLength={4} size={5} value={c.icon ?? ""} disabled={disabled} onChange={(e) => onChange({ ...c, icon: e.target.value })} />
             </label>
-            <NumberInput label="A foil copy gives (% of a normal one)" value={c.foilPercent} min={0} max={10000} disabled={disabled} onChange={(v) => onChange({ ...c, foilPercent: clamp(v, 10000) })} />
+            <NumberInput label="A foil or special version gives (% of a normal one)" value={c.foilPercent} min={0} max={10000} disabled={disabled} onChange={(v) => onChange({ ...c, foilPercent: clamp(v, 10000) })} />
           </div>
           {!c.name.trim() && <p className="small danger-text">The material needs a name.</p>}
           <table className="table craft-table" aria-label="Crafting amounts">

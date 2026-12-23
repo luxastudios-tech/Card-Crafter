@@ -201,12 +201,12 @@ fn deck_problems_name_locked_cards_and_missing_copies() {
     let s = state(&p);
     let one = HashMap::from([(a.clone(), 1)]);
     assert!(packs::deck_problems(&s, &deck, None, &one).is_empty());
-    assert_eq!(packs::allowed_copies(&s.rules.packs, a, 0), Some(0));
-    assert_eq!(packs::allowed_copies(&s.rules.packs, a, 1), None);
+    assert_eq!(packs::allowed_copies(&s.rules, a, 0), Some(0));
+    assert_eq!(packs::allowed_copies(&s.rules, a, 1), None);
     // Cards nobody locked are always free.
     let free = id_of(&p, "Stone Brute");
     if !locked.contains(&free) {
-        assert_eq!(packs::allowed_copies(&s.rules.packs, &free, 0), None);
+        assert_eq!(packs::allowed_copies(&s.rules, &free, 0), None);
     }
 }
 
@@ -375,6 +375,7 @@ fn copies_mode_counts_each_pull() {
                 &g.id,
                 &project,
                 DeckInput {
+                    format_id: None,
                     secondary_id: None,
                     kind: Default::default(),
                     id: None,
@@ -385,6 +386,7 @@ fn copies_mode_counts_each_pull() {
                         count: n,
                     }],
                     leader_id: None,
+                    prints: Default::default(),
                 },
             )
             .unwrap();
@@ -397,6 +399,23 @@ fn copies_mode_counts_each_pull() {
         .problems
         .iter()
         .any(|x| x.kind == ProblemKind::Locked && x.message.contains("you own")));
+
+    // "Finish my deck" keeps to the player's own copies too.
+    let plan = lib
+        .finish_deck(&g.id, &project, &Default::default())
+        .unwrap();
+    let status = lib.pack_status(&g.id, &project).unwrap();
+    assert!(!plan.adds.is_empty());
+    for a in &plan.adds {
+        let c = status.cards.iter().find(|c| c.card_id == a.card_id);
+        let most = c.unwrap().allowed.unwrap_or(u32::MAX);
+        assert!(a.count <= most, "{} of {most}", a.count);
+    }
+    assert!(!plan
+        .after
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::Locked));
 }
 
 /// Publish with packs earned by playing: 2 to start, 2 per win, 1 per
@@ -441,6 +460,9 @@ fn table(p: &Project, seed: u64) -> Bench {
         p,
         &registry(p),
         BenchSetup {
+            scenario: None,
+            keep_decks: false,
+            format: None,
             secondary: vec![],
             decks: vec![d.clone(), d],
             seed: Some(seed),
@@ -752,28 +774,29 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
             },
         )
         .unwrap();
-    let pick = BTreeMap::from([(foil_card.clone(), "holo".to_string())]);
-    let shown = lib
-        .set_deck_foils(&g.id, &project, &deck.deck.id, &pick)
-        .unwrap();
-    assert_eq!(shown.foils, pick);
-    assert_eq!(
-        lib.decks(&g.id, &project)
-            .unwrap()
-            .iter()
-            .find(|d| d.deck.id == deck.deck.id)
-            .unwrap()
-            .foils,
-        pick
-    );
-    // Not a foil they own, and not a card in the deck.
-    let unowned = BTreeMap::from([(other.clone(), "holo".to_string())]);
-    assert!(lib
-        .set_deck_foils(&g.id, &project, &deck.deck.id, &unowned)
-        .is_err());
-    assert!(lib
-        .set_deck_foils(&g.id, &project, "not-a-deck", &pick)
-        .is_err());
+    // Shown without asking; the player can turn it off, and back on.
+    let pick = BTreeMap::from([("holo".to_string(), 1)]);
+    assert_eq!(deck.deck.prints.get(&foil_card), Some(&pick));
+    assert!(deck.chosen_prints.is_empty());
+    let none = BTreeMap::new();
+    let set = |deck_id: &str, card: &str, p: Option<&BTreeMap<String, u32>>| {
+        lib.set_deck_prints(&g.id, &project, deck_id, card, p)
+    };
+    let plain = set(&deck.deck.id, &foil_card, Some(&none)).unwrap();
+    assert!(plain.deck.prints.is_empty());
+    assert_eq!(plain.chosen_prints, vec![foil_card.clone()]);
+    set(&deck.deck.id, &foil_card, Some(&pick)).unwrap();
+    let kept = lib.decks(&g.id, &project).unwrap();
+    let kept = kept.iter().find(|d| d.deck.id == deck.deck.id).unwrap();
+    assert_eq!(kept.deck.prints.get(&foil_card), Some(&pick));
+    let auto = set(&deck.deck.id, &foil_card, None).unwrap();
+    assert!(auto.chosen_prints.is_empty());
+    // Not a foil they own, more than the deck has, or not a deck of theirs.
+    assert!(set(&deck.deck.id, &other, Some(&pick)).is_err());
+    let two = BTreeMap::from([("holo".to_string(), 99)]);
+    assert!(set(&deck.deck.id, &foil_card, Some(&two)).is_err());
+    assert!(set("not-a-deck", &foil_card, Some(&pick)).is_err());
+    set(&deck.deck.id, &foil_card, Some(&pick)).unwrap();
     // Taking the card out of the deck forgets its foil.
     let saved = lib
         .save_deck(
@@ -790,9 +813,8 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
             },
         )
         .unwrap();
-    assert!(saved.foils.is_empty());
-    lib.set_deck_foils(&g.id, &project, &deck.deck.id, &saved.foils)
-        .unwrap();
+    assert!(saved.deck.prints.is_empty());
+    assert!(saved.chosen_prints.is_empty());
 }
 
 /// Play a match on the table that lasts until turn 3, and end it with
@@ -841,6 +863,7 @@ fn the_shop_sells_packs_and_premade_decks_for_a_currency_earned_by_playing() {
         decks: vec![ShopDeck {
             deck_id: sold.id.clone(),
             price: 50,
+            currency: String::new(),
         }],
     };
     setup::save_rules(&p, &rules).unwrap();

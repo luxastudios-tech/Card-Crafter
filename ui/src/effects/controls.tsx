@@ -4,6 +4,8 @@ import { api, onCardsChanged } from "../api/client";
 import type { Card, CardFilter, Comparison, Duration, KeywordParam, LibraryEffect, LibraryParam, Owner, SetupSnapshot } from "../api/types";
 import { ALL_ELEMENTS, ANY_ELEMENT, colorlessName } from "../api/types";
 import { SOURCE_LABELS } from "./library";
+import { BoardFilterFields } from "./board";
+import { MemoryTestPick, nameOptions, useAbilityNames } from "./names";
 
 export interface Option {
   value: string;
@@ -103,8 +105,10 @@ export function Num({ label, value, onChange, min, max, disabled, step }: { labe
   );
 }
 
+const THIS_CARD: Option[] = [{ value: "this", label: "This card" }];
+
 /** Which cards: zone, owner, type, element, keyword, value and more. */
-export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean }) {
+export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = true, subjects }: { value: CardFilter; onChange: (f: CardFilter) => void; snap: SetupSnapshot; disabled?: boolean; allowSelf?: boolean; /** Cards that "where on the board" can compare with. */ subjects?: Option[] }) {
   const set = (patch: Partial<CardFilter>) => {
     const next: CardFilter = { ...value, ...patch };
     for (const k of Object.keys(next) as (keyof CardFilter)[]) if (next[k] === "" || next[k] === undefined || (k === "excludeSelf" && next[k] === false)) delete next[k];
@@ -112,6 +116,7 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
   };
   const fields = numberFieldOptions(snap, COMPARABLE_KINDS);
   const cards = useCardOptions();
+  const inState = useAbilityNames().state;
   return (
     <div className="row wrap">
       <Pick label="Card" value={value.cardId ?? ""} empty="Any card" options={cards} disabled={disabled} onChange={(cardId) => set({ cardId })} />
@@ -188,7 +193,9 @@ export function CardFilterEditor({ value, onChange, snap, disabled, allowSelf = 
           }}
         />
       </label>
-      {allowSelf && (
+      <MemoryTestPick value={value.memory} disabled={disabled} onChange={(memory) => set({ memory })} />
+      <BoardFilterFields value={value} snap={snap} disabled={disabled} subjects={subjects ?? (allowSelf && !inState ? THIS_CARD : [])} onChange={set} />
+      {allowSelf && !inState && (
         <label className="check">
           <input type="checkbox" checked={!!value.excludeSelf} disabled={disabled} onChange={(e) => set({ excludeSelf: e.target.checked })} />
           Not this card
@@ -270,7 +277,7 @@ export function useCardOptions(): Option[] {
 }
 
 /** Where a value comes from: a fixed value, a keyword value, a card's value, counters, X or a count of cards. */
-type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage";
+type ValueMode = "fixed" | "param" | "field" | "counters" | "x" | "count" | "excess" | "damage" | "result" | "memory" | "state";
 
 export interface ParamScope {
   snap: SetupSnapshot;
@@ -290,6 +297,9 @@ function modeOf(v: unknown): ValueMode {
     if ("$counters" in v) return "counters";
     if ("$excess" in v) return "excess";
     if ("$damage" in v) return "damage";
+    if ("$result" in v) return "result";
+    if ("$memory" in v) return "memory";
+    if ("$state" in v) return "state";
   }
   return "fixed";
 }
@@ -305,6 +315,9 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
   const empty = param.required ? undefined : param.default !== undefined ? "Default" : "None";
   const canRef = param.kind === "integer" || param.kind === "number" || param.kind === "text";
   const mode = modeOf(value);
+  const names = useAbilityNames();
+  const stateChoices = (snap.rules.states ?? []).map((s) => ({ value: s.id, label: s.name }));
+  const canRemember = param.kind === "integer" || param.kind === "number" || param.kind === "element" || param.kind === "cardType";
   const kwNumber = (scope.keywordParams ?? []).filter((p) => (param.kind === "text" ? true : p.kind === "number"));
 
   let input = null;
@@ -348,6 +361,12 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
         onChange={($x) => onChange({ $x })}
       />
     );
+  } else if (mode === "result") {
+    input = <Pick label={`${label}: result`} value={(value as { $result: string }).$result} options={nameOptions(names.results)} disabled={disabled} onChange={($result) => onChange({ $result })} />;
+  } else if (mode === "memory") {
+    input = <Pick label={`${label}: what this card remembers as`} value={(value as { $memory: string }).$memory} options={nameOptions(names.memory)} disabled={disabled} onChange={($memory) => onChange({ $memory })} />;
+  } else if (mode === "state") {
+    input = <Pick label={`${label}: match state`} value={(value as { $state: string }).$state} options={stateChoices} disabled={disabled} onChange={($state) => onChange({ $state })} />;
   } else if (mode === "damage") {
     input = <span className="small muted">{label}: the damage dealt in the event that set this off (&quot;deals damage&quot; or &quot;is dealt damage&quot;)</span>;
   } else if (mode === "excess") {
@@ -357,7 +376,7 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
     input = (
       <span className="stack tight">
         <span className="small muted">{label}: the number of cards (whose: relative to you)</span>
-        <CardFilterEditor value={o.$count ?? {}} snap={snap} disabled={disabled} onChange={($count) => onChange({ $count })} />
+        <CardFilterEditor value={o.$count ?? {}} snap={snap} disabled={disabled} subjects={scope.cardRefs} onChange={($count) => onChange({ $count })} />
       </span>
     );
   } else {
@@ -488,6 +507,12 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
   return (
     <span className="param-input row wrap" title={param.description || undefined}>
       {input}
+      {!canRef && canRemember && (names.memory.length > 0 || mode === "memory") && (
+        <label className="check">
+          <input type="checkbox" checked={mode === "memory"} disabled={disabled} onChange={(e) => onChange(e.target.checked ? { $memory: names.memory[0] ?? "" } : param.default)} />
+          What this card remembers
+        </label>
+      )}
       {canRef && (kwNumber.length > 0 || scope.cardRefs.length > 0) && (
         <label>
           From
@@ -504,6 +529,9 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
               else if (m === "counters") onChange({ $counters: "counter", of: "this" });
               else if (m === "excess") onChange({ $excess: true });
               else if (m === "damage") onChange({ $damage: true });
+              else if (m === "result") onChange({ $result: names.results[0] ?? "" });
+              else if (m === "state") onChange({ $state: stateChoices[0]?.value ?? "" });
+              else if (m === "memory") onChange({ $memory: names.memory[0] ?? "" });
               else onChange({ $field: numberFieldOptions(snap)[0]?.value ?? "", of: "this" });
             }}
           >
@@ -515,6 +543,9 @@ export function ParamInput({ param, value, onChange, scope, disabled, pool = fal
             {param.kind !== "text" && <option value="counters">Counters on a card</option>}
             {param.kind !== "text" && <option value="excess">The excess damage</option>}
             {param.kind !== "text" && <option value="damage">The damage dealt (what set this off)</option>}
+            {(names.results.length > 0 || mode === "result") && <option value="result">A result (dice, table, repeat)</option>}
+            {param.kind !== "text" && (names.memory.length > 0 || mode === "memory") && <option value="memory">What this card remembers</option>}
+            {param.kind !== "text" && (stateChoices.length > 0 || mode === "state") && <option value="state">A match state</option>}
           </select>
         </label>
       )}
@@ -546,6 +577,10 @@ const CHOICE_LABELS: Record<string, string> = {
   "what.attack": "Attack",
   "what.block": "Block",
   "what.beBlocked": "Be blocked",
+  "trait.firstStrike": "deal combat damage first",
+  "trait.doubleStrike": "deal combat damage first and again with the others",
+  "trait.attacksAtOnce": "can attack on the turn they arrive",
+  "trait.staysUntapped": "stay untapped when they attack",
 };
 
 export function ParamForm({ effect, params, onChange, scope, disabled, skip = [] }: { effect: LibraryEffect; params: Record<string, unknown>; onChange: (p: Record<string, unknown>) => void; scope: ParamScope; disabled?: boolean; skip?: string[] }) {

@@ -126,6 +126,28 @@ fn rival_name(i: usize) -> String {
 /// Start a sealed or draft event, as the game's rules set it up.
 pub fn start(state: &State, mode: LimitedMode, seed: u64) -> CoreResult<LimitedEvent> {
     let rules = &state.rules.packs.limited;
+    let rivals = match mode {
+        LimitedMode::Sealed if !rules.sealed.enabled => {
+            return Err(refuse("this game has no sealed events"));
+        }
+        LimitedMode::Draft if !rules.draft.enabled => {
+            return Err(refuse("this game has no drafts"));
+        }
+        LimitedMode::Sealed => SEALED_RIVALS,
+        LimitedMode::Draft => rules.draft.seats.clamp(2, 8) as usize - 1,
+    };
+    start_with(state, mode, seed, rivals)
+}
+
+/// [`start`] against any number of rivals, also in a game that offers the
+/// packs only at tournaments.
+pub(crate) fn start_with(
+    state: &State,
+    mode: LimitedMode,
+    seed: u64,
+    rivals: usize,
+) -> CoreResult<LimitedEvent> {
+    let rules = &state.rules.packs.limited;
     let mut ev = LimitedEvent {
         mode,
         seed,
@@ -139,10 +161,7 @@ pub fn start(state: &State, mode: LimitedMode, seed: u64) -> CoreResult<LimitedE
     match mode {
         LimitedMode::Sealed => {
             let s = &rules.sealed;
-            if !s.enabled {
-                return Err(refuse("this game has no sealed events"));
-            }
-            for seat in 0..=SEALED_RIVALS {
+            for seat in 0..=rivals {
                 let mut cards = vec![];
                 let mut n = 0u64;
                 for pc in &s.packs {
@@ -164,10 +183,10 @@ pub fn start(state: &State, mode: LimitedMode, seed: u64) -> CoreResult<LimitedE
         }
         LimitedMode::Draft => {
             let d = &rules.draft;
-            if !d.enabled {
-                return Err(refuse("this game has no drafts"));
+            if d.rounds.is_empty() {
+                return Err(refuse("this game has no packs to draft"));
             }
-            let seats = d.seats.clamp(2, 8) as usize;
+            let seats = rivals + 1;
             ev.rivals = (0..seats - 1)
                 .map(|i| Rival {
                     name: rival_name(i),
@@ -846,6 +865,9 @@ pub fn match_setup(
         vec![]
     };
     Ok(BenchSetup {
+        scenario: None,
+        keep_decks: false,
+        format: None,
         decks: vec![expand(&ev.deck), rival_deck],
         seed: None,
         first_player: None,

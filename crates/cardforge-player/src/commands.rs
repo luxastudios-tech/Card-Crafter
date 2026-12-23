@@ -8,6 +8,7 @@ use cardforge_core::engine::ai::AiLevel;
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
+use cardforge_core::feedback;
 use cardforge_core::limited::{LimitedMode, LimitedView};
 use cardforge_core::player::{
     InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
@@ -235,18 +236,32 @@ pub fn check_deck(state: State<'_, PlayerState>, id: String) -> Cmd<DeckReport> 
     state.with_game(|game, p| state.library.check_deck(game, p, &id))
 }
 
+/// Suggest cards that finish a deck, from the cards the player may use.
+#[tauri::command]
+pub fn finish_deck(
+    state: State<'_, PlayerState>,
+    request: cardforge_core::decks::finish::FinishRequest,
+) -> Cmd<cardforge_core::decks::finish::FinishPlan> {
+    state.with_game(|game, p| state.library.finish_deck(game, p, &request))
+}
+
 #[tauri::command]
 pub fn save_deck(state: State<'_, PlayerState>, input: DeckInput) -> Cmd<PlayerDeck> {
     state.with_game(|game, p| state.library.save_deck(game, p, input))
 }
 
 #[tauri::command]
-pub fn set_deck_foils(
+pub fn set_deck_prints(
     state: State<'_, PlayerState>,
     id: String,
-    foils: std::collections::BTreeMap<String, String>,
+    card_id: String,
+    prints: Option<std::collections::BTreeMap<String, u32>>,
 ) -> Cmd<PlayerDeck> {
-    state.with_game(|game, p| state.library.set_deck_foils(game, p, &id, &foils))
+    state.with_game(|game, p| {
+        state
+            .library
+            .set_deck_prints(game, p, &id, &card_id, prints.as_ref())
+    })
 }
 
 #[tauri::command]
@@ -338,7 +353,12 @@ pub fn start_limited_match(
             .library
             .limited_match_setup(game, p, rival, level, &player_name)
     })?;
-    let reg = registry(&state)?;
+    start_table(&state, setup)
+}
+
+/// Deal a match an event or a tournament set up.
+pub(crate) fn start_table(state: &PlayerState, setup: BenchSetup) -> Cmd<BenchView> {
+    let reg = registry(state)?;
     let table = state.with_game(|_, p| {
         let t = Bench::start(p, &reg, setup)?;
         save_table(&t, p);
@@ -504,6 +524,74 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
             tracing::warn!("could not give the match's packs: {e}");
         }
         Ok(v)
+    })
+}
+
+/// Ask the computer for a suggested move, in games whose creator allows it.
+#[tauri::command]
+pub async fn coach_match(
+    state: State<'_, PlayerState>,
+    player: usize,
+) -> Cmd<Option<cardforge_core::engine::coach::CoachTip>> {
+    let job = with_table(&state, |b, _, _| {
+        if !b.game().def().rules.table.coach {
+            return Err(CoreError::Validation("this game has no coach".into()));
+        }
+        Ok(b.coach_job(player))
+    })?;
+    let Some(job) = job else {
+        return Ok(None);
+    };
+    let decision = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the coach stopped: {e}")))?;
+    with_table(&state, |b, _, _| b.coach_tip(decision).map(Some))
+}
+
+/// What happened in the match, once it is over.
+#[tauri::command]
+pub async fn match_recap(
+    state: State<'_, PlayerState>,
+) -> Cmd<cardforge_core::engine::recap::Recap> {
+    let job = with_table(&state, |b, _, _| b.recap_job())?;
+    tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the recap stopped: {e}")))?
+}
+
+/// Write a report for the creator, in a tester version: the note, and the
+/// match being played when there is one. Returns the file written.
+#[tauri::command]
+pub fn write_tester_report(
+    state: State<'_, PlayerState>,
+    tester: String,
+    note: String,
+    with_match: bool,
+    dest: PathBuf,
+) -> Cmd<PathBuf> {
+    state.with_game(|id, p| {
+        let game = state.library.get(id)?;
+        if !game.tester {
+            return Err(CoreError::Validation(
+                "this is not a tester version of the game".into(),
+            ));
+        }
+        let guard = state.table();
+        let bench = guard
+            .as_ref()
+            .filter(|b| with_match && b.project_id == p.summary().id);
+        feedback::write_report(
+            p,
+            feedback::ReportedGame {
+                id: &game.id,
+                name: &game.name,
+                version: &game.version,
+            },
+            bench,
+            &tester,
+            &note,
+            &dest,
+        )
     })
 }
 

@@ -341,7 +341,11 @@ pub fn read_sheet(
 
 /// Read a cell for a field, taking commas between the entries of a list as
 /// well as the usual semicolons.
-fn read_cell(r: &Resolver<'_>, f: &FieldDef, cell: &str) -> Result<Option<Value>, String> {
+pub(super) fn read_cell(
+    r: &Resolver<'_>,
+    f: &FieldDef,
+    cell: &str,
+) -> Result<Option<Value>, String> {
     let list = f.multiple || matches!(f.kind, FieldKind::Keywords | FieldKind::Requirements);
     let first = r.parse_cell(f, cell);
     if first.is_err() && list && cell.contains([',', '\n']) {

@@ -1,8 +1,13 @@
 // Plain-language text for abilities, shown under the editor and offered as
 // card text: "When this card is played, if your opponent controls a Unit:
 // deal 3 damage to one enemy Unit."
-import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
+import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEffect, MemoryTest, Owner, SetupSnapshot, Step, TargetSpec, Trigger } from "../api/types";
 import { ANY_ELEMENT, colorlessName } from "../api/types";
+import { laneName, nearText } from "./board";
+import { contestText } from "./contests";
+import { moreStepText } from "./describeSteps";
+import { stateConditionText, stateName, stateTriggerText } from "./states";
+import { keyWords } from "./stepKinds";
 
 export interface DescribeContext {
   snap: SetupSnapshot;
@@ -32,13 +37,13 @@ function chosenElements(snap: SetupSnapshot, list: unknown): string {
   if (names.length === 1) return names[0];
   return `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]} (your pick)`;
 }
-const elementName = (snap: SetupSnapshot, id: unknown): string =>
+export const elementName = (snap: SetupSnapshot, id: unknown): string =>
   id && typeof id === "object" && "$chooseElement" in id ? chosenElements(snap, (id as { $chooseElement: unknown }).$chooseElement) : id === ANY_ELEMENT ? "any element" : id === "all" ? "of every element" : nameOf(snap.elements, String(id ?? ""), "an element");
 const keywordName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.keywords, String(id ?? ""), "a keyword");
-const typeName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.cardTypes, String(id ?? ""), "card");
-const phaseName = (snap: SetupSnapshot, id: string) => snap.rules.phases.find((p) => p.id === id)?.name ?? id;
+export const typeName = (snap: SetupSnapshot, id: unknown) => nameOf(snap.cardTypes, String(id ?? ""), "card");
+export const phaseName = (snap: SetupSnapshot, id: string) => snap.rules.phases.find((p) => p.id === id)?.name ?? id;
 
-const whose = (o: Owner | undefined, subject = false) => (o === "opponent" ? (subject ? "your opponent" : "your opponent's") : o === "any" ? (subject ? "a player" : "a player's") : subject ? "you" : "your");
+export const whose = (o: Owner | undefined, subject = false) => (o === "opponent" ? (subject ? "your opponent" : "your opponent's") : o === "any" ? (subject ? "a player" : "a player's") : subject ? "you" : "your");
 
 /** "a" or "an" (a Unit, an Ember, an Upgrade). */
 export function article(word: string) {
@@ -49,7 +54,7 @@ function plural(n: number, word: string) {
   return n === 1 ? `1 ${word}` : `${n} ${word}s`;
 }
 
-function comparison(c: "atLeast" | "atMost" | "exactly", n: number) {
+export function comparison(c: "atLeast" | "atMost" | "exactly", n: number) {
   return c === "atLeast" ? `at least ${n}` : c === "atMost" ? `at most ${n}` : `exactly ${n}`;
 }
 
@@ -67,6 +72,9 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
     }
     if (o.$excess) return "the excess damage";
     if (o.$damage) return "the damage dealt";
+    if (typeof o.$result === "string") return `the ${keyWords(o.$result)} result`;
+    if (typeof o.$memory === "string") return `the remembered ${keyWords(o.$memory)}`;
+    if (typeof o.$state === "string") return `the ${stateName(ctx.snap, o.$state)}`;
     if (typeof o.$x === "string") return o.$x === "ability" || o.$x === "this" ? "X" : `${possessive(refText(o.$x, ctx, refs))} X`;
     if (o.$count && typeof o.$count === "object") {
       const f = o.$count as CardFilter;
@@ -86,6 +94,11 @@ export function valueText(v: unknown, ctx: DescribeContext, refs: Record<string,
 function possessive(s: string) {
   if (s === "you") return "your";
   return s.endsWith("s") ? `${s}'` : `${s}'s`;
+}
+
+/** " matching the remembered element". */
+function memoryText(m: MemoryTest): string {
+  return m.sameName ? ` that is a copy of the remembered ${keyWords(m.key)}` : ` matching the remembered ${keyWords(m.key)}`;
 }
 
 function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { min: number; max: number }, chooser?: string, refs: Record<string, string> = {}): string {
@@ -120,6 +133,9 @@ function filterText(f: CardFilter | undefined, ctx: DescribeContext, count?: { m
   if (f?.tapped !== undefined) s = s.replace(/^(\S+ )/, `$1${f.tapped ? "tapped" : "untapped"} `);
   if (f?.faceDown !== undefined) s += f.faceDown ? " that is face down" : " that is face up";
   if (f?.flipped !== undefined) s += f.flipped ? " showing its back side" : " showing its front";
+  if (f?.memory) s += memoryText(f.memory);
+  if (f?.near) s += nearText(f.near, snap, refText(f.near.of, ctx, refs));
+  if (f?.lane) s += ` in ${laneName(snap, f.lane)}`;
   if (f?.excludeSelf) s += " other than this card";
   if (f?.top) s += ` among the top ${f.top === 1 ? "card" : `${f.top} cards`}`;
   if (f?.exclude?.length) s += ` not chosen for ${f.exclude.map((k) => `"${k}"`).join(" or ")}`;
@@ -153,16 +169,17 @@ export function refText(ref: string | undefined, _ctx: DescribeContext, refs: Re
     case "candidate":
       return "it";
     default:
+      if (ref.startsWith("memory:")) return `the remembered ${keyWords(ref.slice(7))}`;
       return refs[ref] ?? ref;
   }
 }
 
-function sourceText(s: { who?: string; cardTypeId?: string; elementId?: string; keywordId?: string; tag?: string } | undefined, ctx: DescribeContext): string {
+function sourceText(s: { who?: string; cardTypeId?: string; elementId?: string; keywordId?: string; tag?: string; memory?: MemoryTest } | undefined, ctx: DescribeContext): string {
   const who = s?.who ?? "this";
   if (who === "this") return "this card";
   const noun = s?.cardTypeId ? typeName(ctx.snap, s.cardTypeId) : "card";
   const bits = [s?.elementId ? elementName(ctx.snap, s.elementId) : "", s?.tag?.trim() ?? "", noun].filter(Boolean).join(" ");
-  const kw = s?.keywordId ? ` with ${keywordName(ctx.snap, s.keywordId)}` : "";
+  const kw = (s?.keywordId ? ` with ${keywordName(ctx.snap, s.keywordId)}` : "") + (s?.memory ? memoryText(s.memory) : "");
   if (who === "mine") return `one of your ${bits}s${kw}`;
   if (who === "opponents") return `an enemy ${bits}${kw}`;
   return `${article(bits)} ${bits}${kw}`;
@@ -177,6 +194,8 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} enters ${t.zone ? `the ${zoneName(snap, t.zone)}` : "a zone"}`;
     case "leavesZone":
       return `When ${sourceText(t.source, ctx)} leaves ${t.zone ? `the ${zoneName(snap, t.zone)}` : "a zone"}`;
+    case "bought":
+      return `When ${sourceText(t.source, ctx)} is bought`;
     case "drawn":
       return `When ${sourceText(t.source, ctx)} is drawn`;
     case "destroyed":
@@ -208,8 +227,12 @@ export function triggerText(t: Trigger, ctx: DescribeContext): string {
       return `When ${sourceText(t.source, ctx)} blocks`;
     case "blocked":
       return `When ${sourceText(t.source, ctx)} is blocked`;
+    case "movedOnBoard":
+      return `When ${sourceText(t.source, ctx)} moves on the board`;
     case "resourceChanged":
       return `When ${whose(t.whose)} ${resourceName(snap, t.resourceId)} changes`;
+    case "stateChanged":
+      return stateTriggerText(t, snap);
     case "activated":
       return `${t.fromFaceDown ? "While face down or up, activate" : "Activate"}${t.zone ? ` from the ${zoneName(snap, t.zone)}` : ""}${t.speed === "response" ? " (also in response)" : ""}${t.oncePerTurn ? " (once per turn)" : ""}`;
     case "ongoing":
@@ -284,6 +307,19 @@ export function conditionText(c: Condition, ctx: DescribeContext, refs: Record<s
       const to = c.to ? `, sent to ${snap.rules.zones.find((z) => z.id === c.to)?.name ?? c.to}` : "";
       return `you give up ${c.count} ${c.count === 1 ? "material" : "materials"}: ${filterText({ ...c.filter, owner: "self" }, ctx)}${to}`;
     }
+    case "result":
+      return `the ${keyWords(c.key)} result is ${comparison(c.comparison, c.value)}`;
+    case "remembers":
+      return c.value === undefined ? `this card remembers a ${keyWords(c.key)}` : `the remembered ${keyWords(c.key)} is ${comparison(c.comparison ?? "atLeast", c.value)}`;
+    case "matchesMemory":
+      return `${subj(c.subject)} ${c.sameName ? "is a copy of" : "matches"} the remembered ${keyWords(c.key)}`;
+    case "matchState":
+      return stateConditionText(c, snap, comparison);
+    case "matching": {
+      const n = c.count;
+      const text = filterText(c.filter, ctx, { min: n, max: n }, undefined, refs).replace(/^(one|\d+) /, "");
+      return n === 0 && c.comparison === "exactly" ? `there is no ${filterText(c.filter, ctx, undefined, undefined, refs).replace(/^one /, "")}` : `there ${n === 1 ? "is" : "are"} ${comparison(c.comparison ?? "atLeast", n)} ${text}`;
+    }
     case "custom":
       return c.description || "a custom condition holds";
   }
@@ -335,6 +371,8 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     const opts = s.options.map((o) => `"${o.label}": ${stepsText(o.steps, ctx, refs, defaultTarget)}`);
     return `${who} — ${opts.join("; or ")}`;
   }
+  if (s.do === "bid" || s.do === "vote") return contestText(s, ctx, refs, (steps, inside) => stepsText(steps, ctx, inside, defaultTarget));
+  if (s.do !== "effect") return moreStepText(s, ctx, refs, (steps) => stepsText(steps, ctx, refs, defaultTarget));
   const info = ctx.library.find((e) => e.id === s.effect);
   const p = s.params ?? {};
   const v = (k: string) => valueText(p[k] ?? info?.params.find((x) => x.key === k)?.default, ctx, refs);
@@ -367,6 +405,13 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
         return `${cards} cost${uses === 1 ? "s" : ""} ${amount}${dur}`;
       }
       return `${t} cost${t === "this card" || /^one /.test(t) ? "s" : ""} ${amount}${dur}`;
+    }
+    case "cardforge.combat-trait": {
+      const what: Record<string, string> = { doubleStrike: "combat damage first and again with the others", attacksAtOnce: "", staysUntapped: "" };
+      const one = t === "this card" || t === "that card" || t === "it" || /^(one|a) /.test(t);
+      if (p.trait === "attacksAtOnce") return `${t} can attack on the turn ${one ? "it arrives" : "they arrive"}${dur}`;
+      if (p.trait === "staysUntapped") return `attacking doesn't tap ${t}${dur}`;
+      return `${t} ${one ? "deals" : "deal"} ${what[String(p.trait)] ?? "combat damage first"}${dur}`;
     }
     case "cardforge.draw": {
       const n = Number(p.count ?? 1);

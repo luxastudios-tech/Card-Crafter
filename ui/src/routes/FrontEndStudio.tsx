@@ -3,21 +3,27 @@
 // settings and extra table looks). The canvas is the real screen renderer;
 // handles on top move and resize the selected block. Saves `rules.frontEnd`
 // (only that part of the rules).
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { applyStyle, StyleContext } from "../render/gameStyle";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import type { Asset, Block, Card, FrontAction, FrontEnd, PlayerProfile, Screen, SetupSnapshot, TableBox } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { BinderSettings } from "../packs/BinderSettings";
 import { ColorInput } from "../setup/controls";
 import { useApp } from "../state/AppContext";
-import { boxStyle } from "../table/TableRenderer";
-import { ActionEditor, ButtonStyleEditor, CardPicker, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
-import { FrontEndShell } from "../frontend/FrontEndShell";
-import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor, TransitionEditor } from "../frontend/MotionEditors";
-import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
+import { ButtonStyleEditor, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
+import { BackgroundFields, BlockProperties, Handle } from "../frontend/BlockEditor";
+import { FrontEndShell, type PlayerPage } from "../frontend/FrontEndShell";
+import { cardsCanBeLocked } from "../campaigns/model";
+import { RewardsPreview } from "./Rewards";
+import { TournamentsPreview } from "../progression/TournamentsView";
+import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
+import { BackdropEditor, TransitionEditor } from "../frontend/MotionEditors";
+import { BLOCK_LABELS, PLAIN_BLOCKS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
-import { BoxFields, NumberField } from "./TableDesigner";
+import { NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
 
 const HISTORY = 100;
@@ -30,41 +36,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "looks", label: "Table looks" },
   { id: "preview", label: "Preview as player" },
 ];
-
-/** Selection outline with a move area and a resize corner, on a 16:9 screen. */
-function Handle({ box, label, selected, onSelect, onDrag }: { box: TableBox; label: string; selected: boolean; onSelect: () => void; onDrag: (b: TableBox, done: boolean) => void }) {
-  const start = useRef<{ px: number; py: number; box: TableBox; mode: "move" | "size"; w: number; h: number } | null>(null);
-  const down = (mode: "move" | "size") => (e: ReactPointerEvent<HTMLDivElement>) => {
-    e.stopPropagation();
-    e.preventDefault();
-    onSelect();
-    const stage = (e.currentTarget.closest(".front-stage") as HTMLElement | null)?.getBoundingClientRect();
-    if (!stage) return;
-    start.current = { px: e.clientX, py: e.clientY, box, mode, w: stage.width, h: stage.height };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const next = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const s = start.current!;
-    const dx = ((e.clientX - s.px) / s.w) * 100;
-    const dy = ((e.clientY - s.py) / s.h) * 100;
-    return { moved: dx !== 0 || dy !== 0, box: s.mode === "move" ? { ...s.box, x: s.box.x + dx, y: s.box.y + dy } : { ...s.box, w: s.box.w + dx, h: s.box.h + dy } };
-  };
-  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (start.current) onDrag(next(e).box, false);
-  };
-  const up = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!start.current) return;
-    const n = next(e);
-    start.current = null;
-    if (n.moved) onDrag(n.box, true);
-  };
-  return (
-    <div className={`designer-handle${selected ? " selected" : ""}`} style={boxStyle(box)} role="button" aria-label={`Select ${label}`} aria-pressed={selected} tabIndex={0} onPointerDown={down("move")} onPointerMove={move} onPointerUp={up}>
-      <span className="designer-handle-label">{label}</span>
-      {selected && <div className="designer-resize" aria-label={`Resize ${label}`} onPointerDown={down("size")} onPointerMove={move} onPointerUp={up} />}
-    </div>
-  );
-}
 
 export function FrontEndStudio() {
   const { project } = useApp();
@@ -199,7 +170,7 @@ export function FrontEndStudio() {
   const [previewProfile, setPreviewProfile] = useStoredState<PlayerProfile>(`front-preview-profile:${project?.summary.id ?? ""}`, { name: "" });
   const [ownership, setOwnership] = useState<FrontHost["ownership"]>(null);
   useEffect(() => {
-    if (!project || !snap?.rules.packs?.enabled) {
+    if (!project || !snap || !cardsCanBeLocked(snap.rules)) {
       setOwnership(null);
       return;
     }
@@ -214,7 +185,9 @@ export function FrontEndStudio() {
 
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   const shown = drag ?? doc;
-  const shownScreen = shown.screens?.find((s) => s.id === screen?.id);
+  // As drawn, with the colors and fonts of the game's style filled in.
+  const styled = applyStyle(shown, snap?.rules.style);
+  const shownScreen = styled.screens?.find((s) => s.id === screen?.id);
   const gameName = project.summary.name;
   const designHost: FrontHost = { gameName, snap, cards: cardMap, profile: previewProfile, ownership, run: () => {}, designing: true };
 
@@ -255,156 +228,20 @@ export function FrontEndStudio() {
       commit(setScreen(screen.id, { blocks: next }));
     };
     properties = (
-      <div className="stack" role="group" aria-label="Block properties">
-        <h3>{BLOCK_LABELS[b.kind]}</h3>
-        <label>
-          Name
-          <input aria-label="Block name" maxLength={60} value={b.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
-        </label>
-        {b.kind === "image" && (
-          <label>
-            Image
-            <ImageSelect label="Block image" kind="backgrounds" value={b.assetId || null} images={images} emptyLabel="Choose an image" onChange={(id) => set({ assetId: id ?? "" } as Partial<Block>)} />
-          </label>
-        )}
-        {b.kind === "image" && (
-          <label>
-            Fit
-            <select aria-label="Image fit" value={b.fit ?? "cover"} onChange={(e) => set({ fit: e.target.value as "cover" | "contain" | "tile" } as Partial<Block>)}>
-              <option value="cover">Fill the box</option>
-              <option value="contain">Show the whole image</option>
-              <option value="tile">Repeat</option>
-            </select>
-          </label>
-        )}
-        {b.kind === "image" && <ImageMotionEditor block={b} onChange={(patch) => set(patch as Partial<Block>)} />}
-        {b.kind === "scenery" && <SceneryEditor block={b} onChange={(patch) => set(patch as Partial<Block>)} />}
-        {b.kind === "text" && (
-          <>
-            <label>
-              Text
-              <textarea aria-label="Block text" rows={3} maxLength={2000} value={b.text} onChange={(e) => set({ text: e.target.value } as Partial<Block>)} />
-            </label>
-            <p className="small muted">Card text formatting works here: **bold**, *italic*, [color=#ffcc00]…[/color], ~icon.png~.</p>
-            <div className="row wrap">
-              <NumberField label="Text size (% of screen)" value={b.size ?? 5} step={0.5} min={0.5} max={50} onChange={(size) => set({ size: Math.min(50, Math.max(0.5, size)) } as Partial<Block>)} />
-              <ColorInput label="Text color" value={b.color ?? ""} onChange={(color) => set({ color: col(color) } as Partial<Block>)} />
-            </div>
-            <label>
-              Align
-              <select aria-label="Align" value={b.align ?? "center"} onChange={(e) => set({ align: e.target.value as "center" } as Partial<Block>)}>
-                <option value="center">Center</option>
-                <option value="left">Left</option>
-                <option value="right">Right</option>
-              </select>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!b.bold} onChange={(e) => set({ bold: e.target.checked } as Partial<Block>)} />
-              Bold
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!b.heading} onChange={(e) => set({ heading: e.target.checked } as Partial<Block>)} />
-              Use the heading font
-            </label>
-          </>
-        )}
-        {b.kind === "shape" && (
-          <>
-            <label>
-              Shape
-              <select aria-label="Shape" value={b.shape ?? "rectangle"} onChange={(e) => set({ shape: e.target.value as "rectangle" | "ellipse" } as Partial<Block>)}>
-                <option value="rectangle">Rectangle</option>
-                <option value="ellipse">Ellipse</option>
-              </select>
-            </label>
-            <div className="row wrap">
-              <ColorInput label="Fill" value={b.fill ?? ""} onChange={(fill) => set({ fill: col(fill) } as Partial<Block>)} />
-              <ColorInput label="Outline" value={b.border ?? ""} onChange={(border) => set({ border: col(border) } as Partial<Block>)} />
-            </div>
-            <NumberField label="Corner rounding" value={b.radius ?? 0} step={0.5} min={0} max={50} onChange={(radius) => set({ radius: Math.min(50, Math.max(0, radius)) } as Partial<Block>)} />
-          </>
-        )}
-        {b.kind === "button" && (
-          <>
-            <label>
-              Label
-              <input aria-label="Button label" maxLength={60} value={b.label} onChange={(e) => set({ label: e.target.value } as Partial<Block>)} />
-            </label>
-            <ActionEditor value={b.action} onChange={(action) => set({ action } as Partial<Block>)} front={doc} snap={snap} />
-            <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="This button's look" />
-          </>
-        )}
-        {b.kind === "menu" && (
-          <>
-            <label>
-              Direction
-              <select aria-label="Menu direction" value={b.direction ?? "vertical"} onChange={(e) => set({ direction: e.target.value as "vertical" } as Partial<Block>)}>
-                <option value="vertical">A column</option>
-                <option value="horizontal">A row</option>
-              </select>
-            </label>
-            <NumberField label="Space between items (% of screen)" value={b.gap ?? 2} step={0.5} min={0} max={20} onChange={(gap) => set({ gap: Math.min(20, Math.max(0, gap)) } as Partial<Block>)} />
-            <MenuItemsEditor items={b.items} onChange={(items) => set({ items } as Partial<Block>)} front={doc} snap={snap} />
-            <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="This menu's button look" />
-          </>
-        )}
-        {b.kind === "title" && (
-          <>
-            <p className="small muted">Shows the logo from the Theme, or the game's name in the heading font.</p>
-            <ColorInput label="Text color" value={b.color ?? ""} onChange={(color) => set({ color: col(color) } as Partial<Block>)} />
-          </>
-        )}
-        {b.kind === "profile" && (
-          <>
-            <p className="small muted">The player's avatar, name and title. Clicking it opens their profile.</p>
-            <ColorInput label="Text color" value={b.color ?? ""} onChange={(color) => set({ color: col(color) } as Partial<Block>)} />
-          </>
-        )}
-        {b.kind === "cards" && (
-          <>
-            <label className="check">
-              <input type="checkbox" checked={!!b.fan} onChange={(e) => set({ fan: e.target.checked } as Partial<Block>)} />
-              Fan the cards like a hand
-            </label>
-            <CardPicker value={b.cardIds} cards={cards} onChange={(cardIds) => set({ cardIds } as Partial<Block>)} />
-          </>
-        )}
-        {b.kind === "collection" && <p className="small muted">The player's collection, with search and filters. Its look is set under Collection, profile and settings.</p>}
-        <BlockMotionEditor value={b.motion} onChange={(motion) => set({ motion })} />
-        <BoxFields box={b.box} onChange={(box) => set({ box: clampBox(box) })} />
-        <div className="row wrap">
-          <NumberField label="Rotation (degrees)" value={b.rotation ?? 0} min={-360} max={360} onChange={(rotation) => set({ rotation: Math.min(360, Math.max(-360, rotation)) })} />
-          <NumberField label="Opacity" value={b.opacity ?? 1} step={0.1} min={0} max={1} onChange={(opacity) => set({ opacity: Math.min(1, Math.max(0, opacity)) })} />
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={!!b.hidden} onChange={(e) => set({ hidden: e.target.checked })} />
-          Hidden
-        </label>
-        <div className="row wrap">
-          <button type="button" onClick={() => move(1)}>
-            Bring forward
-          </button>
-          <button type="button" onClick={() => move(-1)}>
-            Send backward
-          </button>
-          <button
-            type="button"
-            onClick={() => addBlock({ ...structuredClone(b), id: newBlock(b.kind, screen, doc).id, name: `${b.name || "Block"} copy`, box: clampBox({ ...b.box, x: b.box.x + 2, y: b.box.y + 2 }) } as Block)}
-          >
-            Duplicate
-          </button>
-          <button
-            type="button"
-            className="danger"
-            onClick={() => {
-              commit(setScreen(screen.id, { blocks: blocks.filter((x) => x.id !== b.id) }));
-              setSel(null);
-            }}
-          >
-            Delete
-          </button>
-        </div>
-      </div>
+      <BlockProperties
+        block={b}
+        set={set}
+        front={doc}
+        snap={snap}
+        cards={cards}
+        images={images}
+        onMove={move}
+        onDuplicate={() => addBlock({ ...structuredClone(b), id: newBlock(b.kind, screen, doc).id, name: `${b.name || "Block"} copy`, box: clampBox({ ...b.box, x: b.box.x + 2, y: b.box.y + 2 }) } as Block)}
+        onDelete={() => {
+          commit(setScreen(screen.id, { blocks: blocks.filter((x) => x.id !== b.id) }));
+          setSel(null);
+        }}
+      />
     );
   } else if (screen) {
     const s = screen;
@@ -416,22 +253,7 @@ export function FrontEndStudio() {
           Name
           <input aria-label="Screen name" maxLength={60} value={s.name} onChange={(e) => set({ name: e.target.value })} />
         </label>
-        <ColorInput label="Background color" value={s.backgroundColor ?? ""} onChange={(v) => set({ backgroundColor: col(v) })} />
-        <label>
-          Background image
-          <ImageSelect label="Screen background" kind="backgrounds" value={s.backgroundAssetId ?? null} images={images} emptyLabel="The theme's background" onChange={(id) => set({ backgroundAssetId: id ?? undefined })} />
-        </label>
-        {s.backgroundAssetId && (
-          <label>
-            Fit
-            <select aria-label="Background fit" value={s.backgroundFit ?? "cover"} onChange={(e) => set({ backgroundFit: e.target.value as "cover" })}>
-              <option value="cover">Fill the screen</option>
-              <option value="contain">Show the whole image</option>
-              <option value="tile">Repeat</option>
-            </select>
-          </label>
-        )}
-        <BackdropEditor own value={s.backdrop} images={images} hasPicture={!!(s.backgroundAssetId || doc.theme?.backgroundAssetId)} onChange={(backdrop) => set({ backdrop })} />
+        <BackgroundFields screen={s} set={set} front={doc} images={images} />
         <TransitionEditor value={s.transition} inherit="As the theme says" onChange={(transition) => set({ transition })} />
         <label className="check">
           <input type="checkbox" checked={!!s.showMenu} onChange={(e) => set({ showMenu: e.target.checked })} />
@@ -485,7 +307,7 @@ export function FrontEndStudio() {
             </select>
           </label>
           {screen &&
-            (Object.keys(BLOCK_LABELS) as Block["kind"][]).map((k) => (
+            PLAIN_BLOCKS.map((k) => (
               <button key={k} type="button" onClick={() => addBlock(newBlock(k, screen, doc))}>
                 Add {BLOCK_LABELS[k].toLowerCase()}
               </button>
@@ -576,8 +398,8 @@ export function FrontEndStudio() {
           </aside>
           <div className="front-canvas">
             {screen && shownScreen ? (
-              <FrontRoot front={shown}>
-                <ScreenView key={`${shownScreen.id}-${plays}`} screen={shownScreen} front={shown} host={designHost} overlay={handles} />
+              <FrontRoot front={styled}>
+                <ScreenView key={`${shownScreen.id}-${plays}`} screen={shownScreen} front={styled} host={designHost} overlay={handles} />
               </FrontRoot>
             ) : (
               <div className="panel stack">
@@ -627,8 +449,8 @@ export function FrontEndStudio() {
             Logo
             <ImageSelect label="Logo" kind="artwork" value={t.logoAssetId ?? null} images={images} emptyLabel="None (show the game's name)" onChange={(id) => set({ logoAssetId: id ?? undefined })} />
           </label>
-          <FontSelect label="Font" value={t.fontAssetId} assets={assets} onChange={(fontAssetId) => set({ fontAssetId })} />
-          <FontSelect label="Heading font" value={t.headingFontAssetId} assets={assets} onChange={(headingFontAssetId) => set({ headingFontAssetId })} />
+          <FontSelect label="Font" value={t.fontAssetId} named={t.namedFont} assets={assets} onChange={(fontAssetId, namedFont) => set({ fontAssetId, namedFont })} />
+          <FontSelect label="Heading font" value={t.headingFontAssetId} named={t.namedHeadingFont} assets={assets} onChange={(headingFontAssetId, namedHeadingFont) => set({ headingFontAssetId, namedHeadingFont })} />
           <label>
             Installed font name (used when no font file is chosen)
             <input aria-label="Installed font name" maxLength={60} value={t.fontFamily ?? ""} onChange={(e) => set({ fontFamily: e.target.value || undefined })} />
@@ -641,10 +463,10 @@ export function FrontEndStudio() {
         </section>
         <section className="panel stack" aria-label="Theme preview">
           <h3>Preview</h3>
-          <FrontRoot front={doc}>
+          <FrontRoot front={styled}>
             <ScreenView
-              screen={screen ?? { id: "sample", name: "Sample", blocks: [newBlock("title", { id: "s", name: "s" }, doc), { ...newBlock("menu", { id: "s", name: "s" }, doc), id: "menu" }] }}
-              front={doc}
+              screen={shownScreen ?? { id: "sample", name: "Sample", blocks: [newBlock("title", { id: "s", name: "s" }, doc), { ...newBlock("menu", { id: "s", name: "s" }, doc), id: "menu" }] }}
+              front={styled}
               host={designHost}
             />
           </FrontRoot>
@@ -697,7 +519,7 @@ export function FrontEndStudio() {
       <div className="grid-2">
         <section className="panel stack" aria-label="Collection options">
           <h3>Collection</h3>
-          <p className="muted small">{snap.rules.packs?.enabled ? "Cards a player has not pulled from a pack are locked." : "This game has no card packs, so every card is unlocked."}</p>
+          <p className="muted small">{cardsCanBeLocked(snap.rules) ? "Cards a player has not found yet are locked." : "This game has no card packs, so every card is unlocked."}</p>
           <label>
             Cards the player does not have
             <select aria-label="Locked cards" value={c.locked ?? "greyed"} onChange={(e) => setC({ locked: e.target.value as "greyed" })}>
@@ -715,6 +537,7 @@ export function FrontEndStudio() {
             Show how much of the collection is complete
           </label>
           <NumberField label="Card height (pixels)" value={c.cardSize ?? 180} min={80} max={400} step={10} onChange={(v) => setC({ cardSize: Math.min(400, Math.max(80, v)) })} />
+          <BinderSettings value={c.binder} images={images} onChange={(binder) => setC({ binder })} />
         </section>
         <section className="panel stack" aria-label="Profile options">
           <h3>Profile</h3>
@@ -841,6 +664,7 @@ export function FrontEndStudio() {
   }
 
   return (
+    <StyleContext.Provider value={snap.rules.style}>
     <div className="stack front-studio">
       <PageHeader
         title="Front End"
@@ -904,11 +728,28 @@ export function FrontEndStudio() {
         />
       )}
     </div>
+    </StyleContext.Provider>
   );
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "stats"; action: FrontAction }) {
+function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontAction }) {
+  if (page === "goals" || page === "looks") return <RewardsPreview page={page} />;
+  if (page === "whatsNew")
+    return (
+      <div className="stack">
+        <p className="muted">What changed since you last published, the way players will see it.</p>
+        <WhatsNewPage load={changesAsPreview} />
+      </div>
+    );
+  if (page === "tournaments")
+    return <TournamentsPreview />;
+  if (page === "campaign" || page === "run" || page === "shop")
+    return (
+      <p>
+        In Homebrew Player this opens {page === "shop" ? "the shop" : page === "run" ? "the runs" : "the campaign's map"}. <Link to="/campaigns">Try it under Campaigns</Link>
+      </p>
+    );
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;
   const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =

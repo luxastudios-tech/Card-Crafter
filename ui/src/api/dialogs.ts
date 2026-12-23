@@ -36,6 +36,14 @@ export const dialogs = {
   async saveDeckFile(defaultName: string): Promise<string | null> {
     return save({ title: "Export deck", defaultPath: defaultName, filters: [{ name: "Homebrew deck", extensions: ["cfdeck"] }] });
   },
+  async pickReports(): Promise<string[]> {
+    const r = await open({ multiple: true, title: "Add tester reports", filters: [{ name: "Homebrew tester report", extensions: ["cfreport"] }] });
+    if (!r) return [];
+    return Array.isArray(r) ? r : [r];
+  },
+  async saveReport(defaultName: string): Promise<string | null> {
+    return save({ title: "Save report", defaultPath: defaultName, filters: [{ name: "Homebrew tester report", extensions: ["cfreport"] }] });
+  },
   async pickRecipe(): Promise<string | null> {
     const r = await open({ multiple: false, title: "Import recipe", filters: [{ name: "Homebrew recipe", extensions: ["cfrecipe", "json"] }] });
     return typeof r === "string" ? r : null;

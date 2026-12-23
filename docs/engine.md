@@ -23,6 +23,10 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 - **Determinism.** Every shuffle and random choice uses the match's seeded generator, stored in the state. The same game definition, setup and commands always produce the same state; `state_hash()` (SHA-256 of the state) proves it in tests.
 - **Atomic commands.** A command runs on a copy of the state. If anything fails, nothing changes and the command is not recorded.
 
+### Formats
+
+`GameRules.formats` lists other ways to play the game. A format has an id (which decks and matches name it by), a name, a description, and its own version of any of four parts of the rules: `deck`, `setup`, `turn` and `winConditions`. A part left out follows the game's rules. `GameRules::use_format(id)` turns the rules into a format's, before the `GameDef` is built, so the engine itself knows nothing about formats. `MatchSetup.format` records which one was played, so a restart, a replay and a saved match use the same rules. Every format is validated as a whole set of rules, and what its parts name (a resource, an element, a zone) counts as used by the rules.
+
 ## Turn flow
 
 1. **Start of match:** each deck is shuffled, instances are numbered after shuffling (so numbers reveal nothing), starting resources are set, the first player is chosen (the setup's choice, else random, else player 1 when the rules say the players choose), and every player draws their starting hand (plus `setup.laterPlayerCards` for every player who does not go first).
@@ -155,6 +159,7 @@ The table is built so online play (Phase 8) can be added without changing it:
 - **Versions**: every view has `version` (accepted commands so far). The table sends it back with each command; `Game::apply_at` refuses a command chosen on an older view (`EngineError::Stale`) and changes nothing.
 - **Spectators**: `Viewer::Spectator` sees public zones only, no face-down cards, no choice options.
 - **Seats** are separate from decks (`MatchSetup.seats`: a name now, a player key online). Names show on the table; a seat with no name is "Player N".
+- **Looks**: `seats[i].prints` (and `secondaryPrints`) say how many copies of a card are which foil or version ([cards.md](cards.md#versions)). When a match starts, the engine picks which copies by chance, from a random stream of its own, so the match is the same with or without them and nothing tells where in the deck a copy is. `CardView.print` is only sent with a card its viewer can see. No rule reads it.
 - **Computer seats**: `seats[i].ai` (`easy`, `medium`, `hard`) seats the computer opponent. The engine ignores it; `Bench` runs the AI, which sends ordinary commands (`table_ai_step`, `test_match_ai_step`). See [ai.md](ai.md).
 - **Records** carry `rulesVersion` (`ENGINE_RULES_VERSION`, bumped when old records would replay differently) and, for published games, `packageHash`.
 - **Leaders**: `MatchSetup.leaders` names each player's leader card (games with a leader rule; see [decks.md](decks.md)). It is placed in the leader rule's starting zone (else the hand) before the decks are shuffled, and `MatchState.leaders` remembers which instance it is. With "can be played from there" on, the leader can be played from that zone while it is in it; the player's playable cards include it. Views mark it with `leader: true`. Matches without leaders replay exactly as before. When the leader rule's "Leaders can set player stats" is on, a leader card's own stats (see [decks.md](decks.md#leader-stats)) set that player's starting resources, per-turn gains and maximums, starting hand, draws per turn and extra deck cards; `GameDef.leader_stats` holds them by card id, and nothing changes for games with the switch off.

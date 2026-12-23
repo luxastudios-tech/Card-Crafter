@@ -66,6 +66,13 @@ impl FrontEnd {
         let mut out: Vec<(String, &str)> = vec![];
         let t = &self.theme;
         for (what, a) in [
+            (
+                "binder cover",
+                self.collection
+                    .binder
+                    .as_ref()
+                    .map_or(&None, |b| &b.cover_asset_id),
+            ),
             ("front end background", &t.background_asset_id),
             ("front end logo", &t.logo_asset_id),
             ("front end font", &t.font_asset_id),
@@ -88,32 +95,7 @@ impl FrontEnd {
             out.push(("front end particles".to_string(), a));
         }
         for s in &self.screens {
-            if let Some(a) = &s.background_asset_id {
-                out.push((format!("screen \"{}\" background", s.name), a.as_str()));
-            }
-            if let Some(a) = s.backdrop.as_ref().and_then(Backdrop::asset) {
-                out.push((format!("screen \"{}\" particles", s.name), a));
-            }
-            for b in &s.blocks {
-                match &b.kind {
-                    BlockKind::Image { asset_id, .. } => {
-                        out.push((format!("screen \"{}\" image", s.name), asset_id.as_str()))
-                    }
-                    BlockKind::Button { style, .. } | BlockKind::Menu { style, .. } => {
-                        for a in [
-                            &style.image_asset_id,
-                            &style.hover_asset_id,
-                            &style.pressed_asset_id,
-                        ]
-                        .into_iter()
-                        .flatten()
-                        {
-                            out.push((format!("screen \"{}\" button image", s.name), a.as_str()));
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            out.extend(s.assets());
         }
         for a in &self.profile.avatar_asset_ids {
             out.push(("profile avatar".to_string(), a.as_str()));
@@ -206,6 +188,11 @@ pub struct FrontTheme {
     /// Font for titles and headings.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heading_font_asset_id: Option<String>,
+    /// Fonts of the game's style, used instead of the ones above.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_font: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub named_heading_font: Option<String>,
     /// The game's logo (the Title block shows it when set).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub logo_asset_id: Option<String>,
@@ -286,6 +273,42 @@ pub struct Screen {
     /// How this screen opens. Missing: the front end's way.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transition: Option<Transition>,
+}
+
+impl Screen {
+    /// Every asset the screen uses, with what it is used for.
+    pub fn assets(&self) -> Vec<(String, &str)> {
+        let mut out: Vec<(String, &str)> = vec![];
+        if let Some(a) = &self.background_asset_id {
+            out.push((format!("screen \"{}\" background", self.name), a.as_str()));
+        }
+        if let Some(a) = self.backdrop.as_ref().and_then(Backdrop::asset) {
+            out.push((format!("screen \"{}\" particles", self.name), a));
+        }
+        for b in &self.blocks {
+            match &b.kind {
+                BlockKind::Image { asset_id, .. } => {
+                    out.push((format!("screen \"{}\" image", self.name), asset_id.as_str()))
+                }
+                BlockKind::Button { style, .. }
+                | BlockKind::Menu { style, .. }
+                | BlockKind::Campaign { style, .. } => {
+                    for a in [
+                        &style.image_asset_id,
+                        &style.hover_asset_id,
+                        &style.pressed_asset_id,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        out.push((format!("screen \"{}\" button image", self.name), a.as_str()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
 }
 
 /// Something placed on a screen.
@@ -430,6 +453,41 @@ pub enum BlockKind {
     /// The player's collection, right on the screen.
     #[serde(rename_all = "camelCase")]
     Collection {},
+    /// What a campaign's stop shows here: its conversation, rewards, goods.
+    #[serde(rename_all = "camelCase")]
+    Campaign {
+        part: CampaignPart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        /// Text size, percent of the screen's height.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<f64>,
+        /// The Continue button's words; empty: the usual ones.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        #[serde(default, skip_serializing_if = "ButtonStyle::is_default")]
+        style: ButtonStyle,
+    },
+}
+
+/// The living parts of a campaign's screens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CampaignPart {
+    /// Who is speaking, what they say, and the way on.
+    Conversation,
+    /// The buttons of a choice.
+    Choices,
+    /// What the stop gives.
+    Rewards,
+    /// What the shop sells.
+    Goods,
+    /// The player's money.
+    Money,
+    /// Finish the stop: start the battle, take the rewards, leave the shop.
+    Continue,
+    /// The stop's name.
+    Name,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -468,6 +526,33 @@ pub enum Action {
     Profile,
     /// The player's record: wins, losses, decks and favorite cards.
     Stats,
+    /// Achievements and quests.
+    Goals,
+    /// Looks the player has and can get, and their decks' looks.
+    Looks,
+    /// Tournaments against computer rivals.
+    Tournaments,
+    /// The game's campaigns; `campaign`: straight to one of them.
+    #[serde(rename_all = "camelCase")]
+    Campaign {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        campaign: String,
+    },
+    /// The game's runs; `run`: straight to one of them.
+    #[serde(rename_all = "camelCase")]
+    Run {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        run: String,
+    },
+    /// A shop for single things that is not a campaign's
+    /// (`rules.campaigns.shops`).
+    #[serde(rename_all = "camelCase")]
+    Shop {
+        #[serde(default)]
+        shop: String,
+    },
+    /// What the latest versions added and changed.
+    WhatsNew,
     Settings,
     /// Who made the game's pictures, sounds and fonts.
     Credits,
@@ -529,6 +614,63 @@ pub struct CollectionOptions {
     pub show_completion: bool,
     /// Card height in the collection, in pixels (80 to 400).
     pub card_size: f64,
+    /// Binders to flip through, one for each set. Missing: only the grid.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub binder: Option<Binder>,
+}
+
+/// How the binders look and what lies on their pages.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Binder {
+    /// Pockets on a page (1 to 5 each way).
+    pub columns: u32,
+    pub rows: u32,
+    #[serde(skip_serializing_if = "BinderOrder::is_name")]
+    pub order: BinderOrder,
+    /// Every version of a card (full art, promo) has a pocket of its own.
+    pub versions: bool,
+    /// Empty pockets name the card that is missing.
+    pub names: bool,
+    /// Missing: each set's own color.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cover_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_color: Option<String>,
+}
+
+impl Default for Binder {
+    fn default() -> Self {
+        Self {
+            columns: 3,
+            rows: 3,
+            order: BinderOrder::Name,
+            versions: true,
+            names: true,
+            cover_color: None,
+            cover_asset_id: None,
+            page_color: None,
+        }
+    }
+}
+
+/// How cards are sorted in a binder; the same place goes by name.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BinderOrder {
+    #[default]
+    Name,
+    Rarity,
+    CardType,
+    Element,
+}
+
+impl BinderOrder {
+    fn is_name(&self) -> bool {
+        *self == BinderOrder::Name
+    }
 }
 
 impl Default for CollectionOptions {
@@ -538,6 +680,7 @@ impl Default for CollectionOptions {
             show_counts: true,
             show_completion: true,
             card_size: 180.0,
+            binder: None,
         }
     }
 }
@@ -919,6 +1062,20 @@ pub fn validate(
                     }
                 }
                 BlockKind::Collection {} => {}
+                BlockKind::Campaign {
+                    color: c,
+                    size: sz,
+                    label,
+                    style: st,
+                    ..
+                } => {
+                    opt_color(c, &format!("{what} color"))?;
+                    if let Some(sz) = sz {
+                        size(*sz, 0.5, 50.0, &format!("{what}: text size"))?;
+                    }
+                    text(label, 60, &format!("{what} label"))?;
+                    style(st, &what)?;
+                }
             }
         }
     }
@@ -932,6 +1089,13 @@ pub fn validate(
         400.0,
         "collection card height",
     )?;
+    if let Some(b) = &f.collection.binder {
+        if !(1..=5).contains(&b.columns) || !(1..=5).contains(&b.rows) {
+            return Err("a binder page has 1 to 5 pockets each way".into());
+        }
+        opt_color(&b.cover_color, "binder cover color")?;
+        opt_color(&b.page_color, "binder page color")?;
+    }
     let p = &f.profile;
     if p.avatar_asset_ids.len() > MAX_AVATARS {
         return Err(format!("a game can offer at most {MAX_AVATARS} avatars"));

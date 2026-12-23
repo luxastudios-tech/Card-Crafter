@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstallCheck, InstalledGame, OpenedGame, PlayerInfo } from "./player/api";
 
 const mockPlayer = vi.hoisted(() => ({
+  changes: vi.fn(),
+  changesSeen: vi.fn(),
   info: vi.fn(),
   games: vi.fn(),
   checkFile: vi.fn(),
@@ -29,6 +31,8 @@ vi.mock("./routes/GameTable", () => ({
   ),
 }));
 
+import { api } from "./api/client";
+import { demoSnapshot } from "./test/demoSnapshot";
 import { PlayerApp } from "./player/PlayerApp";
 
 const game = (over: Partial<InstalledGame> = {}): InstalledGame => ({
@@ -60,6 +64,7 @@ beforeEach(() => {
   Object.values(mockPlayer).forEach((f) => f.mockReset());
   mockPick.mockReset();
   mockPlayer.info.mockResolvedValue(info());
+  mockPlayer.changes.mockResolvedValue({ versions: [], unseen: false });
   mockPlayer.current.mockResolvedValue(null);
   mockPlayer.games.mockResolvedValue([game()]);
   mockPlayer.close.mockResolvedValue(undefined);
@@ -136,5 +141,36 @@ describe("Homebrew Player", () => {
     render(<PlayerApp />);
     expect(await screen.findByText("Table for proj-1")).toBeInTheDocument();
     expect(mockPlayer.install).not.toHaveBeenCalled();
+  });
+
+  it("opens the installed game when the bundled copy is older, but not another publisher's", async () => {
+    mockPlayer.info.mockResolvedValue(info("/MyGame/me.five-realms-1.0.0.cfgame"));
+    mockPlayer.checkFile.mockResolvedValue(checkOf({ action: "refused", reason: "version 1.0.0 is not newer" }, "1.0.0"));
+    mockPlayer.games.mockResolvedValue([{ ...game(), publisherKey: "pk" }]);
+    mockPlayer.open.mockResolvedValue(opened());
+    const { unmount } = render(<PlayerApp />);
+    expect(await screen.findByText("Table for proj-1")).toBeInTheDocument();
+    expect(mockPlayer.install).not.toHaveBeenCalled();
+    unmount();
+    mockPlayer.games.mockResolvedValue([{ ...game(), publisherKey: "someone else" }]);
+    render(<PlayerApp />);
+    expect(await screen.findByText("version 1.0.0 is not newer")).toBeInTheDocument();
+    expect(screen.queryByText("Table for proj-1")).toBeNull();
+  });
+
+  it("shows what an update brought once, then keeps it under What's new", async () => {
+    mockPlayer.current.mockResolvedValue(opened());
+    mockPlayer.changes.mockResolvedValue({ versions: [{ version: "1.1.0", from: "1.0.0", at: "2026-12-22T00:00:00Z", notes: [{ version: "1.1.0", at: "", text: "Foxes everywhere." }], cards: {} }], unseen: true });
+    mockPlayer.changesSeen.mockResolvedValue(undefined);
+    const setup = vi.spyOn(api, "getSetup").mockResolvedValue(demoSnapshot());
+    const cards = vi.spyOn(api, "listCards").mockResolvedValue([]);
+    render(<PlayerApp />);
+    const d = await screen.findByRole("dialog", { name: "What's new in Five Realms 1.1.0" });
+    expect(d).toHaveTextContent("Foxes everywhere.");
+    await userEvent.click(within(d).getByRole("button", { name: "Continue" }));
+    expect(mockPlayer.changesSeen).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    setup.mockRestore();
+    cards.mockRestore();
   });
 });

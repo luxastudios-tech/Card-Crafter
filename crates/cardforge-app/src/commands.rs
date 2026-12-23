@@ -41,7 +41,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
 
-type Cmd<T> = Result<T, CoreError>;
+pub(crate) type Cmd<T> = Result<T, CoreError>;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -405,7 +405,7 @@ pub fn import_project(state: State<'_, AppState>, archive: PathBuf) -> Cmd<Proje
     backup::import_project(&archive, &dir, &ids)
 }
 
-fn registry(state: &AppState) -> Cmd<Registry> {
+pub(crate) fn registry(state: &AppState) -> Cmd<Registry> {
     let mut sources = vec![(EffectSource::Official, state.paths.official_effects.clone())];
     if let Some(p) = state.project().as_ref() {
         sources.push((EffectSource::Project, p.root().join("effects")));
@@ -464,12 +464,12 @@ pub fn copy_effect_into_project(state: State<'_, AppState>, folder: PathBuf) -> 
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView, ReplaySummary};
 use cardforge_core::engine::{Command, Viewer};
 
-fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+pub(crate) fn bench_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.bench.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// Run `f` on the bench match of the open project.
-fn with_bench<T>(
+pub(crate) fn with_bench<T>(
     state: &AppState,
     f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
 ) -> CoreResult<T> {
@@ -629,7 +629,7 @@ fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-fn with_table<T>(
+pub(crate) fn with_table<T>(
     state: &AppState,
     f: impl FnOnce(&mut Bench, &mut Project) -> CoreResult<T>,
 ) -> CoreResult<T> {
@@ -765,6 +765,58 @@ pub fn start_table_match(
     let view = table.view(viewer, None)?;
     *table_guard(&state) = Some(table);
     Ok(view)
+}
+
+/// Set the table for a campaign being tried out.
+pub(crate) fn start_campaign_table(state: &AppState, setup: BenchSetup) -> Cmd<BenchView> {
+    let reg = registry(state)?;
+    let table = state.with_project(|p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(0), None)?;
+    *table_guard(state) = Some(table);
+    Ok(view)
+}
+
+/// Count the table's match for the campaign being tried out, if it was its
+/// battle and is over.
+#[tauri::command]
+pub fn test_campaign_fought(
+    state: State<'_, AppState>,
+    id: String,
+    journey: cardforge_core::campaign::Journey,
+) -> Cmd<cardforge_core::campaign::Tested> {
+    let table = table_guard(&state);
+    let t = table
+        .as_ref()
+        .ok_or_else(|| CoreError::NotFound("no match is being played".into()))?;
+    state.with_project(|p| cardforge_core::campaign::test_fought(p, &id, journey, t.game()))
+}
+
+/// As `test_campaign_fought`, for a run being tried out.
+#[tauri::command]
+pub fn test_run_fought(
+    state: State<'_, AppState>,
+    id: String,
+    run: cardforge_core::run::Current,
+) -> Cmd<cardforge_core::run::TestedRun> {
+    let table = table_guard(&state);
+    let t = table
+        .as_ref()
+        .ok_or_else(|| CoreError::NotFound("no match is being played".into()))?;
+    state.with_project(|p| cardforge_core::run::test_fought(p, &id, run, t.game()))
+}
+
+/// Count the fight a test of a run is at as won, without playing it.
+#[tauri::command]
+pub fn test_run_win(
+    state: State<'_, AppState>,
+    id: String,
+    run: cardforge_core::run::Current,
+) -> Cmd<cardforge_core::run::TestedRun> {
+    state.with_project(|p| cardforge_core::run::test_win(p, &id, run))
 }
 
 /// Save the table match after a change; a failed save is logged, not fatal.
@@ -922,7 +974,7 @@ pub fn preview_ai_opponent(
             .map_err(|e| {
             CoreError::Validation(format!("the opponent's settings could not be read: {e}"))
         })?;
-        let def = cardforge_core::engine::bench::game_def(p, &reg)?;
+        let def = cardforge_core::engine::bench::game_def(p, &reg, None)?;
         let decks = cardforge_core::decks::list(p.db())?;
         Ok(cardforge_core::engine::ai::preview(
             &def,
@@ -1343,13 +1395,15 @@ pub fn check_deck_cards(
     cards: Vec<decks::DeckEntry>,
     leader_id: Option<String>,
     kind: Option<decks::DeckKind>,
+    format_id: Option<String>,
 ) -> Cmd<DeckReport> {
     state.with_project(|p| {
-        Ok(decks::check_kind(
-            &setup::refs::State::load(&p.db().conn())?,
+        Ok(decks::check_in_format(
+            setup::refs::State::load(&p.db().conn())?,
             &cards,
             leader_id.as_deref(),
             kind.unwrap_or_default(),
+            format_id.as_deref(),
         ))
     })
 }

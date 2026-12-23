@@ -4,14 +4,8 @@
 // whole card) or a frame foil (over everything except the picture).
 // Display only: SVG gradients and patterns, animated with SMIL when the
 // foil has a speed and the person allows motion.
-import { createContext, useContext } from "react";
 import type { FoilKind, TemplateData } from "../api/types";
 import { gradientVector } from "./shapes";
-
-/** Which foil a card on the table shows: by card id and owner seat. */
-export type FoilLookup = (cardId: string, owner: number | null) => FoilKind | undefined;
-export const FoilContext = createContext<FoilLookup | null>(null);
-export const useFoilLookup = () => useContext(FoilContext);
 
 /** The picture windows of a template: image components bound to a card field. */
 export function artWindows(t: TemplateData) {

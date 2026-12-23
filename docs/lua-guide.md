@@ -48,6 +48,8 @@ my-effect/
 
 ## 2. Your first effect in five minutes
 
+> You can do all of this without a text editor: **Effects > New Lua effect** starts from a working example, checks the code as you type and runs it on a pretend board. The steps below show what it writes, and work with any text editor.
+
 This effect deals damage to its target plus 1 for every card in your hand.
 
 **1. Make the folder.** Create `Documents\CardForge\CustomEffects\hand-blast\`. (**Settings > Folders > Show** opens the custom effects folder.)
@@ -279,6 +281,7 @@ All of these need `game.read`. They show the match as **the controller** sees it
 | `attachedTo` | The card number it is attached to, or `nil` |
 | `token` | `true` for a token |
 | `tapped`, `faceDown` | Its state |
+| `place` | Its space in a game with lanes or a grid: `{ column, row, side }`, counted from 0 (`side` only in lanes), else `nil` |
 | `leader` | `true` for a deck's leader (only present when true) |
 
 A face-down card the controller does not control shows only its number and state, with `hidden = true`.
@@ -498,6 +501,8 @@ These are generous for card effects. If you hit the instruction limit, look for 
 ---
 
 ## 13. Errors and debugging
+
+The quickest way to find a mistake is **Test run** in the Lua editor (Ctrl+Enter). It shows every `cardforge.log` line, also those written before an error, the line that failed, each action the script asked for, and the board before and after. Raise **Times in a row** to try scripts that keep something with `cardforge.state`.
 
 **Before it runs.** On **Reload**, Homebrew checks the manifest, reads the entry file and compiles it without running it. Problems are listed next to the effect: a bad id, a missing file, a syntax error with its line number, an `apiVersion` that does not match. The functions inside (`execute`, `check`, `pay`) are only checked the first time the effect runs.
 

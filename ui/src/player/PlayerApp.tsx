@@ -1,11 +1,13 @@
 // Homebrew Player: a game library, and for each game its decks and the
 // table. A standalone export opens straight into its own game.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
+import { ReportButton } from "./ReportButton";
 import { PlayTable } from "../routes/GameTable";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
+import { PlayerCollection } from "./PlayerCollection";
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 import { PlayerStatsScreen } from "./PlayerStats";
@@ -13,6 +15,16 @@ import { PlayerLimited } from "./PlayerLimited";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
+import { WhatsNewDialog, WhatsNewPage, useWhatsNew } from "../progression/WhatsNew";
+import type { ChangesView } from "../progression/types";
+import { NewsToasts } from "../progression/NewsToasts";
+import { frontFor, hasGoals, hasLooks, hasTournaments } from "../progression/goals";
+import type { ProgressView } from "../progression/goalTypes";
+import { PlayerRewards } from "./PlayerRewards";
+import { PlayerRuns } from "./PlayerRuns";
+import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
+import { cardsCanBeLocked } from "../campaigns/model";
+import { PlayerTournaments } from "./PlayerTournaments";
 import { amount, pointsName } from "../packs/ShopSettings";
 
 /** What a finished match earned, in words (games that earn pack points or have a shop). */
@@ -191,64 +203,88 @@ interface FrontData {
   cards: Card[];
   profile: PlayerProfile;
   ownership: CardOwnership[] | null;
+  progress: ProgressView | null;
 }
+
+const takeNews = () => playerApi.takeNews();
 
 /** The game's own front end (rules.frontEnd), with the Player's screens behind its buttons. */
 function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean }) {
   const g = opened.game;
-  const front = data.snap.rules.frontEnd!;
+  // What the player earns shows in the profile and the settings.
+  const [progress, setProgress] = useState(data.progress);
+  const front = useMemo(() => frontFor(data.snap.rules, data.snap.rules.frontEnd!, progress), [data.snap, progress]);
+  const cardMap = useMemo(() => new Map(data.cards.map((c) => [c.id, c])), [data.cards]);
+  const news = useCallback(async () => {
+    const got = await takeNews();
+    if (got.length) void playerApi.progress().then(setProgress, () => undefined);
+    return got;
+  }, []);
   const [profile, setProfile] = useState(data.profile);
   const [ownership, setOwnership] = useState(data.ownership);
+  const cardsMayHaveCome = () => {
+    if (cardsCanBeLocked(data.snap.rules)) void playerApi.packStatus().then((s) => setOwnership(s.cards), () => undefined);
+  };
+  const afterMatch = async () => {
+    const t = await rewardText();
+    cardsMayHaveCome();
+    return t;
+  };
   return (
-    <FrontEndShell
-      front={front}
-      snap={data.snap}
-      cards={data.cards}
-      gameName={g.name}
-      gameKey={opened.summary.id}
-      profile={profile}
-      saveProfile={async (p) => {
-        const saved = await playerApi.saveProfile(p);
-        setProfile(saved);
-        return saved;
-      }}
-      ownership={ownership}
-      onQuit={() => void playerApi.quit()}
-      corner={
-        !standalone && (
-          <button type="button" className="small" onClick={onBack}>
-            ← Library
-          </button>
-        )
-      }
-      renderBuiltIn={(page, action) => {
-        if (page === "play")
-          return (
-            <PlayTable
-              key={`${opened.summary.id}-${JSON.stringify(action)}`}
-              projectId={opened.summary.id}
-              player
-              header={<span />}
-              afterMatch={async () => {
-                const t = await rewardText();
-                if (data.snap.rules.packs?.enabled) void playerApi.packStatus().then((s) => setOwnership(s.cards)).catch(() => undefined);
-                return t;
-              }}
-              preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
-              defaultName={profile.name}
-            />
-          );
-        if (page === "stats") return <PlayerStatsScreen />;
-        if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
-        if (page === "packs")
-          return (
-            <PlayerPacks
-              onChange={(s) => setOwnership(s.cards)}
-            />
-          );
-        return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
-      }}
-    />
+    <>
+      <FrontEndShell
+        front={front}
+        snap={data.snap}
+        cards={data.cards}
+        gameName={g.name}
+        gameKey={opened.summary.id}
+        profile={profile}
+        saveProfile={async (p) => {
+          const saved = await playerApi.saveProfile(p);
+          setProfile(saved);
+          return saved;
+        }}
+        ownership={ownership}
+        onQuit={() => void playerApi.quit()}
+        corner={
+          !standalone && (
+            <button type="button" className="small" onClick={onBack}>
+              ← Library
+            </button>
+          )
+        }
+        renderBuiltIn={(page, action, back, run) => {
+          if (page === "play")
+            return (
+              <PlayTable
+                key={`${opened.summary.id}-${JSON.stringify(action)}`}
+                projectId={opened.summary.id}
+                player
+                header={<span />}
+                afterMatch={afterMatch}
+                preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
+                defaultName={profile.name}
+              />
+            );
+          if (page === "whatsNew") return <WhatsNewPage load={playerApi.changes} />;
+          if (page === "stats") return <PlayerStatsScreen />;
+          if (page === "goals" || page === "looks") return <PlayerRewards page={page} gameKey={opened.summary.id} onChange={setProgress} />;
+          if (page === "tournaments") return <TournamentSection gameId={opened.summary.id} playerName={profile.name} />;
+          if (page === "campaign") return <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "campaign" ? action.campaign : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
+          if (page === "run") return <PlayerRuns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "run" ? action.run : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
+          if (page === "shop") return <PlayerShop shopId={action.type === "shop" ? action.shop : ""} gameName={g.name} run={run} onBack={back} onChange={cardsMayHaveCome} />;
+          if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
+          if (page === "packs")
+            return (
+              <PlayerPacks
+                onChange={(s) => setOwnership(s.cards)}
+              />
+            );
+          return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
+        }}
+      />
+      {(data.snap.rules.progression || data.snap.rules.campaigns) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
+    </>
   );
 }
 
@@ -269,6 +305,30 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
+/** Tournaments, with the table in place: after a game the bracket is one click away. */
+function TournamentSection({ gameId, playerName }: { gameId: string; playerName?: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (playing)
+    return (
+      <div className="stack">
+        <div className="way-back">
+          <button type="button" className="small" onClick={() => setPlaying(false)}>
+            ← Tournament
+          </button>
+        </div>
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} />
+      </div>
+    );
+  return <PlayerTournaments playerName={playerName} onPlay={() => setPlaying(true)} />;
+}
+
+/** What the update just installed brought, once. */
+function AfterUpdate({ gameName, onClose }: { gameName: string; onClose: () => void }) {
+  const { data } = useWhatsNew(playerApi.changes);
+  if (!data) return null;
+  return <WhatsNewDialog gameName={gameName} v={data.view.versions[0]} snap={data.snap} cards={data.cards} onClose={onClose} />;
+}
+
 /** What the Credits section shows, or null for a game that credits no one. */
 async function loadCredits(snap: SetupSnapshot) {
   if (!hasCredits(await api.listAssets())) return null;
@@ -276,10 +336,16 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
+  // What the updates of this game brought; shown by itself once after each.
+  const [changes, setChanges] = useState<ChangesView | null>(null);
+  /** The game, when it has currencies, looks, achievements or quests. */
+  const [rewards, setRewards] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
+  // Binders get a section of their own where no Packs section shows them.
+  const [binders, setBinders] = useState(false);
   // A game that credits its artists gets a Credits section.
   const [credits, setCredits] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Remounts the table after a sealed or draft match started elsewhere.
@@ -287,17 +353,22 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   // A game with a designed front end shows it instead of these plain screens.
   const [front, setFront] = useState<FrontData | null | undefined>(undefined);
   useEffect(() => {
+    playerApi.changes().then(setChanges, () => setChanges(null));
+  }, [opened.summary.id]);
+  useEffect(() => {
     void (async () => {
       try {
         const s = await api.getSetup();
         setPacks(!!s.rules.packs?.enabled);
+        setBinders(!s.rules.packs?.enabled && !!s.rules.frontEnd?.collection?.binder);
         setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
-          const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
-          setFront({ snap: s, cards, profile, ownership: status ? status.cards : null });
+          const [cards, profile, progress, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.progression ? playerApi.progress().catch(() => null) : Promise.resolve(null), cardsCanBeLocked(s.rules) ? playerApi.packStatus() : Promise.resolve(null)]);
+          setFront({ snap: s, cards, profile, ownership: status ? status.cards : null, progress });
         } else {
           setFront(null);
+          if (s.rules.progression || s.rules.campaigns) setRewards({ snap: s, cards: new Map((await api.listCards({})).map((c) => [c.id, c])) });
           void loadCredits(s).then(setCredits, () => setCredits(null));
         }
       } catch {
@@ -307,8 +378,23 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
     })();
   }, [opened.summary.id]);
   if (front === undefined) return <p className="muted">Loading…</p>;
-  if (front) return <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} />;
   const g = opened.game;
+  const news = changes?.unseen && changes.versions[0] && (
+    <AfterUpdate
+      gameName={g.name}
+      onClose={() => {
+        setChanges({ ...changes, unseen: false });
+        void playerApi.changesSeen().catch(() => undefined);
+      }}
+    />
+  );
+  if (front)
+    return (
+      <>
+        <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} />
+        {news}
+      </>
+    );
   const header = (
     <div className="row wrap player-game-header">
       {!standalone && (
@@ -328,6 +414,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         <button type="button" aria-pressed={tab === "decks"} onClick={() => setTab("decks")}>
           Decks
         </button>
+        {binders && (
+          <button type="button" aria-pressed={tab === "collection"} onClick={() => setTab("collection")}>
+            Collection
+          </button>
+        )}
         {packs && (
           <button type="button" aria-pressed={tab === "packs"} onClick={() => setTab("packs")}>
             Open packs
@@ -336,6 +427,36 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         {limited && (
           <button type="button" aria-pressed={tab === "limited"} onClick={() => setTab("limited")}>
             Sealed &amp; draft
+          </button>
+        )}
+        {rewards && hasGoals(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "goals"} onClick={() => setTab("goals")}>
+            Achievements
+          </button>
+        )}
+        {rewards && hasLooks(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "looks"} onClick={() => setTab("looks")}>
+            Looks
+          </button>
+        )}
+        {rewards && hasTournaments(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "tournaments"} onClick={() => setTab("tournaments")}>
+            Tournaments
+          </button>
+        )}
+        {(rewards?.snap.rules.campaigns?.list?.length ?? 0) > 0 && (
+          <button type="button" aria-pressed={tab === "campaigns"} onClick={() => setTab("campaigns")}>
+            Campaigns
+          </button>
+        )}
+        {(rewards?.snap.rules.campaigns?.runs?.length ?? 0) > 0 && (
+          <button type="button" aria-pressed={tab === "runs"} onClick={() => setTab("runs")}>
+            Runs
+          </button>
+        )}
+        {(changes?.versions.length ?? 0) > 0 && (
+          <button type="button" aria-pressed={tab === "whatsNew"} onClick={() => setTab("whatsNew")}>
+            What&apos;s new
           </button>
         )}
         <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>
@@ -356,10 +477,22 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       ) : (
         <>
           {header}
-          {tab === "packs" ? (
+          {tab === "collection" ? (
+            <PlayerCollection />
+          ) : tab === "packs" ? (
             <PlayerPacks />
           ) : tab === "stats" ? (
             <PlayerStatsScreen />
+          ) : tab === "goals" || tab === "looks" ? (
+            <PlayerRewards key={tab} page={tab} gameKey={opened.summary.id} />
+          ) : tab === "tournaments" ? (
+            <TournamentSection gameId={opened.summary.id} />
+          ) : tab === "campaigns" ? (
+            <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
+          ) : tab === "runs" ? (
+            <PlayerRuns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
+          ) : tab === "whatsNew" ? (
+            <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
           ) : tab === "limited" ? (
@@ -374,6 +507,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
           )}
         </>
       )}
+      {news}
+      {rewards && <NewsToasts snap={rewards.snap} cards={rewards.cards} take={takeNews} />}
     </div>
   );
 }
@@ -393,8 +528,10 @@ export function PlayerApp() {
         if (i.bundledGame) {
           const c = await playerApi.checkFile(i.bundledGame);
           if (c.action.action === "install" || c.action.action === "update") await playerApi.install(i.bundledGame);
-          if (c.action.action !== "refused") setOpened(await playerApi.open(c.manifest.id));
-          else setError(c.action.reason);
+          // Refused because this copy is older than the installed game: play the newer one.
+          const mine = c.action.action !== "refused" || (await playerApi.games()).some((g) => g.id === c.manifest.id && g.publisherKey === c.manifest.publisher.publicKey);
+          if (mine) setOpened(await playerApi.open(c.manifest.id));
+          else if (c.action.action === "refused") setError(c.action.reason);
         } else {
           setOpened(await playerApi.current());
         }
@@ -428,6 +565,7 @@ export function PlayerApp() {
             {error}
           </Notice>
         )}
+        {opened?.game.tester && <ReportButton key={opened.game.id} game={opened.game} />}
         {ready && (opened ? <GameScreen opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} /> : <Library onOpen={(id) => void open(id)} />)}
       </ErrorBoundary>
     </main>

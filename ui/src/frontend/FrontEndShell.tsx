@@ -2,6 +2,7 @@
 // built-in screens (play, decks, packs, collection, profile, settings) in
 // the game's theme, with Back. Homebrew Player shows it; the Front End tab
 // previews it with a test profile and the Pack test collection.
+import { applyStyle } from "../render/gameStyle";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardOwnership, FrontAction, FrontEnd, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -18,7 +19,10 @@ import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } f
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "whatsNew" | "settings" | "credits";
+
+/** Pages the Player draws itself. */
+export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
 
 /** `key`: one visit to a page; it stays the same while the page is on its way out. */
 type Page = ({ type: "screen"; id: string } | { type: "builtin"; page: BuiltInPage; action: FrontAction }) & { key: number };
@@ -42,6 +46,13 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   collection: "Collection",
   profile: "Profile",
   stats: "Statistics",
+  goals: "Achievements and quests",
+  looks: "Looks",
+  tournaments: "Tournaments",
+  campaign: "Campaigns",
+  run: "Runs",
+  shop: "Shop",
+  whatsNew: "What's new",
   settings: "Settings",
   credits: "Credits",
 };
@@ -57,7 +68,7 @@ export interface ShellProps {
   saveProfile: (p: PlayerProfile) => Promise<PlayerProfile>;
   ownership: CardOwnership[] | null;
   /** Play, Decks and Open packs: the program's own screens. */
-  renderBuiltIn: (page: "play" | "decks" | "packs" | "limited" | "stats", action: FrontAction, back: () => void) => ReactNode;
+  renderBuiltIn: (page: PlayerPage, action: FrontAction, back: () => void, run: (a: FrontAction) => void) => ReactNode;
   onQuit?: () => void;
   /** Drawn in the top left corner over every page (the Player's way back to its library). */
   corner?: ReactNode;
@@ -66,7 +77,8 @@ export interface ShellProps {
 }
 
 export function FrontEndShell(props: ShellProps) {
-  const { front, snap, cards, gameName } = props;
+  const { snap, cards, gameName } = props;
+  const front = applyStyle(props.front, snap.rules.style);
   const first = startScreen(front);
   const [stack, setStack] = useState<Page[]>(first ? [{ type: "screen", id: first.id, key: 0 }] : [{ type: "builtin", page: "play", action: { type: "play" }, key: 0 }]);
   const [leaving, setLeaving] = useState<Leaving | null>(null);
@@ -112,6 +124,13 @@ export function FrontEndShell(props: ShellProps) {
       case "collection":
       case "profile":
       case "stats":
+      case "goals":
+      case "looks":
+      case "tournaments":
+      case "campaign":
+      case "run":
+      case "shop":
+      case "whatsNew":
       case "settings":
       case "credits":
         go({ type: "builtin", page: a.type, action: a });
@@ -143,7 +162,7 @@ export function FrontEndShell(props: ShellProps) {
         );
       else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
       else if (page.page === "credits") inner = <CreditsView snap={snap} cards={cardMap} />;
-      else inner = props.renderBuiltIn(page.page, page.action, back);
+      else inner = props.renderBuiltIn(page.page, page.action, back, run);
       return (
         <div className="front-page">
           {front.menu?.onBuiltIn && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}

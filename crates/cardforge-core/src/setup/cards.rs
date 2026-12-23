@@ -7,6 +7,7 @@ use super::leader::CARD_LEADER_KEY;
 use super::model::*;
 use super::refs::{self, State};
 use super::validate;
+use super::versions::CARD_VERSIONS_KEY;
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
 use crate::fsutil::now_iso;
@@ -127,6 +128,8 @@ pub struct CardQuery {
     pub has_notes: bool,
     /// Only cards with a to-do that is not done.
     pub open_todos: bool,
+    /// Only cards in this column of the status board; empty: cards in none.
+    pub status: Option<String>,
     pub offset: usize,
     pub limit: Option<usize>,
 }
@@ -458,12 +461,15 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
                 && q.generated_batch.as_ref().is_none_or(|b| &n.batch_id == b)
         });
     }
-    if q.has_notes || q.open_todos {
+    if q.has_notes || q.open_todos || q.status.is_some() {
         let notes = super::studio::all_notes(&conn)?;
         cards.retain(|c| {
-            notes
-                .get(&c.id)
-                .is_some_and(|n| !q.open_todos || n.open_todos() > 0)
+            let n = notes.get(&c.id);
+            (!q.has_notes || n.is_some_and(|n| n.written()))
+                && (!q.open_todos || n.is_some_and(|n| n.open_todos() > 0))
+                && q.status
+                    .as_ref()
+                    .is_none_or(|s| s.as_str() == n.and_then(|n| n.status.as_deref()).unwrap_or(""))
         });
     }
 
@@ -631,6 +637,7 @@ fn check_values_opts(
         if key != CARD_VISUALS_KEY
             && key != CARD_LEADER_KEY
             && key != CARD_BACK_KEY
+            && key != CARD_VERSIONS_KEY
             && !ty.fields.iter().any(|f| &f.id == key)
         {
             problems.push(format!("\"{key}\" is not a field of this card type"));
@@ -686,13 +693,27 @@ fn check_values_opts(
             Err(mut p) => problems.append(&mut p),
         }
     }
+    if let Some(v) = input.get(CARD_VERSIONS_KEY).filter(|v| !v.is_null()) {
+        match check_versions(state, ty, v) {
+            Ok(Some(v)) => {
+                values.insert(CARD_VERSIONS_KEY.into(), v);
+            }
+            Ok(None) => {}
+            Err(mut p) => problems.append(&mut p),
+        }
+    }
     for f in &ty.fields {
         let mut v = input.get(&f.id).cloned().filter(|v| !v.is_null());
         if v.is_none() && apply_defaults {
             v = f.default.clone();
         }
         v = v
-            .map(|v| normalize_multiple(f, v))
+            .map(|mut v| {
+                if f.kind == FieldKind::Abilities {
+                    super::linked::refresh(&state.rules, &mut v);
+                }
+                normalize_multiple(f, v)
+            })
             .filter(|v| !matches!(v, Value::Array(a) if a.is_empty() && f.multiple));
         match v {
             Some(v) => {
@@ -791,6 +812,82 @@ fn check_back(state: &State, front: &CardTypeData, v: &Value) -> Result<Value, V
     } else {
         Err(problems)
     }
+}
+
+/// Check a card's versions against its type. Returns the cleaned list, or
+/// `None` when it is empty.
+fn check_versions(
+    state: &State,
+    ty: &CardTypeData,
+    v: &Value,
+) -> Result<Option<Value>, Vec<String>> {
+    let mut list = super::versions::parse(v).map_err(|e| vec![e])?;
+    let mut problems = vec![];
+    // Only the fields that may differ; values for others (after the type
+    // changed) are dropped rather than blocking the save.
+    let mut own = ty.clone();
+    own.fields.retain(super::versions::may_differ);
+    for x in &mut list {
+        x.name = x.name.trim().to_string();
+        let mut bad = |e: String| problems.push(format!("Version \"{}\": {e}", x.name));
+        match &x.template_id {
+            Some(t) if !state.exists(SetupKind::Template, t) => {
+                bad("choose a template that exists".into())
+            }
+            Some(_) => {}
+            None => {
+                x.template_version = None;
+            }
+        }
+        match check_layout(&x.layout) {
+            Ok(l) => x.layout = l,
+            Err(CoreError::Validation(e)) => bad(e),
+            Err(e) => bad(e.to_string()),
+        }
+        x.values
+            .retain(|k, v| !v.is_null() && own.fields.iter().any(|f| &f.id == k));
+        match check_values_opts(state, &own, &x.values, false, false) {
+            Ok(vals) => x.values = vals,
+            Err(p) => p.into_iter().for_each(bad),
+        }
+    }
+    if !problems.is_empty() {
+        return Err(problems);
+    }
+    Ok((!list.is_empty()).then(|| serde_json::to_value(list).unwrap_or_default()))
+}
+
+/// Pin versions with a template of their own to its latest published
+/// version when that template is new to them, like the front.
+fn pin_version_templates(
+    tx: &Transaction<'_>,
+    existing: Option<&Card>,
+    values: &mut Map<String, Value>,
+) -> CoreResult<()> {
+    let mut list = super::versions::of_values(values);
+    if list.is_empty() {
+        return Ok(());
+    }
+    let before = existing.map(|c| super::versions::of_values(&c.values));
+    for x in &mut list {
+        let Some(t) = &x.template_id else { continue };
+        let old = before
+            .iter()
+            .flatten()
+            .find(|o| o.id == x.id && o.template_id.as_ref() == Some(t));
+        x.template_version = match old {
+            Some(o) if x.template_version.is_none() && o.template_version.is_some() => {
+                o.template_version
+            }
+            Some(_) if x.template_version.is_some() => x.template_version,
+            _ => super::templates::latest_version(tx, t)?,
+        };
+    }
+    values.insert(
+        CARD_VERSIONS_KEY.into(),
+        serde_json::to_value(list).unwrap_or_default(),
+    );
+    Ok(())
 }
 
 /// Choice and element fields switch between one value and a list when the
@@ -981,6 +1078,7 @@ fn save_inner(
                 || k == CARD_VISUALS_KEY
                 || k == CARD_LEADER_KEY
                 || k == CARD_BACK_KEY
+                || k == CARD_VERSIONS_KEY
                 || is_empty_value(Some(v))
             {
                 continue;
@@ -1046,6 +1144,7 @@ fn save_inner(
         existing.as_ref(),
         &mut values,
     )?;
+    pin_version_templates(tx, existing.as_ref(), &mut values)?;
     let layout = match &input.layout {
         Some(l) => check_layout(l)?,
         None => existing

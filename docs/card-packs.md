@@ -91,12 +91,20 @@ and foil copies apart.
 - **Collection.** A foil copy counts as a copy (`pulled`), and
   `CardOwnership.foils` says how many of them are each foil kind. The
   Player stores them in `collections/<game id>.json` as `foils` (card key ->
-  foil kind id -> copies); the pack test keeps them in its pretend
+  print -> copies, where the print of a plain foil is its kind id; see
+  [Versions](cards.md#versions)); the pack test keeps them in its pretend
   collection.
-- **Decks and the table.** A player's own deck can show one owned foil per
-  card (`Library::set_deck_foils`, command `set_deck_foils { id, foils }`,
-  stored as `foils` on the deck by card key; premade decks cannot). The
-  game table draws the player's cards with the foil their deck chose.
+- **Versions.** `packs::roll_versions` rolls each pulled card against the
+  `packChance` of its versions, on a third stream of the seed, so it changes
+  neither the cards nor the foils. `PulledCard.version` names the version.
+- **Decks and the table.** A deck says how many copies of a card are which
+  print (`prints`: card -> print -> copies). A player's own deck chooses by
+  itself, one of each owned foil and version first, until the player chooses
+  (`Library::set_deck_prints`, command `set_deck_prints { id, cardId,
+  prints }`, `null` for automatic again), and never shows more than they own.
+  Older decks with one foil per card (`foils`) are read as that choice.
+  Premade decks keep the publisher's prints, and buying one gives them. In a
+  match each copy keeps its own print (see [engine.md](engine.md)).
 - **Drawing.** The shared card renderer draws the shine as a layer on top
   (`render/foil.tsx`): clipped to the template's picture windows (image
   components bound to a card field) for an art foil, the whole card for a
@@ -160,7 +168,7 @@ of 0 never comes out, except through a guarantee (below). The Player opens with 
   "enabled": true,
   "name": "Dust", "icon": "✦",
   "anyCopy": false,                // true: copies the player still needs can be broken down too
-  "foilPercent": 400,              // what a foil copy gives, against a normal one
+  "foilPercent": 400,              // what a foil or a card version gives, against a normal copy
   "rarities": { "<rarity id>": { "gives": 100, "costs": 400 } },  // a missing amount: not possible
   "other": { "gives": 5, "costs": 40 }   // cards without a rarity, and rarities not listed
 }
@@ -293,7 +301,7 @@ game, like players' decks:
   in the core (`Library::check_match_decks`), so the rule does not depend on
   the screen.
 
-Commands: `pack_status`, `open_pack { packId, count?, pay? }` (count 1 to 5, default 1; pay `"points"`, the default, or `"currency"`), `buy_deck { deckId }`, `table_match_reward`, `set_deck_foils { id, foils }`.
+Commands: `pack_status`, `open_pack { packId, count?, pay? }` (count 1 to 5, default 1; pay `"points"`, the default, or `"currency"`), `buy_deck { deckId }`, `table_match_reward`, `set_deck_prints { id, cardId, prints }`.
 
 ## In Homebrew
 

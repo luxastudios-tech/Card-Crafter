@@ -65,6 +65,99 @@ pub struct MatchView {
     /// Before the first turn: the player deciding whether to mulligan.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mulligan: Option<usize>,
+    /// What waits for a later moment ("at the start of your next turn").
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub later: Vec<LaterView>,
+    /// The match-wide states, in the order of the game rules.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<StateView>,
+    /// The lanes or grid cards stand on (each card's `place`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board: Option<BoardView>,
+    /// Games with the combat system: what the viewer can do in it (for a
+    /// developer, what the player who has to act can).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub combat: Option<super::actions::CombatMoves>,
+    /// The attack going on (combat system).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fight: Option<FightView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BoardView {
+    pub layout: crate::setup::board::BoardLayout,
+    pub zone: String,
+    pub columns: u32,
+    /// Spaces per player in a lane, or the rows of a grid.
+    pub rows: u32,
+    /// The lanes' names; empty for a grid.
+    pub names: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FightView {
+    /// The attacking player.
+    pub player: usize,
+    pub step: FightStep,
+    /// The player who has to act before the attack goes on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<usize>,
+    pub attacks: Vec<StrikeView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StrikeView {
+    pub attacker: InstanceId,
+    pub target: TargetValue,
+    pub blockers: Vec<InstanceId>,
+    pub blocked: bool,
+    /// The damage it deals.
+    pub power: i64,
+    /// How that goes to the blockers, as it stands.
+    pub split: Vec<i64>,
+}
+
+/// A match-wide state as it is now.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StateView {
+    pub id: String,
+    pub name: String,
+    /// The value it has, for a state with a list of values.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// The position of the value (from 0), or the number.
+    pub number: i64,
+    /// "Rain" or "5".
+    pub text: String,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// Steps of an ability that wait for a later moment.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LaterView {
+    pub id: u32,
+    pub controller: usize,
+    /// `None` when the viewer may not see the card.
+    pub source: Option<InstanceId>,
+    pub card_id: Option<String>,
+    pub ability: String,
+    /// When it happens, in words.
+    pub when: String,
+}
+
+/// Something a card remembers, in words.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryView {
+    pub key: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -96,6 +189,9 @@ pub struct StackView {
 #[serde(rename_all = "camelCase")]
 pub struct TargetView {
     pub key: String,
+    /// The cards blocking this attack, not what it is aimed at.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub block: bool,
     pub values: Vec<OptionView>,
 }
 
@@ -108,6 +204,12 @@ pub struct ChoiceView {
     pub max: u32,
     /// Empty for viewers other than the chooser.
     pub options: Vec<OptionView>,
+    /// Picking a space of the board: the space of each option.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub spaces: Vec<Option<Space>>,
+    /// The card whose ability asks, when the viewer may see it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<InstanceId>,
 }
 
 /// A card or player in a choice or target list. Cards the viewer may not
@@ -169,6 +271,9 @@ pub struct PlayerView {
     /// The seat's name from the match setup, if one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// How the seat's deck looks, if it has a look of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<crate::setup::goals::DeckStyle>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -189,6 +294,9 @@ pub struct ZoneView {
 pub struct CardView {
     pub instance: InstanceId,
     pub card_id: String,
+    /// The foil or version this copy is (see `setup::versions`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub print: Option<String>,
     pub name: String,
     pub card_type_id: String,
     pub owner: usize,
@@ -197,6 +305,9 @@ pub struct CardView {
     pub values: Map<String, Value>,
     /// Field keys whose value differs from the printed card.
     pub changed: Vec<String>,
+    /// How each changed number was reached.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub explain: Vec<super::explain::ValueExplain>,
     /// Keywords right now, with their values.
     pub keywords: Vec<KeywordView>,
     pub counters: std::collections::BTreeMap<String, i64>,
@@ -216,6 +327,12 @@ pub struct CardView {
     /// (`<card id>#back`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flipped: bool,
+    /// A market's card that nobody has bought yet.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub common: bool,
+    /// The card is for sale: what it costs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<super::markets::PriceView>,
     /// The card has an other side it can flip to (or from).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub can_flip: bool,
@@ -226,6 +343,12 @@ pub struct CardView {
     /// The card's X, once it was played with one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x: Option<i64>,
+    /// What the card remembers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub memory: Vec<MemoryView>,
+    /// The space of the board it stands on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<Space>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -333,6 +456,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 pools: named(&p.pools, def.pools()),
                 outcome: p.outcome.clone(),
                 name: None,
+                style: None,
             })
             .collect(),
         zones: s
@@ -350,7 +474,27 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                             hidden_view(i)
                         } else {
                             let mut v = card_view(def, i);
+                            v.price = super::markets::price(def, s, i);
                             v.leader = s.leaders.contains(&Some(i.id));
+                            if with_log {
+                                v.explain = super::explain::explain(def, s, i, &v.changed, viewer);
+                            }
+                            if i.copied_from.is_none() {
+                                v.print = s.prints.get(&i.id).cloned();
+                            }
+                            v.memory = i
+                                .memory
+                                .iter()
+                                .map(|(key, m)| MemoryView {
+                                    key: key.clone(),
+                                    text: super::steps::memory_words(def, m, |id| {
+                                        visible(def, s, id, viewer)
+                                            .then(|| s.instances.get(&id))
+                                            .flatten()
+                                            .map(|x| def.card_name(&x.card_id))
+                                    }),
+                                })
+                                .collect();
                             v
                         }
                     })
@@ -391,6 +535,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         .iter()
                         .map(|(k, v)| TargetView {
                             key: k.clone(),
+                            block: e.ability.targets.iter().any(|t| t.key == *k && t.block),
                             values: v
                                 .iter()
                                 .map(|t| option_view(def, s, t, viewer, false))
@@ -409,6 +554,16 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             prompt: c.prompt.clone(),
             min: c.min,
             max: c.max,
+            spaces: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
+                c.spaces.clone()
+            } else {
+                vec![]
+            },
+            source: s
+                .building
+                .as_ref()
+                .and_then(|e| e.source)
+                .filter(|id| s.instances.contains_key(id) && visible(def, s, *id, viewer)),
             options: if viewer == Viewer::Player(c.player) || viewer == Viewer::Developer {
                 if c.labels.is_empty() {
                     c.options
@@ -461,6 +616,63 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
         reveal: def.rules.face_down.enabled && def.rules.face_down.reveal,
         terms: def.rules.terms.clone(),
         mulligan: s.mulligan.as_ref().map(|m| m.player),
+        later: s
+            .scheduled
+            .iter()
+            .map(|w| {
+                let seen = w.entry.source.filter(|id| visible(def, s, *id, viewer));
+                LaterView {
+                    id: w.id,
+                    controller: w.entry.controller,
+                    source: seen,
+                    card_id: seen
+                        .and_then(|id| s.instances.get(&id))
+                        .map(|i| i.card_id.clone()),
+                    ability: w.entry.ability.name.clone(),
+                    when: super::steps::later_words(def, &w.when, w.entry.controller),
+                }
+            })
+            .collect(),
+        board: def.rules.board.as_ref().map(|b| BoardView {
+            layout: b.layout,
+            zone: b.zone.clone(),
+            columns: b.columns,
+            rows: b.rows,
+            names: if b.is_lanes() {
+                (0..b.columns).map(|c| b.lane_name(c)).collect()
+            } else {
+                vec![]
+            },
+        }),
+        combat: match viewer {
+            Viewer::Player(p) => super::actions::combat_moves(def, s, Some(p)),
+            Viewer::Developer => super::actions::combat_moves(def, s, None),
+            _ => super::fight::system(def).map(|_| Default::default()),
+        },
+        fight: super::fight::view(def, s),
+        states: super::states::now(def, s)
+            .map(|(d, n)| {
+                let value = d.at(n);
+                let words = [Some(&d.description), value.map(|v| &v.description)];
+                StateView {
+                    id: d.id.clone(),
+                    name: d.name.clone(),
+                    value: value.map(|v| v.id.clone()),
+                    number: n,
+                    text: super::states::value_name(def, &d.id, n),
+                    description: words
+                        .into_iter()
+                        .flatten()
+                        .map(|w| w.trim())
+                        .filter(|w| !w.is_empty())
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                    color: value
+                        .and_then(|v| v.color.clone())
+                        .or_else(|| d.color.clone()),
+                }
+            })
+            .collect(),
     }
 }
 
@@ -522,12 +734,14 @@ fn hidden_view(i: &CardInstance) -> CardView {
     CardView {
         instance: i.id,
         card_id: String::new(),
+        print: None,
         name: String::new(),
         card_type_id: String::new(),
         owner: i.owner,
         controller: i.controller,
         values: Map::new(),
         changed: vec![],
+        explain: vec![],
         keywords: vec![],
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -537,10 +751,14 @@ fn hidden_view(i: &CardInstance) -> CardView {
         face_down: true,
         hidden: true,
         leader: false,
+        price: None,
+        common: i.common,
         flipped: false,
         can_flip: false,
         play_face: None,
         x: None,
+        memory: vec![],
+        place: i.place,
     }
 }
 
@@ -600,12 +818,14 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
     CardView {
         instance: i.id,
         card_id: i.card_id.clone(),
+        print: None,
         name: card.map(|c| c.name.clone()).unwrap_or_default(),
         card_type_id: card.map(|c| c.card_type_id.clone()).unwrap_or_default(),
         owner: i.owner,
         controller: i.controller,
         values,
         changed,
+        explain: vec![],
         keywords,
         counters: i.counters.clone(),
         attached_to: i.attached_to,
@@ -615,6 +835,8 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         face_down: i.face_down,
         hidden: false,
         leader: false,
+        price: None,
+        common: i.common,
         flipped: crate::setup::back::front_of(&i.card_id).is_some(),
         can_flip: crate::setup::back::front_of(&i.card_id).is_some()
             || def
@@ -622,6 +844,8 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
                 .contains_key(&crate::setup::back::back_id(&i.card_id)),
         play_face: Some(super::values::play_face(def, i)),
         x: i.x,
+        memory: vec![],
+        place: i.place,
     }
 }
 
@@ -684,6 +908,14 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
                     face_down: *face_down,
                 }
             }
+        }
+        Event::CardBought { instance, .. } => {
+            // Everybody saw it lie in the row, but not where it is now.
+            let mut out = e.clone();
+            if let Event::CardBought { instance: id, .. } = &mut out {
+                *id = instance.filter(|i| visible(def, s, *i, viewer));
+            }
+            out
         }
         Event::CardStateChanged { instance, .. } => {
             if instance.is_none_or(|id| visible(def, s, id, viewer)) {
@@ -812,6 +1044,9 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
         | Event::KeywordChanged {
             instance: source, ..
         }
+        | Event::CardPlaced {
+            instance: source, ..
+        }
         | Event::CardAttached {
             instance: source, ..
         }
@@ -844,6 +1079,11 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
                     ..
                 }
                 | Event::KeywordChanged {
+                    instance: source,
+                    card_id,
+                    ..
+                }
+                | Event::CardPlaced {
                     instance: source,
                     card_id,
                     ..
@@ -1138,6 +1378,15 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
         Event::CardAttached { card_id, .. } => {
             format!("{} was attached to another card.", card(card_id))
         }
+        Event::CardPlaced {
+            card_id, from, to, ..
+        } => {
+            let to = super::spaces::space_words(def, *to);
+            match from {
+                Some(_) => format!("{} moves to {to}.", card(card_id)),
+                None => format!("{} takes {to}.", card(card_id)),
+            }
+        }
         Event::CardDetached { card_id, .. } => format!("{} was detached.", card(card_id)),
         Event::TokenCreated {
             card_id,
@@ -1165,6 +1414,57 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 format!("{} revealed {}.", player(*p), names.join(", "))
             }
         }
+        Event::DiceRolled {
+            player: p,
+            sides,
+            rolls,
+            plus,
+            total,
+        } => {
+            let shown: Vec<String> = rolls.iter().map(|r| r.to_string()).collect();
+            let dice = match rolls.len() {
+                1 => format!("a {sides}-sided die"),
+                n => format!("{n} {sides}-sided dice"),
+            };
+            let shown = if shown.is_empty() {
+                "nothing".into()
+            } else {
+                shown.join(", ")
+            };
+            let end = if rolls.len() == 1 && *plus == 0 {
+                String::new()
+            } else {
+                let plus = match plus {
+                    0 => String::new(),
+                    n if *n > 0 => format!(" (with +{n})"),
+                    n => format!(" (with {n})"),
+                };
+                format!("; the result is {total}{plus}")
+            };
+            format!("{} rolled {dice}: {shown}{end}.", player(*p))
+        }
+        Event::StateChanged { state, from, to } => {
+            let name = super::states::name(def, state);
+            let to_text = super::states::value_name(def, state, *to);
+            if super::states::find(def, state).is_some_and(|d| d.is_number()) {
+                format!("{name} went from {from} to {to_text}.")
+            } else {
+                format!("{name} is now {to_text}.")
+            }
+        }
+        Event::CardBought {
+            card_id,
+            player: p,
+            resource,
+            amount,
+            ..
+        } => format!(
+            "{} bought {} for {amount} {}.",
+            player(*p),
+            card(card_id),
+            def.resource_name(resource)
+        ),
+        Event::TableDrawn { label, .. } => format!("The random table gave \"{label}\"."),
         Event::ChoiceRequested { player: p, prompt } => {
             format!("{} must choose: {prompt}", player(*p))
         }

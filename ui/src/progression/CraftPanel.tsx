@@ -4,9 +4,10 @@ import { useState } from "react";
 import { errorMessage } from "../api/client";
 import type { Card, FoilKind } from "../api/types";
 import { amount } from "../packs/ShopSettings";
+import { livePrints, printName } from "../render/versions";
 import type { CraftAction, CraftOutcome, CraftStatus } from "./types";
 
-export function CraftPanel({ card, craft, foils, run }: { card: Card; craft: CraftStatus; foils: Map<string, FoilKind>; run: (a: CraftAction) => Promise<CraftOutcome> }) {
+export function CraftPanel({ card, craft, foils, run }: { card: Card; craft: CraftStatus; foils: FoilKind[]; run: (a: CraftAction) => Promise<CraftOutcome> }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const o = craft.cards.find((c) => c.cardId === card.id);
@@ -25,7 +26,7 @@ export function CraftPanel({ card, craft, foils, run }: { card: Card; craft: Cra
     }
   };
   const down = (n: number, foil?: string) => go({ type: "breakDown", items: [{ cardId: card.id, ...(foil ? { foil } : {}), count: n }] }, (r) => `You got ${text(r.gained)}.`);
-  const foilRows = Object.entries(o.spareFoils ?? {}).filter(([k, n]) => n > 0 && foils.has(k));
+  const foilRows = livePrints(card, o.spareFoils, foils);
   const none = !o.makeable && o.spare === 0 && foilRows.length === 0;
   return (
     <div className="craft-panel stack tight" role="group" aria-label={`Craft ${card.name}`}>
@@ -48,7 +49,7 @@ export function CraftPanel({ card, craft, foils, run }: { card: Card; craft: Cra
         )}
         {foilRows.map(([k, n]) => (
           <button key={k} type="button" disabled={busy} onClick={() => void down(1, k)}>
-            Break down 1 {foils.get(k)!.name} for {text(o.foilGives ?? 0)}
+            Break down 1 {printName(card, k, foils)} for {text(o.foilGives ?? 0)}
             {n > 1 ? ` (${n} spare)` : ""}
           </button>
         ))}

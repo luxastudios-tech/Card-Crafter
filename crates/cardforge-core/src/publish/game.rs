@@ -98,9 +98,15 @@ pub struct GameManifest {
     pub compatibility: GameCompatibility,
     #[serde(default)]
     pub decks: DeckMode,
+    /// A version for testers: its players can write reports to the creator.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
     /// Path of the cover image in the package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// The creator's notes about each version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whats_new: Option<crate::whats_new::WhatsNew>,
     /// `sha256:<hex>` of every file except `game.json` and `game.sig`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
@@ -124,6 +130,9 @@ pub struct DeckCard {
     pub count: u32,
 }
 
+/// Copies per foil or version, by card key (see `setup::versions`).
+pub type DeckPrints = crate::setup::versions::Prints;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PublishedDeck {
@@ -137,10 +146,20 @@ pub struct PublishedDeck {
     /// Primary or secondary deck (older games' decks are primary).
     #[serde(default, skip_serializing_if = "crate::decks::DeckKind::is_primary")]
     pub kind: crate::decks::DeckKind,
+    /// Which copies are foils or other versions of their card.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prints: DeckPrints,
+    /// The format the deck is built for; none: the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_id: Option<String>,
     /// The deck's id in the publisher's project, so the shop's deck list
     /// (which names decks by that id) can find it once installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
+    /// Only for campaign battles: players do not find it among the premade
+    /// decks.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub campaign: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

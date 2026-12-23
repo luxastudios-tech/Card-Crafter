@@ -26,9 +26,10 @@ process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "data");
 process.env.CARDFORGE_PLAYER_BUNDLE_DIR = bundle;
 process.env.E2E_PLAYER_GAMES = games;
 
-function publishDemo(out, version, keyDir) {
+function publishDemo(out, version, keyDir, ...extra) {
   const args = ["run", "-q", "-p", "cardforge-core", "--example", "publish_demo", "--", out, version];
   if (keyDir) args.push(keyDir);
+  args.push(...extra);
   execFileSync("cargo", args, { cwd: path.resolve(here, ".."), stdio: "inherit" });
 }
 
@@ -43,7 +44,7 @@ export const config = {
     }
     if (!fs.existsSync(path.join(games, "five-realms-1.0.0.cfgame"))) {
       publishDemo(games, "1.0.0");
-      publishDemo(path.join(games, "next"), "1.1.0", path.join(games, "demo-key"));
+      publishDemo(path.join(games, "next"), "1.1.0", path.join(games, "demo-key"), "--rewards", "--tester");
       publishDemo(path.join(games, "other"), "1.2.0");
     }
     fs.mkdirSync(bundle, { recursive: true });

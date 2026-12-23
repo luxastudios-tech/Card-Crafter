@@ -6,6 +6,7 @@ use crate::db::Database;
 use crate::error::{CoreError, CoreResult};
 use crate::fsutil::now_iso;
 use crate::project::Project;
+use crate::setup::versions::Prints;
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,10 @@ struct VersionData {
     cards: Vec<DeckEntry>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     leader_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Prints::is_empty")]
+    prints: Prints,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    format_id: Option<String>,
 }
 
 impl VersionData {
@@ -32,6 +37,8 @@ impl VersionData {
             description: d.description.clone(),
             cards: d.cards.clone(),
             leader_id: d.leader_id.clone(),
+            prints: d.prints.clone(),
+            format_id: d.format_id.clone(),
         }
     }
 }
@@ -164,7 +171,7 @@ pub fn set_note(
     })
 }
 
-/// Put a version's cards, leader and description back into the deck. The
+/// Put a version's cards, leader, format and description back into the deck. The
 /// deck keeps its name and its paired deck, and the state it had stays in
 /// the list, so a restore can be taken back too.
 pub fn restore(project: &Project, deck_id: &str, version: i64) -> CoreResult<Deck> {
@@ -190,6 +197,8 @@ pub fn restore(project: &Project, deck_id: &str, version: i64) -> CoreResult<Dec
                 leader_id: data.leader_id,
                 kind: deck.kind,
                 secondary_id: deck.secondary_id,
+                prints: data.prints,
+                format_id: data.format_id,
             },
             false,
         )?;

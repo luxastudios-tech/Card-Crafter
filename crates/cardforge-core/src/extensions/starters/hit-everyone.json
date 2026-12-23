@@ -1,0 +1,1 @@
+{"name": "Hit every enemy", "description": "Changes a value of every card your opponents have in play.", "kind": "action", "parameters": [{"key": "amount", "type": "integer", "label": "Amount", "required": true, "default": -1, "min": -99, "max": 99}], "targeting": {"kind": "none"}, "permissions": ["game.read", "game.modify"]}

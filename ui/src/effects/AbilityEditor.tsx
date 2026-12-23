@@ -24,8 +24,18 @@ import {
   type Option,
   type ParamScope,
 } from "./controls";
+import { hasBoard, MoveStep } from "./board";
+import { DiceStep, LaterStep, RememberStep, RepeatStep, TableStep } from "./MoreSteps";
+import { AbilityNamesContext, MemoryTestPick, useAbilityNames } from "./names";
+import { BidStep, contestRefs, defaultBid, defaultVote, VoteStep } from "./contests";
+import { defaultStateStep, defaultStateTrigger, hasStates, StateStep, StateTriggerFields } from "./states";
+import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./stepKinds";
+import { LibraryDialog } from "./LibraryDialog";
+import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbilities, UseSharedAbility } from "./shared";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
 import { useEffectLibrary } from "./library";
+
+export { decisionKeys } from "./stepKinds";
 
 /** A small "−" button that removes one row and goes back to the list. */
 export function MinusButton({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
@@ -36,7 +46,7 @@ export function MinusButton({ label, onClick, disabled }: { label: string; onCli
   );
 }
 
-const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
+export const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `a${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`);
 
 export function newAbility(): Ability {
   return { abilityVersion: 1, id: newId(), name: "", trigger: { event: "played", source: { who: "this" } }, steps: [] };
@@ -47,6 +57,7 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "entersZone", label: "When a card enters a zone" },
   { value: "leavesZone", label: "When a card leaves a zone" },
   { value: "drawn", label: "When a card is drawn" },
+  { value: "bought", label: "When a card is bought from a market" },
   { value: "destroyed", label: "When a card is destroyed" },
   { value: "turnedFaceUp", label: "When a card is turned face up" },
   { value: "flipped", label: "When a double-sided card flips" },
@@ -60,7 +71,9 @@ const TRIGGERS: { value: Trigger["event"]; label: string }[] = [
   { value: "attacks", label: "When a card attacks" },
   { value: "blocks", label: "When a card blocks" },
   { value: "blocked", label: "When a card's attack is blocked" },
+  { value: "movedOnBoard", label: "When a card moves on the board" },
   { value: "resourceChanged", label: "When a resource changes" },
+  { value: "stateChanged", label: "When a match state changes" },
   { value: "activated", label: "Activated (the player uses it)" },
   { value: "ongoing", label: "Ongoing (always on while in a zone)" },
 ];
@@ -70,6 +83,7 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
   switch (event) {
     case "played":
     case "drawn":
+    case "bought":
     case "destroyed":
     case "turnedFaceUp":
     case "flipped":
@@ -90,9 +104,12 @@ function defaultTrigger(event: Trigger["event"], snap: SetupSnapshot): Trigger {
     case "attacks":
     case "blocks":
     case "blocked":
+    case "movedOnBoard":
       return { event, source: { who: "this" } };
     case "resourceChanged":
       return { event, resourceId: snap.resources[0]?.id ?? "", whose: "self" };
+    case "stateChanged":
+      return defaultStateTrigger(snap);
     case "activated":
       return { event, oncePerTurn: false, zone: play };
     case "ongoing":
@@ -109,7 +126,7 @@ const WHO: Option[] = [
 
 /** Whether a trigger is about the ability's own card (those work wherever the card is). */
 function triggerAboutItself(t: Trigger): boolean {
-  const withSource = ["played", "entersZone", "leavesZone", "drawn", "destroyed", "turnedFaceUp", "flipped", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked"];
+  const withSource = ["played", "entersZone", "leavesZone", "drawn", "bought", "destroyed", "turnedFaceUp", "flipped", "valueChanged", "counterChanged", "dealsDamage", "damaged", "attacks", "blocks", "blocked", "movedOnBoard"];
   if (!withSource.includes(t.event)) return false;
   const who = "source" in t ? t.source?.who : undefined;
   return (who ?? "this") === "this";
@@ -117,6 +134,7 @@ function triggerAboutItself(t: Trigger): boolean {
 
 function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter | undefined; onChange: (s: SourceFilter) => void; snap: SetupSnapshot; disabled?: boolean }) {
   const v = value ?? { who: "this" };
+  const inState = useAbilityNames().state;
   const set = (p: Partial<SourceFilter>) => {
     const next: SourceFilter = { ...v, ...p };
     for (const k of Object.keys(next) as (keyof SourceFilter)[]) if (!next[k]) delete next[k];
@@ -124,7 +142,7 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
   };
   return (
     <>
-      <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined } : { who: w as SourceWho })} />
+      {!inState && <Pick label="Which card" value={v.who ?? "this"} options={WHO} disabled={disabled} onChange={(w) => set(w === "this" ? { who: "this", cardTypeId: undefined, elementId: undefined, keywordId: undefined, tag: undefined, memory: undefined } : { who: w as SourceWho })} />}
       {v.who && v.who !== "this" && (
         <>
           <Pick label="Card type" value={v.cardTypeId ?? ""} empty="Any type" options={cardTypeOptions(snap)} disabled={disabled} onChange={(cardTypeId) => set({ cardTypeId })} />
@@ -134,18 +152,30 @@ function SourceEditor({ value, onChange, snap, disabled }: { value: SourceFilter
             Tag or subtype
             <input value={v.tag ?? ""} maxLength={40} disabled={disabled} placeholder="Any" title="A word in one of the card's tag fields, such as a subtype (Treasure)" onChange={(e) => set({ tag: e.target.value })} />
           </label>
+          {!inState && <MemoryTestPick value={v.memory} disabled={disabled} onChange={(memory) => set({ memory })} />}
         </>
       )}
     </>
   );
 }
 
+/** The same trigger for a match-wide state: about any card, on anyone's turn. */
+export function forState(t: Trigger): Trigger {
+  const next = { ...t } as Trigger & { source?: SourceFilter; whose?: string; zone?: string | null };
+  if ("source" in next) next.source = { ...next.source, who: "any" };
+  if ("whose" in next) next.whose = "any";
+  if (next.event === "ongoing") next.zone = null;
+  return next as Trigger;
+}
+
 export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trigger; onChange: (t: Trigger) => void; snap: SetupSnapshot; disabled?: boolean }) {
   const zones = zoneOptions(snap);
+  const inState = useAbilityNames().state;
   let extra = null;
   switch (value.event) {
     case "played":
     case "drawn":
+    case "bought":
     case "destroyed":
     case "turnedFaceUp":
       extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
@@ -219,6 +249,7 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
     case "attacks":
     case "blocks":
     case "blocked":
+    case "movedOnBoard":
       extra = <SourceEditor value={value.source} snap={snap} disabled={disabled} onChange={(source) => onChange({ ...value, source })} />;
       break;
     case "counterChanged":
@@ -276,13 +307,19 @@ export function TriggerEditor({ value, onChange, snap, disabled }: { value: Trig
         </>
       );
       break;
+    case "stateChanged":
+      extra = <StateTriggerFields value={value} snap={snap} disabled={disabled} onChange={onChange} />;
+      break;
     case "ongoing":
-      extra = <Pick label="While in zone" value={value.zone ?? ""} empty="Any play zone" options={zones} disabled={disabled} onChange={(z) => onChange({ ...value, zone: z || null })} />;
+      extra = inState ? null : <Pick label="While in zone" value={value.zone ?? ""} empty="Any play zone" options={zones} disabled={disabled} onChange={(z) => onChange({ ...value, zone: z || null })} />;
       break;
   }
+  // Match states are offered once the game has some, and a state is not a
+  // card that a player could use.
+  const offered = TRIGGERS.filter((t) => t.value === value.event || ((t.value !== "stateChanged" || hasStates(snap)) && (t.value !== "bought" || !!snap.rules.markets?.length) && (t.value !== "activated" || !inState)));
   return (
     <div className="row wrap">
-      <Pick label="Trigger" value={value.event} options={TRIGGERS} disabled={disabled} onChange={(e) => onChange(defaultTrigger(e as Trigger["event"], snap))} />
+      <Pick label="Trigger" value={value.event} options={offered} disabled={disabled} onChange={(e) => onChange(inState ? forState(defaultTrigger(e as Trigger["event"], snap)) : defaultTrigger(e as Trigger["event"], snap))} />
       {extra}
     </div>
   );
@@ -309,6 +346,7 @@ const CHOOSERS: Option[] = [
 
 export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }: { value: TargetSpec[]; onChange: (t: TargetSpec[]) => void; snap: SetupSnapshot; disabled?: boolean; ongoing?: boolean; ctx: DescribeContext }) {
   const set = (i: number, t: TargetSpec) => onChange(value.map((x, j) => (j === i ? t : x)));
+  const inState = useAbilityNames().state;
   return (
     <div className="stack">
       {value.length === 0 && <p className="muted small">No targets: steps act on this card, you or your opponent.</p>}
@@ -336,7 +374,7 @@ export function TargetsEditor({ value, onChange, snap, disabled, ongoing, ctx }:
             <Pick label="Player" value={t.player ?? "any"} options={OWNER_OPTIONS.map((o) => ({ ...o, label: o.value === "self" ? "You" : o.value === "opponent" ? "Your opponent" : "Any player" }))} disabled={disabled} onChange={(p) => set(i, { ...t, player: p as never })} />
           ) : (
             <>
-              <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} onChange={(filter) => set(i, { ...t, filter })} />
+              <CardFilterEditor value={t.filter ?? {}} snap={snap} disabled={disabled} subjects={onlyIfSubjects(value.slice(0, i), ctx).filter((o) => o.value !== "candidate" && !(inState && o.value === "this"))} onChange={(filter) => set(i, { ...t, filter })} />
               <OnlyIfEditor value={t} earlier={value.slice(0, i)} snap={snap} ctx={ctx} disabled={disabled} onChange={(next) => set(i, next)} />
               {value.slice(0, i).some((x) => x.kind !== "player") && (
                 <Pick
@@ -445,50 +483,58 @@ interface StepScope {
   addTarget: (t: Omit<TargetSpec, "key">) => string;
   /** A decision name not used by any target or decision of the ability. */
   newKey: (prefix: string) => string;
-}
-
-/** Every decision key in a list of steps. */
-export function decisionKeys(steps: Step[], out: string[] = []): string[] {
-  for (const s of steps) {
-    if (s.do === "may") {
-      out.push(s.key);
-      decisionKeys(s.steps, out);
-      decisionKeys(s.else ?? [], out);
-    } else if (s.do === "chooseOne") {
-      out.push(s.key);
-      for (const o of s.options) decisionKeys(o.steps, out);
-    } else if (s.do === "if") {
-      decisionKeys(s.then, out);
-      decisionKeys(s.else ?? [], out);
-    } else if (s.do === "forEach") decisionKeys(s.steps, out);
-  }
-  return out;
+  /** What this card's abilities remember. */
+  memory: string[];
+  /** Players named by the bids and votes around these steps. */
+  won: Option[];
+  /** The ability is a match-wide state's: there is no "this card". */
+  state?: boolean;
 }
 
 const NEW_TARGET = "__new_target";
 
 function refOptions(scope: StepScope, want: "cards" | "players" | "cardsOrPlayers" | "none"): Option[] {
+  const remembered = scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }));
   const cards: Option[] = [
-    { value: "this", label: "This card" },
+    ...(scope.state ? [] : [{ value: "this", label: "This card" }]),
     { value: "trigger", label: "The card that triggered it" },
     ...(scope.inEach ? [{ value: "each", label: "Each one (for each)" }] : []),
     ...scope.targets.filter((t) => t.kind !== "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
+    ...remembered,
   ];
   const players: Option[] = [
     { value: "controller", label: "You" },
     { value: "opponent", label: "Your opponent" },
     { value: "triggerPlayer", label: "The player who triggered it" },
     ...scope.targets.filter((t) => t.kind === "player").map((t) => ({ value: t.key, label: `Target "${t.key}": ${targetText(t, scope.ctx)}` })),
+    ...scope.won,
+    ...remembered,
   ];
   if (want === "cards") return cards;
   if (want === "players") return players;
   if (want === "none") return [];
-  return [...cards, ...players];
+  return [...cards, ...players.filter((p) => !remembered.includes(p))];
 }
 
 function defaultStep(kind: Step["do"], scope: StepScope): Step {
   if (kind === "if") return { do: "if", condition: defaultCondition("cardCount", scope.snap), then: [] };
-  if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? "", steps: [] };
+  if (kind === "forEach") return { do: "forEach", target: scope.targets[0]?.key ?? scope.won[0]?.value ?? (scope.memory[0] ? `memory:${scope.memory[0]}` : ""), steps: [] };
+  if (kind === "rollDice") return { do: "rollDice", key: scope.newKey("roll"), count: 1, sides: 6 };
+  if (kind === "randomTable")
+    return {
+      do: "randomTable",
+      rows: [
+        { label: "Row 1", weight: 1, steps: [] },
+        { label: "Row 2", weight: 1, steps: [] },
+      ],
+    };
+  if (kind === "repeat") return { do: "repeat", times: 2, steps: [] };
+  if (kind === "later") return { do: "later", when: { event: "turnStarts", whose: "self" }, steps: [] };
+  if (kind === "remember") return { do: "remember", key: scope.memory[0] ?? "chosen", what: scope.targets.length ? { kind: "targets", of: scope.targets[0].key } : { kind: "element" } };
+  if (kind === "moveOnBoard") return { do: "moveOnBoard", ...(scope.state ? { target: scope.targets.find((t) => t.kind !== "player")?.key ?? "trigger" } : {}), spaces: 1 };
+  if (kind === "setState") return defaultStateStep(scope.snap);
+  if (kind === "bid") return defaultBid(scope.snap, scope.newKey("bid"));
+  if (kind === "vote") return defaultVote(scope.newKey("vote"));
   if (kind === "coinFlip") return { do: "coinFlip", heads: [], tails: [] };
   if (kind === "may") return { do: "may", key: scope.newKey("may"), steps: [] };
   if (kind === "chooseOne")
@@ -507,8 +553,21 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
   const kinds: Option[] = [
     { value: "effect", label: "Do an effect" },
     ...(scope.ongoing ? [] : [{ value: "if", label: "If… otherwise…" }]),
-    ...(scope.ongoing || scope.targets.length === 0 ? [] : [{ value: "forEach", label: "For each target" }]),
-    ...(scope.ongoing ? [] : [{ value: "coinFlip", label: "Flip a coin" }]),
+    ...(scope.ongoing || (scope.targets.length === 0 && scope.memory.length === 0 && scope.won.length === 0) ? [] : [{ value: "forEach", label: "For each target" }]),
+    ...(scope.ongoing
+      ? []
+      : [
+          { value: "repeat", label: "Repeat steps" },
+          { value: "later", label: "Do something later" },
+          ...(scope.state ? [] : [{ value: "remember", label: "Remember something" }]),
+          ...(hasStates(scope.snap) || step.do === "setState" ? [{ value: "setState", label: "Change a match state" }] : []),
+          ...(hasBoard(scope.snap) || step.do === "moveOnBoard" ? [{ value: "moveOnBoard", label: "Move on the board" }] : []),
+          { value: "coinFlip", label: "Flip a coin" },
+          { value: "rollDice", label: "Roll dice" },
+          { value: "randomTable", label: "Draw from a random table" },
+          ...(scope.snap.resources.length > 0 || step.do === "bid" ? [{ value: "bid", label: "Players bid" }] : []),
+          { value: "vote", label: "Players vote" },
+        ]),
     ...(scope.ongoing
       ? []
       : [
@@ -517,12 +576,17 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
         ]),
   ];
   const inner = { ...scope, depth: scope.depth + 1, decide: false };
+  const pscope: ParamScope = { snap: scope.snap, keywordParams: scope.keywordParams, cardRefs: refOptions(scope, "cards"), cards: scope.cards };
+  const more = {
+    scope: pscope,
+    disabled,
+    inner: (steps: Step[], set: (s: Step[]) => void, asksEarly = false) => <StepsEditor steps={steps} onChange={set} scope={{ ...inner, decide: asksEarly }} disabled={disabled} />,
+  };
   let body = null;
   if (step.do === "effect") {
     const offered = scope.effects.filter((e) => e.kind === "action" && (!scope.ongoing || (e.source === "builtin" && e.modifier)));
     const info = scope.effects.find((e) => e.id === step.effect);
     const problem = effectProblem(step.effect, scope.effects, "action", scope.loading);
-    const pscope: ParamScope = { snap: scope.snap, keywordParams: scope.keywordParams, cardRefs: refOptions(scope, "cards"), cards: scope.cards };
     const onOptions = info ? refOptions(scope, info.targets) : [];
     body = (
       <>
@@ -532,7 +596,7 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
             <Pick
               label="On"
               value={step.target ?? ""}
-              empty={info.targets === "players" ? "You (default)" : "This card (default)"}
+              empty={info.targets === "players" ? "You (default)" : scope.state ? "Pick what it acts on" : "This card (default)"}
               options={[
                 ...onOptions,
                 ...(scope.ongoing || info.targets === "players" || scope.targets.length >= 8 ? [] : [{ value: NEW_TARGET, label: "Other cards… (adds a target in Choose)" }]),
@@ -646,10 +710,28 @@ function StepEditor({ step, onChange, onRemove, scope, disabled, index, length, 
         </div>
       </>
     );
+  } else if (step.do === "rollDice") {
+    body = <DiceStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "randomTable") {
+    body = <TableStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "repeat") {
+    body = <RepeatStep step={step} onChange={onChange} subjects={refOptions(scope, "cards")} {...more} />;
+  } else if (step.do === "later") {
+    body = <LaterStep step={step} onChange={onChange} {...more} />;
+  } else if (step.do === "bid" || step.do === "vote") {
+    const won = { ...inner, won: [...scope.won, ...contestRefs(step)] };
+    const branch = { ...more, inner: (steps: Step[], set: (s: Step[]) => void) => <StepsEditor steps={steps} onChange={set} scope={won} disabled={disabled} /> };
+    body = step.do === "bid" ? <BidStep step={step} onChange={onChange} {...branch} /> : <VoteStep step={step} onChange={onChange} {...branch} />;
+  } else if (step.do === "setState") {
+    body = <StateStep step={step} onChange={onChange} scope={pscope} disabled={disabled} />;
+  } else if (step.do === "moveOnBoard") {
+    body = <MoveStep step={step} onChange={onChange} scope={pscope} refs={refOptions(scope, "cards")} disabled={disabled} />;
+  } else if (step.do === "remember") {
+    body = <RememberStep step={step} onChange={onChange} refs={refOptions(scope, "cardsOrPlayers")} {...more} />;
   } else {
     body = (
       <>
-        <Pick label="For each of" value={step.target} options={scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` }))} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
+        <Pick label="For each of" value={step.target} options={[...scope.targets.map((t) => ({ value: t.key, label: `Target "${t.key}"` })), ...scope.won, ...scope.memory.map((k) => ({ value: `memory:${k}`, label: `Remembered: ${keyWords(k)}` }))]} disabled={disabled} onChange={(target) => onChange({ ...step, target })} />
         <div className="step-branch">
           <StepsEditor steps={step.steps} onChange={(steps) => onChange({ ...step, steps })} scope={{ ...inner, inEach: true }} disabled={disabled} />
         </div>
@@ -780,19 +862,16 @@ export function abilityHints(a: Ability): string[] {
     if (keys.has(k)) out.push(`Two targets or decisions are called "${k}".`);
     keys.add(k);
   }
-  const labels = (steps: Step[]): void => {
-    for (const s of steps) {
-      if (s.do === "chooseOne") {
-        if (s.options.some((o) => !o.label.trim())) out.push("Every \"choose one\" option needs a label.");
-        s.options.forEach((o) => labels(o.steps));
-      } else if (s.do === "may") {
-        if (s.steps.length === 0 && !(s.else ?? []).length) out.push("A \"you may\" step needs at least one step.");
-        labels(s.steps);
-        labels(s.else ?? []);
-      }
-    }
-  };
-  labels(a.steps);
+  for (const s of allSteps(a.steps)) {
+    if (s.do === "chooseOne" && s.options.some((o) => !o.label.trim())) out.push('Every "choose one" option needs a label.');
+    if (s.do === "may" && s.steps.length === 0 && !(s.else ?? []).length) out.push('A "you may" step needs at least one step.');
+    if (s.do === "randomTable" && s.rows.some((r) => !r.label.trim())) out.push("Every row of a random table needs a name.");
+    if (s.do === "vote" && s.options.some((o) => !o.label.trim())) out.push("Every option of a vote needs a name.");
+    if (s.do === "bid" && s.then.length === 0 && !(s.else ?? []).length) out.push('A "players bid" step needs at least one step.');
+    if (s.do === "repeat" && s.steps.length === 0) out.push('A "repeat" step needs at least one step.');
+    if (s.do === "later" && s.steps.length === 0) out.push('A "do something later" step needs at least one step.');
+    if ((s.do === "rollDice" || s.do === "remember") && !s.key) out.push(s.do === "remember" ? "What a card remembers needs a name." : "A dice roll needs a result name.");
+  }
   return out;
 }
 
@@ -816,15 +895,20 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
     return key;
   };
   const newKey = (prefix: string) => {
-    const used = new Set([...(latest.current.targets ?? []).map((t) => t.key), ...decisionKeys(latest.current.steps)]);
+    const used = new Set([...(latest.current.targets ?? []).map((t) => t.key), ...decisionKeys(latest.current.steps), ...resultKeys(latest.current.steps)]);
     let n = 1;
     while (used.has(`${prefix}${n}`)) n++;
     return `${prefix}${n}`;
   };
-  const scope: StepScope = { snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
+  // This ability's own names, and what the card's other abilities remember.
+  const outer = useAbilityNames();
+  const inState = outer.state;
+  const names = { state: inState, results: resultKeys(value.steps), memory: [...new Set([...outer.memory, ...memoryKeys([value])])] };
+  const scope: StepScope = { won: [], state: inState, memory: names.memory, snap, effects: lib.effects, loading: lib.loading, targets, keywordParams, cards, ongoing, inEach: false, decide: true, depth: 0, ctx, addTarget, newKey };
   const preview = describeAbility(value, ctx);
   const hints = abilityHints(value);
   return (
+    <AbilityNamesContext.Provider value={names}>
     <div className="stack ability-form">
       <label>
         Name (optional)
@@ -846,7 +930,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
             })
           }
         />
-        {value.trigger.event !== "activated" && value.trigger.event !== "ongoing" && !triggerAboutItself(value.trigger) && (
+        {value.trigger.event !== "activated" && value.trigger.event !== "ongoing" && !inState && !triggerAboutItself(value.trigger) && (
           <Pick
             label="Works while this card is in"
             value={value.worksIn ?? ""}
@@ -872,10 +956,10 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
             {value.limit && (
               <>
                 <Num label="Times" value={value.limit.count ?? 1} min={1} max={99} disabled={disabled} onChange={(count) => onChange({ ...value, limit: { ...value.limit, count: Math.max(1, Math.min(99, count)) } })} />
-                <label className="check">
+                {!inState && <label className="check">
                   <input type="checkbox" checked={!!value.limit.byName} disabled={disabled} onChange={(e) => onChange({ ...value, limit: { ...value.limit, byName: e.target.checked || undefined } })} />
                   Shared by every copy of the card
-                </label>
+                </label>}
               </>
             )}
           </div>
@@ -920,7 +1004,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
       <fieldset className="ability-block">
         <legend>Do</legend>
         <StepsEditor steps={value.steps} scope={scope} disabled={disabled} onChange={(steps) => commit({ ...latest.current, steps })} />
-        {value.trigger.event !== "ongoing" && (
+        {value.trigger.event !== "ongoing" && !inState && (
           <label className="check">
             <input type="checkbox" checked={!!value.tapAfter} disabled={disabled} onChange={(e) => onChange({ ...value, tapAfter: e.target.checked || undefined })} />
             Then tap this card (after it resolves, even if it was not paid as a cost)
@@ -945,6 +1029,7 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
         </ul>
       )}
     </div>
+    </AbilityNamesContext.Provider>
   );
 }
 
@@ -953,30 +1038,54 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
   const lib = useEffectLibrary();
   const cards = useCardOptions();
   const [open, setOpen] = useState<string | null>(null);
-  const [copying, setCopying] = useState(false);
+  const [adding, setAdding] = useState<"copy" | "shared" | "library" | null>(null);
+  const [sharing, setSharing] = useState<Ability | null>(null);
+  const shared = useSharedAbilities(snap);
+  const add = (a: Ability) => {
+    onChange([...value, a]);
+    setOpen(a.id);
+    setAdding(null);
+  };
+  const toggle = (what: "copy" | "shared") => setAdding(adding === what ? null : what);
   const ctx: DescribeContext = useMemo(() => ({ snap, library: lib.effects, params: keywordParams, cardNames: Object.fromEntries(cards.map((c) => [c.value, c.label])) }), [snap, lib.effects, keywordParams, cards]);
+  const inState = useAbilityNames().state;
+  const names = useMemo(() => ({ state: inState, results: [], memory: memoryKeys(value) }), [value, inState]);
   return (
+    <AbilityNamesContext.Provider value={names}>
     <div className="stack ability-list" role="group" aria-label={label}>
       {lib.error && <p className="notice notice-warning small">Effects could not be loaded: {lib.error}</p>}
       {value.length === 0 && <p className="muted small">No abilities yet.</p>}
       {value.map((a, i) => {
         const isOpen = open === a.id;
+        // A link to a shared ability this project does not have means nothing.
+        const original = a.link ? shared.find((s) => s.id === a.link) : undefined;
         return (
           <div key={a.id || i} className="ability-item">
             <div className="row wrap ability-head">
               <button type="button" className="link" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : a.id)}>
                 {isOpen ? "▾" : "▸"} {a.name || `Ability ${i + 1}`}
               </button>
+              {original && (
+                <span className="badge" title="Used by many cards. Editing it changes all of them.">
+                  Shared
+                </span>
+              )}
               <MoveButtons index={i} length={value.length} label="ability" disabled={disabled} onMove={(x, y) => onChange(moveItem(value, x, y))} />
-              <button type="button" className="link" disabled={disabled} onClick={() => onChange([...value.slice(0, i + 1), { ...structuredClone(a), id: newId(), name: a.name ? `${a.name} copy` : "" }, ...value.slice(i + 1)])}>
+              <button type="button" className="link" disabled={disabled} onClick={() => onChange([...value.slice(0, i + 1), { ...unlinked(structuredClone(a)), id: newId(), name: a.name ? `${a.name} copy` : "" }, ...value.slice(i + 1)])}>
                 Duplicate
               </button>
+              {!original && !inState && (
+                <button type="button" className="link" disabled={disabled} title="Use this ability on many cards and edit it in one place" onClick={() => setSharing(a)}>
+                  Share…
+                </button>
+              )}
               <button type="button" className="link danger-text" disabled={disabled} onClick={() => onChange(value.filter((_, j) => j !== i))}>
                 Remove
               </button>
             </div>
-            {!isOpen && <p className="small ability-summary">{a.text || describeAbility(a, ctx)}</p>}
-            {isOpen && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
+            {!isOpen && <p className="small ability-summary">{(original ?? a).text || describeAbility(original ?? a, ctx)}</p>}
+            {isOpen && original && <LinkedAbility value={a} shared={original} snap={snap} ctx={ctx} disabled={disabled} onChange={(n) => onChange(value.map((x, j) => (j === i ? n : x)))} />}
+            {isOpen && !original && <AbilityForm value={a} snap={snap} keywordParams={keywordParams} disabled={disabled} ctx={ctx} onChange={(n) => onChange(value.map((x, j) => (j === i ? unlinked(n) : x)))} />}
           </div>
         );
       })}
@@ -985,31 +1094,51 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
           type="button"
           disabled={disabled || value.length >= 20}
           onClick={() => {
-            const a = newAbility();
+            const a = inState ? { ...newAbility(), trigger: forState({ event: "turnStarts", whose: "self" }) } : newAbility();
             onChange([...value, a]);
             setOpen(a.id);
           }}
         >
           Add ability
         </button>{" "}
-        <button type="button" aria-expanded={copying} disabled={disabled || value.length >= 20} onClick={() => setCopying(!copying)}>
+        {!inState && (
+          <>
+        <button type="button" disabled={disabled || value.length >= 20} onClick={() => setAdding("library")}>
+          Ability library…
+        </button>{" "}
+        <button type="button" aria-expanded={adding === "shared"} disabled={disabled || value.length >= 20} onClick={() => toggle("shared")}>
+          Use a shared ability…
+        </button>{" "}
+        <button type="button" aria-expanded={adding === "copy"} disabled={disabled || value.length >= 20} onClick={() => toggle("copy")}>
           Copy ability from…
         </button>
+          </>
+        )}
       </div>
-      {copying && (
-        <CopyAbilityFrom
+      {adding === "library" && <LibraryDialog snap={snap} ctx={ctx} cards={cards} onClose={() => setAdding(null)} onAdd={(a) => add({ ...a, id: newId() })} />}
+      {adding === "shared" && <UseSharedAbility list={shared} ctx={ctx} onCancel={() => setAdding(null)} onUse={(a) => add(linkedCopy(a, newId()))} />}
+      {sharing && (
+        <SharedAbilityDialog
+          start={{ ...unlinked(structuredClone(sharing)), id: newId() }}
           snap={snap}
-          ctx={ctx}
-          onCancel={() => setCopying(false)}
-          onCopy={(a) => {
-            const copy = { ...structuredClone(a), id: newId() };
-            onChange([...value, copy]);
-            setOpen(copy.id);
-            setCopying(false);
+          isNew
+          onClose={() => setSharing(null)}
+          onSaved={(s) => {
+            onChange(value.map((x) => (x.id === sharing.id ? linkedCopy(s, x.id) : x)));
+            setSharing(null);
           }}
         />
       )}
+      {adding === "copy" && (
+        <CopyAbilityFrom
+          snap={snap}
+          ctx={ctx}
+          onCancel={() => setAdding(null)}
+          onCopy={(a) => add({ ...unlinked(structuredClone(a)), id: newId() })}
+        />
+      )}
     </div>
+    </AbilityNamesContext.Provider>
   );
 }
 

@@ -13,6 +13,7 @@ use cardforge_core::engine::*;
 use cardforge_core::project::Project;
 use cardforge_core::setup::ability::Ability;
 use cardforge_core::setup::demo;
+use cardforge_core::setup::markets::MarketDef;
 use cardforge_core::setup::model::*;
 use cardforge_core::setup::refs::State;
 use serde_json::{json, Map, Value};
@@ -67,6 +68,8 @@ impl World {
         zone(json!({"id": "exile", "name": "Exile", "role": "other"}));
         zone(json!({"id": "extra", "name": "Extra", "role": "other", "visibility": "owner"}));
         zone(json!({"id": "arena", "name": "Arena", "role": "play", "shared": true}));
+        zone(json!({"id": "bazaar", "name": "Bazaar", "shared": true}));
+        zone(json!({"id": "supply", "name": "Supply", "shared": true, "visibility": "hidden"}));
         let mut cards: Vec<String> = def.cards.keys().cloned().collect();
         cards.sort();
         let mut types: Vec<String> = def.card_types.keys().cloned().collect();
@@ -123,6 +126,21 @@ impl World {
         if !earlier.is_empty() && r.chance(30) {
             f.insert("exclude".into(), json!([r.pick(earlier)]));
         }
+        if r.chance(8) {
+            f.insert(
+                "memory".into(),
+                json!({"key": "note", "sameName": r.chance(50)}),
+            );
+        }
+        if r.chance(12) {
+            f.insert(
+                "near".into(),
+                json!({"how": *r.pick(&["sameLane", "sameRow", "opposite", "nextTo", "within"]), "spaces": 1 + r.below(3)}),
+            );
+        }
+        if r.chance(4) {
+            f.insert("lane".into(), json!(1 + r.below(4)));
+        }
         if depth == 0 && r.chance(10) {
             f.insert("condition".into(), self.condition(r, "candidate", 1));
         }
@@ -131,7 +149,11 @@ impl World {
 
     fn condition(&self, r: &mut R, subject: &str, depth: usize) -> Value {
         let cmp = *r.pick(&["atLeast", "atMost", "exactly"]);
-        match r.below(if depth > 1 { 9 } else { 12 }) {
+        if depth > 0 && r.chance(10) {
+            return json!({"type": "matching", "filter": {"near": {"how": "nextTo"}, "owner": self.owner(r)},
+                "comparison": cmp, "count": r.below(3)});
+        }
+        match r.below(if depth > 1 { 12 } else { 15 }) {
             0 => {
                 json!({"type": "resourceAtLeast", "resourceId": r.pick(&self.resources), "amount": r.below(6)})
             }
@@ -153,7 +175,15 @@ impl World {
             8 => {
                 json!({"type": "cardState", "subject": subject, "state": "tapped", "value": r.chance(50)})
             }
-            9 => json!({"type": "not", "condition": self.condition(r, subject, depth + 1)}),
+            9 => json!({"type": "remembers", "key": "note"}),
+            10 => json!({"type": "matchesMemory", "subject": subject, "key": "note"}),
+            11 if r.chance(50) => {
+                json!({"type": "matchState", "state": "sky", "value": *r.pick(&["sun", "rain", "hail"])})
+            }
+            11 => {
+                json!({"type": "matchState", "state": "heat", "comparison": cmp, "amount": r.below(6)})
+            }
+            12 => json!({"type": "not", "condition": self.condition(r, subject, depth + 1)}),
             _ => json!({"type": *r.pick(&["all", "any"]), "conditions": [
                 self.condition(r, subject, depth + 1), self.condition(r, subject, depth + 1)]}),
         }
@@ -164,11 +194,12 @@ impl World {
     }
 
     fn trigger(&self, r: &mut R) -> Value {
-        let mut t = match r.below(22) {
+        let mut t = match r.below(25) {
+            24 => json!({"event": "movedOnBoard"}),
             0..=2 => json!({"event": "played"}),
             3 => json!({"event": "entersZone", "zone": r.pick(&self.zones)}),
             4 => json!({"event": "leavesZone", "zone": r.pick(&self.zones)}),
-            5 => json!({"event": "drawn"}),
+            5 => json!({"event": *r.pick(&["drawn", "bought"])}),
             6 => json!({"event": "destroyed"}),
             7 => json!({"event": "valueChanged", "field": r.pick(&FIELDS)}),
             8 => json!({"event": "counterChanged"}),
@@ -188,6 +219,10 @@ impl World {
             18 | 19 => {
                 return json!({"event": "activated", "oncePerTurn": r.chance(70), "speed": *r.pick(&["normal", "response"])})
             }
+            20 => return json!({"event": "stateChanged", "state": "sky"}),
+            21 => {
+                return json!({"event": "stateChanged", "state": "heat", "reaches": 1 + r.below(5)})
+            }
             _ => return json!({"event": "ongoing"}),
         };
         t["source"] = self.source(r);
@@ -195,12 +230,15 @@ impl World {
     }
 
     fn number(&self, r: &mut R, refs: &[String]) -> Value {
-        match r.below(12) {
+        match r.below(13) {
+            7 => json!({"$state": *r.pick(&["sky", "heat"])}),
             0 => json!({"$field": r.pick(&FIELDS), "of": r.pick(refs)}),
             1 => json!({"$count": self.filter(r, &[], 1)}),
             2 => json!({"$excess": true}),
             3 => json!({"$damage": true}),
             4 => json!({"$counters": "mark", "of": r.pick(refs)}),
+            5 => json!({"$memory": "note"}),
+            6 => json!({"$result": *r.pick(&["roll", "row", "time"])}),
             _ => json!(r.below(5)),
         }
     }
@@ -291,7 +329,78 @@ impl World {
                 }
                 *n += 1;
                 let key = format!("k{n}");
-                match r.below(if ongoing { 2 } else { 5 }) {
+                let again = |r: &mut R, n: &mut usize| {
+                    self.steps(r, ongoing, cards, players, depth + 1, n)
+                };
+                match r.below(if ongoing { 2 } else { 15 }) {
+                    5 => json!({"do": "rollDice", "key": "roll", "count": at_least_one(self.number(r, cards)),
+                        "sides": 2 + r.below(19), "plus": r.below(3),
+                        "keep": *r.pick(&["all", "highest", "lowest"])}),
+                    6 => json!({"do": "randomTable", "key": "row", "rows": [
+                        {"label": "One", "weight": 1 + r.below(5), "steps": again(r, n)},
+                        {"label": "Two", "steps": again(r, n)}]}),
+                    7 => {
+                        let mut s = json!({"do": "repeat", "key": "time", "max": 1 + r.below(6), "steps": again(r, n)});
+                        match r.below(3) {
+                            0 => s["times"] = at_least_one(self.number(r, cards)),
+                            1 => s["until"] = self.condition(r, "this", 0),
+                            _ => s["ask"] = json!(true),
+                        }
+                        s
+                    }
+                    8 => {
+                        let event = *r.pick(&["turnStarts", "turnEnds", "phaseStarts"]);
+                        let mut when = json!({"event": event, "whose": self.owner(r),
+                            "skip": r.below(2), "times": 1 + r.below(2)});
+                        if event == "phaseStarts" {
+                            when["phase"] = json!(r.pick(&self.phases));
+                        }
+                        json!({"do": "later", "when": when, "steps": again(r, n)})
+                    }
+                    12 | 13 => {
+                        let bid = r.chance(50);
+                        let mut who = players.to_vec();
+                        who.push(key.clone());
+                        if bid {
+                            who.push(format!("{key}_others"));
+                        }
+                        let mut inner =
+                            |r: &mut R| self.steps(r, ongoing, cards, &who, depth + 1, n);
+                        let mut s = if bid {
+                            json!({"do": "bid", "resource": r.pick(&self.resources),
+                                "allPay": r.chance(30), "min": 1 + r.below(2),
+                                "then": inner(r), "else": inner(r)})
+                        } else {
+                            json!({"do": "vote", "options": [
+                                {"label": "One", "steps": inner(r)},
+                                {"label": "Two", "steps": inner(r)}]})
+                        };
+                        s["key"] = json!(key);
+                        s["secret"] = json!(r.chance(60));
+                        s["who"] = json!(self.owner(r));
+                        s["tie"] = json!(*r.pick(&["random", "controller", "nobody"]));
+                        s
+                    }
+                    14 => json!({"do": "moveOnBoard", "swap": r.chance(40), "optional": r.chance(40),
+                        "chooser": *r.pick(&["controller", "opponent", "random"])}),
+                    10 => json!({"do": "setState", "state": "sky", "change": match r.below(4) {
+                        0 => json!({"kind": "next"}),
+                        1 => json!({"kind": "random"}),
+                        2 => json!({"kind": "number", "value": self.number(r, cards)}),
+                        _ => json!({"kind": "value", "value": *r.pick(&["sun", "rain", "hail"])}),
+                    }}),
+                    11 => json!({"do": "setState", "state": "heat", "change": if r.chance(70) {
+                        json!({"kind": "add", "amount": r.below(5) as i64 - 2})
+                    } else {
+                        json!({"kind": "number", "value": self.number(r, cards)})
+                    }}),
+                    9 => json!({"do": "remember", "key": "note", "what": match r.below(5) {
+                        0 => json!({"kind": "element"}),
+                        1 => json!({"kind": "cardType", "chooser": "opponent"}),
+                        2 => json!({"kind": "number", "min": 0, "max": 4}),
+                        3 => json!({"kind": "targets", "of": r.pick(cards)}),
+                        _ => json!({"kind": "value", "value": self.number(r, cards)}),
+                    }}),
                     0 => json!({"do": "if", "condition": self.condition(r, "this", 0),
                         "then": self.steps(r, ongoing, cards, players, depth + 1, n),
                         "else": self.steps(r, ongoing, cards, players, depth + 1, n)}),
@@ -329,6 +438,7 @@ impl World {
         );
         if !ongoing {
             cards.push("trigger".into());
+            cards.push("memory:note".into());
         }
         let mut targets = vec![];
         let mut keys: Vec<String> = vec![];
@@ -371,6 +481,9 @@ impl World {
         if r.chance(15) {
             a["condition"] = self.condition(r, "this", 0);
         }
+        let mut made = vec![];
+        results_made(&a["steps"], &mut made);
+        only_results(&mut a, &made);
         a
     }
 
@@ -436,6 +549,105 @@ impl World {
                     data.behavior = Some(vec![a]);
                 }
             }
+        }
+        if r.chance(60) {
+            let mut some = |r: &mut R| -> Vec<Ability> {
+                let count = 1 + r.below(2);
+                (0..12)
+                    .filter_map(|_| {
+                        id += 1;
+                        valid(self.ability(r, id), AbilityHome::State)
+                    })
+                    .take(count)
+                    .collect()
+            };
+            let mut states: Vec<MatchStateDef> = serde_json::from_value(json!([
+                {"id": "sky", "name": "Sky", "values": [{"id": "sun", "name": "Sun"},
+                    {"id": "rain", "name": "Rain"}, {"id": "hail", "name": "Hail"}]},
+                {"id": "heat", "name": "Heat", "min": 0, "max": 6, "start": r.below(4)}
+            ]))
+            .unwrap();
+            for s in states.iter_mut() {
+                if r.chance(60) {
+                    s.abilities = some(r);
+                }
+                for v in s.values.iter_mut() {
+                    if r.chance(60) {
+                        v.abilities = some(r);
+                    }
+                }
+                s.advance = r.chance(60).then(|| StateAdvance {
+                    every: *r.pick(&[StateEvery::Turn, StateEvery::Round]),
+                    by: r.below(4) as i64 - 1,
+                });
+            }
+            cardforge_core::setup::states::validate(&states).unwrap();
+            def.rules.states = states;
+        }
+        if r.chance(50) {
+            let refill = *r.pick(&["atOnce", "turnStarts"]);
+            let markets: Vec<MarketDef> = serde_json::from_value(json!([{
+                "id": "market", "name": "Market", "row": "bazaar", "deck": "supply",
+                "size": 1 + r.below(6), "refill": refill,
+                "sweep": refill == "turnStarts" && r.chance(50),
+                "resource": r.pick(&self.resources),
+                "price": match r.below(3) {
+                    0 => json!({"kind": "cost"}),
+                    1 => json!({"kind": "field", "field": r.pick(&FIELDS)}),
+                    _ => json!({"kind": "fixed", "amount": r.below(4)}),
+                },
+                "to": *r.pick(&["", "hand", "deck", "field"]),
+                "place": *r.pick(&["top", "bottom", "random"]),
+                "perTurn": r.below(3),
+                "cards": units.iter().step_by(3).map(|c| json!({"cardId": c, "count": 1 + r.below(3)}))
+                    .collect::<Vec<_>>(),
+            }]))
+            .unwrap();
+            cardforge_core::setup::markets::validate(&markets, &def.rules.zones).unwrap();
+            def.rules.markets = markets;
+        }
+        if r.chance(60) {
+            let lanes = r.chance(50);
+            let types: Vec<String> = def.card_types.keys().cloned().collect();
+            let mut board = json!({"layout": if lanes { "lanes" } else { "grid" }, "zone": "field",
+                "columns": 2 + r.below(4), "rows": if lanes { 1 + r.below(3) } else { 2 + r.below(4) },
+                "diagonals": r.chance(30)});
+            if r.chance(30) {
+                board["cardTypes"] = json!([r.pick(&types)]);
+            }
+            if !lanes && r.chance(40) {
+                board["placement"] = json!({"kind": "ownRows", "rows": 1 + r.below(2)});
+            } else if r.chance(30) {
+                board["placement"] = json!({"kind": "nextToOwn"});
+            }
+            def.rules.board = serde_json::from_value(board).unwrap();
+            cardforge_core::setup::board::validate(def.rules.board.as_ref(), &def.rules.zones)
+                .unwrap();
+        }
+        if r.chance(60) {
+            let mut c = json!({"attack": "attack", "health": "health", "resource": r.pick(&self.resources),
+                "taps": r.chance(60), "atOnce": r.chance(60), "fightBack": r.chance(70),
+                "maxBlockers": r.below(3), "excess": r.chance(40), "once": r.chance(30)});
+            if r.chance(40) {
+                c["phase"] = json!(r.pick(&self.phases));
+            }
+            if r.chance(30) {
+                c["defense"] = json!("defense");
+            }
+            if def.rules.board.is_some() && r.chance(60) {
+                c["reach"] = if r.chance(50) {
+                    json!({"kind": "lane"})
+                } else {
+                    json!({"kind": "within", "spaces": 1 + r.below(4)})
+                };
+            }
+            def.rules.combat.system = serde_json::from_value(c).unwrap();
+            def.rules.combat.blocking = r.chance(80);
+            cardforge_core::setup::combat::validate(
+                def.rules.combat.system.as_ref(),
+                def.rules.board.as_ref(),
+            )
+            .unwrap();
         }
         // Cards that cost nothing keep the board busy.
         let costs: Vec<String> = def
@@ -522,6 +734,9 @@ fn check_state(def: &GameDef, s: &MatchState) -> Result<(), String> {
         if def.rules.tokens_vanish && i.left_play && !play && !waiting {
             return Err(format!("token {id} is still in {}", zone.zone_id));
         }
+        if i.common && (zone.owner.is_some() || play) {
+            return Err(format!("card {id} in {} belongs to nobody", zone.zone_id));
+        }
         if i.attached_to.is_none() && zone.owner.is_some_and(|o| o != i.controller) {
             return Err(format!(
                 "card {id} in Player {:?}'s {} is controlled by Player {}",
@@ -529,6 +744,52 @@ fn check_state(def: &GameDef, s: &MatchState) -> Result<(), String> {
                 zone.zone_id,
                 i.controller + 1
             ));
+        }
+    }
+    if let Some(b) = &def.rules.board {
+        let mut taken = std::collections::HashSet::new();
+        let mut waiting = vec![];
+        for i in s.instances.values() {
+            let zone = &s.zones[i.zone];
+            let on = zone.zone_id == b.zone
+                && i.attached_to.is_none()
+                && !i.left_play
+                && (b.card_types.is_empty()
+                    || b.card_types.contains(&def.cards[&i.card_id].card_type_id));
+            match i.place {
+                Some(at) => {
+                    if !on {
+                        return Err(format!("card {} has a space but should not", i.id));
+                    }
+                    if at.column >= b.columns || at.row >= b.rows {
+                        return Err(format!("card {} is off the board: {at:?}", i.id));
+                    }
+                    if at.side != zone.owner.filter(|_| b.is_lanes()) {
+                        return Err(format!("card {} is on the wrong side: {at:?}", i.id));
+                    }
+                    if !taken.insert(at) {
+                        return Err(format!("two cards share {at:?}"));
+                    }
+                }
+                None if on => waiting.push(zone.owner),
+                None => {}
+            }
+        }
+        for owner in waiting {
+            let side = owner.filter(|_| b.is_lanes());
+            let used = taken.iter().filter(|t| t.side == side).count();
+            if used < (b.columns * b.rows) as usize && s.status == Status::Playing {
+                return Err("a card waits although there is a free space".into());
+            }
+        }
+    }
+    if let Some(f) = &s.fight {
+        let waits = s.choice.is_some()
+            || s.priority.is_some()
+            || matches!(f.step, FightStep::Attackers | FightStep::Split)
+            || f.step == FightStep::Blockers && !f.defenders.is_empty();
+        if f.attacks.is_empty() || s.status == Status::Playing && !waits {
+            return Err(format!("the attack is stuck: {f:?}"));
         }
     }
     for (p, pl) in s.players.iter().enumerate() {
@@ -620,16 +881,27 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
     }
     let v = g.view(Viewer::Player(p)).unwrap();
     let a = v.actions.unwrap();
+    let fight = v.combat.unwrap_or_default();
     let mut list: Vec<Command> = vec![];
     for c in &a.play {
         for z in &c.zones {
             let mut cmd = Command::play(c.instance, Some(z.clone()));
             if let Command::PlayCard {
-                onto, face_down, ..
+                onto,
+                face_down,
+                space,
+                ..
             } = &mut cmd
             {
                 *onto = c.onto.first().copied();
                 *face_down = c.face == PlayFace::Down;
+                if v.board.as_ref().is_some_and(|b| b.zone == *z)
+                    && !c.spaces.is_empty()
+                    && c.onto.is_empty()
+                    && r.chance(80)
+                {
+                    *space = Some(*r.pick(&c.spaces));
+                }
             }
             if c.pay_with.is_empty() {
                 list.push(cmd.clone());
@@ -648,6 +920,36 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
     }
     for i in &a.reveal {
         list.push(Command::Reveal { instance: *i });
+    }
+    for i in &a.buy {
+        list.push(Command::Buy { instance: *i });
+    }
+    for x in &fight.attack {
+        for t in &x.targets {
+            list.push(Command::Attack {
+                instance: x.instance,
+                target: Some(*t),
+            });
+        }
+    }
+    for x in &fight.block {
+        for t in &x.attackers {
+            list.push(Command::Block {
+                instance: x.instance,
+                attacker: Some(*t),
+            });
+        }
+    }
+    if fight.fight_on {
+        list.push(Command::FightOn);
+        list.push(Command::FightOn);
+        let f = s.fight.as_ref().unwrap();
+        for x in f.attacks.iter().filter(|_| f.step == FightStep::Attackers) {
+            list.push(Command::Attack {
+                instance: x.attacker,
+                target: None,
+            });
+        }
     }
     if a.pass {
         list.push(Command::Pass);
@@ -684,6 +986,11 @@ fn actor(s: &MatchState) -> usize {
     if let Some(p) = &s.priority {
         return p.player;
     }
+    if let Some(f) = &s.fight {
+        if f.step == FightStep::Blockers {
+            return f.defenders[0];
+        }
+    }
     s.active_player
 }
 
@@ -694,6 +1001,8 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     let two = [r.below(decks.len()), r.below(decks.len())];
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
+        board: None,
+        format: None,
         seed,
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,
@@ -723,7 +1032,9 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
             )
         })?;
         let took = t.elapsed();
-        if took.as_millis() > 3_000 {
+        // Abilities that keep setting each other off run until the guard
+        // stops them, which is many times slower without optimization.
+        if took.as_secs() >= if cfg!(debug_assertions) { 30 } else { 3 } {
             return Err(format!("command {n} took {took:?}: {cmd:?}"));
         }
         let ctx = |e: String| {
@@ -753,6 +1064,53 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         return Err("the replay ended differently".into());
     }
     Ok(done)
+}
+
+fn at_least_one(v: Value) -> Value {
+    if v == json!(0) {
+        json!(1)
+    } else {
+        v
+    }
+}
+
+/// The names of the numbers these steps make.
+fn results_made(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Array(list) => list.iter().for_each(|x| results_made(x, out)),
+        Value::Object(o) => {
+            let makes = matches!(
+                o.get("do").and_then(Value::as_str),
+                Some("rollDice" | "randomTable" | "repeat" | "bid" | "vote")
+            );
+            if let (true, Some(key)) = (makes, o.get("key").and_then(Value::as_str)) {
+                out.push(key.into());
+            }
+            o.values().for_each(|x| results_made(x, out));
+        }
+        _ => {}
+    }
+}
+
+/// Swap uses of numbers no step makes for plain ones, so the ability is valid.
+fn only_results(v: &mut Value, made: &[String]) {
+    let known = |k: Option<&Value>| {
+        k.and_then(Value::as_str)
+            .is_some_and(|k| made.iter().any(|m| m == k))
+    };
+    match v {
+        Value::Array(list) => list.iter_mut().for_each(|x| only_results(x, made)),
+        Value::Object(o) => {
+            if o.contains_key("$result") && !known(o.get("$result")) {
+                *v = json!(2);
+            } else if o.get("type") == Some(&json!("result")) && !known(o.get("key")) {
+                *v = json!({"type": "turnOf", "owner": "self"});
+            } else {
+                o.values_mut().for_each(|x| only_results(x, made));
+            }
+        }
+        _ => {}
+    }
 }
 
 fn env(name: &str, or: u64) -> u64 {
@@ -854,6 +1212,8 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     ];
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
+        board: None,
+        format: None,
         seed,
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,

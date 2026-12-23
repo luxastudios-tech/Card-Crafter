@@ -6,6 +6,7 @@ use super::def::GameDef;
 use super::scripts::{self, Call, LuaHost, ScriptCtx};
 use super::types::*;
 use super::values;
+use crate::setup::board::Near;
 use crate::setup::model::*;
 use std::collections::BTreeMap;
 
@@ -24,6 +25,8 @@ pub struct Ctx<'a> {
     /// Playing a card with material requirements: the cards on offer and
     /// those used so far.
     pub materials: Option<&'a std::cell::RefCell<Materials>>,
+    /// Numbers made earlier by the ability resolving now.
+    pub results: Option<&'a BTreeMap<String, i64>>,
 }
 
 /// Materials for playing a card: what the player offered, and which of
@@ -43,7 +46,7 @@ pub struct Eval<'a> {
     pub lua: Option<&'a LuaHost>,
 }
 
-fn compare(n: i64, cmp: Comparison, v: i64) -> bool {
+pub(crate) fn compare(n: i64, cmp: Comparison, v: i64) -> bool {
     match cmp {
         Comparison::AtLeast => n >= v,
         Comparison::AtMost => n <= v,
@@ -69,7 +72,9 @@ impl Eval<'_> {
         match name {
             REF_THIS => self.ctx.this.into_iter().collect(),
             REF_TRIGGER => self.ctx.trigger.into_iter().collect(),
-            REF_EACH => self.ctx.each.as_ref().and_then(card).into_iter().collect(),
+            REF_EACH if self.ctx.each.is_some() => {
+                self.ctx.each.as_ref().and_then(card).into_iter().collect()
+            }
             REF_CANDIDATE => self.ctx.candidate.into_iter().collect(),
             key => self
                 .ctx
@@ -78,6 +83,10 @@ impl Eval<'_> {
                 .map(|v| v.iter().filter_map(card).collect())
                 .unwrap_or_default(),
         }
+    }
+
+    fn this(&self) -> Option<&CardInstance> {
+        self.ctx.this.and_then(|t| self.s.instances.get(&t))
     }
 
     fn all_subjects(&self, name: &str, f: impl Fn(&CardInstance) -> bool) -> bool {
@@ -112,7 +121,13 @@ impl Eval<'_> {
                 .zone(&zone.zone_id)
                 .is_some_and(|z| z.role == ZoneRole::Play),
         };
-        if !in_zone || !self.player_matches(inst.controller, f.owner) {
+        let theirs = if inst.common {
+            // A market's cards are neither yours nor an opponent's.
+            f.owner == FilterOwner::Any
+        } else {
+            self.player_matches(inst.controller, f.owner)
+        };
+        if !in_zone || !theirs {
             return false;
         }
         let Some(card) = self.def.cards.get(&inst.card_id) else {
@@ -150,6 +165,18 @@ impl Eval<'_> {
                     .targets
                     .and_then(|t| t.get(key))
                     .is_none_or(|list| !list.contains(&TargetValue::Card { instance: inst.id }))
+            })
+            && f.lane
+                .is_none_or(|n| inst.place.is_some_and(|p| p.column + 1 == n))
+            && f.near.as_ref().is_none_or(|t| {
+                self.subject(&t.of)
+                    .iter()
+                    .filter_map(|id| self.s.instances.get(id))
+                    .any(|of| super::spaces::near(self.def, self.s, t, of, inst))
+            })
+            && f.memory.as_ref().is_none_or(|m| {
+                self.this()
+                    .is_some_and(|t| matches_memory(self.def, t, m, inst))
             })
             && f.condition
                 .as_ref()
@@ -463,6 +490,71 @@ impl Eval<'_> {
                 m.used.extend(found.into_iter().map(|i| (i, to.clone())));
                 true
             }
+            Condition::Result {
+                key,
+                comparison,
+                value,
+            } => {
+                let n = self.ctx.results.and_then(|r| r.get(key)).copied();
+                compare(n.unwrap_or(0), *comparison, *value)
+                    || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::Remembers {
+                key,
+                comparison,
+                value,
+            } => {
+                let ok = match (self.this().and_then(|t| t.memory.get(key)), value) {
+                    (Some(Remembered::Number { value: n }), Some(v)) => {
+                        compare(*n, *comparison, *v)
+                    }
+                    (m, v) => m.is_some() && v.is_none(),
+                };
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::MatchesMemory {
+                subject,
+                key,
+                same_name,
+            } => {
+                let test = MemoryTest {
+                    key: key.clone(),
+                    same_name: *same_name,
+                };
+                let ok = self.this().is_some_and(|t| {
+                    self.all_subjects(subject, |i| matches_memory(self.def, t, &test, i))
+                });
+                ok || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::MatchState {
+                state,
+                value,
+                comparison,
+                amount,
+            } => {
+                super::states::is(
+                    self.def,
+                    self.s,
+                    state,
+                    value.as_deref(),
+                    *comparison,
+                    *amount,
+                ) || fail(fails, format!("needs {}", self.describe(c)))
+            }
+            Condition::Matching {
+                filter,
+                comparison,
+                count,
+            } => {
+                let n = self
+                    .s
+                    .instances
+                    .values()
+                    .filter(|i| self.matches(i, filter))
+                    .count();
+                compare(n as i64, *comparison, i64::from(*count))
+                    || fail(fails, format!("needs {} (has {n})", self.describe(c)))
+            }
             Condition::Custom {
                 description,
                 effect_id: None,
@@ -622,6 +714,24 @@ impl Eval<'_> {
         }
         if let Some(t) = &f.tag {
             what.push(format!("tagged {t}"));
+        }
+        if let Some(n) = &f.near {
+            what.push(match n.how {
+                Near::SameLane if self.def.rules.board.as_ref().is_some_and(|b| b.is_lanes()) => {
+                    "in the same lane".into()
+                }
+                Near::SameLane => "in the same column".into(),
+                Near::SameRow => "in the same row".into(),
+                Near::Opposite => "opposite".into(),
+                Near::NextTo => "next to it".into(),
+                Near::Within => format!("within {} spaces", n.spaces),
+            });
+        }
+        if let Some(n) = f.lane {
+            what.push(match &self.def.rules.board {
+                Some(b) if b.is_lanes() => format!("in {}", b.lane_name(n.saturating_sub(1))),
+                _ => format!("in column {n}"),
+            });
         }
         if let Some(c) = &f.condition {
             what.push(format!("where {}", self.describe(c)));
@@ -786,6 +896,69 @@ impl Eval<'_> {
                     self.describe_filter(&f)
                 )
             }
+            Condition::Result {
+                key,
+                comparison,
+                value,
+            } => format!(
+                "the {} result to be {} {value}",
+                key.replace('_', " "),
+                cmp_words(*comparison)
+            ),
+            Condition::Remembers {
+                key,
+                comparison,
+                value,
+            } => {
+                let what = key.replace('_', " ");
+                match value {
+                    Some(v) => format!(
+                        "this card's remembered {what} to be {} {v}",
+                        cmp_words(*comparison)
+                    ),
+                    None => format!("this card to remember a {what}"),
+                }
+            }
+            Condition::MatchesMemory { subject, key, .. } => format!(
+                "{} to match this card's remembered {}",
+                subj(subject),
+                key.replace('_', " ")
+            ),
+            Condition::MatchState {
+                state,
+                value,
+                comparison,
+                amount,
+            } => {
+                let name = super::states::name(self.def, state);
+                match value {
+                    Some(v) => {
+                        let word = super::states::find(self.def, state)
+                            .and_then(|d| d.values.iter().find(|x| x.id == *v))
+                            .map_or(v.as_str(), |x| x.name.as_str());
+                        format!("{name} to be {word}")
+                    }
+                    None => format!(
+                        "{name} to be {} {}",
+                        cmp_words(*comparison),
+                        amount.unwrap_or(0)
+                    ),
+                }
+            }
+            Condition::Matching {
+                filter,
+                comparison,
+                count,
+            } => format!(
+                "{} {count} {}{}",
+                cmp_words(*comparison),
+                match filter.owner {
+                    FilterOwner::Mine => "of your ",
+                    FilterOwner::Opponent => "opposing ",
+                    FilterOwner::Any => "",
+                },
+                self.describe_filter(filter)
+            ),
             Condition::Custom { description, .. } => description.clone(),
         }
     }
@@ -797,5 +970,30 @@ pub(crate) fn card_state(i: &CardInstance, state: CardStateKind) -> bool {
         CardStateKind::Tapped => i.tapped,
         CardStateKind::FaceDown => i.face_down,
         CardStateKind::Flipped => crate::setup::back::front_of(&i.card_id).is_some(),
+    }
+}
+
+/// Whether a card matches what another card remembers.
+pub(crate) fn matches_memory(
+    def: &GameDef,
+    holder: &CardInstance,
+    test: &MemoryTest,
+    x: &CardInstance,
+) -> bool {
+    match holder.memory.get(&test.key) {
+        None | Some(Remembered::Number { .. }) => false,
+        Some(Remembered::Element { id }) => values::elements(def, x).contains(id),
+        Some(Remembered::CardType { id }) => def
+            .cards
+            .get(&x.card_id)
+            .is_some_and(|c| c.card_type_id == *id),
+        Some(Remembered::Targets { cards, .. }) if test.same_name && !cards.is_empty() => {
+            let id = crate::setup::back::front_of(&x.card_id).unwrap_or(&x.card_id);
+            cards.iter().any(|c| c == id)
+        }
+        Some(Remembered::Targets { list, .. }) => list.iter().any(|t| match t {
+            TargetValue::Card { instance } => *instance == x.id,
+            TargetValue::Player { player } => *player == x.controller,
+        }),
     }
 }

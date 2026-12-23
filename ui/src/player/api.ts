@@ -1,9 +1,14 @@
 // Homebrew Player's own commands. The game table and card screens use the
 // shared `api` client, whose command names the Player also implements.
+import type { RunStep, RunsView } from "../runs/types";
+import type { CampaignView, ShopView, Step, Stepped } from "../campaigns/types";
+import type { TournamentsState } from "../progression/tournamentTypes";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
-import type { CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
+import type { DeckStyle, News, ProgressView } from "../progression/goalTypes";
+import type { ChangesView, CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
+import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -20,6 +25,8 @@ export interface InstalledGame {
   packageHash: string;
   deckMode: DeckMode;
   premadeDecks: number;
+  /** A version for testers: reports can be written to the creator. */
+  tester?: boolean;
   cover: string | null;
   publishedAt: string;
   installedAt: string;
@@ -58,8 +65,10 @@ export interface OpenedGame {
 export interface PlayerDeck extends Deck {
   premade: boolean;
   missingCards: number;
-  /** The foil shown for each card: card id -> foil kind id (own decks only). */
-  foils?: Record<string, string>;
+  /** Its box, sleeves, card back and playmat. */
+  style?: DeckStyle;
+  /** Cards whose foils and versions the player chose; the others were chosen automatically (own decks only). */
+  chosenPrints?: string[];
 }
 
 export interface PlayerDeckImport {
@@ -102,9 +111,14 @@ export const playerApi = {
   current: () => call<OpenedGame | null>("current_game"),
   close: () => call<void>("close_game"),
   decks: () => call<PlayerDeck[]>("list_decks"),
+  /** Suggest cards that finish a deck, from the cards the player may use. */
+  finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
-  setDeckFoils: (id: string, foils: Record<string, string>) => call<PlayerDeck>("set_deck_foils", { id, foils }),
+  /** Choose which copies of a card are which print; null: automatically. */
+  setDeckPrints: (id: string, cardId: string, prints: PrintCounts | null) => call<PlayerDeck>("set_deck_prints", { id, cardId, prints }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),
+  /** `withMatch`: add a replay of the match being played. Returns the file written. */
+  writeReport: (tester: string, note: string, withMatch: boolean, dest: string) => call<string>("write_tester_report", { tester, note, withMatch, dest }),
   exportDeck: (id: string, destFile: string) => call<string>("export_deck", { id, destFile }),
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),
@@ -112,6 +126,26 @@ export const playerApi = {
   buyDeck: (deckId: string) => call<DeckPurchase>("buy_deck", { deckId }),
   craft: (action: CraftAction) => call<CraftOutcome>("craft", { action }),
   stats: () => call<PlayerStats>("player_stats"),
+  progress: () => call<ProgressView>("player_progress"),
+  takeNews: () => call<News[]>("take_progress_news"),
+  buyLook: (lookId: string) => call<ProgressView>("buy_look", { lookId }),
+  setDeckStyle: (id: string, style: DeckStyle) => call<PlayerDeck>("set_deck_style", { id, style }),
+  changes: () => call<ChangesView>("game_changes"),
+  changesSeen: () => call<void>("game_changes_seen"),
+  tournaments: () => call<TournamentsState>("tournaments"),
+  tournamentStart: (id: string) => call<TournamentsState>("tournament_start", { id }),
+  tournamentPick: (cardId: string) => call<TournamentsState>("tournament_pick", { cardId }),
+  tournamentSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<TournamentsState>("tournament_save_deck", { cards, leaderId, auto }),
+  tournamentLeave: () => call<TournamentsState>("tournament_leave"),
+  startTournamentMatch: (deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_tournament_match", { deckId, secondaryId, playerName }),
+  runs: () => call<RunsView>("runs"),
+  runStep: (id: string, step: RunStep) => call<RunsView>("run_step", { id, step }),
+  startRunMatch: (playerName: string) => call<BenchView>("start_run_match", { playerName }),
+  campaigns: () => call<CampaignView[]>("campaigns"),
+  campaignStep: (id: string, step: Step) => call<Stepped>("campaign_step", { id, step }),
+  startCampaignMatch: (id: string, stop: string, deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_campaign_match", { id, stop, deckId, secondaryId, playerName }),
+  /** `item`: buy it; null: only look. */
+  singleShop: (shop: string, item: string | null) => call<ShopView>("single_shop", { shop, item }),
   clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),

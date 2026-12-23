@@ -13,11 +13,12 @@ import { PackOpener } from "../packs/PackOpener";
 import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSettings";
 import { FoilSettings, PackFoils } from "../packs/FoilSettings";
 import { NO_EARNING, NO_SHOP, PackPrice, PointsSettings, ShopSettings, tidyEarning, tidyShop } from "../packs/ShopSettings";
-import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateOpen } from "../packs/model";
+import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateVersions, simulateOpen } from "../packs/model";
 import { CraftSettings } from "../progression/CraftSettings";
 import { GuaranteeSettings } from "../progression/GuaranteeSettings";
 import { tidyCrafting } from "../progression/model";
 import { CardFace } from "../render/CardFace";
+import { versionCard } from "../render/versions";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
 import { useApp } from "../state/AppContext";
 import { termFor } from "../table/terms";
@@ -243,7 +244,7 @@ export function CardPacks() {
       </section>
 
       <Section title="Shop">
-        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
+        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} others={snap.rules.progression?.currencies} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
       </Section>
 
       <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) 3fr" }}>
@@ -380,7 +381,7 @@ export function CardPacks() {
             </Section>
 
             <Section title="Cost">
-              <PackPrice pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
+              <PackPrice others={snap.rules.progression?.currencies} pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
             </Section>
 
             <Section title="Guaranteed pulls">
@@ -620,11 +621,12 @@ export function CardPacks() {
               return Array.from({ length: tryCount }, () => {
                 const ids = simulateOpen(trying, cards, snap, since);
                 const shine = simulateFoils(trying, draft.foils ?? [], ids.length);
-                return ids.map((cardId, i) => ({ cardId, isNew: locked.has(cardId), foil: shine[i] }));
+                const which = simulateVersions(ids, byId);
+                return ids.map((cardId, i) => ({ cardId, isNew: locked.has(cardId), foil: shine[i], version: which[i] }));
               });
             }}
-            rarityOf={(id) => rarityLook(trying, byId.get(id), snap)}
-            renderCard={(id, foil) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" foil={foil} /> : null)}
+            rarityOf={(id, version) => rarityLook(trying, byId.has(id) ? versionCard(byId.get(id)!, version ?? undefined) : undefined, snap)}
+            renderCard={(id, foil, version) => (byId.get(id) ? <CardFace card={versionCard(byId.get(id)!, version ?? undefined)} snap={snap} width="100%" foil={foil} /> : null)}
             onDone={() => setTrying(null)}
             onAgain={() => setTryKey((k) => k + 1)}
           />

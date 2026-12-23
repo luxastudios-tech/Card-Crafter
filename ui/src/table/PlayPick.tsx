@@ -34,6 +34,7 @@ export function PlayPick({ ask, view, act, onClose }: { ask: PlayAsk; view: Matc
       payment,
       ...(materials.length ? { materials } : {}),
       ...(ask.x !== null ? { x: ask.x } : {}),
+      ...(ask.space && onto === null ? { space: ask.space } : {}),
     };
     act(cmd, ask.controller);
     onClose();

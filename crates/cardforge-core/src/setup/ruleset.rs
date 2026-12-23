@@ -364,12 +364,13 @@ pub(crate) fn import_tx(
     let rules_written = rules.is_some()
         && ((!configured && (opts.include_rules || opts.replace_rules))
             || (configured && opts.replace_rules));
-    if let Some(r) = &rules {
+    if let Some(mut r) = rules {
         if rules_written {
+            super::linked::keep(tx, &mut r)?;
             tx.execute(
                 "INSERT INTO game_rules(id, is_demo, data, updated_at) VALUES (1, ?1, ?2, ?3)
                  ON CONFLICT(id) DO UPDATE SET is_demo = excluded.is_demo, data = excluded.data, updated_at = excluded.updated_at",
-                params![demo as i64, serde_json::to_string(r).unwrap_or_default(), now],
+                params![demo as i64, serde_json::to_string(&r).unwrap_or_default(), now],
             )?;
         }
     }

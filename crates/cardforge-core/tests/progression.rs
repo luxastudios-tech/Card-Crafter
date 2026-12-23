@@ -418,6 +418,9 @@ fn match_with(p: &Project, seed: u64, mine: Vec<String>, theirs: Vec<String>) ->
         p,
         &registry(p),
         BenchSetup {
+            scenario: None,
+            keep_decks: false,
+            format: None,
             decks: vec![mine, theirs],
             seed: Some(seed),
             first_player: Some(0),
@@ -480,14 +483,17 @@ fn a_player_crafts_and_keeps_a_record_across_updates() {
                 leader_id: premade.leader_id.clone(),
                 kind: Default::default(),
                 secondary_id: None,
+                format_id: None,
+                prints: Default::default(),
             },
         )
         .unwrap();
-    lib.set_deck_foils(
+    lib.set_deck_prints(
         &g.id,
         &project,
         &own.deck.id,
-        &BTreeMap::from([(scout.clone(), "holo".to_string())]),
+        &scout,
+        Some(&BTreeMap::from([("holo".to_string(), 1)])),
     )
     .unwrap();
     let o = lib
@@ -502,7 +508,8 @@ fn a_player_crafts_and_keeps_a_record_across_updates() {
             .into_iter()
             .find(|d| d.deck.name == "My deck")
             .unwrap()
-            .foils
+            .deck
+            .prints
     };
     assert_eq!(foils(&lib, &project).len(), 1, "four foils are left");
 

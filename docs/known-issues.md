@@ -20,7 +20,6 @@
 | Projects | OS file locks may be unreliable on some network drives | Two machines could open the same project on a network share | Document; keep projects on local disks |
 | Backups | Pre-migration database copies (written before the schema 1 to 2 upgrade) can only be restored manually | Only needed to go back to an older Homebrew | Add a restore button if users need to downgrade |
 | Assets | `other` accepts the same image and font types, not arbitrary files | Cannot store e.g. audio yet | Extend the type list when a phase needs it |
-| Engine | The common keyword picker has no First strike | Combat is built from each game's attack abilities, so damage order lives in their steps | Add a combat damage order setting if games need it |
 | Engine | Custom win conditions described only in words are not run | The rule is kept but never ends a match | Use "A player wins or loses when a condition is met", which runs any condition, including a custom Lua condition effect |
 | Engine | A turn limit ends the match as the limit turn ends, before that turn's "end of turn" abilities resolve | Abilities waiting at that moment do not change the result | Resolve them first if a game needs it |
 | Lua | Scripts run by the match engine have no wall-clock limit (so results match on every PC); a single long built-in call can run longer than the instruction budget suggests | Bounded by the 1,000,000-instruction budget and the 16 MB memory cap | Watch for slow built-ins when online play arrives |
@@ -83,3 +82,4 @@
 | Cards | A card type's default back template changing does not re-pin back sides that follow it; they draw with the new template's latest version | Same look as a fresh pin | Re-pin back sides like fronts if wanted |
 | Cards | The deck builder, packs and print sheets show the front only; the per-viewer flip button in a hand is not built yet (hover shows both sides on the table and test bench) | Back sides are seen by enlarging on the table or in the card editor and library | Add back sides there if wanted |
 | Cards | Card filters (type, element, keyword, fields) look at the front only; library search finds back-side text | A back-only keyword is not found by the keyword filter | Add "match the back side too" if wanted |
+| Cards | Print sheets, Tabletop Simulator export, the deck picture and card images draw the main card, not a deck's foils and versions | The printed or exported deck looks plain; its cards are right | Draw a deck's prints there too |

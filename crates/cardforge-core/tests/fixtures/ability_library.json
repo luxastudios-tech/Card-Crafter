@@ -1,0 +1,1266 @@
+[
+ {
+  "id": "burn-card",
+  "name": "Burn",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.damage",
+    "params": {
+     "amount": 2,
+     "field": "health"
+    },
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "burn-all",
+  "name": "Firestorm",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemies",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.damage",
+    "params": {
+     "amount": 1,
+     "field": "health"
+    },
+    "target": "enemies"
+   }
+  ]
+ },
+ {
+  "id": "burn-player",
+  "name": "Direct hit",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.damage",
+    "params": {
+     "amount": 2,
+     "resource": "cf0de002-0000-4000-8000-000000000002"
+    },
+    "target": "opponent"
+   }
+  ]
+ },
+ {
+  "id": "drain",
+  "name": "Drain",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.damage",
+    "params": {
+     "amount": 1,
+     "resource": "cf0de002-0000-4000-8000-000000000002"
+    },
+    "target": "opponent"
+   },
+   {
+    "do": "effect",
+    "effect": "cardforge.heal",
+    "params": {
+     "amount": 1,
+     "resource": "cf0de002-0000-4000-8000-000000000002"
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "heal-player",
+  "name": "Heal",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.heal",
+    "params": {
+     "amount": 3,
+     "resource": "cf0de002-0000-4000-8000-000000000002"
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "heal-card",
+  "name": "Mend",
+  "trigger": {
+   "event": "activated"
+  },
+  "cost": {
+   "tap": true
+  },
+  "targets": [
+   {
+    "key": "friend",
+    "kind": "card",
+    "filter": {
+     "owner": "self"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.heal",
+    "params": {
+     "amount": 2,
+     "field": "health"
+    },
+    "target": "friend"
+   }
+  ]
+ },
+ {
+  "id": "thorns",
+  "name": "Thorns",
+  "trigger": {
+   "event": "damaged",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.damage",
+    "params": {
+     "amount": 1,
+     "field": "health"
+    },
+    "target": "trigger"
+   }
+  ]
+ },
+ {
+  "id": "draw",
+  "name": "Draw",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.draw",
+    "params": {
+     "count": 1
+    }
+   }
+  ]
+ },
+ {
+  "id": "search-deck",
+  "name": "Search",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "found",
+    "kind": "card",
+    "filter": {
+     "zone": "deck",
+     "owner": "self"
+    },
+    "count": {
+     "min": 0,
+     "max": 1
+    },
+    "chooser": "controller",
+    "see": true
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.move",
+    "params": {
+     "to": "hand"
+    },
+    "target": "found"
+   },
+   {
+    "do": "effect",
+    "effect": "cardforge.shuffle",
+    "params": {
+     "zone": "deck"
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "look-top",
+  "name": "Dig",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "take",
+    "kind": "card",
+    "filter": {
+     "zone": "deck",
+     "owner": "self",
+     "top": 3
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller",
+    "see": true
+   },
+   {
+    "key": "rest",
+    "kind": "card",
+    "filter": {
+     "zone": "deck",
+     "owner": "self",
+     "top": 3,
+     "exclude": [
+      "take"
+     ]
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.move",
+    "params": {
+     "to": "hand"
+    },
+    "target": "take"
+   },
+   {
+    "do": "effect",
+    "effect": "cardforge.move",
+    "params": {
+     "to": "deck",
+     "position": "bottom"
+    },
+    "target": "rest"
+   }
+  ]
+ },
+ {
+  "id": "revive",
+  "name": "Recover",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "back",
+    "kind": "card",
+    "filter": {
+     "zone": "discard",
+     "owner": "self"
+    },
+    "count": {
+     "min": 0,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.move",
+    "params": {
+     "to": "hand"
+    },
+    "target": "back"
+   }
+  ]
+ },
+ {
+  "id": "discard-draw",
+  "name": "Loot",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "away",
+    "kind": "card",
+    "filter": {
+     "zone": "hand",
+     "owner": "self",
+     "excludeSelf": true
+    },
+    "count": {
+     "min": 0,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "forEach",
+    "target": "away",
+    "steps": [
+     {
+      "do": "effect",
+      "effect": "cardforge.discard",
+      "params": {},
+      "target": "each"
+     },
+     {
+      "do": "effect",
+      "effect": "cardforge.draw",
+      "params": {
+       "count": 1
+      },
+      "target": "controller"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "opponent-discards",
+  "name": "Mind rot",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.discard",
+    "params": {
+     "count": 1
+    },
+    "target": "opponent"
+   }
+  ]
+ },
+ {
+  "id": "mill",
+  "name": "Mill",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "milled",
+    "kind": "card",
+    "filter": {
+     "zone": "deck",
+     "owner": "opponent",
+     "top": 2
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.move",
+    "params": {
+     "to": "discard"
+    },
+    "target": "milled"
+   }
+  ]
+ },
+ {
+  "id": "goodbye-draw",
+  "name": "Last gift",
+  "trigger": {
+   "event": "destroyed",
+   "source": {
+    "who": "mine"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.draw",
+    "params": {
+     "count": 1
+    }
+   }
+  ]
+ },
+ {
+  "id": "boost-one",
+  "name": "Boost",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "friend",
+    "kind": "card",
+    "filter": {
+     "owner": "self"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": 2,
+     "duration": {
+      "type": "endOfTurn"
+     }
+    },
+    "target": "friend"
+   }
+  ]
+ },
+ {
+  "id": "boost-team",
+  "name": "Rally",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "team",
+    "kind": "card",
+    "filter": {
+     "owner": "self"
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": 1,
+     "duration": {
+      "type": "endOfTurn"
+     }
+    },
+    "target": "team"
+   }
+  ]
+ },
+ {
+  "id": "lord",
+  "name": "Leader",
+  "trigger": {
+   "event": "ongoing"
+  },
+  "targets": [
+   {
+    "key": "team",
+    "kind": "card",
+    "filter": {
+     "owner": "self",
+     "excludeSelf": true
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": 1
+    },
+    "target": "team"
+   }
+  ]
+ },
+ {
+  "id": "grow",
+  "name": "Grow",
+  "trigger": {
+   "event": "turnStarts",
+   "whose": "self"
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": 1,
+     "duration": {
+      "type": "permanent"
+     }
+    },
+    "target": "this"
+   }
+  ]
+ },
+ {
+  "id": "give-keyword",
+  "name": "Blessing",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "friend",
+    "kind": "card",
+    "filter": {
+     "owner": "self"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.add-keyword",
+    "params": {
+     "keyword": "cf0de004-0000-4000-8000-000000000001",
+     "duration": {
+      "type": "endOfTurn"
+     }
+    },
+    "target": "friend"
+   }
+  ]
+ },
+ {
+  "id": "token",
+  "name": "Call",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.create-token",
+    "params": {
+     "card": "cf0de007-0000-4000-8000-000000000001",
+     "count": 1
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "summon-hand",
+  "name": "Summon",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "friend",
+    "kind": "card",
+    "filter": {
+     "zone": "hand",
+     "owner": "self",
+     "excludeSelf": true
+    },
+    "count": {
+     "min": 0,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.summon",
+    "params": {},
+    "target": "friend"
+   }
+  ]
+ },
+ {
+  "id": "untap",
+  "name": "Ready",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "friend",
+    "kind": "card",
+    "filter": {
+     "owner": "self",
+     "tapped": true
+    },
+    "count": {
+     "min": 0,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.tap",
+    "params": {
+     "mode": "untap"
+    },
+    "target": "friend"
+   }
+  ]
+ },
+ {
+  "id": "destroy",
+  "name": "Destroy",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.destroy",
+    "params": {},
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "destroy-weak",
+  "name": "Smite",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent",
+     "field": {
+      "field": "attack",
+      "comparison": "atMost",
+      "value": 2
+     }
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.destroy",
+    "params": {},
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "bounce",
+  "name": "Return",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.move",
+    "params": {
+     "to": "hand"
+    },
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "weaken",
+  "name": "Weaken",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": -2,
+     "duration": {
+      "type": "endOfTurn"
+     }
+    },
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "exhaust",
+  "name": "Freeze",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent",
+     "tapped": false
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.tap",
+    "params": {
+     "mode": "tap"
+    },
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "steal",
+  "name": "Charm",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.gain-control",
+    "params": {
+     "duration": {
+      "type": "endOfTurn"
+     }
+    },
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "gain-resource",
+  "name": "Income",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-resource",
+    "params": {
+     "resource": "cf0de002-0000-4000-8000-000000000001",
+     "amount": 1
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "element-pool",
+  "name": "Channel",
+  "trigger": {
+   "event": "activated"
+  },
+  "cost": {
+   "tap": true
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-pool",
+    "params": {
+     "element": "cf0de003-0000-4000-8000-000000000001",
+     "amount": 1
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "steal-resource",
+  "name": "Rob",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-resource",
+    "params": {
+     "resource": "cf0de002-0000-4000-8000-000000000001",
+     "amount": 1,
+     "mode": "subtract"
+    },
+    "target": "opponent"
+   },
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-resource",
+    "params": {
+     "resource": "cf0de002-0000-4000-8000-000000000001",
+     "amount": 1
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "cheaper",
+  "name": "Discount",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-cost",
+    "params": {
+     "amount": 1,
+     "mode": "reduce",
+     "resource": "cf0de002-0000-4000-8000-000000000001",
+     "uses": 1
+    },
+    "target": "controller"
+   }
+  ]
+ },
+ {
+  "id": "dice-damage",
+  "name": "Wild shot",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "targets": [
+   {
+    "key": "enemy",
+    "kind": "card",
+    "filter": {
+     "owner": "opponent"
+    },
+    "count": {
+     "min": 1,
+     "max": 1
+    },
+    "chooser": "controller"
+   }
+  ],
+  "steps": [
+   {
+    "do": "rollDice",
+    "key": "roll",
+    "count": 1,
+    "sides": 6
+   },
+   {
+    "do": "effect",
+    "effect": "cardforge.damage",
+    "params": {
+     "amount": {
+      "$result": "roll"
+     },
+     "field": "health"
+    },
+    "target": "enemy"
+   }
+  ]
+ },
+ {
+  "id": "coin-draw",
+  "name": "Coin toss",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "coinFlip",
+    "heads": [
+     {
+      "do": "effect",
+      "effect": "cardforge.draw",
+      "params": {
+       "count": 1
+      },
+      "target": "controller"
+     }
+    ],
+    "tails": [
+     {
+      "do": "effect",
+      "effect": "cardforge.draw",
+      "params": {
+       "count": 1
+      },
+      "target": "opponent"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "choose-one",
+  "name": "Choice",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "chooseOne",
+    "key": "choice1",
+    "options": [
+     {
+      "label": "Draw 1",
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 1
+        },
+        "target": "controller"
+       }
+      ]
+     },
+     {
+      "label": "Heal 3",
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.heal",
+        "params": {
+         "amount": 3,
+         "resource": "cf0de002-0000-4000-8000-000000000002"
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "delayed-draw",
+  "name": "Foresight",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "later",
+    "when": {
+     "event": "turnStarts",
+     "whose": "self"
+    },
+    "steps": [
+     {
+      "do": "effect",
+      "effect": "cardforge.draw",
+      "params": {
+       "count": 2
+      },
+      "target": "controller"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "fuse",
+  "name": "Fuse",
+  "trigger": {
+   "event": "played",
+   "source": {
+    "who": "this"
+   }
+  },
+  "steps": [
+   {
+    "do": "later",
+    "when": {
+     "event": "turnStarts",
+     "whose": "self",
+     "skip": 1
+    },
+    "steps": [
+     {
+      "do": "effect",
+      "effect": "cardforge.destroy",
+      "params": {},
+      "target": "this"
+     },
+     {
+      "do": "effect",
+      "effect": "cardforge.damage",
+      "params": {
+       "amount": 5,
+       "resource": "cf0de002-0000-4000-8000-000000000002"
+      },
+      "target": "opponent"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "move",
+  "name": "Move",
+  "trigger": {
+   "event": "activated",
+   "oncePerTurn": true,
+   "zone": null
+  },
+  "steps": [
+   {
+    "do": "moveOnBoard",
+    "spaces": 1
+   }
+  ]
+ },
+ {
+  "id": "neighbors",
+  "name": "Strengthen neighbors",
+  "trigger": {
+   "event": "ongoing",
+   "zone": null
+  },
+  "targets": [
+   {
+    "key": "near",
+    "kind": "card",
+    "filter": {
+     "owner": "self",
+     "near": {
+      "how": "nextTo"
+     }
+    },
+    "chooser": "all"
+   }
+  ],
+  "steps": [
+   {
+    "do": "effect",
+    "effect": "cardforge.modify-value",
+    "params": {
+     "field": "attack",
+     "amount": 1
+    },
+    "target": "near"
+   }
+  ]
+ }
+]
