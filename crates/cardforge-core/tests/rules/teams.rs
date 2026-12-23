@@ -175,7 +175,15 @@ fn a_match_states_turn_abilities_are_for_every_member_of_a_shared_turn() {
     let states = json!([{"id": "supply", "name": "Supply", "start": 3, "min": 0, "max": 9, "abilities": [
         {"id": "fill", "trigger": {"event": "turnStarts", "whose": "any"}, "steps": [
             {"do": "effect", "effect": "cardforge.modify-resource", "target": "controller",
-             "params": {"resource": w.mana, "mode": "set", "amount": {"$state": "supply"}}}]}]}]);
+             "params": {"resource": w.mana, "mode": "set", "amount": {"$state": "supply"}}}]},
+        // Not about "you": once for each turn, however many share it.
+        {"id": "tick", "trigger": {"event": "turnStarts", "whose": "any"}, "steps": [
+            {"do": "setState", "state": "doom", "change": {"kind": "add", "amount": 1}}]},
+        {"id": "burn", "trigger": {"event": "turnStarts", "whose": "any"},
+         "targets": [{"key": "all", "kind": "player", "chooser": "all"}], "steps": [
+            {"do": "effect", "effect": "cardforge.damage", "target": "all",
+             "params": {"amount": 1, "resource": w.life}}]}]},
+        {"id": "doom", "name": "Doom", "start": 0, "min": 0, "max": 9}]);
     let teams = json!({"seats": [0, 1, 0, 1], "turns": "together"});
     set_teams(&w, 4, teams, json!({ "states": states })).unwrap();
     let mut g = table(&w, 4, &c, true);
@@ -183,10 +191,13 @@ fn a_match_states_turn_abilities_are_for_every_member_of_a_shared_turn() {
     let had = mana(&g)[1];
     assert_ne!(had, 3);
     assert_eq!(mana(&g), [3, had, 3, had]);
+    let start = res(&g, 0, &w.life);
     for p in [0, 2] {
         g.apply(p, Command::EndTurn).unwrap();
     }
     assert_eq!(mana(&g), [3; 4]);
+    assert_eq!(g.state().states["doom"], 2);
+    assert_eq!(res(&g, 0, &w.life), start - 1);
     check_replay(&g);
 
     // Turns of their own: only for the player whose turn it is.

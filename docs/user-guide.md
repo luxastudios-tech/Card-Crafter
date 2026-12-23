@@ -313,7 +313,7 @@ The number of players, the starting hand size, the maximum hand size (a player o
 
 By default everyone plays for themselves. In the **Teams** section you can group players: 2 against 2, 1 against 2, 1 against 3, or your own grouping of up to 4 players. A team wins and loses together. A player who is knocked out stays out, and the team loses when its last player does.
 
-- **Team turns**: normally the teams take turns, and the players of a team take turns within it. With **The whole team together**, teammates share one turn. One of them acts at a time, and the button **Let Player 3 act** hands over whenever they like. A phase ends when every teammate is done with it.
+- **Team turns**: normally the teams take turns, and the players of a team take turns within it. With **The whole team together**, teammates share one turn. One of them acts at a time, and the button **Let Player 3 act** hands over whenever they like. A phase ends when every teammate is done with it. A match state's ability that happens each turn, such as "your Mana fills up", then happens for every teammate; one that is not about "you", such as "Doom goes up by 1", happens once.
 - **Shared resources**: each player has their own Health and other resources. Tick a resource to give the whole team one amount of it instead.
 - **Teammates see each other's hands**: off by default.
 

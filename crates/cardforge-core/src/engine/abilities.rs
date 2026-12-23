@@ -16,8 +16,39 @@ use super::states::{is_stand_in, no_card};
 use super::types::*;
 use super::values::{self, HeldAbility};
 use super::{rng, Runner};
+use crate::effects::catalog;
 use crate::setup::model::*;
 use std::collections::BTreeMap;
+
+/// Whether an ability does something for or asks something of its "you", so
+/// that it means another thing for each player. "The Doom counter goes up"
+/// and "every player loses 1 Health" don't.
+fn is_about_you(a: &Ability) -> bool {
+    fn steps(list: &[Step]) -> bool {
+        list.iter().any(|s| {
+            let own = match s {
+                Step::Effect { effect, target, .. } => {
+                    let to = target.as_deref().unwrap_or_else(|| {
+                        catalog::builtin(effect).map_or(REF_THIS, |e| e.default_target())
+                    });
+                    to == REF_CONTROLLER || to == REF_TRIGGER_PLAYER
+                }
+                Step::May { .. } => true,
+                Step::ChooseOne { chooser, .. } => *chooser == Chooser::Controller,
+                _ => false,
+            };
+            own || s.inner().into_iter().any(steps)
+        })
+    }
+    let target = |t: &TargetSpec| {
+        let whose = match t.kind {
+            TargetKind::Card => t.filter.owner,
+            _ => t.player,
+        };
+        t.chooser == Chooser::Controller || matches!(whose, FilterOwner::Mine | FilterOwner::Ally)
+    };
+    a.targets.iter().any(target) || steps(&a.steps)
+}
 
 /// Resources to spend and how element costs are paid.
 type CostPlan = (BTreeMap<String, i64>, Option<super::payment::ElementPlan>);
@@ -323,13 +354,15 @@ impl Runner<'_> {
             let n = self.s.players.len();
             for (mut holder, h) in self.state_abilities() {
                 // "You" is the one player the event is about. A turn that a
-                // team has together is about each member.
-                let most = if matches!(
+                // team has together is about each member, for an ability that
+                // is about "you" at all.
+                let turn = matches!(
                     e,
                     Event::TurnStarted { .. }
                         | Event::TurnEnded { .. }
                         | Event::PhaseStarted { .. }
-                ) {
+                );
+                let most = if turn && is_about_you(&h.ability) {
                     n
                 } else {
                     1
@@ -340,6 +373,7 @@ impl Runner<'_> {
                     .filter_map(|p| {
                         holder.controller = p;
                         let (card, player) = self.trigger_about(&holder, &h.ability, e)?;
+                        let player = if turn { Some(p) } else { player };
                         Some((holder.clone(), h.clone(), card, player))
                     })
                     .take(most);
