@@ -97,3 +97,48 @@ export interface PlayerStats {
   /** The newest first. */
   recent: { at: string; outcome: Outcome; deck: string; opponent: string; turns: number }[];
 }
+
+/** The creator's words about one version. */
+export interface VersionNotes {
+  version: string;
+  at: string;
+  text: string;
+}
+
+export interface FactChange {
+  label: string;
+  /** As players read them; both empty when words cannot show it. */
+  before: string;
+  after: string;
+  abilitiesBefore?: unknown;
+  abilitiesAfter?: unknown;
+}
+
+export interface CardChange {
+  card: string;
+  changes: FactChange[];
+}
+
+/** How a game's cards differ between two versions, by card id. */
+export interface CardChanges {
+  added?: string[];
+  changed?: CardChange[];
+  /** Names: the cards are gone. */
+  removed?: string[];
+}
+
+/** One update a player installed. */
+export interface VersionChanges {
+  version: string;
+  from: string;
+  at: string;
+  notes?: VersionNotes[];
+  cards: CardChanges;
+}
+
+export interface ChangesView {
+  /** Newest first. */
+  versions: VersionChanges[];
+  /** The newest was not looked at yet. */
+  unseen: boolean;
+}

@@ -60,3 +60,18 @@
 /* Headings with a note beside them sit on one line. */
 .goals .row > h3,
 .looks .row > h3 { margin: 0; }
+
+/* What's new after an update. */
+.whats-new ul { list-style: none; margin: 0; padding: 0; }
+.whats-new summary { cursor: pointer; padding: 8px 0; }
+.whats-new h4 { margin: 0; }
+.whats-new-version { padding: 6px 0 14px; }
+.whats-new-notes { white-space: pre-wrap; margin: 0; }
+.whats-new-added { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.whats-new-list { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.whats-new-changed { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.whats-new-changed ul { display: grid; gap: 6px; margin-top: 6px; }
+.whats-new-changed del { opacity: 0.7; }
+.whats-new-changed ins { font-weight: 600; text-decoration: none; }
+.whats-new-dialog { max-height: min(62vh, 720px); overflow-y: auto; padding-right: 8px; }
+.modal:has(> .whats-new-dialog) { width: min(920px, 94vw); max-width: none; }

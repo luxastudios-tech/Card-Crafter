@@ -27,5 +27,6 @@ pub mod publish;
 pub mod scripting;
 pub mod setup;
 pub mod stats;
+pub mod whats_new;
 
 pub use error::{CoreError, CoreResult};

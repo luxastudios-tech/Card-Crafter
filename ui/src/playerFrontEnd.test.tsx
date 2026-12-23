@@ -6,6 +6,7 @@ import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { presetFrontEnd } from "./frontend/model";
 
 const mockPlayer = vi.hoisted(() => ({
+  changes: vi.fn(),
   info: vi.fn(),
   games: vi.fn(),
   open: vi.fn(),
@@ -46,6 +47,7 @@ const opened: OpenedGame = {
 beforeEach(() => {
   Object.values(mockPlayer).forEach((f) => f.mockReset());
   mockPlayer.info.mockResolvedValue({ version: "0.1.0", dataDir: "/d", logDir: "/l", bundledGame: null });
+  mockPlayer.changes.mockResolvedValue({ versions: [], unseen: false });
   mockPlayer.current.mockResolvedValue(opened);
   mockPlayer.close.mockResolvedValue(undefined);
   mockPlayer.games.mockResolvedValue([opened.game]);

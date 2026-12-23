@@ -472,6 +472,8 @@ pub enum Action {
     Goals,
     /// Looks the player has and can get, and their decks' looks.
     Looks,
+    /// What the latest versions added and changed.
+    WhatsNew,
     Settings,
     /// Who made the game's pictures, sounds and fonts.
     Credits,

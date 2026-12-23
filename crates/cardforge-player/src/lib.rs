@@ -56,6 +56,8 @@ pub fn run() {
             progress::take_progress_news,
             progress::buy_look,
             progress::set_deck_style,
+            progress::game_changes,
+            progress::game_changes_seen,
             commands::limited_event,
             commands::limited_start,
             commands::limited_pick,

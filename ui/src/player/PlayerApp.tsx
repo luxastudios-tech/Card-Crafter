@@ -13,6 +13,8 @@ import { PlayerLimited } from "./PlayerLimited";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
+import { WhatsNewDialog, WhatsNewPage, useWhatsNew } from "../progression/WhatsNew";
+import type { ChangesView } from "../progression/types";
 import { NewsToasts } from "../progression/NewsToasts";
 import { frontFor, hasGoals, hasLooks } from "../progression/goals";
 import type { ProgressView } from "../progression/goalTypes";
@@ -254,6 +256,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
                 defaultName={profile.name}
               />
             );
+          if (page === "whatsNew") return <WhatsNewPage load={playerApi.changes} />;
           if (page === "stats") return <PlayerStatsScreen />;
           if (page === "goals" || page === "looks") return <PlayerRewards page={page} gameKey={opened.summary.id} onChange={setProgress} />;
           if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
@@ -288,6 +291,13 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
+/** What the update just installed brought, once. */
+function AfterUpdate({ gameName, onClose }: { gameName: string; onClose: () => void }) {
+  const { data } = useWhatsNew(playerApi.changes);
+  if (!data) return null;
+  return <WhatsNewDialog gameName={gameName} v={data.view.versions[0]} snap={data.snap} cards={data.cards} onClose={onClose} />;
+}
+
 /** What the Credits section shows, or null for a game that credits no one. */
 async function loadCredits(snap: SetupSnapshot) {
   if (!hasCredits(await api.listAssets())) return null;
@@ -295,7 +305,9 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "whatsNew" | "credits">("play");
+  // What the updates of this game brought; shown by itself once after each.
+  const [changes, setChanges] = useState<ChangesView | null>(null);
   /** The game, when it has currencies, looks, achievements or quests. */
   const [rewards, setRewards] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
@@ -307,6 +319,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   const [tableKey, setTableKey] = useState(0);
   // A game with a designed front end shows it instead of these plain screens.
   const [front, setFront] = useState<FrontData | null | undefined>(undefined);
+  useEffect(() => {
+    playerApi.changes().then(setChanges, () => setChanges(null));
+  }, [opened.summary.id]);
   useEffect(() => {
     void (async () => {
       try {
@@ -329,8 +344,23 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
     })();
   }, [opened.summary.id]);
   if (front === undefined) return <p className="muted">Loading…</p>;
-  if (front) return <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} />;
   const g = opened.game;
+  const news = changes?.unseen && changes.versions[0] && (
+    <AfterUpdate
+      gameName={g.name}
+      onClose={() => {
+        setChanges({ ...changes, unseen: false });
+        void playerApi.changesSeen().catch(() => undefined);
+      }}
+    />
+  );
+  if (front)
+    return (
+      <>
+        <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} />
+        {news}
+      </>
+    );
   const header = (
     <div className="row wrap player-game-header">
       {!standalone && (
@@ -370,6 +400,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Looks
           </button>
         )}
+        {(changes?.versions.length ?? 0) > 0 && (
+          <button type="button" aria-pressed={tab === "whatsNew"} onClick={() => setTab("whatsNew")}>
+            What&apos;s new
+          </button>
+        )}
         <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>
           Statistics
         </button>
@@ -394,6 +429,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerStatsScreen />
           ) : tab === "goals" || tab === "looks" ? (
             <PlayerRewards key={tab} page={tab} gameKey={opened.summary.id} />
+          ) : tab === "whatsNew" ? (
+            <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
           ) : tab === "limited" ? (
@@ -408,6 +445,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
           )}
         </>
       )}
+      {news}
       {rewards && <NewsToasts snap={rewards.snap} cards={rewards.cards} take={takeNews} />}
     </div>
   );

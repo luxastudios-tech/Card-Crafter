@@ -31,3 +31,12 @@ pub fn sample_progress(state: State<'_, AppState>) -> Cmd<cardforge_core::progre
         )?))
     })
 }
+
+/// How the cards differ from the version published last; nothing when that
+/// is not known.
+#[tauri::command]
+pub fn changes_since_publish(
+    state: State<'_, AppState>,
+) -> Cmd<Option<cardforge_core::whats_new::CardChanges>> {
+    state.with_project(|p| cardforge_core::publish::changes_since(p))
+}

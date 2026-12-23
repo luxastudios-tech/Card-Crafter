@@ -3,7 +3,7 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import type { ProgressView } from "../progression/goalTypes";
-import type { CraftAction, CraftOutcome } from "../progression/types";
+import type { CardChanges, CraftAction, CraftOutcome } from "../progression/types";
 import type {
   GenBatch,
   GenCreateReport,
@@ -221,6 +221,7 @@ export const api = {
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   sampleProgress: () => call<ProgressView>("sample_progress"),
+  changesSincePublish: () => call<CardChanges | null>("changes_since_publish"),
   testCraft: (collection: TestCollection, action: CraftAction) => call<CraftOutcome>("test_craft", { collection, action }),
   testLimitedStart: (mode: LimitedMode) => call<LimitedTest>("test_limited_start", { mode, seed: null }),
   testLimitedView: (event: unknown) => call<LimitedTest>("test_limited_view", { event }),

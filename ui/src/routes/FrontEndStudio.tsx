@@ -15,6 +15,7 @@ import { boxStyle } from "../table/TableRenderer";
 import { ActionEditor, ButtonStyleEditor, CardPicker, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
 import { FrontEndShell, type PlayerPage } from "../frontend/FrontEndShell";
 import { RewardsPreview } from "./Rewards";
+import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
 import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
@@ -911,6 +912,13 @@ export function FrontEndStudio() {
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
 function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontAction }) {
   if (page === "goals" || page === "looks") return <RewardsPreview page={page} />;
+  if (page === "whatsNew")
+    return (
+      <div className="stack">
+        <p className="muted">What changed since you last published, the way players will see it.</p>
+        <WhatsNewPage load={changesAsPreview} />
+      </div>
+    );
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;
   const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =

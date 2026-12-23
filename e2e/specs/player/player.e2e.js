@@ -157,6 +157,18 @@ describe("Homebrew Player", () => {
     // The update brought a currency, looks, achievements and quests.
     await browser.refresh();
     await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
+    // First, once, what the update changed.
+    const news = await $('[role="dialog"][aria-label="What\'s new in Five Realms 1.1.0"]');
+    await news.waitForDisplayed();
+    const changed = await news.$('section[aria-label="Changed cards"]');
+    assert.match(await changed.getText(), /Attack: \d+ .*9/s);
+    assert.match(await news.getText(), /looks to unlock have arrived/);
+    await snap("player-whats-new");
+    await press(await news.$("button=Continue"));
+    await news.waitForDisplayed({ reverse: true });
+    assert.equal((await invoke("game_changes", {})).ok.unseen, false);
+    await press(await $("button=What's new"));
+    await (await $('div[aria-label="What\'s new"]')).waitForDisplayed();
     await press(await $("button=Achievements"));
     const goals = await $('[role="list"][aria-label="Achievements"], section[aria-label="Achievements"]');
     await goals.waitForDisplayed();
@@ -169,8 +181,8 @@ describe("Homebrew Player", () => {
     await press(start);
     await (await side(1)).waitForDisplayed();
     await press(await $("button=Concede"));
-    const news = await $('ul[aria-label="News"]');
-    await browser.waitUntil(async () => (await news.getText()).includes("First steps") && (await news.getText()).includes("A match a day"), { timeoutMsg: "told what was reached" });
+    const toasts = await $('ul[aria-label="News"]');
+    await browser.waitUntil(async () => (await toasts.getText()).includes("First steps") && (await toasts.getText()).includes("A match a day"), { timeoutMsg: "told what was reached" });
     await snap("player-news");
     const p = (await invoke("player_progress", {})).ok;
     assert.equal(p.money.find((m) => m.id === "gems").amount, 5 + 10 + 1);

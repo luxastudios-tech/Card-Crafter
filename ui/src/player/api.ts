@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile } from "../api/types";
 import type { DeckStyle, News, ProgressView } from "../progression/goalTypes";
-import type { CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
+import type { ChangesView, CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
 
@@ -119,6 +119,8 @@ export const playerApi = {
   takeNews: () => call<News[]>("take_progress_news"),
   buyLook: (lookId: string) => call<ProgressView>("buy_look", { lookId }),
   setDeckStyle: (id: string, style: DeckStyle) => call<PlayerDeck>("set_deck_style", { id, style }),
+  changes: () => call<ChangesView>("game_changes"),
+  changesSeen: () => call<void>("game_changes_seen"),
   clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),

@@ -158,6 +158,7 @@ pub fn run() {
             commands::test_open_packs,
             progress::test_craft,
             progress::sample_progress,
+            progress::changes_since_publish,
             commands::test_limited_start,
             commands::test_limited_view,
             commands::test_limited_pick,

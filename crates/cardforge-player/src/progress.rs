@@ -7,6 +7,7 @@ use cardforge_core::player::PlayerDeck;
 use cardforge_core::progress::{News, ProgressView};
 use cardforge_core::setup::goals::DeckStyle;
 use cardforge_core::stats::PlayerStats;
+use cardforge_core::whats_new::ChangesView;
 use cardforge_core::CoreError;
 use tauri::State;
 
@@ -53,4 +54,15 @@ pub fn set_deck_style(
     style: DeckStyle,
 ) -> Cmd<PlayerDeck> {
     state.with_game(|game, p| state.library.set_deck_style(game, p, &id, &style))
+}
+
+/// What the latest versions of the game added and changed.
+#[tauri::command]
+pub fn game_changes(state: State<'_, PlayerState>) -> Cmd<ChangesView> {
+    state.with_game(|game, p| state.library.changes(game, p))
+}
+
+#[tauri::command]
+pub fn game_changes_seen(state: State<'_, PlayerState>) -> Cmd<()> {
+    state.with_game(|game, _| state.library.changes_seen(game))
 }

@@ -8,14 +8,16 @@
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
-//! `--rewards` adds a currency, looks to buy, an achievement and quests.
+//! `--rewards` adds a currency, looks to buy, an achievement and quests, and
+//! makes one card stronger, so an update has something new to tell.
 
 use cardforge_core::decks;
 use cardforge_core::extensions::{self, EffectSource};
 use cardforge_core::project::Project;
 use cardforge_core::publish::{self, game::DeckMode, key::KeyStore};
 use cardforge_core::scripting::{Limits, Sandbox};
-use cardforge_core::setup::demo;
+use cardforge_core::setup::refs::State;
+use cardforge_core::setup::{cards, demo};
 use std::path::PathBuf;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -66,6 +68,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }))?;
         cardforge_core::setup::save_rules(&project, &rules)?;
     }
+    if rewards {
+        let state = State::load(&project.db().conn())?;
+        let mut card = state
+            .cards
+            .iter()
+            .find(|c| c.values.get("attack").is_some_and(|v| v.is_i64()))
+            .ok_or("the demo has no card with an attack")?
+            .clone();
+        card.values.insert("attack".into(), 9.into());
+        cards::save(
+            &project,
+            serde_json::from_value(serde_json::json!({
+                "id": card.id, "cardTypeId": card.card_type_id, "name": card.name, "values": card.values,
+                "templateId": card.template_id, "layout": card.layout,
+            }))?,
+        )?;
+    }
     let sandbox = Sandbox::new(Limits::default())?;
     let official = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects");
     let reg = extensions::discover(
@@ -83,6 +102,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut req = publish::defaults(&project)?.request;
     req.game_id = "demo.five-realms".into();
     req.version = version.clone();
+    if rewards {
+        req.notes = "Achievements, quests and looks to unlock have arrived.".into();
+    }
     req.deck_mode = DeckMode::Builder;
     req.decks = decks::list(project.db())?
         .into_iter()

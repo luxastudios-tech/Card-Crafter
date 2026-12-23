@@ -23,7 +23,7 @@ const mockApi = vi.hoisted(() => ({
   logFrontendError: vi.fn(),
 }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
-const mockPlayer = vi.hoisted(() => ({ info: vi.fn(), current: vi.fn(), stats: vi.fn(), clearStats: vi.fn(), profile: vi.fn(), packStatus: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ changes: vi.fn(), info: vi.fn(), current: vi.fn(), stats: vi.fn(), clearStats: vi.fn(), profile: vi.fn(), packStatus: vi.fn() }));
 vi.mock("./player/api", () => ({ playerApi: mockPlayer, pickGameFile: vi.fn() }));
 
 import { App } from "./App";
@@ -236,6 +236,7 @@ describe("player statistics", () => {
   const empty: PlayerStats = { ...record, total: { won: 0, lost: 0, drawn: 0 }, decks: {}, opponents: {}, cards: {}, recent: [] };
   beforeEach(() => {
     mockPlayer.info.mockResolvedValue({ version: "1", dataDir: "", logDir: "", bundledGame: null });
+    mockPlayer.changes.mockResolvedValue({ versions: [], unseen: false });
     mockPlayer.current.mockResolvedValue(opened);
     mockPlayer.profile.mockResolvedValue({ name: "Ada" });
     mockPlayer.stats.mockResolvedValue(record);

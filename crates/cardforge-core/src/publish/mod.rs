@@ -35,6 +35,7 @@ use game::{
     PublishedDeck, Publisher, VerifiedGame,
 };
 use key::{KeyInfo, PublisherKey};
+use crate::whats_new::{self, CardChanges, VersionNotes, WhatsNew};
 use serde::{Deserialize, Serialize};
 use serde_json::Map;
 use std::collections::{BTreeMap, HashMap};
@@ -42,6 +43,8 @@ use std::path::{Path, PathBuf};
 
 /// The project's publishing settings: `<project>/publish.json`.
 pub const SETTINGS_FILE: &str = "publish.json";
+/// The cards as they were last published, to show what changed since.
+const PUBLISHED_CARDS_FILE: &str = "published-cards.json";
 const MAX_DESCRIPTION: usize = 2000;
 const MAX_NAME: usize = 120;
 
@@ -64,6 +67,12 @@ pub struct PublishRequest {
     pub deck_mode: DeckMode,
     /// A project image shown in the Player's library.
     pub cover_asset_id: Option<String>,
+    /// What the creator says about this version on the "What's new" page.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    /// Players are not shown which cards an update changed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_changes: bool,
 }
 
 /// Saved in the project so the next publish starts from the last one.
@@ -76,6 +85,9 @@ pub struct PublishSettings {
     pub last_package_hash: Option<String>,
     pub last_published_at: Option<String>,
     pub last_file: Option<String>,
+    /// Notes of earlier versions, newest last.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<VersionNotes>,
 }
 
 fn settings_path(project: &Project) -> PathBuf {
@@ -149,6 +161,8 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
         Some(v) => bump_patch(v),
         None => "1.0.0".into(),
     };
+    // Notes are about one version.
+    request.notes.clear();
     // Drop decks that no longer exist.
     let existing: Vec<String> = decks::list(project.db())?
         .into_iter()
@@ -163,6 +177,20 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
         last_published_at: s.last_published_at,
         last_package_hash: s.last_package_hash,
     })
+}
+
+/// How the cards differ from the last published version, by card id. `None`
+/// when that is not known: never published, or by an older Homebrew.
+pub fn changes_since(project: &Project) -> CoreResult<Option<CardChanges>> {
+    let p = project.root().join(PUBLISHED_CARDS_FILE);
+    if !p.exists() {
+        return Ok(None);
+    }
+    let old: whats_new::Sheet = read_json(&p)?;
+    Ok(Some(whats_new::compare(
+        &old,
+        &whats_new::sheet(project, None)?,
+    )))
 }
 
 /// Everything known before publishing. Any error blocks the publish.
@@ -253,6 +281,12 @@ pub fn check(
     if req.description.chars().count() > MAX_DESCRIPTION {
         c.errors.push(format!(
             "the description is longer than {MAX_DESCRIPTION} characters"
+        ));
+    }
+    if req.notes.chars().count() > whats_new::MAX_NOTES {
+        c.errors.push(format!(
+            "what's new is longer than {} characters",
+            whats_new::MAX_NOTES
         ));
     }
     match semver::Version::parse(req.version.trim()) {
@@ -551,6 +585,21 @@ pub fn publish(
         Some(id) => Some(cover_bytes(project, id)?),
         None => None,
     };
+    let published_at = now_iso();
+    let mut notes = load_settings(project).notes;
+    if !req.notes.trim().is_empty() {
+        notes.push(VersionNotes {
+            version: req.version.trim().into(),
+            at: published_at.clone(),
+            text: req.notes.trim().into(),
+        });
+        let extra = notes.len().saturating_sub(whats_new::MAX_VERSIONS);
+        notes.drain(..extra);
+    }
+    let news = WhatsNew {
+        hide_cards: req.hide_changes,
+        notes: notes.clone(),
+    };
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
         format: game::GAME_FORMAT.into(),
@@ -563,7 +612,7 @@ pub fn publish(
             name: key.name().into(),
             public_key: key.public_key(),
         },
-        published_at: now_iso(),
+        published_at,
         compatibility: GameCompatibility {
             min_app_version: APP_VERSION.into(),
             content_format: CONTENT_FORMAT,
@@ -573,6 +622,7 @@ pub fn publish(
         },
         decks: req.deck_mode,
         cover: None,
+        whats_new: (!news.is_empty()).then_some(news),
         files: BTreeMap::new(),
         extra: Map::new(),
     };
@@ -609,8 +659,15 @@ pub fn publish(
         last_package_hash: Some(verified.package_hash.clone()),
         last_published_at: Some(verified.manifest.published_at.clone()),
         last_file: Some(path.display().to_string()),
+        notes,
     };
     write_json_atomic(&settings_path(project), &settings)?;
+    // Only feeds the list of changes on the Publish screen.
+    let cards = whats_new::sheet(project, None)
+        .and_then(|s| write_json_atomic(&project.root().join(PUBLISHED_CARDS_FILE), &s));
+    if let Err(e) = cards {
+        tracing::warn!(error = %e, "the published cards were not remembered");
+    }
     Ok(PublishResult {
         path,
         game_id,

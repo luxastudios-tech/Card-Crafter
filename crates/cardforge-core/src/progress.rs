@@ -251,9 +251,9 @@ pub fn fits(state: &State, card: &Card, pick: &CardPick, strictly: bool) -> bool
         let have = refs_of_kind(card, ty, kind);
         let listed = |id: &&str| wanted.iter().any(|w| w == id);
         if all {
-            !have.is_empty() && have.iter().all(|h| listed(&h.as_ref()))
+            !have.is_empty() && have.iter().all(|h| listed(h))
         } else {
-            have.iter().any(|h| listed(&h.as_ref()))
+            have.iter().any(|h| listed(h))
         }
     };
     any(FieldKind::Element, &pick.element_ids, strictly)

@@ -849,6 +849,7 @@ export type FrontAction =
   | { type: "stats" }
   | { type: "goals" }
   | { type: "looks" }
+  | { type: "whatsNew" }
   | { type: "settings" }
   | { type: "credits" }
   | { type: "quit" };
@@ -2467,6 +2468,10 @@ export interface PublishRequest {
   decks: string[];
   deckMode: DeckMode;
   coverAssetId: string | null;
+  /** What the creator says about this version on the "What's new" page. */
+  notes?: string;
+  /** Players are not shown which cards an update changed. */
+  hideChanges?: boolean;
 }
 
 export interface PublishDefaults {

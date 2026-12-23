@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Asset, Deck, PublishCheck, PublishDefaults, PublishRequest, PublishResult, PublisherKeyInfo, StandaloneInfo, StandaloneResult } from "../api/types";
+import type { Asset, Card, Deck, PublishCheck, PublishDefaults, PublishRequest, PublishResult, PublisherKeyInfo, SetupSnapshot, StandaloneInfo, StandaloneResult } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { Notice, PageHeader, Section, formatDate } from "../components/ui";
+import { CardChangesView, hasCardChanges } from "../progression/WhatsNew";
+import type { CardChanges } from "../progression/types";
 import { useApp } from "../state/AppContext";
 
 function slug(s: string) {
@@ -170,6 +172,48 @@ function StandalonePanel({ latest }: { latest: string | null }) {
       </div>
       {platform === "Windows" && (
         <p className="small muted">Windows 10 and 11 have everything it needs. Older Windows may ask for Microsoft's WebView2 runtime.</p>
+      )}
+    </div>
+  );
+}
+
+/** The page players see after updating to this version. */
+function WhatsNewPanel({ req, first, onChange }: { req: PublishRequest; first: boolean; onChange: (p: Partial<PublishRequest>) => void }) {
+  const [data, setData] = useState<{ changes: CardChanges; snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (first) return;
+    void (async () => {
+      try {
+        const changes = await api.changesSincePublish();
+        if (!changes) return;
+        const [snap, cards] = await Promise.all([api.getSetup(), api.listCards({})]);
+        setData({ changes, snap, cards: new Map(cards.map((c) => [c.id, c])) });
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    })();
+  }, [first]);
+  const c = data?.changes;
+  if (first) return <p className="muted">From your second version on, players see here what changed when their game updates.</p>;
+  return (
+    <div className="stack">
+      <p className="small muted">After an update, players see your notes and every new, changed and removed card.</p>
+      <label>
+        Notes about this version
+        <textarea rows={3} maxLength={4000} value={req.notes ?? ""} placeholder="What did you add or change?" onChange={(e) => onChange({ notes: e.target.value })} />
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={!req.hideChanges} onChange={(e) => onChange({ hideChanges: !e.target.checked })} />
+        Show players which cards are new or changed
+      </label>
+      {error && <Notice kind="error">{error}</Notice>}
+      {data && c && !hasCardChanges(c) && <p className="small muted">No card has changed since you last published.</p>}
+      {data && c && hasCardChanges(c) && (
+        <details className="whats-new">
+          <summary>Since you last published: {`${c.added?.length ?? 0} new, ${c.changed?.length ?? 0} changed, ${c.removed?.length ?? 0} removed`}</summary>
+          <CardChangesView changes={c} snap={data.snap} cards={data.cards} />
+        </details>
       )}
     </div>
   );
@@ -351,6 +395,10 @@ export function Publish() {
             </fieldset>
           )}
         </div>
+      </Section>
+
+      <Section title="What's new">
+        <WhatsNewPanel key={defaults.lastPublishedAt ?? ""} req={req} first={!defaults.previousVersion} onChange={update} />
       </Section>
 
       <Section title="Check">

@@ -101,6 +101,9 @@ pub struct GameManifest {
     /// Path of the cover image in the package.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<String>,
+    /// The creator's notes about each version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub whats_new: Option<crate::whats_new::WhatsNew>,
     /// `sha256:<hex>` of every file except `game.json` and `game.sig`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
