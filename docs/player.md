@@ -39,6 +39,11 @@ cardforge-core         player::Library, publish, engine
 - **Achievements** and **Looks**: goals, quests, and the looks a player has or
   can get, in games that have them (see [rewards.md](rewards.md)).
 
+- **Tournaments**: brackets and leagues against computer rivals, in games that
+  have them (see [tournaments.md](tournaments.md)).
+
+- **What's new**: what the last updates added and changed (below).
+
 ## Statistics
 
 `Library::match_ended` runs after every table command, the computer's moves
@@ -50,6 +55,18 @@ one. The deck is found by comparing the match's cards with the player's decks,
 and a computer opponent the creator made is counted by name. Cards are kept by
 card key, so the record survives updates. Commands: `player_stats`,
 `clear_player_stats`.
+
+## What's new after an update
+
+When an update is installed, `whats_new.rs` compares the cards of the version
+that was installed with the new one, by card key: added, removed, and which
+fields, cost, stats, words or abilities changed. The result is kept with the
+creator's notes for every version in between, newest first, up to 20 updates.
+It is shown once by itself after the update (`unseen`) and stays in the
+section. A first install shows nothing. A creator can publish without the card
+list (`whatsNew.hideCards` in the manifest); then only the notes are kept, and
+nothing about the cards is stored. Commands: `game_changes`,
+`game_changes_seen`.
 
 ## Data folder
 
@@ -69,6 +86,8 @@ games/<game id>/project/         the game installed as a project (engine and ren
 decks/<game id>.json             the player's own decks, by card key
 collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md), and rewards (see rewards.md)
 stats/<game id>.json             the player's record: matches, streaks, decks, opponents, cards played
+tournaments/<game id>.json       the tournament being played and past results (see tournaments.md)
+changes/<game id>.json           what the last updates changed, by card key
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
 ```
@@ -139,7 +158,7 @@ file, so a damaged game or a missing Player never leaves a zip behind.
 | `npm run dev:player` | The Player with hot reload |
 | `npm run build:player` | Release Player at `target/release/cardforge-player(.exe)` |
 | `npm run build:installer` | Release Player, then the Homebrew installer with the Player inside |
-| `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--rewards] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip; `--rewards` adds a currency, looks, an achievement and quests |
+| `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--rewards] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip; `--rewards` adds a currency, looks, an achievement, quests, tournaments and a changed card |
 
 Build the Player with the Tauri CLI (`tauri build`), not plain `cargo
 build`: a plain cargo build loads the UI from the dev server and shows a

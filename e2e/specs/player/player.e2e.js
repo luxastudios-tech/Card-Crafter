@@ -222,6 +222,7 @@ describe("Homebrew Player", () => {
 
   it("plays in a tournament, with the bracket and a prize", async () => {
     await press(await $("button=Concede"));
+    await press(await $("button=New match"));
     await press(await $("button=Tournaments"));
     await snap("player-tournaments");
     await press(await $('button[aria-label="Enter Harbor Cup"]'));
@@ -234,12 +235,11 @@ describe("Homebrew Player", () => {
     await press(await cup.$("button=Play the match"));
     await (await side(1)).waitForDisplayed();
     await snap("player-tournament-table");
-    // A restarted game and a second look at the same match change nothing.
     await press(await $("button=Concede"));
     await browser.waitUntil(async () => (await invoke("tournaments", {})).ok.current?.place === 3, { timeoutMsg: "out in the semifinals" });
     await browser.waitUntil(async () => (await (await $('ul[aria-label="News"]')).getText()).includes("Harbor Cup: 3rd place"), { timeoutMsg: "told the place" });
     assert.ok((await invoke("player_progress", {})).ok.titles.includes("Contender"));
-    await press(await $("button=Tournaments"));
+    await press(await $("button=← Tournament"));
     assert.match(await (await $('[aria-label="Result"]')).getText(), /3rd of 4/);
     await snap("player-tournament-over");
     await press(await $("button=Back to the tournaments"));

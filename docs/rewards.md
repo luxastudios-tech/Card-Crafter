@@ -14,6 +14,7 @@ and published with the game.
 | `looks` | Up to 300 looks: `avatar`, `deckBox`, `sleeve`, `cardBack`, `playmat` or `table` (one of the front end's table looks). Each is `free`, has a `price`, or is only given as a reward |
 | `deckStyles` | Premade deck id to the `box`, `sleeve`, `back` and `mat` it wears |
 | `achievements` | Goals a player reaches once |
+| `tournaments` | See [tournaments.md](tournaments.md) |
 | `quests` | `enabled`, `perDay`, `perWeek`, and the `daily` and `weekly` goals they are picked from |
 
 A currency id of `""` always means the shop's currency, which exists only when

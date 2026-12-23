@@ -646,11 +646,24 @@ The **Rewards** tab gives players of your published game something to reach for.
 - **Achievements**: goals a player reaches once. Choose what to do (win, finish or win matches in a row, play certain cards, deal damage, open packs, collect or craft cards) and how many. Under **Only some matches** you can ask for a deck with only certain cards, such as "win with only Water cards", a certain opponent, or a quick win. Homebrew writes the goal out as a sentence so you can check it. Tick **Secret until reached** to keep one as a surprise.
 - **Quests**: goals that come and go. Fill a daily and a weekly list, choose how many come up at a time, and tick **Players get quests**. They change by the player's own clock, without the internet.
 - **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
+- **Tournaments**: brackets or leagues against computer rivals; see below.
 - **Looks**: avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
 - **Currencies**: more currencies next to the shop's, each with its own name, icon and match earnings. A pack or a deck in the shop can be sold for any of them.
 - **As a player** shows the pages the way players see them.
 
-In the published game, players find **Achievements** and **Looks** next to Play and Decks. On the Looks page they buy looks and give each of their decks a box, sleeves, a card back and a playmat, which both players see at the table. In a front end you designed, add buttons that open **Achievements and quests** and **Looks**. More detail: [rewards.md](rewards.md).
+In the published game, players find **Achievements** and **Looks** next to Play and Decks. On the Looks page they buy looks and give each of their decks a box, sleeves, a card back and a playmat, which both players see at the table. In a front end you designed, add buttons that open **Achievements and quests**, **Looks** and **Tournaments**. More detail: [rewards.md](rewards.md).
+
+### Tournaments
+
+In the **Rewards** tab, under **Tournaments**, click **Add a tournament**:
+
+- **Format**: a bracket (lose a match and you are out) or a round robin (everyone plays everyone).
+- **Decks**: players bring their own deck, or everyone builds one from packs opened or drafted for the tournament. Sealed and draft tournaments use the packs chosen under **Card packs**, **Sealed and draft**; the events there can stay off.
+- **Players** (3 to 16, at most 8 for a draft) and whether a match is one game or the best of 3 or 5.
+- **Rivals**: tick the computer opponents you made that take part. The other seats go to unnamed rivals at the level you choose. With players' own decks, rivals bring the premade decks you publish.
+- **Entry fee and prizes**: prizes go by place, such as one for the winner and one for 4th place or better.
+
+In the published game, players find **Tournaments** next to Play and Decks. They play their own matches at the table; the matches between rivals are decided by chance, with stronger opponents winning more often. A tournament waits between matches, and leaving a match does not deal a better hand.
 
 ### Sharing decks
 
@@ -816,7 +829,8 @@ The first time, enter a **publisher name** (your name or studio) and click **Mak
    - **Players use the premade decks below**: pick the decks that ship with the game.
    - **Players build their own decks** in the Player, using your deck rules.
 4. The screen checks everything live: the setup has no broken references, every card uses its template's latest published version, every premade deck follows the rules, every custom effect can run. Fix anything it lists.
-5. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
+5. Under **What's new**, write a few words for this version, and look at which cards are new or changed since you last published. Untick **Show players which cards are new or changed** to keep that to yourself.
+6. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
 
 A published game contains only the published parts: draft templates, trashed cards, backups and unused art are left out.
 
@@ -834,6 +848,7 @@ Homebrew Player is a small separate program for playing published games. It has 
 
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
 - **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
+- **What's new**: after an update the player sees once what changed: your notes, the new cards, and each changed card with its old and new values. The **What's new** section keeps the last updates. In a front end you designed, add a button that opens **What's new**.
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
 - **Statistics**: the player's own record in the game: win rate by deck and opponent, longest winning streak, the cards they play most and their latest matches. It counts matches finished as Player 1, stays on the player's computer, and can be cleared. In a game with its own front end, add a button that opens **Statistics**.
 - **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy or Normal).

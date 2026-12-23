@@ -212,3 +212,6 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-22 | Quests follow the player's own clock; turning it back brings no new ones | Works offline; a player who turns the clock forward only cheats themselves |
 | 2026-12-22 | A deck's look travels with the match seat and the engine ignores it | Both players see it, now and later online, without touching rules or replays |
 | 2026-12-22 | A standalone game opens the installed copy when its own is older, if both are from the same publisher | An old shortcut or zip used to stop at the library with an error |
+| 2026-12-23 | The Player compares cards itself when it installs an update; the publisher only sends notes | A player who skips versions sees exactly what changed for them, and the file needs no history of cards |
+| 2026-12-23 | Only the player's tournament matches are played; rivals' matches are decided by chance, weighted by their level | Letting the computer play them out would keep the player waiting for minutes each round |
+| 2026-12-23 | Each tournament game has a fixed seed until it is finished | Leaving a match cannot be used to get a better hand |

@@ -260,7 +260,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
           if (page === "whatsNew") return <WhatsNewPage load={playerApi.changes} />;
           if (page === "stats") return <PlayerStatsScreen />;
           if (page === "goals" || page === "looks") return <PlayerRewards page={page} gameKey={opened.summary.id} onChange={setProgress} />;
-          if (page === "tournaments") return <DesignedTournaments gameId={opened.summary.id} playerName={profile.name} />;
+          if (page === "tournaments") return <TournamentSection gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "packs")
             return (
@@ -293,13 +293,13 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
-/** The same for tournaments: after a game the bracket is one click away. */
-function DesignedTournaments({ gameId, playerName }: { gameId: string; playerName: string }) {
+/** Tournaments, with the table in place: after a game the bracket is one click away. */
+function TournamentSection({ gameId, playerName }: { gameId: string; playerName?: string }) {
   const [playing, setPlaying] = useState(false);
   if (playing)
     return (
       <div className="stack">
-        <div>
+        <div className="way-back">
           <button type="button" className="small" onClick={() => setPlaying(false)}>
             ← Tournament
           </button>
@@ -454,12 +454,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
           ) : tab === "goals" || tab === "looks" ? (
             <PlayerRewards key={tab} page={tab} gameKey={opened.summary.id} />
           ) : tab === "tournaments" ? (
-            <PlayerTournaments
-              onPlay={() => {
-                setTableKey((k) => k + 1);
-                setTab("play");
-              }}
-            />
+            <TournamentSection gameId={opened.summary.id} />
           ) : tab === "whatsNew" ? (
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (

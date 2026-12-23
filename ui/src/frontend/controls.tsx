@@ -74,6 +74,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
         </>
       )}
       {value.type === "packs" && !snap.rules.packs?.enabled && <p className="small danger-text">This game has no card packs, so players will not see this.</p>}
+      {(value.type === "goals" || value.type === "looks" || value.type === "tournaments") && !actionAvailable(value, snap.rules) && <p className="small danger-text">This game has none yet (the Rewards tab), so players will not see this.</p>}
       {value.type === "limited" && !actionAvailable(value, snap.rules) && <p className="small danger-text">This game has no sealed or draft events (Card packs, Sealed and draft), so players will not see this.</p>}
     </div>
   );

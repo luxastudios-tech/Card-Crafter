@@ -89,6 +89,8 @@ never do something Homebrew Player does not know:
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
 | Statistics | The player's record: matches won and lost, by deck and opponent, and the cards they play most (see [player.md](player.md)) |
 | Achievements and quests, Looks | What players can reach, unlock and wear (hidden in games without them; see [rewards.md](rewards.md)) |
+| Tournaments | The game's tournaments (hidden in games without them; see [tournaments.md](tournaments.md)) |
+| What's new | What the last updates added and changed (see [player.md](player.md)) |
 | Credits | Everyone credited in the project's Assets panel (see [assets.md](assets.md)) |
 | Quit the game | Closes Homebrew Player |
 

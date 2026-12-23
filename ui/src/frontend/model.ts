@@ -2,6 +2,7 @@
 // blocks, presets, action names and the collection's numbers. No React here,
 // so it is easy to test.
 import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, TableBox, TableLook, TableLayout } from "../api/types";
+import { hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import { clampBox } from "../table/designModel";
 
 export { clampBox, snapBox } from "../table/designModel";
@@ -49,6 +50,9 @@ export function describeAction(a: FrontAction, front: FrontEnd | undefined): str
 export function actionAvailable(a: FrontAction, rules: GameRules): boolean {
   if (a.type === "packs") return !!rules.packs?.enabled;
   if (a.type === "limited") return !!(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled);
+  if (a.type === "goals") return hasGoals(rules);
+  if (a.type === "looks") return hasLooks(rules);
+  if (a.type === "tournaments") return hasTournaments(rules);
   if (a.type === "profile") return rules.frontEnd?.profile?.enabled !== false;
   return true;
 }
@@ -129,6 +133,7 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     item("Decks", { type: "decks" }),
     ...(packs ? [item("Open packs", { type: "packs" })] : []),
     ...(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled ? [item("Sealed & draft", { type: "limited" })] : []),
+    ...(hasTournaments(rules) ? [item("Tournaments", { type: "tournaments" })] : []),
     item("Collection", { type: "collection" }),
     item("Settings", { type: "settings" }),
     item("Quit", { type: "quit" }),

@@ -77,6 +77,8 @@
 .modal:has(> .whats-new-dialog) { width: min(920px, 94vw); max-width: none; }
 
 /* Tournaments. */
+.way-back { padding-bottom: 14px; }
+.tournament > :is(h3, p) { margin: 0; }
 .tournament-choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .tournament-choices > li { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 10px; background: color-mix(in srgb, currentColor 6%, transparent); }
 .tournament-choices h3, .tournament-choices p { margin: 0; }
