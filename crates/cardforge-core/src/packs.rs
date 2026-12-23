@@ -14,6 +14,7 @@ use crate::setup::model::{
     Card, CardPack, CollectionMode, FieldKind, FoilKind, PackRules, DEFAULT_RARITY_WEIGHT,
 };
 use crate::setup::refs::State;
+use crate::setup::versions;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -165,6 +166,29 @@ pub fn roll_foils(
         .collect()
 }
 
+/// Which version of its card each pulled copy is (`None`: the main card), by
+/// the versions' pack chances. Its own stream of the seed, like foils.
+pub fn roll_versions(state: &State, cards: &[String], seed: u64) -> Vec<Option<String>> {
+    let mut r = rng::seed(seed ^ 0x3a7e_55c0_91b4_ee17);
+    cards
+        .iter()
+        .map(|id| {
+            // Chances in hundredths of a percent; always rolled, so one card's
+            // versions do not change what the next card gets.
+            let mut roll = rng::below(&mut r, 10_000) as f64;
+            let card = state.cards.iter().find(|c| &c.id == id)?;
+            for v in versions::of_values(&card.values) {
+                let chance = v.pack_chance * 100.0;
+                if roll < chance {
+                    return Some(v.id);
+                }
+                roll -= chance;
+            }
+            None
+        })
+        .collect()
+}
+
 /// A fresh random seed for an opening.
 pub fn random_seed() -> u64 {
     let mut b = [0u8; 8];
@@ -244,14 +268,17 @@ pub struct CardOwnership {
     pub card_id: String,
     /// Copies pulled from packs (foils included).
     pub pulled: u32,
-    /// Of those, foil copies by foil kind id.
+    /// Of those, foils and other versions by print (see [`versions`]): a
+    /// foil kind id for a foil of the main card.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub foils: BTreeMap<String, u32>,
     /// Copies the player may use; `None`: as many as the deck rules allow.
     pub allowed: Option<u32>,
 }
 
-/// Foil copies a player owns: card id -> foil kind id -> copies.
+/// Copies a player owns that are not plain: card id -> print -> copies. A
+/// foil of the main card is its foil kind id; versions are `v:<id>` and
+/// `v:<id>+<foil kind id>` (see [`versions`]).
 pub type FoilCopies = HashMap<String, BTreeMap<String, u32>>;
 
 pub fn ownership(
@@ -324,6 +351,9 @@ pub struct PulledCard {
     /// The foil kind this copy came out as; `None`: a normal copy.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub foil: Option<String>,
+    /// The card's version this copy is; `None`: the main card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     /// The player could not use this card before.
     pub new: bool,
     /// Copies pulled so far, this one included.
@@ -365,26 +395,28 @@ pub fn open_into(
         let shine = pack
             .map(|p| roll_foils(rules, p, ids.len(), seed))
             .unwrap_or_else(|| vec![None; ids.len()]);
-        pulls.push(ids.into_iter().zip(shine).collect::<Vec<_>>());
+        let which = roll_versions(state, &ids, seed);
+        pulls.push(
+            ids.into_iter()
+                .zip(shine.into_iter().zip(which))
+                .collect::<Vec<_>>(),
+        );
     }
     Ok(pulls
         .into_iter()
         .map(|ids| {
             ids.into_iter()
-                .map(|(id, foil)| {
+                .map(|(id, (foil, version))| {
                     let n = pulled.entry(id.clone()).or_default();
                     let before = allowed_copies(rules, &id, *n);
                     *n = n.saturating_add(1);
-                    if let Some(k) = &foil {
-                        *foils
-                            .entry(id.clone())
-                            .or_default()
-                            .entry(k.clone())
-                            .or_default() += 1;
+                    if let Some(k) = versions::print_key(version.as_deref(), foil.as_deref()) {
+                        *foils.entry(id.clone()).or_default().entry(k).or_default() += 1;
                     }
                     PulledCard {
                         card_id: id,
                         foil,
+                        version,
                         new: before == Some(0),
                         pulled: *n,
                     }
@@ -402,7 +434,7 @@ pub struct TestCollection {
     /// Copies pulled, by card id.
     #[serde(default)]
     pub cards: HashMap<String, u32>,
-    /// Foil copies, by card id then foil kind id.
+    /// Copies that are not plain, by card id then print.
     #[serde(default)]
     pub foils: FoilCopies,
     #[serde(default)]

@@ -1,7 +1,7 @@
 import { ArtworkEditor } from "../components/ArtworkEditor";
 import { CreditsDialog, creditLine } from "../components/CreditsDialog";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import { SOUND_EXTENSIONS } from "../components/SoundSelect";
 import { previewCue } from "../audio/player";
@@ -15,16 +15,15 @@ const FONT_EXT = ["ttf", "otf", "woff", "woff2"];
 
 export function ProjectWorkspace() {
   const { project, setProject, refresh } = useApp();
-  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   if (!project) return <Navigate to="/projects" replace />;
   const report = project.openReport;
 
   async function close() {
     await api.closeProject();
+    // Without a project this screen sends to the project list by itself.
     setProject(null);
     await refresh();
-    navigate("/");
   }
 
   async function exportProject() {

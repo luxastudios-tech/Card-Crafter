@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlayerDeck } from "./player/api";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 
-const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), saveDeck: vi.fn(), deleteDeck: vi.fn(), exportDeck: vi.fn(), importDeck: vi.fn(), packStatus: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), saveDeck: vi.fn(), deleteDeck: vi.fn(), exportDeck: vi.fn(), importDeck: vi.fn(), finishDeck: vi.fn(), packStatus: vi.fn() }));
 vi.mock("./player/api", () => ({ playerApi: mockPlayer }));
 const mockApi = vi.hoisted(() => ({ getSetup: vi.fn(), listCards: vi.fn(), checkDeck: vi.fn() }));
 vi.mock("./api/client", async (orig) => {
@@ -99,5 +99,20 @@ describe("player deck builder", () => {
     render(<PlayerDecks canBuild gameId="game-2" />);
     await user.click(await screen.findByRole("button", { name: "New deck" }));
     expect(screen.getByLabelText("Search cards")).toHaveValue("");
+  });
+
+  it("finishes a deck with cards the player may use", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const scout = demoCards().find((c) => c.name === "Ember Scout")!;
+    const after = { valid: true, size: 2, minSize: 2, maxSize: null, elements: [], rules: [], problems: [] };
+    mockPlayer.finishDeck.mockResolvedValue({ adds: [{ cardId: scout.id, count: 2, reasons: ["few cards cost 1"] }], sizeBefore: 0, target: 2, after, learnedFromDecks: 0 });
+    render(<PlayerDecks canBuild gameId="game-1" />);
+    await user.click(await screen.findByRole("button", { name: "New deck" }));
+    await user.click(screen.getByRole("button", { name: "Finish my deck" }));
+    await user.click(await screen.findByRole("button", { name: "Add 2 cards" }));
+    expect(mockPlayer.finishDeck).toHaveBeenCalledWith({ cards: [], leaderId: null, kind: "primary", formatId: null, deckId: null, target: null, exclude: [] });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Ember Scout copies")).toHaveTextContent("2");
   });
 });

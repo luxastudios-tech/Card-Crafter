@@ -89,6 +89,7 @@ pub fn board(def: &Arc<GameDef>, picks: &BoardPicks, seed: u64) -> Result<Game, 
             always_ask: false,
             leaders: vec![],
             secondary: vec![],
+            format: None,
         },
     )?;
     let staying: Vec<&Card> = cards

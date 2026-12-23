@@ -740,6 +740,13 @@ pub struct GameRules {
     /// zone they went to, as cards).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tokens_vanish: bool,
+    /// Other ways to play the game (a quick mode, a leader mode), each with
+    /// its own version of some of these rules. The rules themselves are the
+    /// main format, called `main_format` ("Standard" when empty).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub formats: Vec<Format>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub main_format: String,
     /// Abilities kept once and used by many cards (see `setup::linked`).
     /// Matches do not read them: each user holds its own copy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -872,6 +879,94 @@ pub struct NamedFont {
     pub asset_id: Option<String>,
     /// "sans", "serif" or "mono".
     pub family: String,
+}
+
+/// A way to play the game with some rules of its own. A part left out is
+/// the same as in the game's rules, also when those change later.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Format {
+    /// Key that decks and matches name it by; it stays when renamed.
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck: Option<DeckRules>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub setup: Option<SetupRules>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<TurnRules>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub win_conditions: Option<Vec<WinCondition>>,
+}
+
+impl Format {
+    /// Rules holding only what this format sets itself.
+    pub(crate) fn own_parts(&self) -> GameRules {
+        let mut r = GameRules {
+            win_conditions: vec![],
+            ..Default::default()
+        };
+        self.apply(&mut r);
+        r
+    }
+
+    fn apply(&self, r: &mut GameRules) {
+        if let Some(d) = &self.deck {
+            r.deck = d.clone();
+        }
+        if let Some(s) = &self.setup {
+            r.setup = s.clone();
+        }
+        if let Some(t) = &self.turn {
+            r.turn = t.clone();
+        }
+        if let Some(w) = &self.win_conditions {
+            r.win_conditions = w.clone();
+        }
+    }
+}
+
+impl GameRules {
+    /// What players call the game's own rules beside its formats.
+    pub fn main_format_name(&self) -> &str {
+        match self.main_format.trim() {
+            "" => "Standard",
+            n => n,
+        }
+    }
+
+    /// A format's name; `None` is the main format. An id the game does not
+    /// have gives nothing.
+    pub fn format_name(&self, id: Option<&str>) -> Option<&str> {
+        match id {
+            None => Some(self.main_format_name()),
+            Some(id) => self
+                .formats
+                .iter()
+                .find(|f| f.id == id)
+                .map(|f| f.name.trim()),
+        }
+    }
+
+    /// Turn these rules into a format's. An id the game does not have is
+    /// refused and changes nothing.
+    pub fn use_format(&mut self, id: Option<&str>) -> crate::error::CoreResult<()> {
+        let Some(id) = id else { return Ok(()) };
+        let f = self
+            .formats
+            .iter()
+            .find(|f| f.id == id)
+            .cloned()
+            .ok_or_else(|| {
+                crate::error::CoreError::NotFound(
+                    "that format is no longer part of the game".into(),
+                )
+            })?;
+        f.apply(self);
+        Ok(())
+    }
 }
 
 /// Settings for one card tag ("Treasure", "Fish"), matched to cards' tag
@@ -2091,6 +2186,8 @@ impl Default for GameRules {
             sound: SoundRules::default(),
             tags: vec![],
             tokens_vanish: false,
+            formats: vec![],
+            main_format: String::new(),
             shared_abilities: vec![],
             states: vec![],
             markets: vec![],

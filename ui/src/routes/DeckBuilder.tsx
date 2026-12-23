@@ -2,19 +2,25 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
-import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, SetupItem, SetupSnapshot } from "../api/types";
+import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, Prints, SetupItem, SetupSnapshot } from "../api/types";
 import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { TabletopSimDialog } from "../components/TabletopSimDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters, type CardHoverHandlers } from "../cards/CardHover";
+import { PrintPicker } from "../cards/PrintPicker";
+import { allPrints, capPrints } from "../render/versions";
 import { formatFieldValue } from "../setup/format";
+import { FormatSelect } from "../setup/FormatSelect";
+import { decksFor, formatName, hasFormats, rulesFor, snapFor } from "../setup/formats";
 import { useApp } from "../state/AppContext";
 import { DeckStatsPanel } from "./DeckStats";
 import { DeckPictureDialog } from "../decks/DeckPictureDialog";
 import { DeckTextDialog } from "../decks/DeckTextDialog";
 import { DeckVersionsDialog } from "../decks/DeckVersionsDialog";
+import { FinishDeckDialog } from "../decks/FinishDeckDialog";
 import { SampleHands } from "../decks/SampleHands";
+import { studioApi } from "../studio/api";
 import { NO_COLLECTION_FILTERS, anyFilter, passes, type CollectionFilters } from "../decks/filters";
 import { tagsInUse } from "../setup/tags";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
@@ -27,10 +33,16 @@ interface Draft {
   cards: DeckEntry[];
   leaderId: string | null;
   kind: DeckKind;
+  /** Which copies are foils or other versions. */
+  prints: Prints;
+  /** The format it is built for (null: the main one). */
+  formatId: string | null;
 }
 
-const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary" };
-const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary" });
+const NEW_DRAFT: Draft = { id: null, name: "", description: "", cards: [], leaderId: null, kind: "primary", prints: {}, formatId: null };
+const toDraft = (d: Deck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind ?? "primary", prints: d.prints ?? {}, formatId: d.formatId ?? null });
+/** A deck's prints to save, when it has any. */
+const withPrints = (p: Prints | undefined) => (p && Object.values(p).some((x) => Object.keys(x).length > 0) ? { prints: p } : {});
 const sameDraft = (a: Draft, b: Draft) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The different cards of a deck, its leader first, for saving as images. */
@@ -61,8 +73,10 @@ interface PairDraft {
   name: string;
   description: string;
   cards: DeckEntry[];
+  /** Which copies are foils or other versions. */
+  prints?: Prints;
 }
-const toPair = (d: Deck): PairDraft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards });
+const toPair = (d: Deck): PairDraft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, ...(d.prints ? { prints: d.prints } : {}) });
 /** The open deck's paired secondary deck, as saved. */
 const savedPairOf = (d: Deck | undefined, decks: Deck[]): PairDraft | null => {
   const s = d?.secondaryId ? decks.find((x) => x.id === d.secondaryId && x.kind === "secondary") : undefined;
@@ -128,11 +142,13 @@ export function DeckBuilder() {
   const { project } = useApp();
   const navigate = useNavigate();
   const { id: routeId } = useParams();
-  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<Deck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
+  // The game as the open deck's format plays it.
+  const snap = useMemo(() => game && snapFor(game, draft?.formatId), [game, draft?.formatId]);
   const [saved, setSaved] = useState<Draft | null>(null);
   const [report, setReport] = useState<DeckReport | null>(null);
   const [pair, setPair] = useState<PairDraft | null>(null);
@@ -146,7 +162,7 @@ export function DeckBuilder() {
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [tool, setTool] = useState<"hands" | "text" | "versions" | "picture" | "images" | null>(null);
+  const [tool, setTool] = useState<"finish" | "hands" | "text" | "versions" | "picture" | "images" | null>(null);
   const [tabletop, setTabletop] = useState(false);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -165,7 +181,7 @@ export function DeckBuilder() {
     void (async () => {
       try {
         const [s, c] = await Promise.all([api.getSetup(), api.listCards({})]);
-        setSnap(s);
+        setGame(s);
         setCards(c);
         await refreshDecks();
       } catch (e) {
@@ -209,12 +225,16 @@ export function DeckBuilder() {
       return;
     }
     const t = setTimeout(() => {
-      (draft.kind === "secondary" ? api.checkDeckCards(draft.cards, draft.leaderId, "secondary") : api.checkDeckCards(draft.cards, draft.leaderId))
+      const check = () => {
+        if (draft.formatId) return api.checkDeckCards(draft.cards, draft.leaderId, draft.kind, draft.formatId);
+        return draft.kind === "secondary" ? api.checkDeckCards(draft.cards, draft.leaderId, "secondary") : api.checkDeckCards(draft.cards, draft.leaderId);
+      };
+      check()
         .then(setReport)
         .catch((e) => setError(errorMessage(e)));
     }, 150);
     return () => clearTimeout(t);
-  }, [draft?.cards, draft?.leaderId, draft?.kind]);
+  }, [draft?.cards, draft?.leaderId, draft?.kind, draft?.formatId]);
 
   // Check the paired secondary deck, built for the main deck's leader.
   useEffect(() => {
@@ -224,25 +244,25 @@ export function DeckBuilder() {
     }
     const t = setTimeout(() => {
       api
-        .checkDeckCards(pair.cards, draft?.leaderId ?? null, "secondary")
+        .checkDeckCards(pair.cards, draft?.leaderId ?? null, "secondary", ...(draft?.formatId ? [draft.formatId] : []))
         .then(setPairReport)
         .catch((e) => setError(errorMessage(e)));
     }, 150);
     return () => clearTimeout(t);
-  }, [pair?.cards, draft?.leaderId]);
+  }, [pair?.cards, draft?.leaderId, draft?.formatId]);
 
   const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
   const cardById = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const tags = useMemo(() => (snap ? tagsInUse(cards, snap).filter((t) => t.cards > 0) : []), [cards, snap]);
 
   if (!project) return <Navigate to="/projects" replace />;
-  if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
+  if (!loaded || !game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const pairDirty = JSON.stringify(pair) !== JSON.stringify(savedPair);
   const dirty = draft !== null && (saved === null ? draft.name !== "" || draft.cards.length > 0 || draft.leaderId !== null || pair !== null : !sameDraft(draft, saved) || pairDirty);
   const secondaryRule = snap.rules.deck.secondary;
   const isSecondary = !!secondaryRule && draft?.kind === "secondary";
-  const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
+  const kindLabel = (k: DeckKind | undefined, rule = secondaryRule) => (k === "secondary" ? rule?.label || "Secondary" : rule?.primaryLabel || "Primary");
   const leaderRule = snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
   /** Run `f`, asking first when the open deck has unsaved changes. */
@@ -264,6 +284,27 @@ export function DeckBuilder() {
       navigate("/decks/new");
     });
 
+  /** The versions and foils of a card's copies; nothing when it has neither. */
+  const looksOf = (c: Card, count: number, prints: Prints | undefined, onChange: (p: Prints) => void) => {
+    const foils = snap.rules.packs?.enabled ? (snap.rules.packs.foils ?? []) : [];
+    return (
+      <PrintPicker
+        card={c}
+        snap={snap}
+        foils={foils}
+        count={count}
+        hover={zoom.hover}
+        options={allPrints(c, foils).map((print) => ({ print, max: Infinity }))}
+        value={capPrints(prints?.[c.id] ?? {}, count)}
+        onChange={(v) => {
+          const next = { ...(prints ?? {}) };
+          if (Object.keys(v).length > 0) next[c.id] = v;
+          else delete next[c.id];
+          onChange(next);
+        }}
+      />
+    );
+  };
   const countOf = (id: string) => draft?.cards.find((e) => e.cardId === id)?.count ?? 0;
   const setCount = (id: string, n: number) => {
     if (!draft) return;
@@ -304,11 +345,11 @@ export function DeckBuilder() {
   const save = () =>
     act(async () => {
       if (!draft) return;
-      const input = { id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) };
+      const input = { id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}), ...withPrints(draft.prints), ...(draft.formatId ? { formatId: draft.formatId } : {}) };
       const usePair = !!pair && draft.kind !== "secondary" && !!secondaryRule;
       let d: Deck;
       if (usePair && pair) {
-        const [main, second] = await api.saveDeckPair(input, { id: pair.id, name: pair.name, description: pair.description, cards: pair.cards, kind: "secondary" });
+        const [main, second] = await api.saveDeckPair(input, { id: pair.id, name: pair.name, description: pair.description, cards: pair.cards, kind: "secondary", ...withPrints(pair.prints) });
         d = main;
         setPair(toPair(second));
         setSavedPair(toPair(second));
@@ -449,7 +490,8 @@ export function DeckBuilder() {
                   {d.name}
                 </button>
                 <span className="muted small"> {size(d.cards)} cards</span>
-                {secondaryRule && <span className="badge">{kindLabel(d.kind)}</span>}
+                {rulesFor(game.rules, d.formatId).deck.secondary && <span className="badge">{kindLabel(d.kind, rulesFor(game.rules, d.formatId).deck.secondary)}</span>}
+                {(hasFormats(game.rules) || d.formatId) && <span className="badge">{formatName(game.rules, d.formatId)}</span>}
                 {d.isDemo && <span className="badge">Demo</span>}
                 <DeckBadge report={reports[d.id]} />
               </li>
@@ -560,6 +602,14 @@ export function DeckBuilder() {
                 Description
                 <textarea rows={2} value={draft.description} maxLength={2000} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
               </label>
+              <FormatSelect
+                rules={game.rules}
+                value={draft.formatId ?? ""}
+                onChange={(id) => {
+                  if (!rulesFor(game.rules, id).deck.secondary) setPair(null);
+                  setDraft({ ...draft, formatId: id || null });
+                }}
+              />
               {secondaryRule && (
                 <label>
                   Deck kind
@@ -601,6 +651,9 @@ export function DeckBuilder() {
                 {dirty && <span className="muted small">Unsaved changes</span>}
               </div>
               <div className="row wrap" role="group" aria-label="Deck tools">
+                <button type="button" onClick={() => setTool("finish")} title="Suggest cards that fill the deck's gaps, up to a legal size">
+                  Finish my deck
+                </button>
                 <button type="button" onClick={() => setTool("hands")} disabled={draft.cards.length === 0} title="Deal opening hands from this deck and see the odds by turn">
                   Sample hands
                 </button>
@@ -643,6 +696,7 @@ export function DeckBuilder() {
                   ) : (
                     <p className="muted small">Choose one with ★ in the collection.</p>
                   )}
+                  {leaderCard && countOf(leaderCard.id) === 0 && looksOf(leaderCard, 1, draft.prints, (prints) => setDraft({ ...draft, prints }))}
                   {leaderRule.matchElements && report?.leader?.cardId && (
                     <p className="muted small">
                       Cards must use only {allowed.length > 0 ? allowed.map((e) => snap.elements.find((x) => x.id === e)?.name ?? "?").join(", ") : "no element"}
@@ -685,13 +739,14 @@ export function DeckBuilder() {
                   label={kindLabel("secondary")}
                   mainName={draft.name}
                   pair={pair}
-                  decks={decks}
+                  decks={decksFor(game.rules, decks, draft.formatId ?? "")}
                   report={pairReport}
                   cardById={cardById}
                   onPreview={setPreview}
                   hover={zoom.hover}
                   onChange={setPair}
                   onCount={setPairCount}
+                  looks={(c, n) => looksOf(c, n, pair?.prints, (prints) => pair && setPair({ ...pair, prints }))}
                 />
               )}
 
@@ -720,6 +775,7 @@ export function DeckBuilder() {
                           <button type="button" aria-label={`Add one ${c.name}`} onClick={() => setCount(c.id, e.count + 1)}>
                             +
                           </button>
+                          {looksOf(c, e.count + (leaderRule && draft.leaderId === c.id ? 1 : 0), draft.prints, (prints) => setDraft({ ...draft, prints }))}
                         </li>
                       );
                     })}
@@ -768,6 +824,21 @@ export function DeckBuilder() {
           danger
           onConfirm={() => void remove()}
           onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+      {tool === "finish" && draft && (
+        <FinishDeckDialog
+          deck={{ cards: draft.cards, leaderId: leaderRule ? draft.leaderId : null, kind: draft.kind, formatId: draft.formatId, deckId: draft.id }}
+          cards={cardById}
+          snap={snap}
+          suggest={studioApi.finishDeck}
+          hover={zoom.hover}
+          onClose={() => setTool(null)}
+          onAdd={(list, message) => {
+            setTool(null);
+            setDraft({ ...draft, cards: list });
+            setNotice(message);
+          }}
         />
       )}
       {tool === "hands" && draft && <SampleHands entries={draft.cards} leader={leaderRule ? leaderCard : undefined} cards={cardById} snap={snap} onClose={() => setTool(null)} />}
@@ -866,6 +937,7 @@ function PairSection({
   hover,
   onChange,
   onCount,
+  looks,
 }: {
   label: string;
   mainName: string;
@@ -877,6 +949,8 @@ function PairSection({
   hover: (card: Card | undefined) => CardHoverHandlers;
   onChange: (p: PairDraft | null) => void;
   onCount: (id: string, n: number) => void;
+  /** The version and foil choice of a card's copies. */
+  looks: (card: Card, count: number) => ReactNode;
 }) {
   const choices = decks.filter((d) => d.kind === "secondary");
   const value = pair ? (pair.id ?? "__new") : "";
@@ -949,6 +1023,7 @@ function PairSection({
                   <button type="button" aria-label={`Add one ${c?.name ?? "card"} to the ${label}`} onClick={() => onCount(e.cardId, e.count + 1)}>
                     +
                   </button>
+                  {c && looks(c, e.count)}
                 </li>
               );
             })}

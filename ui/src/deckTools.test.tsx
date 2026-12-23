@@ -9,13 +9,14 @@ import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
 const mockApi = vi.hoisted(() => Object.fromEntries(["getAppInfo", "getConfig", "currentProject", "getSetup", "listCards", "listDecks", "checkDeck", "checkDeckCards", "saveDeck", "logFrontendError"].map((k) => [k, vi.fn()])));
-const mockStudio = vi.hoisted(() => ({ deckVersions: vi.fn(), noteDeckVersion: vi.fn(), restoreDeckVersion: vi.fn() }));
+const mockStudio = vi.hoisted(() => ({ finishDeck: vi.fn(), deckVersions: vi.fn(), noteDeckVersion: vi.fn(), restoreDeckVersion: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./studio/api", () => ({ studioApi: mockStudio }));
 vi.mock("./api/dialogs", () => ({ dialogs: {} }));
 
 import { App } from "./App";
 import { compareDecks } from "./decks/DeckVersionsDialog";
+import { addCards } from "./decks/FinishDeckDialog";
 import { pictureCards, pictureGrid } from "./decks/deckPicture";
 import { deckToText, readDeckText } from "./decks/deckText";
 import { NO_COLLECTION_FILTERS, passes } from "./decks/filters";
@@ -205,6 +206,49 @@ describe("in the Deck Builder", () => {
     expect(within(deck).getByLabelText("Ember Scout copies")).toHaveTextContent("2");
     expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
     expect(mockApi.saveDeck).not.toHaveBeenCalled();
+  });
+
+  it("adds the suggested cards the user keeps, and swaps the others", async () => {
+    const user = userEvent.setup();
+    const report = { valid: true, size: 40, minSize: 40, maxSize: 40, elements: [], rules: [], problems: [] };
+    const plan = (adds: [string, number][]) => ({ adds: adds.map(([n, count]) => ({ cardId: named(n).id, count, reasons: ["few cards cost 2"] })), sizeBefore: 35, target: 40, after: report, learnedFromDecks: 2 });
+    mockStudio.finishDeck.mockResolvedValue(plan([["Fireball", 2], ["Tide Warden", 1]]));
+    const deck = await open();
+    const before = decks[0].cards.find((e) => e.cardId === named("Fireball").id)?.count ?? 0;
+    await user.click(screen.getByRole("button", { name: "Finish my deck" }));
+    const dialog = screen.getByRole("dialog", { name: "Finish my deck" });
+    expect(await within(dialog).findByText(/follow the rules/)).toBeInTheDocument();
+    expect(mockStudio.finishDeck.mock.lastCall![0]).toMatchObject({ cards: decks[0].cards, target: null, exclude: [], deckId: decks[0].id });
+    expect(within(dialog).getByText(/your 2 other valid decks/)).toBeInTheDocument();
+    expect(within(dialog).getAllByText("few cards cost 2")).toHaveLength(2);
+
+    mockStudio.finishDeck.mockResolvedValue(plan([["Fireball", 3]]));
+    await user.click(within(dialog).getByRole("button", { name: "Suggest something else for Tide Warden" }));
+    await waitFor(() => expect(within(dialog).queryByText("Tide Warden")).not.toBeInTheDocument());
+    expect(mockStudio.finishDeck.mock.lastCall![0].exclude).toEqual([named("Tide Warden").id]);
+    await user.type(within(dialog).getByLabelText("Cards in the finished deck"), "45");
+    await waitFor(() => expect(mockStudio.finishDeck.mock.lastCall![0]).toMatchObject({ target: 45, exclude: [named("Tide Warden").id] }));
+    expect(await within(dialog).findByRole("button", { name: "One Fireball more" })).toBeDisabled();
+    await user.click(within(dialog).getByRole("button", { name: "One Fireball less" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add 2 cards" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(within(deck).getByLabelText("Fireball copies")).toHaveTextContent(String(before + 2));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(mockApi.saveDeck).not.toHaveBeenCalled();
+  });
+
+  it("says so when nothing fits or the deck is whole", async () => {
+    const user = userEvent.setup();
+    const after = { valid: true, size: 40, minSize: 40, maxSize: 40, elements: [], rules: [], problems: [] };
+    mockStudio.finishDeck.mockResolvedValue({ adds: [], sizeBefore: 40, target: 40, after, learnedFromDecks: 0 });
+    await open();
+    await user.click(screen.getByRole("button", { name: "Finish my deck" }));
+    expect(await screen.findByText(/has 40 cards and follows the rules/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add cards" })).toBeDisabled();
+    expect(addCards([{ cardId: "a", count: 98 }], [{ cardId: "a", count: 5 }, { cardId: "b", count: 0 }, { cardId: "c", count: 1 }])).toEqual([
+      { cardId: "a", count: 99 },
+      { cardId: "c", count: 1 },
+    ]);
   });
 
   it("puts an earlier version back", async () => {

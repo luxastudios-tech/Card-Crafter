@@ -83,3 +83,4 @@
 | Cards | A card type's default back template changing does not re-pin back sides that follow it; they draw with the new template's latest version | Same look as a fresh pin | Re-pin back sides like fronts if wanted |
 | Cards | The deck builder, packs and print sheets show the front only; the per-viewer flip button in a hand is not built yet (hover shows both sides on the table and test bench) | Back sides are seen by enlarging on the table or in the card editor and library | Add back sides there if wanted |
 | Cards | Card filters (type, element, keyword, fields) look at the front only; library search finds back-side text | A back-only keyword is not found by the keyword filter | Add "match the back side too" if wanted |
+| Cards | Print sheets, Tabletop Simulator export, the deck picture and card images draw the main card, not a deck's foils and versions | The printed or exported deck looks plain; its cards are right | Draw a deck's prints there too |

@@ -83,6 +83,28 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
 
+### Working in two windows
+
+**New window** in the sidebar opens the screen you are on in a second window, so you can keep a card open in one and the test bench in the other. Ctrl+click (or a click with the middle mouse button) on any link does the same for that link. Up to eight extra windows can be open.
+
+All windows share the open project. When you save something in one, the card list and other lists in the others follow by themselves. A screen you may be working in, such as the card editor, says **The project changed in another window** and waits for you to load it again, so nothing you typed is lost. A match on the test bench keeps going; restart it to play with the changes. The test bench, Game Studio and the sealed and draft test can each be in one window at a time, because there is one match: **Use it here** moves it.
+
+Closing an extra window changes nothing else. Closing the main window, or opening another project, closes the extra ones too, so save there first.
+
+### The dashboard
+
+**Dashboard** in the sidebar shows how the open game is coming along:
+
+- **Progress**: how many cards are in each column of the status board, how full each set plan is, and the to-dos left in your card notes.
+- **Needs attention**: cards that no longer fit the game setup, decks that break a rule and artwork files that are missing from the folder, each with the reason and a link.
+- **Missing art**: the cards whose artwork field is still empty.
+- **Balance**: how many cards each element has at each cost, with darker squares for more cards, so gaps stand out. Costs, elements and card types are also charted one by one.
+- **Recent work**: the cards, decks, templates and setup items you changed last.
+
+Pick a set at the top to look at that set alone. **Count demo cards** decides if the example cards take part; it starts off as soon as you have cards of your own. The dashboard only shows things, it never changes any.
+
+### Artist credits
+
 **Artist credits** (in the Assets panel) writes down who made each picture, sound or font, where it came from and its license. Tick one file or many, fill in the parts you know and click **Save credit**; parts you leave alone keep each file's own value. **Without an artist** lists what is still missing. A template can print the artist on the card, and your published game gets a Credits page (see [Homebrew Player](#19-homebrew-player)).
 
 Only one Homebrew window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.
@@ -244,6 +266,21 @@ Not every game uses summoning. If yours does not, leave this tab empty.
 - **Table**.
 
 Click a section's title to open or close it. A closed section shows a one-line summary of its current settings, such as "2 players · 7-card hand · draw 1 a turn". **Expand all** opens every section, and Homebrew remembers which sections you left open. Each setting is described below.
+
+### Formats: more than one way to play
+
+A game can have several **formats**, for example a quick mode with small decks, a full mode and a leader mode. Click **Add format** at the top of the Rules tab, then name and describe it. The buttons there pick whose rules you see and change.
+
+Your game's own rules are the main format, called Standard until you type another name. Every other format follows them and can have its own version of four parts:
+
+- **Starting the match**: starting hand, who goes first, mulligans, the bonus for going second, opening deals;
+- **Drawing, turns and responding**;
+- **How the game is won**;
+- **Deck building**: size, copies, elements, custom rules, the leader and the second deck.
+
+Tick "has its own rules for..." on a part to give the format its own. It starts as a copy of the main rules. Parts left alone stay the same as the main format, also when you change that later. Zones, phases, combat, cards and packs are the same in every format.
+
+Once a game has formats, a **Format** choice appears in the Deck Builder (each deck is built for one format and checked by its rules), on the test bench, in Game Studio and in Homebrew Player. Picking a format for a match lists only the decks built for it. If you delete a format, its decks are kept and ask you to pick another one. Sealed and draft events use the main format.
 
 ### Players and turns
 
@@ -489,6 +526,25 @@ At the bottom of a saved card's **Overview** tab:
 - **Where this card is used** lists every deck, card pack, ability, keyword and setting that holds or names the card, with links.
 - **Private notes** holds your notes and a to-do list for the card. They save by themselves, only you see them, and they are never part of a published game, an addon or a card file. In the library, cards with a note are marked, and the **Notes** filter finds them.
 
+### A card's history
+
+Every time a card changes, Homebrew keeps what it was, whether you changed it in the editor, with a bulk edit, an import, find and replace or a template update. Open a card and choose **History** to:
+
+- see each earlier save, with what the next save changed;
+- look at one beside the card as it is now, with a list of the differences;
+- give one a name, such as "Before the buff";
+- **put one back**. What the card was before that joins the history too, so nothing is lost.
+
+The newest 100 saves of a card are kept, plus every one you named. Only you see the history: it is never part of a published game, an addon or a card file. Putting a card back needs what it used to be there: if a rarity or keyword it had is deleted, Homebrew says so and changes nothing. History starts with the first change after the update that added it, and a card deleted for good takes its history with it.
+
+### Checkpoints
+
+**Checkpoints…** on the Cards screen keeps every card as it is at one moment, under a name such as "Before the Fire rework". Make one before a big change.
+
+Pick a checkpoint to see which cards changed, went or were made since. Click a card's name to see it then and now. Tick the cards you want back and choose **Put back**: only those change, and what they were until then joins their history. A card in the trash comes out of it, and a card deleted for good is made again. A card that needs something your game no longer has, such as a deleted card type, is left alone and Homebrew says why.
+
+A checkpoint keeps cards only, not decks, notes or the game setup (for those there are deck versions and **Back up now** under Current project). Checkpoints stay until you delete them and are never published.
+
 ### Back sides (double-sided cards)
 
 Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:
@@ -498,6 +554,16 @@ Tick **This card has a back side** under the card preview to give a card a secon
 - **On small cards, show**: the back side, or the game's card back until the card is enlarged.
 
 The back side uses its own template: pick it in the Designer tab while **Back** is shown, or set a **Default back template** on the card type. When a player points at a double-sided card in a match, both sides are shown enlarged, so everyone who can see the card can plan around its back. A leader's back-side elements count as the leader's elements for deck building.
+
+### Versions (full art, promo)
+
+A card can have other looks: a full art, a promo, a holiday version. In Card configuration, under **Versions**, press **Add version** and give it a name. Then fill in only what differs: artwork (and with it the artist), flavor or rules text, and rarity. Empty fields stay the same as the card. **Version shown** under the preview switches between the main card and its versions; while a version is shown, the Designer tab picks a template and adjustments for that version alone.
+
+A version only changes how a copy looks. It always plays like the main card, and all versions together count toward the deck's copy limit.
+
+- **In decks**: under a card in the Deck Builder, press **Normal copies** to say how many copies are which version or foil. One deck can hold a normal, a foil and a full art copy of the same card, and each shows as itself in the hand and on the field.
+- **In packs**: give a version a **Share of pulled copies** to make it turn up in packs. 5% means one in twenty pulled copies of this card is that version, and any copy can also be a foil. Players collect versions separately, and owning any version unlocks the card.
+- **In the published game**: a player's own decks show every kind of copy they own, one of each first, and players can change that under each card of the deck. In a game without card packs, every version is free to pick.
 
 ### Visual effects
 
@@ -515,6 +581,39 @@ The back side uses its own template: pick it in the Designer tab while **Back** 
 - **Find and replace…** changes a word in card names and text on many cards at once. **Show matches** lists every change first; untick the ones you don't want, then **Replace**. With cards ticked, it can look at only those.
 - **Save images…** saves the ticked cards, the cards you filtered, or all of them as PNG pictures in a folder, one file per card, at full, half or quarter size.
 - **Trash** keeps deleted cards until you restore them or empty it.
+
+### The status board
+
+Choose **Board** beside List and Grid to see your cards in columns by how far along they are: Idea, Needs art, Testing and Done to begin with. The search and filters above still decide which cards are shown.
+
+- **Drag** a card to another column, or pick one from the small menu on the card. Tick several cards to drag them together.
+- **Edit columns** renames, adds, removes and reorders the columns. Cards of a removed column go back to "No status"; the cards themselves do not change.
+- The **Status** filter works in every view, "Set status" in the bar of selected cards sets many at once, and a card's status is also in its **Private notes**.
+
+Like notes, a card's status is only for you and is never published.
+
+### The set planner
+
+**Set planner** in the sidebar helps you plan a set before, or while, you make its cards.
+
+1. Create a plan. It counts every card in the project; pick a card set or a status of the status board to count only those cards.
+2. Add **slots**. A slot says how many cards you want of one kind: a card type, an element, a rarity, a total cost from and to, or any mix of them. "Add many slots" makes one for each element and rarity at once.
+3. Your cards fill the slots by themselves. The planner shows how many are filled, what is still missing, and which cards have no slot. Click a slot's count to see its cards.
+
+A card fills one slot at most. When it fits several, the planner puts it where it fills the most slots. **Make a card** opens a new card with the slot's type, element, rarity and set already filled in. A plan never changes a card, is saved as you type, and is never published.
+
+### The table: many cards at once
+
+**Table** in the view buttons of the Cards screen shows one card type like a spreadsheet: a card a row, a field a column. The search and filters above work here too.
+
+- Click a cell and type to replace it. Enter or a double-click changes what is there; Enter goes down, Tab goes right, Esc gives up.
+- Drag over cells, or hold Shift, to select several. **Fill down** (Ctrl+D) copies the top row of the selection to the rest; so does dragging the small square at its corner. Delete empties cells.
+- Copy and paste work with Excel, Google Sheets and LibreOffice, both ways. One copied cell fills the whole selection.
+- Entries of a list go in one cell with ";" between them, such as "Swift; Armor 2" or "2 Fire; 1 any". Point at a heading to see what its column takes.
+- **Columns** picks what to show and in which order. Drag a heading to move it, or its right edge to make it wider.
+- Artwork and abilities are shown but can not be typed: click one to open the card.
+
+Nothing is saved until you choose **Save changes** (Ctrl+S). Changed cells are tinted. A cell that can not be saved turns red and says why; its card waits while the others save. Undo (Ctrl+Z) takes back changes you have not saved. Unsaved cells stay while you look at other screens, until Homebrew closes. If a card changed in another window in the meantime, only a cell that both changed asks you to look again.
 
 ### Importing artwork for many cards
 
@@ -687,6 +786,8 @@ More detail: [mechanics.md](mechanics.md).
 4. A box shows the deck size, each custom rule's count and every problem, updated as you go. Cards involved in a problem are marked.
 5. **Save deck**.
 
+In a game with several [formats](#formats-more-than-one-way-to-play), pick the deck's **Format** under its description first.
+
 A deck that breaks the rules can still be saved, so you can keep unfinished decks. It just cannot be used in a normal match.
 
 ### Deck tools
@@ -694,6 +795,7 @@ A deck that breaks the rules can still be saved, so you can keep unfinished deck
 Under the deck's buttons:
 
 - **Sample hands** deals opening hands from the deck with your game's own hand size, mulligans and draws. **Next turn** draws on. The table below shows how likely it is to have a card, or any card of a type or cost, by each turn.
+- **Finish my deck** suggests cards that fill the deck up to a legal size, or to a size you type. It fills what the deck lacks in card types, costs and elements, puts cards your deck rules ask for first, and never breaks a rule. What a deck should look like is learned from your other valid decks of the same format (or from your cards, while you have none). Each suggestion says why it is there. Change how many copies to take, or click **Swap** to get something else, then **Add**. Players have this too, with the cards they own.
 - **Deck as text** shows the deck as a plain list ("3 Ember Scout") to copy into a message. Paste another list over it to build that deck, or add it to this one. Lines that name no card of your game are pointed out.
 - **Versions** lists earlier saves of the deck. Pick one to see what changed since, give it a note, or **put it back**. The deck as it was before goes in the list too, so nothing is lost. Versions with a note always stay; of the others, the newest 100 do.
 - **Deck picture** makes one image with every card, its number of copies and the cost curve.
@@ -729,6 +831,8 @@ building). Then:
    the deck rules) or one copy.
 4. Leave **Opening effects** on for sparks, a burst of light and glows in each
    card's rarity color, and tick the rarities that get a **big reveal**.
+   Card versions set their own chance on the card (see
+   [Versions](#versions-full-art-promo)).
 5. Click **Try opening** to open the pack (or up to 5 at once) the way players
    will. Nothing is unlocked.
 6. Open the **Pack test** tab (or **Test as a player** on the Card packs tab)
@@ -785,7 +889,7 @@ More detail: [decks.md](decks.md).
 
 The **Test bench** is where you play both sides of a match yourself to try out your cards and rules. Everything works offline, with no second player.
 
-1. Pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
+1. In a game with several formats, pick the **Format** to play. Then pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
 2. Optionally set a **seed** (the same seed gives the same shuffles, so you can replay a situation) and who goes first.
 3. Tick **Allow decks that break the rules (testing)** if you want to try an unfinished deck.
 4. Optionally let the **computer** play a side ("Player 2 is played by: Computer (Normal)"), or both sides to watch two computers play your game. See [ai.md](ai.md).
@@ -872,6 +976,8 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 - **Two players, one device**: a normal match. Each player only ever receives their own view from the engine. When it is the other player's turn to act, the screen shows **Pass the device to Player N**, and nothing private is shown until that player presses **I'm Player N, show my cards**.
 - **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal), or to one of the game's own opponents from [AI Opponents](#computer-opponents-of-your-own). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
 - **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
+
+In a game with several formats, pick the **Format** first: the decks offered are the ones built for it.
 
 Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later.
 

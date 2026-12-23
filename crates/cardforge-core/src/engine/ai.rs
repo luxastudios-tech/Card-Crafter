@@ -1599,6 +1599,8 @@ impl<'a> Thinker<'a> {
         // rest makes every simulated step much cheaper.
         b.log = b.log.split_off(b.scanned.min(b.log.len()));
         b.scanned = 0;
+        // How copies look means nothing to the computer.
+        b.prints.clear();
         // What another player answered in secret is not known either: any
         // answer is as likely as the next.
         for e in &mut b.stack {

@@ -3,7 +3,7 @@
 // double-sided card), a still preview that shows the back side too, and
 // search filters that are kept between visits.
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { Card, SetupSnapshot } from "../api/types";
+import type { Card, FoilKind, SetupSnapshot } from "../api/types";
 import { CardFace } from "../render/CardFace";
 import { backSideCard } from "../render/back";
 import { effectiveHoverZoom, hoverZoomEnabled, ZoomPreview } from "../table/battle";
@@ -22,8 +22,8 @@ export interface CardHoverHandlers {
  * enlarge-on-hover delay and size (Table look) and the viewer's switch from
  * the game table; a double-sided card shows both sides.
  */
-export function useCardHover(snap: SetupSnapshot | null): { hover: (card: Card | undefined) => CardHoverHandlers; overlay: ReactNode } {
-  const [shown, setShown] = useState<{ card: Card; rect: Rect } | null>(null);
+export function useCardHover(snap: SetupSnapshot | null): { hover: (card: Card | undefined, foil?: FoilKind) => CardHoverHandlers; overlay: ReactNode } {
+  const [shown, setShown] = useState<{ card: Card; foil?: FoilKind; rect: Rect } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const zoom = snap ? effectiveHoverZoom(snap.rules.table, hoverZoomEnabled()) : undefined;
   const clear = useCallback(() => {
@@ -42,7 +42,7 @@ export function useCardHover(snap: SetupSnapshot | null): { hover: (card: Card |
     return () => window.removeEventListener("scroll", hide, true);
   }, [shown, clear]);
 
-  const hover = (card: Card | undefined): CardHoverHandlers => ({
+  const hover = (card: Card | undefined, foil?: FoilKind): CardHoverHandlers => ({
     onMouseEnter: (e) => {
       clear();
       if (!card || !zoom) return;
@@ -50,7 +50,7 @@ export function useCardHover(snap: SetupSnapshot | null): { hover: (card: Card |
       const show = () => {
         if (!el.isConnected) return;
         const r = el.getBoundingClientRect();
-        setShown({ card, rect: { left: r.left, top: r.top, width: r.width, height: r.height } });
+        setShown({ card, foil, rect: { left: r.left, top: r.top, width: r.width, height: r.height } });
       };
       const ms = Math.max(0, zoom.delay) * 1000;
       if (ms === 0) show();
@@ -64,7 +64,7 @@ export function useCardHover(snap: SetupSnapshot | null): { hover: (card: Card |
 
   const overlay =
     shown && snap && zoom ? (
-      <ZoomPreview rect={shown.rect} card={shown.card} other={backSideCard(shown.card, snap)} snap={snap} size={zoom.size} name={shown.card.name} prefer="side" />
+      <ZoomPreview rect={shown.rect} card={shown.card} foil={shown.foil} other={backSideCard(shown.card, snap)} snap={snap} size={zoom.size} name={shown.card.name} prefer="side" />
     ) : null;
   return { hover, overlay };
 }

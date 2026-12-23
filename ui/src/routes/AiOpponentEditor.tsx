@@ -65,8 +65,10 @@ function TryItOut({ id, projectId, data, decks, others, dirty }: { id: string; p
   const ready = !dirty && deckOk(otherDeck) && (!!always || deckOk(itsDeck));
   const mine = always ?? itsDeck;
 
+  // The match is played in the format of its deck.
+  const format = decks.find((d) => d.id === mine)?.formatId;
   function watch() {
-    localStorage.setItem(`bench-setup:${projectId}`, JSON.stringify({ deckIds: [otherDeck, mine], seed: "", firstPlayer: "", allowInvalid: true, computer: [against, `opp:${id}`] }));
+    localStorage.setItem(`bench-setup:${projectId}`, JSON.stringify({ deckIds: [otherDeck, mine], seed: "", firstPlayer: "", allowInvalid: true, computer: [against, `opp:${id}`], ...(format ? { format } : {}) }));
     navigate("/bench?watch=1");
   }
   function play() {
@@ -76,7 +78,7 @@ function TryItOut({ id, projectId, data, decks, others, dirty }: { id: string; p
     } catch {
       saved = {};
     }
-    localStorage.setItem(`table-setup:${projectId}`, JSON.stringify({ ...saved, deckIds: [otherDeck, mine], computer: `opp:${id}`, mode: "hotseat" }));
+    localStorage.setItem(`table-setup:${projectId}`, JSON.stringify({ ...saved, deckIds: [otherDeck, mine], computer: `opp:${id}`, mode: "hotseat", format: format ?? "" }));
     navigate("/game?start=1");
   }
   async function quick() {

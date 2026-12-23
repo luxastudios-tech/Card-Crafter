@@ -922,7 +922,7 @@ pub fn preview_ai_opponent(
             .map_err(|e| {
             CoreError::Validation(format!("the opponent's settings could not be read: {e}"))
         })?;
-        let def = cardforge_core::engine::bench::game_def(p, &reg)?;
+        let def = cardforge_core::engine::bench::game_def(p, &reg, None)?;
         let decks = cardforge_core::decks::list(p.db())?;
         Ok(cardforge_core::engine::ai::preview(
             &def,
@@ -1343,13 +1343,15 @@ pub fn check_deck_cards(
     cards: Vec<decks::DeckEntry>,
     leader_id: Option<String>,
     kind: Option<decks::DeckKind>,
+    format_id: Option<String>,
 ) -> Cmd<DeckReport> {
     state.with_project(|p| {
-        Ok(decks::check_kind(
-            &setup::refs::State::load(&p.db().conn())?,
+        Ok(decks::check_in_format(
+            setup::refs::State::load(&p.db().conn())?,
             &cards,
             leader_id.as_deref(),
             kind.unwrap_or_default(),
+            format_id.as_deref(),
         ))
     })
 }

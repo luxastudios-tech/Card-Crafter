@@ -75,6 +75,7 @@ fn every_library_ability_saves_and_plays() {
             def.clone(),
             MatchSetup {
                 secondary: vec![],
+                format: None,
                 seed: n as u64 + 1,
                 decks: vec![deck.clone(), deck.clone()],
                 first_player: Some(0),

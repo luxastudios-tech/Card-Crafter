@@ -103,7 +103,7 @@ Cards also carry `templateId` (null when following the type default) and `layout
 
 ### CSV
 
-Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader` and `$back` (JSON) when a card has them. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
+Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader`, `$back` and `$versions` (JSON) when a card has them. In `$versions`, templates, rarities and pictures are written by name. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
 
 ### Other spreadsheets
 
@@ -118,9 +118,30 @@ Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `
 
 References are matched by id, then by name (case-insensitive) through the file's name table. Limits: 50 MB per file and 100,000 rows.
 
+## Versions
+
+Other looks of a card (a full art, a promo) are a list in `values` under `$versions`, at most 20 (code in `setup/versions.rs`):
+
+```jsonc
+"$versions": [{
+  "id": "3f9a01bc",            // stays for good: decks and collections name it
+  "name": "Full art",
+  "templateId": "<id>", "templateVersion": 2,   // optional: its own template, pinned like the front's
+  "layout": {},                 // optional: its own adjustments
+  "values": { "art": "<asset id>", "text": "Seen at dawn." },   // image, text and rarity fields that differ
+  "packChance": 5               // percent of the pulled copies of this card
+}]
+```
+
+Only looks can differ. Values for other field kinds are dropped on save, and the engine, deck rules, filters and searches read the main card. A copy's look is its **print**, a short text: a foil kind id, `v:<version id>`, or `v:<version id>+<foil kind id>`; no print is a plain copy. A print the card or game no longer has is drawn plain. A version with its own template is listed on its own when a template is updated (`<card id>#v:<version id>`).
+
 ## Where the data is
 
 `cards` table in the project database: `data` holds field values (and the reserved keys `$visuals`, `$leader` and `$back`, the back side: `mode`, `cardTypeId`, `name`, `templateId`, `templateVersion`, `layout`, `values`, `smallView`, `staysFlipped`, `enabled`; code in `setup/back.rs`), `template_id`, `template_version` and `layout` hold the template choice, pinned version and adjustments, `parked` holds kept-aside values, and `deleted_at` marks trashed cards. A full-text table `cards_fts` is kept in sync by triggers. See [database.md](database.md).
+
+## The table view
+
+`setup::grid` turns the cards of one type into rows of text and saves changed cells. It writes and reads cells with the same code as CSV export and spreadsheet import (`csv_value`, `read_cell`), so a cell means the same in the table, in a file and on the clipboard. A change carries what the cell said when it was typed; if the card says something else by now, that cell is refused instead of written over, while changes to other fields of the same card go together. Checking runs the real save in a transaction and takes it back. Each card saves on its own savepoint: one bad card never holds up the rest.
 
 ## Card gallery
 

@@ -167,6 +167,18 @@ fn sides(state: &State) -> Vec<Side> {
                 layout_keys: b.layout.keys().cloned().collect(),
             });
         }
+        // Versions without a template of their own follow the front.
+        for v in super::versions::of_values(&c.values) {
+            if v.template_id.is_some() {
+                out.push(Side {
+                    id: super::versions::side_id(&c.id, &v.id),
+                    name: format!("{} ({})", c.name, v.name),
+                    template: v.template_id,
+                    version: v.template_version,
+                    layout_keys: v.layout.keys().cloned().collect(),
+                });
+            }
+        }
     }
     out
 }
@@ -358,14 +370,43 @@ pub fn apply_version(
             None => preview.cards.iter().map(|c| c.card_id.clone()).collect(),
         };
         let now = now_iso();
-        for id in &ids {
+        // Versions are gathered first: two of one card can use this template.
+        let mut versions: HashMap<&str, HashSet<&str>> = HashMap::new();
+        for (card, v) in ids.iter().filter_map(|i| super::versions::of_side(i)) {
+            versions.entry(card).or_default().insert(v);
+        }
+        for (card, which) in versions {
+            let data: String =
+                tx.query_row("SELECT data FROM cards WHERE id = ?1", [card], |r| r.get(0))?;
+            let mut values: serde_json::Map<String, serde_json::Value> =
+                serde_json::from_str(&data).unwrap_or_default();
+            let mut list = super::versions::of_values(&values);
+            for v in list.iter_mut().filter(|v| which.contains(v.id.as_str())) {
+                v.template_version = Some(version);
+            }
+            values.insert(
+                super::versions::CARD_VERSIONS_KEY.into(),
+                serde_json::to_value(list).unwrap_or_default(),
+            );
+            tx.execute(
+                "UPDATE cards SET data = ?2, updated_at = ?3 WHERE id = ?1",
+                params![card, serde_json::Value::Object(values).to_string(), now],
+            )?;
+        }
+        for id in ids.iter().filter(|i| super::versions::of_side(i).is_none()) {
             match super::back::front_of(id) {
                 // A back side's pin lives in the card's `$back` value.
                 Some(front) => {
                     let Some(c) = state.cards.iter().find(|c| c.id == front) else {
                         continue;
                     };
-                    let mut values = c.values.clone();
+                    // Read again: the card may just have changed above.
+                    let data: String =
+                        tx.query_row("SELECT data FROM cards WHERE id = ?1", [&c.id], |r| {
+                            r.get(0)
+                        })?;
+                    let mut values: serde_json::Map<String, serde_json::Value> =
+                        serde_json::from_str(&data).unwrap_or_default();
                     if let Some(b) = values
                         .get_mut(super::back::CARD_BACK_KEY)
                         .and_then(|v| v.as_object_mut())
