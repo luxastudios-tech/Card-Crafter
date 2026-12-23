@@ -322,17 +322,28 @@ impl Runner<'_> {
         if self.has_states() {
             let n = self.s.players.len();
             for (mut holder, h) in self.state_abilities() {
-                // "You" is the one player the event is about.
+                // "You" is the one player the event is about. A turn that a
+                // team has together is about each member.
+                let most = if matches!(
+                    e,
+                    Event::TurnStarted { .. }
+                        | Event::TurnEnded { .. }
+                        | Event::PhaseStarted { .. }
+                ) {
+                    n
+                } else {
+                    1
+                };
                 let about = (0..n)
                     .map(|k| (self.s.active_player + k) % n)
                     .filter(|p| self.s.players[*p].outcome.is_none())
-                    .find_map(|p| {
+                    .filter_map(|p| {
                         holder.controller = p;
-                        self.trigger_about(&holder, &h.ability, e)
-                    });
-                if let Some((card, player)) = about {
-                    out.push((holder, h, card, player));
-                }
+                        let (card, player) = self.trigger_about(&holder, &h.ability, e)?;
+                        Some((holder.clone(), h.clone(), card, player))
+                    })
+                    .take(most);
+                out.extend(about);
             }
         }
         for (holder, h) in self.boss_abilities() {
