@@ -87,7 +87,7 @@ export function rewardProblem(rules: GameRules, r: Reward): string | null {
   if (r.type === "currency" && !(r.currency ?? "") && !(packs && rules.packs?.shop?.enabled)) return "The shop is off, so its currency is not given.";
   if (r.type === "points" && !(packs && rules.packs?.earning?.enabled)) return "Players do not earn pack points in this game, so none are given.";
   if (r.type === "packs" && !packs) return "Card packs are off, so players cannot open it.";
-  if (r.type === "card" && !packs) return "Card packs are off, so players already have every card.";
+  if (r.type === "card" && !packs && !rules.campaigns?.onlyCards?.includes(r.cardId)) return "Card packs are off, so players already have every card.";
   return null;
 }
 
@@ -233,6 +233,13 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
     for (const k of rules.packs?.packs ?? []) if (k.priceCurrency === what.currency) out.push(`the price of the pack "${k.name}"`);
     if (rules.packs?.shop?.decks?.some((d) => d.currency === what.currency)) out.push("a deck in the shop");
   }
+  const gives = (r: Reward) => (what.currency ? r.type === "currency" && r.currency === what.currency : r.type === "look" && r.lookId === what.look);
+  for (const c of rules.campaigns?.list ?? [])
+    for (const s of c.stops ?? []) {
+      const pays = s.does.type === "battle" && !!what.currency && [s.does.retry, ...(s.does.everyWin ?? [])].some((p) => p?.currency === what.currency);
+      if (pays || s.rewards?.some((r) => gives(r.reward))) out.push(`the stop "${s.name}" of ${c.name}`);
+    }
+  for (const s of rules.campaigns?.shops ?? []) if (s.items?.some((i) => gives(i.sells) || (what.currency && i.price.currency === what.currency))) out.push(`the shop "${s.name}"`);
   return out;
 }
 

@@ -18,7 +18,7 @@ import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } f
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "whatsNew" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "shop" | "whatsNew" | "settings" | "credits";
 
 /** Pages the Player draws itself. */
 export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
@@ -48,6 +48,8 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   goals: "Achievements and quests",
   looks: "Looks",
   tournaments: "Tournaments",
+  campaign: "Campaigns",
+  shop: "Shop",
   whatsNew: "What's new",
   settings: "Settings",
   credits: "Credits",
@@ -64,7 +66,7 @@ export interface ShellProps {
   saveProfile: (p: PlayerProfile) => Promise<PlayerProfile>;
   ownership: CardOwnership[] | null;
   /** Play, Decks and Open packs: the program's own screens. */
-  renderBuiltIn: (page: PlayerPage, action: FrontAction, back: () => void) => ReactNode;
+  renderBuiltIn: (page: PlayerPage, action: FrontAction, back: () => void, run: (a: FrontAction) => void) => ReactNode;
   onQuit?: () => void;
   /** Drawn in the top left corner over every page (the Player's way back to its library). */
   corner?: ReactNode;
@@ -122,6 +124,8 @@ export function FrontEndShell(props: ShellProps) {
       case "goals":
       case "looks":
       case "tournaments":
+      case "campaign":
+      case "shop":
       case "whatsNew":
       case "settings":
       case "credits":
@@ -154,7 +158,7 @@ export function FrontEndShell(props: ShellProps) {
         );
       else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
       else if (page.page === "credits") inner = <CreditsView snap={snap} cards={cardMap} />;
-      else inner = props.renderBuiltIn(page.page, page.action, back);
+      else inner = props.renderBuiltIn(page.page, page.action, back, run);
       return (
         <div className="front-page">
           {front.menu?.onBuiltIn && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}

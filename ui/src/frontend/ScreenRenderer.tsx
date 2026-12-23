@@ -28,7 +28,10 @@ export interface FrontHost {
   run: (a: FrontAction) => void;
   /** The designer: blocks are drawn but take no clicks. */
   designing?: boolean;
+  /** Draws the living parts of a campaign's stop; elsewhere they stay empty. */
+  renderPart?: (b: CampaignBlock) => ReactNode;
 }
+export type CampaignBlock = Extract<Block, { kind: "campaign" }>;
 
 const BUILTIN: Record<string, string> = {
   sans: "'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans', sans-serif",
@@ -122,7 +125,7 @@ export function FormattedText({ text, snap }: { text: string; snap: SetupSnapsho
 }
 
 /** A themed button; images replace the color when set. */
-export function FrontButton({ label, style, onClick, disabled, className }: { label: string; style?: ButtonStyle; onClick?: () => void; disabled?: boolean; className?: string }) {
+export function FrontButton({ label, style, onClick, disabled, className, name }: { /** Read out instead of the label. */ name?: string; label: string; style?: ButtonStyle; onClick?: () => void; disabled?: boolean; className?: string }) {
   const image = !!style?.imageAssetId;
   const sound = useGameSound();
   const motion = useButtonMotion(style);
@@ -131,6 +134,7 @@ export function FrontButton({ label, style, onClick, disabled, className }: { la
     <button
       type="button"
       className={`front-button${image ? " has-image" : ""}${motion}${pressed ? " pressed" : ""}${className ? ` ${className}` : ""}`}
+      aria-label={name}
       style={buttonVars(style) as CSSProperties}
       onClick={() => {
         playEvent(sound, "button");
@@ -253,6 +257,15 @@ function BlockView({ block: b, host, front }: { block: Block; host: FrontHost; f
               {p?.title && <small>{p.title}</small>}
             </span>
           </button>
+        </div>
+      );
+    }
+    case "campaign": {
+      const inner = host.renderPart?.(b);
+      if (!inner) return null;
+      return (
+        <div className={`front-block camp-part camp-${b.part}`} style={{ ...style, fontSize: `${b.size ?? (b.part === "name" ? 6 : 3)}cqh`, color: b.color }}>
+          {inner}
         </div>
       );
     }

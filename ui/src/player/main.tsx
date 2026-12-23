@@ -5,6 +5,7 @@ import "../fonts";
 import "../styles.css";
 import "../styles/progression.css";
 import "../styles/goals.css";
+import "../styles/campaigns.css";
 import "../styles/motion.css";
 import "../styles/looks.css";
 import { PlayerApp } from "./PlayerApp";

@@ -8,7 +8,8 @@
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
-//! `--rewards` adds a currency, looks to buy, an achievement, quests and tournaments, and
+//! `--rewards` adds a currency, looks to buy, an achievement, quests, tournaments and a
+//! campaign, and
 //! makes one card stronger, so an update has something new to tell.
 
 use cardforge_core::decks;
@@ -19,6 +20,47 @@ use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{cards, demo};
 use std::path::PathBuf;
+
+/// A short campaign with every kind of stop and a deck of its own.
+fn campaign(
+    project: &Project,
+) -> Result<cardforge_core::setup::campaigns::CampaignRules, Box<dyn std::error::Error>> {
+    let decks = decks::list(project.db())?;
+    let state = State::load(&project.db().conn())?;
+    let card = |n: usize| state.cards[n].id.clone();
+    let scenery = |id: &str, scene: &str, y: u32, h: u32| serde_json::json!({ "id": id, "name": id, "kind": "scenery", "scene": scene, "box": { "x": 0, "y": y, "w": 100, "h": h } });
+    let gems = |n: u32| serde_json::json!({ "currency": "gems", "amount": n });
+    Ok(serde_json::from_value(serde_json::json!({
+        "list": [{
+            "id": "crown", "name": "The Sunken Crown", "description": "Follow the coast and win back the crown.",
+            "map": { "id": "map", "name": "Map", "backgroundColor": "#7fb6d9", "blocks": [scenery("Clouds", "clouds", 0, 35), scenery("Hills", "trees", 32, 40), scenery("Swaying grass", "grass", 66, 34)] },
+            "paths": { "style": "dashed" },
+            "ownDeck": { "starterDeck": decks[0].id },
+            "stops": [
+                { "id": "sailor", "name": "Old sailor", "x": 12.0, "y": 62.0, "size": 11.0,
+                  "does": { "type": "conversation", "lines": [
+                    { "speaker": "Old sailor", "text": "So you want the **crown**? The tide took it, and it took my ship as well." },
+                    { "speaker": "Old sailor", "text": "Take this. You will need it more than I do." }] },
+                  "rewards": [{ "reward": { "type": "currency", "currency": "gems", "amount": 12 } }] },
+                { "id": "fork", "name": "Two roads", "x": 32.0, "y": 50.0, "size": 11.0, "color": "#8a5a2b", "after": [{ "stop": "sailor" }],
+                  "does": { "type": "choice", "options": [
+                    { "id": "beach", "label": "Along the beach", "text": "A trader camps there." },
+                    { "id": "woods", "label": "Through the woods", "text": "Shorter, but not empty." }] } },
+                { "id": "trader", "name": "Trader", "x": 52.0, "y": 74.0, "size": 11.0, "color": "#2f7d5b", "after": [{ "stop": "fork", "option": "beach" }],
+                  "does": { "type": "shop", "shop": "camp" } },
+                { "id": "bandits", "name": "Bandits", "x": 54.0, "y": 34.0, "size": 11.0, "color": "#a4372c", "after": [{ "stop": "fork", "option": "woods" }],
+                  "does": { "type": "battle", "deck": decks[1].id, "easy": true, "retry": gems(3), "everyWin": [gems(5)] },
+                  "rewards": [{ "reward": { "type": "card", "cardId": card(2), "count": 1 } }] },
+                { "id": "crown", "name": "The crown", "x": 80.0, "y": 50.0, "size": 15.0, "color": "#c9971c", "after": [{ "stop": "trader" }, { "stop": "bandits" }],
+                  "does": { "type": "reward", "pick": 1 },
+                  "rewards": [{ "reward": { "type": "card", "cardId": card(0), "count": 2 } }, { "reward": { "type": "currency", "currency": "gems", "amount": 40 } }] }
+            ]
+        }],
+        "shops": [{ "id": "camp", "name": "The trader's camp", "campaign": "crown", "items": [
+            { "id": "a", "sells": { "type": "card", "cardId": card(3), "count": 1 }, "price": gems(4), "limit": 1, "stays": true },
+            { "id": "b", "sells": { "type": "look", "lookId": "ember" }, "price": gems(9) }] }]
+    }))?)
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut all: Vec<String> = std::env::args().skip(1).collect();
@@ -71,6 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 { "id": "league", "name": "Winter League", "format": "roundRobin", "players": 5, "bestOf": 3 }
             ]
         }))?;
+        rules.campaigns = campaign(&project)?;
         cardforge_core::setup::save_rules(&project, &rules)?;
     }
     if rewards {

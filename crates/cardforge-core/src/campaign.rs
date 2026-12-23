@@ -31,7 +31,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[serde(rename_all = "camelCase")]
 pub struct Fight {
     pub stop: String,
-    pub seed: u64,
+    /// The match's seed in decimal, as screens cannot hold every number.
+    pub seed: String,
 }
 
 /// How far a player is in one campaign.
@@ -546,7 +547,11 @@ fn fight(
     if j.started_at.is_empty() {
         j.started_at = now_iso();
     }
-    let again = j.fight.as_ref().filter(|f| f.stop == id).map(|f| f.seed);
+    let again = j
+        .fight
+        .as_ref()
+        .filter(|f| f.stop == id)
+        .and_then(|f| f.seed.parse().ok());
     let seed = match again {
         Some(seed) => seed,
         None => {
@@ -561,7 +566,7 @@ fn fight(
     j.lost.remove(id);
     j.fight = Some(Fight {
         stop: id.to_string(),
-        seed,
+        seed: seed.to_string(),
     });
     let opponent = (state.ai_opponents.iter()).find(|(i, _)| i.id == b.opponent);
     let name = opponent.map_or(s.name.as_str(), |(i, _)| i.name.as_str());
@@ -589,7 +594,7 @@ pub fn fought(
     outcome: Outcome,
     purse: &mut dyn Purse,
 ) -> Option<Vec<Reward>> {
-    let f = j.fight.clone().filter(|f| f.seed.to_string() == seed)?;
+    let f = j.fight.clone().filter(|f| f.seed == seed)?;
     j.fight = None;
     let s = stop(c, &f.stop).ok()?;
     let StopKind::Battle { battle } = &s.does else {
@@ -681,18 +686,19 @@ pub fn test_fight(
     Ok((j, setup))
 }
 
+/// A match of a test is over; one that is not the test's battle changes
+/// nothing.
 pub fn test_fought(
     project: &Project,
     id: &str,
     mut j: Journey,
-    seed: u64,
-    outcome: Outcome,
+    game: &crate::engine::Game,
 ) -> CoreResult<Tested> {
     let state = with_deck_rules(State::load(&project.db().conn())?, id);
     let all = decks::list(project.db())?;
     let c = find(&state, id)?;
-    let key = seed.to_string();
-    let got = fought(&state, c, &mut j, &all, &key, outcome, &mut TestPurse);
+    let got = crate::stats::facts(game)
+        .and_then(|f| fought(&state, c, &mut j, &all, &f.key, f.outcome, &mut TestPurse));
     Ok(Tested {
         view: view(&state, c, &j, &all, vec![]),
         journey: j,
@@ -861,11 +867,7 @@ impl Library {
         }
         let s = self.load_campaigns(game, project)?;
         let Some(id) = (s.journeys.iter())
-            .find(|(_, j)| {
-                j.fight
-                    .as_ref()
-                    .is_some_and(|x| x.seed.to_string() == f.key)
-            })
+            .find(|(_, j)| j.fight.as_ref().is_some_and(|x| x.seed == f.key))
             .map(|(id, _)| id.clone())
         else {
             return Ok(());

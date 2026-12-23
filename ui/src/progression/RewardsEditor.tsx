@@ -1,5 +1,6 @@
 // The studio's list of rewards, for anything that gives some: achievements,
 // quests, prizes.
+import type { ReactNode } from "react";
 import type { Card, SetupSnapshot } from "../api/types";
 import { NumberInput } from "../setup/controls";
 import { MAX_REWARDS, currencies, lookKind, rewardProblem } from "./goals";
@@ -25,7 +26,7 @@ export function CardSelect({ label, value, cards, onChange, disabled }: { label:
   );
 }
 
-export function RewardsEditor({ value, snap, cards, onChange, disabled }: { value: Reward[] | undefined; snap: SetupSnapshot; cards: Card[]; onChange: (r: Reward[]) => void; disabled?: boolean }) {
+export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, quiet, single, addLabel = "Add a reward" }: { /** Exactly one: nothing can be added. */ single?: boolean; addLabel?: string; /** More about one reward, on its row. */ extra?: (i: number, r: Reward) => ReactNode; /** Rewards that work here although they would not elsewhere. */ quiet?: (r: Reward) => boolean; value: Reward[] | undefined; snap: SetupSnapshot; cards: Card[]; onChange: (r: Reward[]) => void; disabled?: boolean }) {
   const list = value ?? [];
   const rules = snap.rules;
   const money = currencies(rules);
@@ -43,7 +44,7 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled }: { valu
   return (
     <div className="stack tight" role="group" aria-label="Rewards">
       {list.map((r, i) => {
-        const problem = rewardProblem(rules, r);
+        const problem = quiet?.(r) ? null : rewardProblem(rules, r);
         return (
           <div key={i} className="stack tight">
             <div className="row wrap reward-row" role="group" aria-label={`Reward ${i + 1}: ${LABELS[r.type]}`}>
@@ -109,6 +110,7 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled }: { valu
                   </select>
                 </label>
               )}
+              {extra?.(i, r)}
               <button type="button" className="danger small" disabled={disabled} aria-label={`Remove reward ${i + 1}`} onClick={() => onChange(list.filter((_, j) => j !== i))}>
                 Remove
               </button>
@@ -117,8 +119,8 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled }: { valu
           </div>
         );
       })}
-      <label>
-        Add a reward
+      {!single && <label>
+        {addLabel}
         <select
           value=""
           disabled={disabled || list.length >= MAX_REWARDS}
@@ -135,7 +137,7 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled }: { valu
             </option>
           ))}
         </select>
-      </label>
+      </label>}
     </div>
   );
 }

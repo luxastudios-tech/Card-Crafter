@@ -12,7 +12,6 @@ use cardforge_core::project::Project;
 use cardforge_core::publish::{self, game::DeckMode, key::PublisherKey};
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, demo};
-use cardforge_core::stats::Outcome;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 
@@ -267,7 +266,9 @@ fn the_studio_tries_any_stop() {
     let tmp = tempfile::tempdir().unwrap();
     let (p, _) = studio(tmp.path());
     let (j, setup) = campaign::test_fight(&p, "tide", Journey::default(), "fight", None).unwrap();
-    let t = campaign::test_fought(&p, "tide", j, setup.seed.unwrap(), Outcome::Won).unwrap();
+    let mut b = Bench::start(&p, &registry(), setup).unwrap();
+    b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
+    let t = campaign::test_fought(&p, "tide", j, b.game()).unwrap();
     assert_eq!(t.got.len(), 2);
     let pick = Step::Finish {
         stop: "chest".into(),

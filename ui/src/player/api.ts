@@ -1,5 +1,6 @@
 // Homebrew Player's own commands. The game table and card screens use the
 // shared `api` client, whose command names the Player also implements.
+import type { CampaignView, ShopView, Step, Stepped } from "../campaigns/types";
 import type { TournamentsState } from "../progression/tournamentTypes";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -128,6 +129,11 @@ export const playerApi = {
   tournamentSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<TournamentsState>("tournament_save_deck", { cards, leaderId, auto }),
   tournamentLeave: () => call<TournamentsState>("tournament_leave"),
   startTournamentMatch: (deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_tournament_match", { deckId, secondaryId, playerName }),
+  campaigns: () => call<CampaignView[]>("campaigns"),
+  campaignStep: (id: string, step: Step) => call<Stepped>("campaign_step", { id, step }),
+  startCampaignMatch: (id: string, stop: string, deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_campaign_match", { id, stop, deckId, secondaryId, playerName }),
+  /** `item`: buy it; null: only look. */
+  singleShop: (shop: string, item: string | null) => call<ShopView>("single_shop", { shop, item }),
   clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),

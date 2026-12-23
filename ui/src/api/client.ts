@@ -1,6 +1,7 @@
 // The only module that talks to the Rust side. Components import `api`,
 // which makes the whole UI testable with a mocked client.
 
+import type { Journey, Step, Tested } from "../campaigns/types";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProgressView } from "../progression/goalTypes";
 import type { CardChanges, CraftAction, CraftOutcome } from "../progression/types";
@@ -221,6 +222,9 @@ export const api = {
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   sampleProgress: () => call<ProgressView>("sample_progress"),
+  testCampaign: (id: string, journey: Journey, step: Step | null) => call<Tested>("test_campaign", { id, journey, step }),
+  testCampaignBattle: (id: string, journey: Journey, stop: string, deckId: string | null) => call<{ journey: Journey; table: BenchView }>("test_campaign_battle", { id, journey, stop, deckId }),
+  testCampaignFought: (id: string, journey: Journey) => call<Tested>("test_campaign_fought", { id, journey }),
   changesSincePublish: () => call<CardChanges | null>("changes_since_publish"),
   testCraft: (collection: TestCollection, action: CraftAction) => call<CraftOutcome>("test_craft", { collection, action }),
   testLimitedStart: (mode: LimitedMode) => call<LimitedTest>("test_limited_start", { mode, seed: null }),

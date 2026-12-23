@@ -1,5 +1,6 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
 
+import type { CampaignPart, CampaignRules } from "../campaigns/types";
 import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
 import type { DeckStyle, Money, ProgressionRules } from "../progression/goalTypes";
 import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
@@ -757,6 +758,7 @@ export interface GameRules {
   packs?: PackRules;
   /** More currencies, looks to unlock, achievements and quests. Missing: none. */
   progression?: ProgressionRules;
+  campaigns?: CampaignRules;
   /** Which attacks are allowed and whether defenders may block. Missing: everything allowed. */
   combat?: CombatRules;
   /** Resource id -> whether it is used in matches. Missing: on, with the resource's own settings. */
@@ -850,6 +852,8 @@ export type FrontAction =
   | { type: "goals" }
   | { type: "looks" }
   | { type: "tournaments" }
+  | { type: "campaign"; campaign?: string }
+  | { type: "shop"; shop: string }
   | { type: "whatsNew" }
   | { type: "settings" }
   | { type: "credits" }
@@ -870,7 +874,9 @@ export type BlockKind =
   | { kind: "title"; color?: string }
   | { kind: "cards"; cardIds: string[]; fan?: boolean }
   | { kind: "profile"; color?: string }
-  | { kind: "collection" };
+  | { kind: "collection" }
+  /** What a campaign's stop shows here. */
+  | { kind: "campaign"; part: CampaignPart; color?: string; size?: number; label?: string; style?: ButtonStyle };
 
 export type Block = BlockKind & {
   id: string;
@@ -2551,6 +2557,8 @@ export interface CardOwnership {
 
 export interface PackStatus {
   enabled: boolean;
+  /** Players can lack cards, from packs or from campaigns. */
+  someLocked?: boolean;
   packsOpened: number;
   cards: CardOwnership[];
   /** Pack points the player has; null when packs are opened freely. */

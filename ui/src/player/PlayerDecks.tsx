@@ -1,5 +1,6 @@
 // The Player's deck screen: premade decks to look at and copy, and, when the
 // game allows it, the player's own decks built from every card in the game.
+import { cardsCanBeLocked } from "../campaigns/model";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
@@ -47,7 +48,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   const load = useCallback(async () => {
     try {
       const [s, c, d] = await Promise.all([api.getSetup(), api.listCards({}), playerApi.decks()]);
-      setOwned(s.rules.packs?.enabled ? await playerApi.packStatus() : null);
+      setOwned(cardsCanBeLocked(s.rules) ? await playerApi.packStatus() : null);
       setSnap(s);
       setCards(c);
       setDecks(d);

@@ -3,6 +3,7 @@
 
 use crate::commands::start_table;
 use crate::state::PlayerState;
+use cardforge_core::campaign::{CampaignView, ShopView, Step, Stepped};
 use cardforge_core::crafting::{CraftAction, CraftOutcome};
 use cardforge_core::decks::DeckEntry;
 use cardforge_core::engine::bench::BenchView;
@@ -124,4 +125,49 @@ pub fn start_tournament_match(
         )
     })?;
     start_table(&state, setup)
+}
+
+#[tauri::command]
+pub fn campaigns(state: State<'_, PlayerState>) -> Cmd<Vec<CampaignView>> {
+    state.with_game(|game, p| state.library.campaigns(game, p))
+}
+
+/// Do something at a campaign's stop, or change the campaign's deck.
+#[tauri::command]
+pub fn campaign_step(state: State<'_, PlayerState>, id: String, step: Step) -> Cmd<Stepped> {
+    state.with_game(|game, p| state.library.campaign_step(game, p, &id, &step))
+}
+
+/// Play a campaign's battle at the table.
+#[tauri::command]
+pub fn start_campaign_match(
+    state: State<'_, PlayerState>,
+    id: String,
+    stop: String,
+    deck_id: Option<String>,
+    secondary_id: Option<String>,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup = state.with_game(|game, p| {
+        state.library.campaign_fight(
+            game,
+            p,
+            &id,
+            &stop,
+            deck_id.as_deref(),
+            secondary_id.as_deref(),
+            &player_name,
+        )
+    })?;
+    start_table(&state, setup)
+}
+
+/// A shop outside campaigns; `item`: buy it.
+#[tauri::command]
+pub fn single_shop(
+    state: State<'_, PlayerState>,
+    shop: String,
+    item: Option<String>,
+) -> Cmd<ShopView> {
+    state.with_game(|game, p| state.library.single_shop(game, p, &shop, item.as_deref()))
 }

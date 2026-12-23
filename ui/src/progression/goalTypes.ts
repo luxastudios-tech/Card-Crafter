@@ -119,7 +119,7 @@ export interface ProgressView {
 }
 
 export interface News {
-  kind: "match" | "achievement" | "quest" | "tournament";
+  kind: "match" | "achievement" | "quest" | "tournament" | "campaign";
   name: string;
   rewards: Reward[];
 }

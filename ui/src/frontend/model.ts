@@ -2,6 +2,7 @@
 // blocks, presets, action names and the collection's numbers. No React here,
 // so it is easy to test.
 import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, TableBox, TableLook, TableLayout } from "../api/types";
+import type { CampaignPart } from "../campaigns/types";
 import { hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import { clampBox } from "../table/designModel";
 
@@ -20,6 +21,8 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   goals: "Achievements and quests",
   looks: "Looks",
   tournaments: "Tournaments",
+  campaign: "Campaigns",
+  shop: "A shop",
   whatsNew: "What's new",
   settings: "Settings",
   credits: "Credits",
@@ -37,6 +40,29 @@ export const BLOCK_LABELS: Record<BlockKind["kind"], string> = {
   cards: "Card showcase",
   profile: "Player badge",
   collection: "Collection",
+  campaign: "Campaign part",
+};
+
+/** Blocks for any screen; campaign parts are only for a campaign's stops. */
+export const PLAIN_BLOCKS = (Object.keys(BLOCK_LABELS) as BlockKind["kind"][]).filter((k) => k !== "campaign");
+
+export const PART_LABELS: Record<CampaignPart, string> = {
+  name: "Stop's name",
+  conversation: "Conversation",
+  choices: "Choices",
+  rewards: "Rewards",
+  goods: "Things for sale",
+  money: "Player's money",
+  continue: "Continue button",
+};
+export const PART_HELP: Record<CampaignPart, string> = {
+  name: "The name of the stop.",
+  conversation: "Who is speaking and what they say, one line after the other. After the last line the stop is done.",
+  choices: "The options the player picks from. Picking one finishes the stop.",
+  rewards: "What the stop gives. Where the player may choose, they pick here.",
+  goods: "Everything the shop sells, with its price and a button to buy it.",
+  money: "What the player has of each currency.",
+  continue: "Starts the battle, takes the rewards or leaves the shop. For a battle played with the player's own decks it also asks for the deck.",
 };
 
 /** A short description of an action, for lists. */
@@ -53,6 +79,8 @@ export function actionAvailable(a: FrontAction, rules: GameRules): boolean {
   if (a.type === "goals") return hasGoals(rules);
   if (a.type === "looks") return hasLooks(rules);
   if (a.type === "tournaments") return hasTournaments(rules);
+  if (a.type === "campaign") return (rules.campaigns?.list ?? []).some((c) => !a.campaign || c.id === a.campaign);
+  if (a.type === "shop") return (rules.campaigns?.shops ?? []).some((s) => s.id === a.shop && !s.campaign);
   if (a.type === "profile") return rules.frontEnd?.profile?.enabled !== false;
   return true;
 }
@@ -104,6 +132,8 @@ export function newBlock(kind: BlockKind["kind"], screen: Screen, front: FrontEn
       return { ...base, kind, box: { x: 74, y: 3, w: 24, h: 10 } };
     case "collection":
       return { ...base, kind, box: { x: 5, y: 15, w: 90, h: 80 } };
+    case "campaign":
+      return { ...base, kind, part: "name", box: { x: 20, y: 6, w: 60, h: 12 } };
   }
 }
 
@@ -133,6 +163,7 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     item("Decks", { type: "decks" }),
     ...(packs ? [item("Open packs", { type: "packs" })] : []),
     ...(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled ? [item("Sealed & draft", { type: "limited" })] : []),
+    ...(rules.campaigns?.list?.length ? [item("Campaign", { type: "campaign" })] : []),
     ...(hasTournaments(rules) ? [item("Tournaments", { type: "tournaments" })] : []),
     item("Collection", { type: "collection" }),
     item("Settings", { type: "settings" }),
