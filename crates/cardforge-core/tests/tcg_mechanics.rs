@@ -681,6 +681,56 @@ fn replacement_sends_a_destroyed_card_elsewhere_or_keeps_it() {
 }
 
 #[test]
+fn a_card_that_cannot_leave_play_is_checked_once() {
+    let w = World::new();
+    let zap = zap(&w, 5);
+    let replace = |id: &str, params: serde_json::Value| {
+        json!({"id": id, "trigger": {"event": "ongoing"},
+            "steps": [{"do": "effect", "effect": "cardforge.replace", "params": params}]})
+    };
+    let stays = replace("s", json!({"when": "destroyed", "instead": "field"}));
+    let leaves = replace("l", json!({"when": "destroyed", "instead": "deck"}));
+    let saved = replace("r", json!({"when": "destroyed"}));
+    let said = |g: &Game, what: &str| notes(g).iter().filter(|n| n.contains(what)).count();
+    let hit = |abilities: serde_json::Value, health: i64| {
+        let c = ability_card(&w, &w.unit, "Rock", json!({"health": health}), abilities);
+        let mut g = w.game(&[(&zap, 3)], &[(&c, 1)]);
+        let id = fetch(&mut g, 1, &c, "field");
+        let z = fetch(&mut g, 0, &zap, "hand");
+        g.apply(0, Command::play(z, None)).unwrap();
+        (g, id)
+    };
+
+    let (mut g, id) = hit(json!([stays]), 2);
+    for _ in 0..2 {
+        assert_eq!(zone_of(&g, id), "field");
+        assert_eq!(said(&g, "stayed where it was"), 1);
+        g.apply(g.state().active_player, Command::EndTurn).unwrap();
+    }
+    assert_eq!(said(&g, "State checks stopped"), 0);
+
+    // Saved again and again, as its printed Health is already 0.
+    let (g, id) = hit(json!([saved]), 0);
+    assert_eq!(zone_of(&g, id), "field");
+    assert!(said(&g, "was saved") <= 2);
+    assert_eq!(said(&g, "State checks stopped"), 0);
+
+    // With a choice between staying and leaving, it is asked once.
+    let (mut g, id) = hit(json!([stays, leaves]), 2);
+    let c = g.state().choice.clone().expect("a choice");
+    let stay = c.labels.iter().position(|l| !l.contains("Deck")).unwrap();
+    g.apply(
+        1,
+        Command::Choose {
+            options: vec![stay],
+        },
+    )
+    .unwrap();
+    assert!(g.state().choice.is_none());
+    assert_eq!(zone_of(&g, id), "field");
+}
+
+#[test]
 fn counters_change_stats_and_set_off_abilities() {
     let w = World::new();
     // Each "growth" counter gives +1 power; at 3 or more, draw a card.

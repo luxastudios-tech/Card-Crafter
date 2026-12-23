@@ -282,6 +282,15 @@ pub(crate) fn player_resource(
     d
 }
 
+/// Whether a changed value is a number the card prints: what "damage
+/// removed" takes back.
+fn is_damage(printed: Option<&serde_json::Map<String, Value>>, field: &str, v: &Value) -> bool {
+    v.is_number()
+        && printed
+            .and_then(|p| p.get(field))
+            .is_some_and(|x| x.is_number())
+}
+
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
 pub const ENGINE_RULES_VERSION: u32 = 6;
@@ -1034,6 +1043,28 @@ impl Runner<'_> {
         true
     }
 
+    /// Whether the "instead" already used on this move keeps the card where
+    /// it is and would change nothing now (a card at 0 Health that cannot
+    /// leave play).
+    fn stays_anyway(&self, id: InstanceId, from: usize, to: usize) -> bool {
+        let inst = &self.s.instances[&id];
+        let Some(pick) = inst.replace_pick else {
+            return false;
+        };
+        let fits = self.fitting_replacements(id, from, to);
+        let Some((_, instead, once)) = fits.iter().find(|f| f.0 == pick) else {
+            return false;
+        };
+        !once
+            && match instead {
+                Some(z) => self.zone_index(z, Some(inst.owner)) == Some(from),
+                None => {
+                    let printed = self.def.cards.get(&inst.card_id).map(|c| &c.values);
+                    inst.tapped && !inst.overrides.iter().any(|(f, v)| is_damage(printed, f, v))
+                }
+            }
+    }
+
     /// Apply the "instead" change on the card that watches for this move
     /// (`cardforge.replace`): the one its controller picked when several
     /// fit, else the first.
@@ -1046,8 +1077,17 @@ impl Runner<'_> {
             Some(k) => fits.iter().find(|f| f.0 == k).or(fits.first()).cloned(),
             None => fits.first().cloned(),
         };
+        // One that keeps the card where it is stays picked, so the state
+        // checks know that trying again changes nothing.
+        let keeps = found.as_ref().is_some_and(|(_, instead, once)| {
+            !once
+                && match instead {
+                    Some(z) => self.zone_index(z, Some(inst.owner)) == Some(from),
+                    None => true,
+                }
+        });
         if let Some(i) = self.s.instances.get_mut(&id) {
-            i.replace_pick = None;
+            i.replace_pick = found.as_ref().filter(|_| keeps).map(|f| f.0);
         }
         let Some(inst) = self.s.instances.get(&id) else {
             return Replaced::No;
@@ -1086,13 +1126,8 @@ impl Runner<'_> {
                     i.modifiers.remove(k);
                 }
                 let printed = self.def.cards.get(&i.card_id).map(|c| c.values.clone());
-                i.overrides.retain(|f, v| {
-                    !(v.is_number()
-                        && printed
-                            .as_ref()
-                            .and_then(|p| p.get(f))
-                            .is_some_and(|x| x.is_number()))
-                });
+                i.overrides
+                    .retain(|f, v| !is_damage(printed.as_ref(), f, v));
                 self.note(format!("{name} was saved and stays in play."));
                 if !self.s.instances[&id].tapped {
                     self.set_card_state(id, CardStateKind::Tapped, true);
@@ -3076,7 +3111,7 @@ impl Runner<'_> {
                             }
                         }
                         if let Some(to) = self.zone_index(&c.move_to, Some(inst.owner)) {
-                            if to != inst.zone {
+                            if to != inst.zone && !self.stays_anyway(*id, inst.zone, to) {
                                 moves.push((*id, to));
                                 break;
                             }
