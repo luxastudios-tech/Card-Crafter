@@ -358,6 +358,8 @@ describe("Homebrew Player", () => {
     const bundle = process.env.CARDFORGE_PLAYER_BUNDLE_DIR;
     fs.rmSync(path.join(bundle, "five-realms-1.0.0.cfgame"));
     fs.copyFileSync(path.join(games(), "next", "five-realms-1.1.0.cfgame"), path.join(bundle, "five-realms-1.1.0.cfgame"));
+    // The last test left its match on the table.
+    await invoke("end_table_match", {});
     await browser.refresh();
     await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
     const report = await $("button=Report");
