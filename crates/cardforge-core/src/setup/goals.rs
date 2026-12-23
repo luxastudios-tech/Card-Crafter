@@ -4,6 +4,7 @@
 //! what each player has. Everything is off until a game uses it.
 
 use super::model::{Currency, GameRules, SetupKind, MAX_PRICE};
+use super::tournaments::{self, TournamentRules};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 
@@ -34,6 +35,8 @@ pub struct ProgressionRules {
     pub achievements: Vec<Goal>,
     #[serde(skip_serializing_if = "QuestRules::is_default")]
     pub quests: QuestRules,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tournaments: Vec<TournamentRules>,
 }
 
 /// A currency of its own, next to the shop's.
@@ -380,7 +383,13 @@ impl ProgressionRules {
         let goals = self
             .goals()
             .filter_map(|g| Some((format!("goal \"{}\"", g.name), g.icon_asset_id.as_deref()?)));
-        looks.chain(goals).collect()
+        let tournaments = self.tournaments.iter().filter_map(|t| {
+            Some((
+                format!("tournament \"{}\"", t.name),
+                t.image_asset_id.as_deref()?,
+            ))
+        });
+        looks.chain(goals).chain(tournaments).collect()
     }
 }
 
@@ -553,5 +562,5 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
         }
         check_goal(rules, g)?;
     }
-    Ok(())
+    tournaments::check(rules, &p.tournaments)
 }

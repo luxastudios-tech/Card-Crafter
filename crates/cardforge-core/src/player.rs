@@ -11,6 +11,7 @@
 //!     project/                the game installed as a project, which the engine plays
 //!   decks/<game id>.json      players' own decks, by card key, kept across updates
 //!   collections/<game id>.json  cards pulled from card packs, by card key
+//!   tournaments/<game id>.json  the tournament being played ([`crate::tournament`])
 //!   changes/<game id>.json    what each update brought ([`crate::whats_new`])
 //!   profile.json              the player's name, and per game their avatar,
 //!                             title and favorite card (by card or asset key)
@@ -440,6 +441,13 @@ impl Library {
             .join(format!("{}.json", folder_name(id)?)))
     }
 
+    pub(crate) fn tournaments_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("tournaments")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
     /// Every installed game, by name. Broken folders are skipped.
     pub fn list(&self) -> CoreResult<Vec<InstalledGame>> {
         let dir = self.games_dir();
@@ -694,7 +702,7 @@ impl Library {
     }
 
     /// Item keys and ids of one kind in an installed game.
-    fn key_maps(
+    pub(crate) fn key_maps(
         project: &Project,
         game_id: &str,
         kind: &str,
@@ -1124,6 +1132,9 @@ impl Library {
             }
             if let Err(e) = self.progress_match(game_id, project, &f) {
                 tracing::warn!("could not count the match for the player's goals: {e}");
+            }
+            if let Err(e) = self.tournament_match(game_id, project, &f) {
+                tracing::warn!("could not count the match for the tournament: {e}");
             }
         }
         self.reward_match(game_id, project, game)

@@ -55,6 +55,7 @@ pub enum NewsKind {
     Match,
     Achievement,
     Quest,
+    Tournament,
 }
 
 /// Something the player was given, to tell them about.

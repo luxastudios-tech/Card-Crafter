@@ -739,6 +739,20 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
     }
+    for t in &s.rules.progression.tournaments {
+        for (kind, id) in t.setup_ids() {
+            out.push(Ref {
+                from: usage(
+                    "rules",
+                    "rules",
+                    "Game rules",
+                    format!("tournament \"{}\"", t.name),
+                    true,
+                ),
+                target: Target::Item(kind, id.to_string()),
+            });
+        }
+    }
     for (what, a) in s.rules.sound.assets() {
         out.push(Ref {
             from: usage("rules", "rules", "Game rules", what, true),
