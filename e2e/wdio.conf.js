@@ -44,6 +44,16 @@ export const config = {
   afterSession: () => {
     tauriDriver?.kill();
   },
+  // A script from the driver can run before the page has finished what the
+  // last one started (its pending promises). React's redraw then happens in
+  // the middle of an event the script sends, and the value it carried is
+  // lost. A person's events never come that early, so wait for the page first.
+  before: () => {
+    browser.overwriteCommand("execute", async (execute, ...script) => {
+      await browser.executeAsync((done) => setTimeout(done, 0));
+      return execute(...script);
+    });
+  },
   // On CI, show CardForge's own log to help diagnose sessions that fail to start.
   onComplete: () => {
     if (!process.env.E2E_PRINT_LOGS) return;
