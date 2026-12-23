@@ -7,6 +7,7 @@
 use super::frontend::{BlockKind, CampaignPart, FrontEnd, Screen};
 use super::goals::{check_price, check_rewards, Price, Reward};
 use super::model::{GameRules, LimitedDeckRules, SetupKind};
+use super::runs::Run;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -33,6 +34,9 @@ pub struct CampaignRules {
     /// the premade decks. Filled in when a published game is installed.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub battle_decks: Vec<String>,
+    /// Lines of fights with a deck that grows on the way.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<Run>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -325,6 +329,11 @@ impl CampaignRules {
                 out.push((format!("shop \"{}\"", s.name), x));
             }
         }
+        for r in &self.runs {
+            if let Some(x) = &r.screen {
+                out.push((format!("run \"{}\"", r.name), x));
+            }
+        }
         out
     }
 
@@ -354,6 +363,9 @@ impl CampaignRules {
                 }
             }
         }
+        for r in &self.runs {
+            out.extend(r.assets());
+        }
         out
     }
 
@@ -377,10 +389,11 @@ impl CampaignRules {
                     b.opponent.as_str(),
                 )
             })
+            .chain(self.runs.iter().flat_map(Run::setup_ids))
             .collect()
     }
 
-    /// Every saved deck a campaign uses.
+    /// Every saved deck a campaign or a run uses.
     pub fn decks(&self) -> BTreeSet<&str> {
         let battles = self
             .battles()
@@ -388,12 +401,18 @@ impl CampaignRules {
         let starters = (self.list.iter())
             .filter_map(|c| c.own_deck.as_ref())
             .map(|d| d.starter_deck.as_str());
-        battles.chain(starters).filter(|d| !d.is_empty()).collect()
+        (battles.chain(starters))
+            .chain(self.runs.iter().flat_map(Run::decks))
+            .filter(|d| !d.is_empty())
+            .collect()
     }
 
     /// Point every deck at its installed copy.
     pub fn rename_decks(&mut self, ids: &HashMap<String, String>) {
         let fix = |d: &mut String| *d = ids.get(d.as_str()).cloned().unwrap_or_default();
+        for r in &mut self.runs {
+            r.rename_decks(ids);
+        }
         for c in &mut self.list {
             if let Some(o) = &mut c.own_deck {
                 fix(&mut o.starter_deck);
@@ -468,6 +487,7 @@ impl CampaignRules {
                 out.push(format!("shop \"{}\" sells nothing", s.name));
             }
         }
+        out.extend(self.runs.iter().flat_map(|r| r.problems(decks)));
         out
     }
 }
@@ -674,6 +694,7 @@ pub fn check(
             }
         }
     }
+    super::runs::check(r, &rules.runs)?;
     for (what, s) in rules.screens() {
         // Buttons may open the front end's own screens.
         let mut all = r.front_end.screens.clone();

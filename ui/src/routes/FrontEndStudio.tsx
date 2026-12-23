@@ -737,10 +737,10 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
     );
   if (page === "tournaments")
     return <TournamentsPreview />;
-  if (page === "campaign" || page === "shop")
+  if (page === "campaign" || page === "run" || page === "shop")
     return (
       <p>
-        In Homebrew Player this opens {page === "shop" ? "the shop" : "the campaign's map"}. <Link to="/campaigns">Try it under Campaigns</Link>
+        In Homebrew Player this opens {page === "shop" ? "the shop" : page === "run" ? "the runs" : "the campaign's map"}. <Link to="/campaigns">Try it under Campaigns</Link>
       </p>
     );
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;

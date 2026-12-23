@@ -684,6 +684,21 @@ Under **Shops**, make shops that sell single cards, packs and looks. Tick **Camp
 
 In the published game, players find **Campaigns** next to Play and Decks. Their progress is kept when you publish an update. Full detail: [campaigns.md](campaigns.md).
 
+### Runs
+
+A run is a row of fights with a deck that grows on the way. On the **Campaigns** page, click **Add a run**, then:
+
+- **Decks to start with**: the player picks one of these.
+- **Opponents**: who can turn up, and from which fight to which. A **boss** comes before everyone else in its fights. The strip on top shows who can turn up in each fight.
+- **Cards to take**: how many cards to choose from after a win, and which ones. Give rare cards lower odds, or offer strong ones only after a few wins.
+- **Upgrades**: each helps the player until the run ends, with extra resources and cards, or with a card whose abilities work all match long without being played. Build that card like any other, with the ability editor.
+- **Between fights**: whether the player may remove a card instead of taking one, and whether Health (or another resource) carries over from fight to fight, with rest stops that give some back.
+- **Prizes**: for how many wins the player gets what. Cards and upgrades from the run stay in the run.
+- **Look**: scenery, pictures and movement behind it all.
+- **Test**: play it from any fight. **Count as won** goes on without playing.
+
+In the published game, players find **Runs** next to Play and Decks. One loss ends a run. They play one run at a time and can leave it and go on later; leaving a fight does not deal a better hand. Full detail: [runs.md](runs.md).
+
 ### Sharing decks
 
 **Export** writes a `.cfdeck` file; **Import deck** reads one. Cards are matched by id, then by name, so a deck can move between two copies of the same game.

@@ -14,6 +14,7 @@ export const col = (v: string) => (v ? v : undefined);
 export function ActionEditor({ value, onChange, front, snap, label = "Does" }: { value: FrontAction; onChange: (a: FrontAction) => void; front: FrontEnd; snap: SetupSnapshot; label?: string }) {
   const screens = front.screens ?? [];
   const campaigns = snap.rules.campaigns?.list ?? [];
+  const runs = snap.rules.campaigns?.runs ?? [];
   const openShops = (snap.rules.campaigns?.shops ?? []).filter((s) => !s.campaign);
   return (
     <div className="stack" role="group" aria-label={label}>
@@ -31,7 +32,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
           }}
         >
           {(Object.keys(ACTION_LABELS) as FrontAction["type"][])
-            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && (t !== "limited" || actionAvailable({ type: "limited" }, snap.rules) || value.type === "limited") && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "shop" || openShops.length > 0 || value.type === "shop"))
+            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && (t !== "limited" || actionAvailable({ type: "limited" }, snap.rules) || value.type === "limited") && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "run" || runs.length > 0 || value.type === "run") && (t !== "shop" || openShops.length > 0 || value.type === "shop"))
             .map((t) => (
               <option key={t} value={t}>
                 {ACTION_LABELS[t]}
@@ -75,6 +76,19 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
             </label>
           )}
         </>
+      )}
+      {value.type === "run" && runs.length > 1 && (
+        <label>
+          Run
+          <select aria-label={`${label}: run`} value={value.run ?? ""} onChange={(e) => onChange({ type: "run", ...(e.target.value ? { run: e.target.value } : {}) })}>
+            <option value="">The player chooses</option>
+            {runs.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </select>
+        </label>
       )}
       {value.type === "campaign" && campaigns.length > 1 && (
         <label>

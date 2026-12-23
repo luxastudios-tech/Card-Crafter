@@ -58,6 +58,8 @@ pub enum NewsKind {
     Tournament,
     /// A campaign battle was won.
     Campaign,
+    /// A run ended.
+    Run,
 }
 
 /// Something the player was given, to tell them about.

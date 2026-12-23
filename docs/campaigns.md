@@ -9,7 +9,8 @@ without any is saved as before and shows nothing new.
 | --- | --- |
 | `list` | The campaigns (up to 20) |
 | `shops` | Shops for single things (up to 60); one with `campaign` is open only at that campaign's shop stops |
-| `onlyCards` | Cards found only in campaigns: never in packs, never crafted, and locked in the collection until a campaign gives one |
+| `onlyCards` | Cards found only in campaigns: never in packs, never crafted, and left out of the player's collection until a campaign gives one |
+| `runs` | Runs of fights with a growing deck (see [runs.md](runs.md)) |
 | `battleDecks` | Filled in when a published game is installed: decks only battles use, which are kept off the list of premade decks |
 
 ## A campaign

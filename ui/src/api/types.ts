@@ -853,6 +853,7 @@ export type FrontAction =
   | { type: "looks" }
   | { type: "tournaments" }
   | { type: "campaign"; campaign?: string }
+  | { type: "run"; run?: string }
   | { type: "shop"; shop: string }
   | { type: "whatsNew" }
   | { type: "settings" }

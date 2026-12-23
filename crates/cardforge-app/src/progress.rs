@@ -7,6 +7,7 @@ use cardforge_core::campaign::{self, Journey, Step, Tested};
 use cardforge_core::crafting::{CraftAction, CraftOutcome};
 use cardforge_core::engine::bench::BenchView;
 use cardforge_core::packs::{self, TestCollection};
+use cardforge_core::run::{self, Current, RunStep, TestedRun};
 use cardforge_core::setup::refs;
 use cardforge_core::CoreError;
 use serde::Serialize;
@@ -76,4 +77,32 @@ pub fn test_campaign_battle(
         state.with_project(|p| campaign::test_fight(p, &id, journey, &stop, deck_id.as_deref()))?;
     let table = start_campaign_table(&state, setup)?;
     Ok(TestBattle { journey, table })
+}
+
+/// Try a run out: one step, or none to see where it stands. `wins`: start
+/// as if so many fights were won.
+#[tauri::command]
+pub fn test_run(
+    state: State<'_, AppState>,
+    id: String,
+    run: Option<Current>,
+    step: Option<RunStep>,
+    wins: Option<u32>,
+) -> Cmd<TestedRun> {
+    state.with_project(|p| run::test_step(p, &id, run, step.as_ref(), wins.unwrap_or(0)))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TestRunFight {
+    run: Current,
+    table: BenchView,
+}
+
+/// Start the next fight of a run being tried out at the game table.
+#[tauri::command]
+pub fn test_run_fight(state: State<'_, AppState>, id: String, run: Current) -> Cmd<TestRunFight> {
+    let (run, setup) = state.with_project(|p| run::test_fight(p, &id, run))?;
+    let table = start_campaign_table(&state, setup)?;
+    Ok(TestRunFight { run, table })
 }

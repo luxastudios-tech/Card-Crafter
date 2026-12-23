@@ -1,6 +1,7 @@
 // The only module that talks to the Rust side. Components import `api`,
 // which makes the whole UI testable with a mocked client.
 
+import type { Current, RunStep, TestedRun } from "../runs/types";
 import type { Journey, Step, Tested } from "../campaigns/types";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProgressView } from "../progression/goalTypes";
@@ -224,6 +225,10 @@ export const api = {
   sampleProgress: () => call<ProgressView>("sample_progress"),
   testCampaign: (id: string, journey: Journey, step: Step | null) => call<Tested>("test_campaign", { id, journey, step }),
   testCampaignBattle: (id: string, journey: Journey, stop: string, deckId: string | null) => call<{ journey: Journey; table: BenchView }>("test_campaign_battle", { id, journey, stop, deckId }),
+  testRun: (id: string, run: Current | null, step: RunStep | null, wins = 0) => call<TestedRun>("test_run", { id, run, step, wins }),
+  testRunFight: (id: string, run: Current) => call<{ run: Current; table: BenchView }>("test_run_fight", { id, run }),
+  testRunWin: (id: string, run: Current) => call<TestedRun>("test_run_win", { id, run }),
+  testRunFought: (id: string, run: Current) => call<TestedRun>("test_run_fought", { id, run }),
   testCampaignFought: (id: string, journey: Journey) => call<Tested>("test_campaign_fought", { id, journey }),
   changesSincePublish: () => call<CardChanges | null>("changes_since_publish"),
   testCraft: (collection: TestCollection, action: CraftAction) => call<CraftOutcome>("test_craft", { collection, action }),

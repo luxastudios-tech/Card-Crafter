@@ -526,6 +526,12 @@ pub enum Action {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         campaign: String,
     },
+    /// The game's runs; `run`: straight to one of them.
+    #[serde(rename_all = "camelCase")]
+    Run {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        run: String,
+    },
     /// A shop for single things that is not a campaign's
     /// (`rules.campaigns.shops`).
     #[serde(rename_all = "camelCase")]

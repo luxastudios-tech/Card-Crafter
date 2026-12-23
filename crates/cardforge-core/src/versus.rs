@@ -8,6 +8,7 @@ use crate::engine::Seat;
 use crate::error::CoreResult;
 use crate::player::{refuse, Library};
 use crate::project::Project;
+use crate::setup::campaigns::GoesFirst;
 use crate::setup::goals::DeckStyle;
 use crate::setup::refs::State;
 
@@ -86,6 +87,64 @@ pub(crate) fn versus(
         },
         opponents: vec![],
     }
+}
+
+/// A computer rival, as a creator set it down.
+pub(crate) struct Rival<'a> {
+    /// Empty: the opponent's name, or the deck's.
+    pub name: &'a str,
+    /// A creator-made computer opponent, by id; empty: a plain one.
+    pub opponent: &'a str,
+    pub easy: bool,
+    pub deck: &'a str,
+    pub first: Option<GoesFirst>,
+}
+
+impl Rival<'_> {
+    pub fn shown(&self, state: &State, all: &[Deck]) -> String {
+        let opponent = || {
+            (state.ai_opponents.iter())
+                .find(|(i, _)| i.id == self.opponent)
+                .map(|(i, _)| i.name.clone())
+        };
+        let deck = || {
+            (all.iter())
+                .find(|d| d.id == self.deck)
+                .map(|d| d.name.clone())
+        };
+        (Some(self.name.trim().to_string()).filter(|n| !n.is_empty()))
+            .or_else(opponent)
+            .or_else(deck)
+            .unwrap_or_default()
+    }
+}
+
+/// The match against such a rival.
+pub(crate) fn against(
+    state: &State,
+    mine: Side,
+    rival: &Rival,
+    all: &[Deck],
+    player_name: &str,
+    seed: u64,
+) -> CoreResult<BenchSetup> {
+    let deck = (all.iter())
+        .find(|d| d.id == rival.deck)
+        .ok_or_else(|| refuse("the opponent's deck is not in the game"))?;
+    let level = if rival.easy {
+        AiLevel::Easy
+    } else {
+        AiLevel::Normal
+    };
+    let theirs = Side::premade(state, deck, all);
+    let name = rival.shown(state, all);
+    let mut setup = versus(state, mine, theirs, level, player_name, &name);
+    setup.seed = Some(seed);
+    setup.first_player = rival.first.map(|f| usize::from(f == GoesFirst::Opponent));
+    if (state.ai_opponents.iter()).any(|(i, _)| i.id == rival.opponent) {
+        setup.opponents = vec![None, Some(rival.opponent.to_string())];
+    }
+    Ok(setup)
 }
 
 impl Library {

@@ -3,6 +3,7 @@
 import type { Block, GameRules, Screen } from "../api/types";
 import { newId } from "../progression/goals";
 import type { Reward } from "../progression/goalTypes";
+import { tidyRun } from "../runs/model";
 import type { After, Campaign, CampaignPart, CampaignRules, CampaignView, Shop, Stop, StopKind, StopReward, StopType } from "./types";
 
 export const STOP_TYPES: { type: StopType; label: string; about: string }[] = [
@@ -186,6 +187,13 @@ export function mergeRewards(old: StopReward[], next: Reward[]): StopReward[] {
 /** Players can lack some cards: the game has packs, or cards only campaigns give. */
 export const cardsCanBeLocked = (rules: GameRules) => !!rules.packs?.enabled || !!rules.campaigns?.onlyCards?.length;
 
+/** Cards found only in campaigns and runs that the player has not found: lists leave them out. */
+export function notFoundYet(rules: GameRules, ownership: { cardId: string; allowed: number | null }[] | null | undefined): Set<string> {
+  const only = new Set(ownership ? rules.campaigns?.onlyCards : []);
+  for (const o of ownership ?? []) if (o.allowed !== 0) only.delete(o.cardId);
+  return only;
+}
+
 /** What is not right yet, in words, by stop id ("" for the campaign itself). */
 export function problemsOf(c: Campaign, rules: CampaignRules, deckIds: Set<string>): Map<string, string[]> {
   const out = new Map<string, string[]>();
@@ -235,7 +243,8 @@ export function tidyCampaigns(r: CampaignRules | undefined): CampaignRules | und
   });
   out.list = list;
   out.shops = shops;
-  for (const k of ["list", "shops", "onlyCards", "battleDecks"] as const) if (!out[k]?.length) delete out[k];
+  if (r.runs) out.runs = r.runs.map(tidyRun);
+  for (const k of ["list", "shops", "onlyCards", "battleDecks", "runs"] as const) if (!out[k]?.length) delete out[k];
   return Object.keys(out).length ? out : undefined;
 }
 

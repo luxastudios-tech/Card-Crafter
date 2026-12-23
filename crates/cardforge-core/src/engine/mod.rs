@@ -119,6 +119,33 @@ pub struct Seat {
     /// for the screen; the engine ignores it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::setup::goals::DeckStyle>,
+    /// Amounts this seat starts with instead of the usual ones (resource id
+    /// -> amount), such as the health left from an earlier match.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub start: BTreeMap<String, i64>,
+    /// Cards whose abilities work for this player all match long, by id
+    /// (a run's upgrades). They lie in a place of their own ([`BOONS`]),
+    /// where nothing can move, target or attack with them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boons: Vec<String>,
+    /// This seat has upgrades, also when they only add resources or cards
+    /// (`handicap`): the log then calls them that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upgraded: bool,
+}
+
+impl Seat {
+    fn has_upgrades(&self) -> bool {
+        self.upgraded || !self.boons.is_empty()
+    }
+}
+
+/// The zone of the seats' [`Seat::boons`]. Only in matches that have some.
+pub const BOONS: &str = "$boons";
+
+/// Whether the card is one of a seat's boons.
+pub(crate) fn is_boon(s: &MatchState, inst: &CardInstance) -> bool {
+    s.zones.get(inst.zone).is_some_and(|z| z.zone_id == BOONS)
 }
 
 /// Whether `index` is the phase in which the turn's cards are drawn.
@@ -325,6 +352,13 @@ impl Game {
                 }
             }
         }
+        for id in setup.seats.iter().flat_map(|s| &s.boons) {
+            if !def.cards.contains_key(id) {
+                return Err(EngineError::Setup(format!(
+                    "an upgrade is a card that does not exist ({id})"
+                )));
+            }
+        }
         if let Some(f) = setup.first_player {
             if f >= players {
                 return Err(EngineError::Setup(format!("there is no player {}", f + 1)));
@@ -347,6 +381,16 @@ impl Game {
                         cards: vec![],
                     });
                 }
+            }
+        }
+        // After the game's own zones, so their numbers stay the same.
+        for (p, seat) in setup.seats.iter().enumerate().take(players) {
+            if seat.has_upgrades() {
+                zones.push(ZoneState {
+                    zone_id: BOONS.to_string(),
+                    owner: Some(p),
+                    cards: vec![],
+                });
             }
         }
         let state = MatchState {
@@ -1109,7 +1153,7 @@ impl Runner<'_> {
         let mut to = to;
         if from != to
             && !matches!(cause, MoveCause::Developer | MoveCause::Setup)
-            && leader_locked(self.def, &self.s, id)
+            && (leader_locked(self.def, &self.s, id) || is_boon(&self.s, inst))
         {
             let name = self.public_name(id);
             self.note(format!(
@@ -1444,6 +1488,15 @@ impl Runner<'_> {
             self.s.leaders[p] = Some(id);
         }
         self.apply_leader_resources();
+        for (p, seat) in setup.seats.iter().enumerate().take(setup.decks.len()) {
+            for r in &self.def.resources {
+                if let Some(n) = seat.start.get(&r.id) {
+                    let d = player_resource(self.def, &self.s, p, &r.data, &r.id);
+                    let v = clamp(&d, *n);
+                    self.s.players[p].resources.insert(r.id.clone(), v);
+                }
+            }
+        }
         for (p, deck) in setup.decks.iter().enumerate() {
             let zone = self.player_zone(&deck_zone, p)?;
             // Shuffle the list before numbering, so instance ids say nothing
@@ -1528,6 +1581,40 @@ impl Runner<'_> {
                     );
                     self.s.zones[zone].cards.push(id);
                 }
+            }
+        }
+        for (p, seat) in setup.seats.iter().enumerate() {
+            let Some(zone) = self.zone_index(BOONS, Some(p)) else {
+                continue;
+            };
+            for card_id in &seat.boons {
+                let id = self.s.next_instance;
+                self.s.next_instance += 1;
+                self.s.instances.insert(
+                    id,
+                    CardInstance {
+                        id,
+                        card_id: card_id.clone(),
+                        owner: p,
+                        controller: p,
+                        zone,
+                        overrides: BTreeMap::new(),
+                        modifiers: vec![],
+                        counters: BTreeMap::new(),
+                        attached_to: None,
+                        used_this_turn: vec![],
+                        token: false,
+                        tapped: false,
+                        face_down: false,
+                        copied_from: None,
+                        x: None,
+                        control_base: None,
+                        replace_pick: None,
+                        left_play: false,
+                        from_secondary: false,
+                    },
+                );
+                self.s.zones[zone].cards.push(id);
             }
         }
         let players = self.s.players.len();
@@ -1899,7 +1986,10 @@ impl Runner<'_> {
             if h.start.is_empty() && h.start_pools.is_empty() && h.start_cards == 0 {
                 continue;
             }
-            self.note(format!("Player {}'s handicap applies.", p + 1));
+            self.note(match self.zone_index(BOONS, Some(p)) {
+                Some(_) => format!("Player {}'s upgrades apply.", p + 1),
+                None => format!("Player {}'s handicap applies.", p + 1),
+            });
             self.add_resources(p, &h.start);
             self.add_pools(p, &h.start_pools);
             if h.start_cards > 0 {

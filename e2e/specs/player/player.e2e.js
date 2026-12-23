@@ -314,4 +314,22 @@ describe("Homebrew Player", () => {
     assert.equal(await gems(), before + 5);
     await press(await $("button=Concede"));
   });
+
+  it("sets out on a run, loses the first fight and sees how it ended", async () => {
+    await press(await $("button=Runs"));
+    const start = await $('[aria-label="Choose a deck to start with"] button');
+    await start.waitForDisplayed();
+    await snap("player-run-start");
+    await press(start);
+    await (await $("button=Fight")).waitForDisplayed();
+    await snap("player-run-fight");
+    assert.equal((await invoke("runs", {})).ok.current.wins, 0);
+    await press(await $("button=Fight"));
+    await (await side(1)).waitForDisplayed();
+    await press(await $("button=Concede"));
+    await browser.waitUntil(async () => (await invoke("runs", {})).ok.results.length === 1, { timeoutMsg: "the run ends" });
+    await press(await $("button=← The Gauntlet"));
+    await (await $("p=0 of 3 fights won.")).waitForDisplayed();
+    await snap("player-run-over");
+  });
 });

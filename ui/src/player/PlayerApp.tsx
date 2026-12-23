@@ -19,6 +19,7 @@ import { NewsToasts } from "../progression/NewsToasts";
 import { frontFor, hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import type { ProgressView } from "../progression/goalTypes";
 import { PlayerRewards } from "./PlayerRewards";
+import { PlayerRuns } from "./PlayerRuns";
 import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
 import { cardsCanBeLocked } from "../campaigns/model";
 import { PlayerTournaments } from "./PlayerTournaments";
@@ -268,6 +269,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
           if (page === "goals" || page === "looks") return <PlayerRewards page={page} gameKey={opened.summary.id} onChange={setProgress} />;
           if (page === "tournaments") return <TournamentSection gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "campaign") return <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "campaign" ? action.campaign : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
+          if (page === "run") return <PlayerRuns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "run" ? action.run : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
           if (page === "shop") return <PlayerShop shopId={action.type === "shop" ? action.shop : ""} gameName={g.name} run={run} onBack={back} onChange={cardsMayHaveCome} />;
           if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "packs")
@@ -332,7 +334,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   /** The game, when it has currencies, looks, achievements or quests. */
@@ -437,6 +439,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Campaigns
           </button>
         )}
+        {(rewards?.snap.rules.campaigns?.runs?.length ?? 0) > 0 && (
+          <button type="button" aria-pressed={tab === "runs"} onClick={() => setTab("runs")}>
+            Runs
+          </button>
+        )}
         {(changes?.versions.length ?? 0) > 0 && (
           <button type="button" aria-pressed={tab === "whatsNew"} onClick={() => setTab("whatsNew")}>
             What&apos;s new
@@ -470,6 +477,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <TournamentSection gameId={opened.summary.id} />
           ) : tab === "campaigns" ? (
             <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
+          ) : tab === "runs" ? (
+            <PlayerRuns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
           ) : tab === "whatsNew" ? (
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (

@@ -1,5 +1,6 @@
 // Homebrew Player's own commands. The game table and card screens use the
 // shared `api` client, whose command names the Player also implements.
+import type { RunStep, RunsView } from "../runs/types";
 import type { CampaignView, ShopView, Step, Stepped } from "../campaigns/types";
 import type { TournamentsState } from "../progression/tournamentTypes";
 import { invoke } from "@tauri-apps/api/core";
@@ -129,6 +130,9 @@ export const playerApi = {
   tournamentSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<TournamentsState>("tournament_save_deck", { cards, leaderId, auto }),
   tournamentLeave: () => call<TournamentsState>("tournament_leave"),
   startTournamentMatch: (deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_tournament_match", { deckId, secondaryId, playerName }),
+  runs: () => call<RunsView>("runs"),
+  runStep: (id: string, step: RunStep) => call<RunsView>("run_step", { id, step }),
+  startRunMatch: (playerName: string) => call<BenchView>("start_run_match", { playerName }),
   campaigns: () => call<CampaignView[]>("campaigns"),
   campaignStep: (id: string, step: Step) => call<Stepped>("campaign_step", { id, step }),
   startCampaignMatch: (id: string, stop: string, deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_campaign_match", { id, stop, deckId, secondaryId, playerName }),

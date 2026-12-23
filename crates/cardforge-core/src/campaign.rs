@@ -8,7 +8,6 @@
 //! game; the cards a player starts with always come from the current rules.
 
 use crate::decks::{self, DeckEntry};
-use crate::engine::ai::AiLevel;
 use crate::engine::bench::BenchSetup;
 use crate::engine::rng;
 use crate::error::{CoreError, CoreResult, IoContext};
@@ -18,11 +17,11 @@ use crate::packs;
 use crate::player::{refuse, CollectionStore, Library};
 use crate::progress::{self, Money};
 use crate::project::Project;
-use crate::setup::campaigns::{Battle, Campaign, GoesFirst, Shop, Stop, StopKind};
+use crate::setup::campaigns::{Battle, Campaign, Shop, Stop, StopKind};
 use crate::setup::goals::{Price, Reward};
 use crate::setup::refs::State;
 use crate::stats::{MatchFacts, Outcome};
-use crate::versus::{versus, Side};
+use crate::versus::{against, Rival, Side};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -84,9 +83,9 @@ impl Purse for TestPurse {
     fn grant(&mut self, _: &State, _: &[Reward]) {}
 }
 
-struct StorePurse<'a> {
-    store: &'a mut CollectionStore,
-    keys: &'a HashMap<String, String>,
+pub(crate) struct StorePurse<'a> {
+    pub store: &'a mut CollectionStore,
+    pub keys: &'a HashMap<String, String>,
 }
 
 impl Purse for StorePurse<'_> {
@@ -546,10 +545,6 @@ fn fight(
     let StopKind::Battle { battle: b } = &s.does else {
         return Err(refuse("there is no battle here"));
     };
-    let theirs = (all.iter())
-        .find(|d| d.id == b.deck)
-        .ok_or_else(|| refuse("the opponent's deck is not in the game"))?;
-    let theirs = Side::premade(state, theirs, all);
     let mine = match given_side(state, c, j, all, b)? {
         Some(side) => side,
         None => bring()?,
@@ -578,20 +573,15 @@ fn fight(
         stop: id.to_string(),
         seed: seed.to_string(),
     });
-    let opponent = (state.ai_opponents.iter()).find(|(i, _)| i.id == b.opponent);
-    let name = opponent.map_or(s.name.as_str(), |(i, _)| i.name.as_str());
-    let level = if b.easy {
-        AiLevel::Easy
-    } else {
-        AiLevel::Normal
+    let known = (state.ai_opponents.iter()).any(|(i, _)| i.id == b.opponent);
+    let rival = Rival {
+        name: if known { "" } else { &s.name },
+        opponent: &b.opponent,
+        easy: b.easy,
+        deck: &b.deck,
+        first: b.first,
     };
-    let mut setup = versus(state, mine, theirs, level, player_name, name);
-    setup.seed = Some(seed);
-    setup.first_player = b.first.map(|f| usize::from(f == GoesFirst::Opponent));
-    if let Some((i, _)) = opponent {
-        setup.opponents = vec![None, Some(i.id.clone())];
-    }
-    Ok(setup)
+    against(state, mine, &rival, all, player_name, seed)
 }
 
 /// Count a battle's result. `None`: it is not the one being fought.

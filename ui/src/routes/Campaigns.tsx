@@ -19,6 +19,10 @@ import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { ScreenDesigner } from "../frontend/ScreenDesigner";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { newId } from "../progression/goals";
+import { newRun, runProblems } from "../runs/model";
+import { RunEditor, RunLook } from "../runs/RunEditor";
+import { RunTest } from "../runs/RunTest";
+import type { Run } from "../runs/types";
 import { useApp } from "../state/AppContext";
 
 type Tab = "map" | "ground" | "stop" | "settings" | "test";
@@ -26,6 +30,11 @@ const TABS: [Tab, string][] = [
   ["map", "Map and stops"],
   ["ground", "Map picture"],
   ["settings", "Settings and deck"],
+  ["test", "Test"],
+];
+const RUN_TABS: [Tab, string][] = [
+  ["map", "Fights and offers"],
+  ["ground", "Look"],
   ["test", "Test"],
 ];
 const HISTORY = 100;
@@ -40,7 +49,7 @@ export function Campaigns() {
   const [doc, setDoc] = useState<CampaignRules>({});
   const [past, setPast] = useState<CampaignRules[]>([]);
   const [future, setFuture] = useState<CampaignRules[]>([]);
-  /** A campaign's id, or "shops". */
+  /** The id of a campaign or a run, or "shops". */
   const [open, setOpen] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("map");
   const [sel, setSel] = useState<string | null>(null);
@@ -62,7 +71,7 @@ export function Campaigns() {
     load()
       .then((s) => {
         setDoc(s.rules.campaigns ?? {});
-        setOpen((o) => o ?? s.rules.campaigns?.list?.[0]?.id ?? null);
+        setOpen((o) => o ?? s.rules.campaigns?.list?.[0]?.id ?? s.rules.campaigns?.runs?.[0]?.id ?? null);
       })
       .catch((e) => setStatus({ kind: "error", text: errorMessage(e) }));
   }, [load]);
@@ -110,6 +119,8 @@ export function Campaigns() {
   const deckIds = useMemo(() => new Set(decks.map((d) => d.id)), [decks]);
   const list = doc.list ?? [];
   const campaign = list.find((c) => c.id === open);
+  const runs = doc.runs ?? [];
+  const run = runs.find((r) => r.id === open);
   const problems = useMemo(() => (campaign ? problemsOf(campaign, doc, deckIds) : new Map<string, string[]>()), [campaign, doc, deckIds]);
   const dirty = !!snap && JSON.stringify(tidyCampaigns(doc)) !== JSON.stringify(tidyCampaigns(snap.rules.campaigns));
   useEffect(() => {
@@ -129,6 +140,7 @@ export function Campaigns() {
   const shopOf = (s: Stop | undefined): Shop | undefined => (s?.does.type === "shop" ? doc.shops?.find((x) => x.id === (s.does as { shop: string }).shop) : undefined);
 
   const setCampaign = (c: Campaign, base = doc): CampaignRules => ({ ...base, list: (base.list ?? []).map((x) => (x.id === c.id ? { ...c, stops: cleanPaths(c.stops ?? []) } : x)) });
+  const setRun = (r: Run) => commit({ ...doc, runs: runs.map((x) => (x.id === r.id ? r : x)) });
   const setStops = (next: Stop[]) => commit(setCampaign({ ...campaign!, stops: next }));
   const setStop = (s: Stop) => setStops(stops.map((x) => (x.id === s.id ? s : x)));
   const setShop = (s: Shop) => commit({ ...doc, shops: doc.shops!.map((x) => (x.id === s.id ? s : x)) });
@@ -176,6 +188,11 @@ export function Campaigns() {
     commit({ ...doc, list: [...list, c] });
     show(c.id);
   };
+  const addRun = () => {
+    const r = newRun(runs.length + 1, snap);
+    commit({ ...doc, runs: [...runs, r] });
+    show(r.id);
+  };
   const copyCampaign = (c: Campaign) => {
     // Its shops belong to it alone, so the copy gets its own.
     const shops = (doc.shops ?? []).filter((s) => s.campaign === c.id).map((s) => ({ old: s.id, shop: { ...structuredClone(s), id: newId() } }));
@@ -208,6 +225,53 @@ export function Campaigns() {
         }
       />
     );
+  else if (run)
+    body =
+      tab === "test" ? (
+        dirty ? (
+          <div className="panel stack">
+            <p>The test plays the saved run.</p>
+            <div>
+              <button type="button" className="primary" disabled={busy || readOnly} onClick={() => void play(null)}>
+                Save and test
+              </button>
+            </div>
+          </div>
+        ) : (
+          <RunTest key={run.id} projectId={project.summary.id} run={run} snap={now} decks={decks} host={host} />
+        )
+      ) : tab === "ground" ? (
+        <RunLook run={run} onChange={setRun} disabled={readOnly}>
+          {(s) => <ScreenDesigner screen={s} onChange={(x) => setRun({ ...run, screen: x })} front={front} snap={now} cards={cards} images={images} host={host} />}
+        </RunLook>
+      ) : (
+        <RunEditor
+          run={run}
+          snap={now}
+          cards={cards}
+          decks={decks}
+          images={images}
+          problems={runProblems(run, deckIds)}
+          disabled={readOnly}
+          onChange={setRun}
+          onlyCards={doc.onlyCards ?? []}
+          onOnlyCards={(onlyCards, r) => commit({ ...doc, onlyCards, runs: runs.map((x) => (x.id === r.id ? r : x)) })}
+          onDuplicate={() => {
+            const copy = { ...structuredClone(run), id: newId(), name: `${run.name} (copy)`.slice(0, 60) };
+            commit({ ...doc, runs: [...runs, copy] });
+            show(copy.id);
+          }}
+          onDelete={() =>
+            setRemoving({
+              what: run.name,
+              then: () => {
+                commit({ ...doc, runs: runs.filter((r) => r.id !== run.id) });
+                show(list[0]?.id ?? runs.find((r) => r.id !== run.id)?.id ?? null);
+              },
+            })
+          }
+        />
+      );
   else if (!campaign)
     body = (
       <div className="panel stack">
@@ -215,6 +279,12 @@ export function Campaigns() {
         <div>
           <button type="button" className="primary" disabled={readOnly} onClick={addCampaign}>
             Make the first campaign
+          </button>
+        </div>
+        <p>A run is a row of fights with a deck that grows on the way. After each win the player takes a card, removes one or takes an upgrade, and one loss ends it.</p>
+        <div>
+          <button type="button" disabled={readOnly} onClick={addRun}>
+            Make the first run
           </button>
         </div>
       </div>
@@ -382,7 +452,7 @@ export function Campaigns() {
     <>
       <PageHeader
         title="Campaigns"
-        subtitle="Maps of battles, conversations, rewards, shops and choices for players of your published game. Progress is kept when the game updates."
+        subtitle="Maps of battles, conversations, shops and choices, and runs of fights with a growing deck, for players of your published game. Progress is kept when the game updates."
         actions={
           <>
             <button type="button" disabled={!past.length} onClick={undo}>
@@ -402,12 +472,17 @@ export function Campaigns() {
           {status.text}
         </Notice>
       )}
-      {(list.length > 0 || (doc.shops?.length ?? 0) > 0) && (
+      {(list.length > 0 || runs.length > 0 || (doc.shops?.length ?? 0) > 0) && (
         <div className="row wrap">
           <div className="segmented" role="group" aria-label="Campaigns">
             {list.map((c) => (
               <button key={c.id} type="button" aria-pressed={open === c.id} onClick={() => show(c.id)}>
                 {c.name || "No name"}
+              </button>
+            ))}
+            {runs.map((r) => (
+              <button key={r.id} type="button" aria-pressed={open === r.id} onClick={() => show(r.id)}>
+                {r.name || "No name"}
               </button>
             ))}
             <button type="button" aria-pressed={open === "shops"} onClick={() => show("shops")}>
@@ -417,11 +492,14 @@ export function Campaigns() {
           <button type="button" className="small" disabled={readOnly || list.length >= 20} onClick={addCampaign}>
             Add a campaign
           </button>
+          <button type="button" className="small" disabled={readOnly || runs.length >= 20} onClick={addRun}>
+            Add a run
+          </button>
         </div>
       )}
-      {campaign && (
-        <div className="segmented" role="group" aria-label="Parts of the campaign">
-          {TABS.map(([id, label]) => (
+      {(campaign || run) && (
+        <div className="segmented" role="group" aria-label={run ? "Parts of the run" : "Parts of the campaign"}>
+          {(run ? RUN_TABS : TABS).map(([id, label]) => (
             <button
               key={id}
               type="button"

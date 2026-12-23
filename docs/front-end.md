@@ -91,6 +91,7 @@ never do something Homebrew Player does not know:
 | Achievements and quests, Looks | What players can reach, unlock and wear (hidden in games without them; see [rewards.md](rewards.md)) |
 | Tournaments | The game's tournaments (hidden in games without them; see [tournaments.md](tournaments.md)) |
 | Campaigns, one campaign, a shop | The game's campaigns, or a shop that belongs to none (see [campaigns.md](campaigns.md)) |
+| Runs, one run | The game's runs (hidden in games without them; see [runs.md](runs.md)) |
 | What's new | What the last updates added and changed (see [player.md](player.md)) |
 | Credits | Everyone credited in the project's Assets panel (see [assets.md](assets.md)) |
 | Quit the game | Closes Homebrew Player |

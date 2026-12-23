@@ -1,6 +1,7 @@
 // Campaigns (mirrors the core's setup::campaigns and campaign).
 import type { LimitedDeckRules, LimitedView, Screen } from "../api/types";
 import type { Money, Price, Reward } from "../progression/goalTypes";
+import type { Run } from "../runs/types";
 
 export interface CampaignRules {
   list?: Campaign[];
@@ -9,6 +10,7 @@ export interface CampaignRules {
   onlyCards?: string[];
   /** Filled in when a published game is installed. */
   battleDecks?: string[];
+  runs?: Run[];
 }
 
 export interface Campaign {

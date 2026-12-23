@@ -3,6 +3,7 @@
 // or not at all). Used by the Collection screen and the Collection block.
 import { useMemo, useState } from "react";
 import type { Card, CardOwnership, CollectionOptions, SetupSnapshot } from "../api/types";
+import { notFoundYet } from "../campaigns/model";
 import { CardFace } from "../render/CardFace";
 import { elementIds } from "../render/resolve";
 import { cardRarity } from "../packs/model";
@@ -32,13 +33,10 @@ export function CollectionView({
   const [ownedOnly, setOwnedOnly] = useState(false);
   const [zoom, setZoom] = useState<Card | null>(null);
 
-  const all = useMemo(
-    () =>
-      [...cards.values()]
-        .filter((c) => !c.deletedAt)
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [cards],
-  );
+  const all = useMemo(() => {
+    const secret = notFoundYet(snap.rules, ownership);
+    return [...cards.values()].filter((c) => !c.deletedAt && !secret.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
+  }, [cards, snap, ownership]);
   const entries = useMemo(() => collectionEntries(all.map((c) => c.id), ownership), [all, ownership]);
   const owned = new Map(entries.map((e) => [e.cardId, e]));
   const pct = completion(entries);

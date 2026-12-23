@@ -240,6 +240,7 @@ impl Runner<'_> {
     /// Whether a card's abilities work where it is now.
     pub(crate) fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
         match zone {
+            _ if super::is_boon(&self.s, inst) => true,
             Some(z) => self.s.zones[inst.zone].zone_id == *z,
             None => self.is_play_zone(inst.zone),
         }
@@ -1591,6 +1592,9 @@ impl Runner<'_> {
                 .map(|z| self.def.zone_name(z))
                 .unwrap_or_else(|| "play".into());
             reasons.push(format!("it can only be used while the card is in {place}"));
+        }
+        if h.ability.combat.is_some() && super::is_boon(&self.s, &inst) {
+            reasons.push("an upgrade does not attack".into());
         }
         if *once_per_turn && inst.used_this_turn.iter().any(|u| u == ability_id) {
             reasons.push("it was already used this turn".into());

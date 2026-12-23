@@ -6,6 +6,7 @@ import { playEvent } from "../audio/player";
 import { useMemo, useState } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardPack, DeckPurchase, PackOpening, PackPayment, PackStatus, SetupSnapshot, ShopDeckView } from "../api/types";
+import { notFoundYet } from "../campaigns/model";
 import { ConfirmDialog, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
 import { PackArt } from "./PackArt";
@@ -31,7 +32,7 @@ export interface PacksScreenProps {
   collectionTitle?: string;
 }
 
-export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, collectionTitle = "Your collection" }: PacksScreenProps) {
+export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, craft, collectionTitle = "Your collection" }: PacksScreenProps) {
   const [opening, setOpening] = useState<{ pack: CardPack; count: number; pay: PackPayment } | null>(null);
   const [carousel, setCarousel] = useState(false);
   const [deckOpening, setDeckOpening] = useState<{ deck: ShopDeckView; cards: DeckCardView[] } | null>(null);
@@ -46,7 +47,11 @@ export function PacksScreen({ snap, cards, status, openPacks, buyDeck, craft, co
   const [breaking, setBreaking] = useState(false);
   const [craftNote, setCraftNote] = useState<{ bad: boolean; text: string } | null>(null);
 
-  const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
+  const byId = useMemo(() => new Map(every.map((c) => [c.id, c])), [every]);
+  const cards = useMemo(() => {
+    const secret = notFoundYet(snap.rules, status.cards);
+    return secret.size ? every.filter((c) => !secret.has(c.id)) : every;
+  }, [every, snap, status]);
   const own = useMemo(() => new Map(status.cards.map((c) => [c.cardId, c])), [status]);
 
   const rules = packRules(snap);

@@ -218,3 +218,6 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-23 | A campaign's stops use the front end's screens and blocks, with a few blocks of their own | One designer and one renderer for everything a player sees, so scenery and movement work at every stop |
 | 2026-12-23 | A campaign's own deck works like a sealed event: a pool and a deck of the player's, kept apart from their collection | The deck editor, checks and automatic deck building already existed |
 | 2026-12-23 | Leaving a campaign battle keeps its seed, even when another battle is fought in between | Otherwise leaving would be a free way around a paid second try |
+| 2026-12-23 | Runs live beside campaigns, in `rules.campaigns.runs`, on the same studio page | They share fights, decks, prizes and screens; a new page would add little |
+| 2026-12-23 | A run's upgrade with abilities is a card in a zone of its own, which only matches with upgrades have | Everything the ability editor can do works at once, and other matches and old records stay as they were |
+| 2026-12-23 | Cards found only in campaigns and runs are left out of a player's collection until found | A card that can only ever be an upgrade would otherwise stay locked for good |

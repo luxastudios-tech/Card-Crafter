@@ -22,6 +22,7 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   looks: "Looks",
   tournaments: "Tournaments",
   campaign: "Campaigns",
+  run: "Runs",
   shop: "A shop",
   whatsNew: "What's new",
   settings: "Settings",
@@ -80,6 +81,7 @@ export function actionAvailable(a: FrontAction, rules: GameRules): boolean {
   if (a.type === "looks") return hasLooks(rules);
   if (a.type === "tournaments") return hasTournaments(rules);
   if (a.type === "campaign") return (rules.campaigns?.list ?? []).some((c) => !a.campaign || c.id === a.campaign);
+  if (a.type === "run") return (rules.campaigns?.runs ?? []).some((r) => !a.run || r.id === a.run);
   if (a.type === "shop") return (rules.campaigns?.shops ?? []).some((s) => s.id === a.shop && !s.campaign);
   if (a.type === "profile") return rules.frontEnd?.profile?.enabled !== false;
   return true;
@@ -164,6 +166,7 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     ...(packs ? [item("Open packs", { type: "packs" })] : []),
     ...(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled ? [item("Sealed & draft", { type: "limited" })] : []),
     ...(rules.campaigns?.list?.length ? [item("Campaign", { type: "campaign" })] : []),
+    ...(rules.campaigns?.runs?.length ? [item("Runs", { type: "run" })] : []),
     ...(hasTournaments(rules) ? [item("Tournaments", { type: "tournaments" })] : []),
     item("Collection", { type: "collection" }),
     item("Settings", { type: "settings" }),

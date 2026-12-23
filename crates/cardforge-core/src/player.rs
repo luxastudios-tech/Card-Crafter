@@ -11,6 +11,7 @@
 //!     project/                the game installed as a project, which the engine plays
 //!   decks/<game id>.json      players' own decks, by card key, kept across updates
 //!   collections/<game id>.json  cards pulled from card packs, by card key
+//!   runs/<game id>.json       the run being played and past results ([`crate::run`])
 //!   campaigns/<game id>.json  how far the player is in each campaign ([`crate::campaign`])
 //!   tournaments/<game id>.json  the tournament being played ([`crate::tournament`])
 //!   changes/<game id>.json    what each update brought ([`crate::whats_new`])
@@ -449,6 +450,13 @@ impl Library {
         Ok(self
             .root
             .join("campaigns")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    pub(crate) fn runs_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("runs")
             .join(format!("{}.json", folder_name(id)?)))
     }
 
@@ -1148,6 +1156,9 @@ impl Library {
             }
             if let Err(e) = self.campaign_match(game_id, project, &f) {
                 tracing::warn!("could not count the match for the campaign: {e}");
+            }
+            if let Err(e) = self.run_match(game_id, project, game) {
+                tracing::warn!("could not count the match for the run: {e}");
             }
             if let Err(e) = self.tournament_match(game_id, project, &f) {
                 tracing::warn!("could not count the match for the tournament: {e}");

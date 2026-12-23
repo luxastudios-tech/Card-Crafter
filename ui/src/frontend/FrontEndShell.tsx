@@ -18,7 +18,7 @@ import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } f
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "shop" | "whatsNew" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "whatsNew" | "settings" | "credits";
 
 /** Pages the Player draws itself. */
 export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
@@ -49,6 +49,7 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   looks: "Looks",
   tournaments: "Tournaments",
   campaign: "Campaigns",
+  run: "Runs",
   shop: "Shop",
   whatsNew: "What's new",
   settings: "Settings",
@@ -125,6 +126,7 @@ export function FrontEndShell(props: ShellProps) {
       case "looks":
       case "tournaments":
       case "campaign":
+      case "run":
       case "shop":
       case "whatsNew":
       case "settings":

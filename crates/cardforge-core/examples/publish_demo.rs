@@ -8,8 +8,8 @@
 //! makes a real update of the earlier file. A new key folder makes a file from
 //! a different publisher. `--pack` also writes a standalone zip of the game
 //! with that CardForge Player program, as CardForge's Publish screen does.
-//! `--rewards` adds a currency, looks to buy, an achievement, quests, tournaments and a
-//! campaign, and
+//! `--rewards` adds a currency, looks to buy, an achievement, quests, tournaments, a
+//! campaign and a run, and
 //! makes one card stronger, so an update has something new to tell.
 
 use cardforge_core::decks;
@@ -21,7 +21,7 @@ use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{cards, demo};
 use std::path::PathBuf;
 
-/// A short campaign with every kind of stop and a deck of its own.
+/// A short campaign with every kind of stop and a deck of its own, and a run.
 fn campaign(
     project: &Project,
 ) -> Result<cardforge_core::setup::campaigns::CampaignRules, Box<dyn std::error::Error>> {
@@ -58,7 +58,14 @@ fn campaign(
         }],
         "shops": [{ "id": "camp", "name": "The trader's camp", "campaign": "crown", "items": [
             { "id": "a", "sells": { "type": "card", "cardId": card(3), "count": 1 }, "price": gems(4), "limit": 1, "stays": true },
-            { "id": "b", "sells": { "type": "look", "lookId": "ember" }, "price": gems(9) }] }]
+            { "id": "b", "sells": { "type": "look", "lookId": "ember" }, "price": gems(9) }] }],
+        "runs": [{ "id": "gauntlet", "name": "The Gauntlet", "description": "Three captains in a row. Lose once and it is over.",
+            "screen": { "id": "run", "name": "Run", "backgroundColor": "#2b2140", "blocks": [scenery("Swaying grass", "grass", 66, 34)] },
+            "starters": [decks[0].id, decks[1].id], "fights": 3,
+            "foes": [{ "deck": decks[1].id, "easy": true }, { "deck": decks[0].id, "boss": true, "from": 3, "name": "The Warden" }],
+            "cards": [{ "cardId": card(0) }, { "cardId": card(1) }, { "cardId": card(2) }, { "cardId": card(3) }],
+            "upgrades": [{ "id": "spark", "name": "Early start", "bonus": { "startCards": 1 } }], "cardOffers": 3, "upgradeOffers": 1, "minCards": 10,
+            "prizes": [{ "wins": 1, "rewards": [{ "type": "currency", "currency": "gems", "amount": 5 }] }] }]
     }))?)
 }
 

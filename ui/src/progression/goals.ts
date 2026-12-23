@@ -239,6 +239,7 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
       const pays = s.does.type === "battle" && !!what.currency && [s.does.retry, ...(s.does.everyWin ?? [])].some((p) => p?.currency === what.currency);
       if (pays || s.rewards?.some((r) => gives(r.reward))) out.push(`the stop "${s.name}" of ${c.name}`);
     }
+  for (const r of rules.campaigns?.runs ?? []) if (r.prizes?.some((p) => p.rewards.some(gives))) out.push(`a prize of the run "${r.name}"`);
   for (const s of rules.campaigns?.shops ?? []) if (s.items?.some((i) => gives(i.sells) || (what.currency && i.price.currency === what.currency))) out.push(`the shop "${s.name}"`);
   return out;
 }

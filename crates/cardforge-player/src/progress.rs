@@ -9,6 +9,7 @@ use cardforge_core::decks::DeckEntry;
 use cardforge_core::engine::bench::BenchView;
 use cardforge_core::player::PlayerDeck;
 use cardforge_core::progress::{News, ProgressView};
+use cardforge_core::run::{RunStep, RunsView};
 use cardforge_core::setup::goals::DeckStyle;
 use cardforge_core::stats::PlayerStats;
 use cardforge_core::tournament::TournamentsView;
@@ -170,4 +171,22 @@ pub fn single_shop(
     item: Option<String>,
 ) -> Cmd<ShopView> {
     state.with_game(|game, p| state.library.single_shop(game, p, &shop, item.as_deref()))
+}
+
+#[tauri::command]
+pub fn runs(state: State<'_, PlayerState>) -> Cmd<RunsView> {
+    state.with_game(|game, p| state.library.runs(game, p))
+}
+
+/// Start run `id`, or do something on the one being played.
+#[tauri::command]
+pub fn run_step(state: State<'_, PlayerState>, id: String, step: RunStep) -> Cmd<RunsView> {
+    state.with_game(|game, p| state.library.run_step(game, p, &id, &step))
+}
+
+/// Play the run's next fight at the table.
+#[tauri::command]
+pub fn start_run_match(state: State<'_, PlayerState>, player_name: String) -> Cmd<BenchView> {
+    let setup = state.with_game(|game, p| state.library.run_fight(game, p, &player_name))?;
+    start_table(&state, setup)
 }

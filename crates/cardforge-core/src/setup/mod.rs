@@ -16,6 +16,7 @@
 pub mod ability;
 pub mod back;
 pub mod campaigns;
+pub mod runs;
 pub mod card_io;
 pub mod cards;
 pub mod demo;

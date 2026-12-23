@@ -45,6 +45,9 @@ cardforge-core         player::Library, publish, engine
 - **Campaigns**: maps of battles, conversations, shops and choices, in games
   that have them (see [campaigns.md](campaigns.md)).
 
+- **Runs**: fights in a row with a deck that grows on the way, in games that
+  have them (see [runs.md](runs.md)).
+
 - **What's new**: what the last updates added and changed (below).
 
 ## Statistics
@@ -91,6 +94,7 @@ collections/<game id>.json       cards pulled from card packs, by card key (see 
 stats/<game id>.json             the player's record: matches, streaks, decks, opponents, cards played
 tournaments/<game id>.json       the tournament being played and past results (see tournaments.md)
 campaigns/<game id>.json         how far the player is in each campaign, by stop and card key (see campaigns.md)
+runs/<game id>.json              the run being played, past runs and the most fights won in each, by card key (see runs.md)
 changes/<game id>.json           what the last updates changed, by card key
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
