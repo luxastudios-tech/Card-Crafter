@@ -83,6 +83,14 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
 
+### Working in two windows
+
+**New window** in the sidebar opens the screen you are on in a second window, so you can keep a card open in one and the test bench in the other. Ctrl+click (or a click with the middle mouse button) on any link does the same for that link. Up to eight extra windows can be open.
+
+All windows share the open project. When you save something in one, the card list and other lists in the others follow by themselves. A screen you may be working in, such as the card editor, says **The project changed in another window** and waits for you to load it again, so nothing you typed is lost. A match on the test bench keeps going; restart it to play with the changes. The test bench, Game Studio and the sealed and draft test can each be in one window at a time, because there is one match: **Use it here** moves it.
+
+Closing an extra window changes nothing else. Closing the main window, or opening another project, closes the extra ones too, so save there first.
+
 ### The dashboard
 
 **Dashboard** in the sidebar shows how the open game is coming along:

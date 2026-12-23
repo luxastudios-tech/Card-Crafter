@@ -15,6 +15,7 @@ import { termFor } from "../table/terms";
 import { studioApi, type BoardColumn, type CardNotes } from "../studio/api";
 import { BoardColumnsDialog, CardBoard } from "../studio/CardBoard";
 import { CheckpointsDialog } from "../cards/CheckpointsDialog";
+import { onOtherWindow } from "../studio/windows";
 import { FindReplaceDialog } from "../studio/FindReplaceDialog";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
 import { SavedSearches } from "../studio/SavedSearches";
@@ -109,6 +110,9 @@ export function Cards() {
       stale = true;
     };
   }, [project, query, version]);
+
+  // Another window changed something: list the cards again.
+  useEffect(() => onOtherWindow((c) => (c === "data" || c === "notes") && setVersion((v) => v + 1)), []);
 
   // Any change to the filters goes back to the first page.
   useEffect(() => setOffset(0), [debouncedSearch, stored, batchId]);

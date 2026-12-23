@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { HashRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Notice } from "./components/ui";
 import { NAV_GROUPS, NAV_ITEMS, type NavItem } from "./nav";
 import { Icon } from "./components/icons";
-import { api } from "./api/client";
+import { api, errorMessage } from "./api/client";
 import type { Theme } from "./api/types";
 import { CardEditor } from "./routes/CardEditor";
 import { Cards } from "./routes/Cards";
@@ -36,7 +36,9 @@ import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
 import { GuidePanel } from "./guide/GuidePanel";
 import { HelpPanel, HelpProvider, useHelp } from "./studio/HelpPanel";
+import { OtherWindows } from "./studio/OtherWindows";
 import { QuickOpen } from "./studio/QuickOpen";
+import { openWindow } from "./studio/windows";
 
 const QUICK_THEMES: { id: Theme; label: string }[] = [
   { id: "light", label: "Light" },
@@ -76,6 +78,20 @@ function NavItemLink({ item }: { item: NavItem }) {
   );
 }
 
+/** Opens the screen shown now in a second window. */
+function NewWindowButton() {
+  const { pathname, search } = useLocation();
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <>
+      <button type="button" className="quick-open-button" title="Open this screen in a second window, to work side by side. Ctrl+click opens any link that way." onClick={() => openWindow(pathname + search).then(() => setError(null), (e) => setError(errorMessage(e)))}>
+        New window
+      </button>
+      {error && <Notice kind="error">{error}</Notice>}
+    </>
+  );
+}
+
 function Sidebar({ onQuickOpen }: { onQuickOpen: () => void }) {
   const { project } = useApp();
   const help = useHelp();
@@ -102,6 +118,7 @@ function Sidebar({ onQuickOpen }: { onQuickOpen: () => void }) {
       <button type="button" className="quick-open-button" onClick={onQuickOpen} title="Find any card, deck, setting or screen">
         Quick open <kbd>Ctrl K</kbd>
       </button>
+      {project && <NewWindowButton />}
       {NAV_GROUPS.map((group) => {
         const items = visible.filter((i) => i.group === group.id);
         if (items.length === 0) return null;
@@ -167,38 +184,40 @@ function Shell() {
         )}
         {!loading && !startupError && (
           <ErrorBoundary>
-            <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/projects" element={<Projects />} />
-              <Route path="/project" element={<ProjectWorkspace />} />
-              <Route path="/setup" element={<GameSetup />} />
-              <Route path="/cards" element={<Cards />} />
-              <Route path="/cards/new" element={<CardEditor />} />
-              <Route path="/cards/trash" element={<CardTrash />} />
-              <Route path="/cards/generate" element={<CardGenerator />} />
-              <Route path="/set-plan" element={<SetPlanner />} />
-              <Route path="/cards/:id" element={<CardEditor />} />
-              <Route path="/templates" element={<Templates />} />
-              <Route path="/templates/:id" element={<TemplateDesigner />} />
-              <Route path="/effects" element={<Effects />} />
-              <Route path="/packs" element={<CardPacks />} />
-              <Route path="/decks" element={<DeckBuilder />} />
-              <Route path="/decks/:id" element={<DeckBuilder />} />
-              <Route path="/opponents" element={<AiOpponents />} />
-              <Route path="/opponents/:id" element={<AiOpponentEditor />} />
-              <Route path="/addons" element={<Addons />} />
-              <Route path="/addons/export" element={<ExportAddon />} />
-              <Route path="/bench" element={<TestBench />} />
-              <Route path="/pack-test" element={<PackTest />} />
-              <Route path="/limited-test" element={<LimitedTest />} />
-              <Route path="/game" element={<GameTable />} />
-              <Route path="/table-designer" element={<TableDesigner />} />
-              <Route path="/front-end" element={<FrontEndStudio />} />
-              <Route path="/publish" element={<Publish />} />
-              <Route path="/settings" element={<Settings />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            <OtherWindows>
+              <Routes>
+                <Route path="/" element={<Home />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/projects" element={<Projects />} />
+                <Route path="/project" element={<ProjectWorkspace />} />
+                <Route path="/setup" element={<GameSetup />} />
+                <Route path="/cards" element={<Cards />} />
+                <Route path="/cards/new" element={<CardEditor />} />
+                <Route path="/cards/trash" element={<CardTrash />} />
+                <Route path="/cards/generate" element={<CardGenerator />} />
+                <Route path="/set-plan" element={<SetPlanner />} />
+                <Route path="/cards/:id" element={<CardEditor />} />
+                <Route path="/templates" element={<Templates />} />
+                <Route path="/templates/:id" element={<TemplateDesigner />} />
+                <Route path="/effects" element={<Effects />} />
+                <Route path="/packs" element={<CardPacks />} />
+                <Route path="/decks" element={<DeckBuilder />} />
+                <Route path="/decks/:id" element={<DeckBuilder />} />
+                <Route path="/opponents" element={<AiOpponents />} />
+                <Route path="/opponents/:id" element={<AiOpponentEditor />} />
+                <Route path="/addons" element={<Addons />} />
+                <Route path="/addons/export" element={<ExportAddon />} />
+                <Route path="/bench" element={<TestBench />} />
+                <Route path="/pack-test" element={<PackTest />} />
+                <Route path="/limited-test" element={<LimitedTest />} />
+                <Route path="/game" element={<GameTable />} />
+                <Route path="/table-designer" element={<TableDesigner />} />
+                <Route path="/front-end" element={<FrontEndStudio />} />
+                <Route path="/publish" element={<Publish />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </OtherWindows>
           </ErrorBoundary>
         )}
       </main>

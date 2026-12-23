@@ -6,6 +6,7 @@ mod commands_studio;
 mod look_commands;
 mod protocol;
 mod state;
+mod windows;
 
 use state::AppState;
 use tauri::Manager;
@@ -34,7 +35,12 @@ pub fn run() {
         })
         .register_uri_scheme_protocol("cfasset", protocol::handle)
         .on_window_event(|window, event| {
+            // The main window owns the project; an extra window just closes.
+            if window.label() != windows::MAIN {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
+                windows::close_side(window.app_handle());
                 if let Some(state) = window.try_state::<AppState>() {
                     state.remember_window(window);
                     state.shutdown();
@@ -223,6 +229,8 @@ pub fn run() {
             commands_studio::set_card_status,
             commands_studio::note_card_state,
             commands_studio::restore_card_state,
+            windows::open_window,
+            windows::close_side_windows,
             commands::reveal,
             commands::log_frontend_error,
         ])
