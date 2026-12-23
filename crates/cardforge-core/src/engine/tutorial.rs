@@ -7,7 +7,7 @@
 //! never be stuck). Everything the run knows follows from the recorded
 //! commands, so a saved match goes on where it was.
 
-use super::actions::{payment_sets, playable, works, Actions};
+use super::actions::{payment_sets, playable, works, Actions, CombatMoves};
 use super::ai::AiLevel;
 use super::bench::{Bench, BenchSetup};
 use super::view::MatchView;
@@ -127,9 +127,11 @@ fn as_move(s: &MatchState, c: &Command) -> Option<TutorialMove> {
             face_down,
             x,
             materials,
+            space,
         } => TutorialMove::Play {
             card_id: card_of(s, *instance),
             zone: zone.clone(),
+            space: *space,
             onto: onto.map(|o| card_of(s, o)),
             x: *x,
             face_down: *face_down,
@@ -169,19 +171,51 @@ fn as_move(s: &MatchState, c: &Command) -> Option<TutorialMove> {
         Command::Buy { instance } => TutorialMove::Buy {
             card_id: card_of(s, *instance),
         },
+        Command::Attack { instance, target } => {
+            let card_id = card_of(s, *instance);
+            match target {
+                Some(t) => TutorialMove::Attack {
+                    card_id,
+                    target: Some(target_of(s, t)),
+                },
+                None => TutorialMove::StayBack { card_id },
+            }
+        }
+        Command::Block { instance, attacker } => TutorialMove::Block {
+            card_id: card_of(s, *instance),
+            attacker: attacker.map(|a| card_of(s, a)),
+            none: attacker.is_none(),
+        },
+        Command::SplitDamage { attacker, amounts } => TutorialMove::SplitDamage {
+            card_id: card_of(s, *attacker),
+            amounts: amounts.clone(),
+        },
+        Command::FightOn => TutorialMove::FightOn,
         _ => return None,
     })
 }
 
 fn pick_of(s: &MatchState, choice: &PendingChoice, index: usize) -> TutorialPick {
     match choice.options.get(index) {
-        Some(TargetValue::Card { instance }) => TutorialPick::Card {
+        Some(t) => target_of(s, t),
+        None => TutorialPick::Answer { index },
+    }
+}
+
+fn target_of(s: &MatchState, t: &TargetValue) -> TutorialPick {
+    match t {
+        TargetValue::Card { instance } => TutorialPick::Card {
             card_id: card_of(s, *instance),
             player: s.instances.get(instance).map_or(0, |i| i.controller),
         },
-        Some(TargetValue::Player { player }) => TutorialPick::Player { player: *player },
-        None => TutorialPick::Answer { index },
+        TargetValue::Player { player } => TutorialPick::Player { player: *player },
     }
+}
+
+/// A space of the player's own side need not say so.
+fn same_space(a: &Space, b: &Space) -> bool {
+    (a.column, a.row) == (b.column, b.row)
+        && (a.side.is_none() || b.side.is_none() || a.side == b.side)
 }
 
 /// Whether what the player did is what was asked. How they paid for it is
@@ -194,6 +228,7 @@ fn same(asked: &TutorialMove, did: &TutorialMove) -> bool {
             Play {
                 card_id,
                 zone,
+                space,
                 onto,
                 x,
                 face_down,
@@ -202,6 +237,7 @@ fn same(asked: &TutorialMove, did: &TutorialMove) -> bool {
             Play {
                 card_id: c,
                 zone: z,
+                space: to,
                 onto: o,
                 x: n,
                 face_down: f,
@@ -211,6 +247,7 @@ fn same(asked: &TutorialMove, did: &TutorialMove) -> bool {
             card_id == c
                 && face_down == f
                 && agree(zone, z)
+                && space.is_none_or(|a| to.is_some_and(|b| same_space(&a, &b)))
                 && agree(onto, o)
                 && (x.is_none() || x == n)
         }
@@ -239,6 +276,25 @@ fn same(asked: &TutorialMove, did: &TutorialMove) -> bool {
                         .is_some()
                 })
         }
+        (
+            Attack {
+                card_id,
+                target: None,
+            },
+            Attack { card_id: c, .. },
+        ) => card_id == c,
+        (
+            Block {
+                card_id,
+                attacker: None,
+                none: false,
+            },
+            Block {
+                card_id: c,
+                none: false,
+                ..
+            },
+        ) => card_id == c,
         _ => asked == did,
     }
 }
@@ -296,6 +352,7 @@ fn resolve(
         TutorialMove::Play {
             card_id,
             zone,
+            space,
             onto,
             x,
             face_down,
@@ -314,6 +371,7 @@ fn resolve(
                         face_down: *face_down,
                         x: *x,
                         materials: named(materials, id).unwrap_or_default(),
+                        space: *space,
                     };
                 let ontos: Vec<Option<InstanceId>> = match onto {
                     Some(o) => copies(o).into_iter().map(Some).collect(),
@@ -408,6 +466,78 @@ fn resolve(
             .map(|instance| Command::Buy { instance })
             .find(|c| works(def, s, player, c))
             .ok_or_else(|| format!("{} cannot be bought at this point", name(card_id))),
+        TutorialMove::Attack { card_id, target } => super::fight::attacks(def, s, player)
+            .into_iter()
+            .filter(|(id, _)| card_of(s, *id) == *card_id)
+            // Another copy than one that attacks already, when there is one.
+            .min_by_key(|(id, _)| {
+                let f = s.fight.as_ref();
+                f.is_some_and(|f| f.attacks.iter().any(|a| a.attacker == *id))
+            })
+            .and_then(|(instance, targets)| {
+                let mut fits = targets
+                    .into_iter()
+                    .filter(|t| target.as_ref().is_none_or(|x| target_of(s, t) == *x));
+                fits.next().map(|t| Command::Attack {
+                    instance,
+                    target: Some(t),
+                })
+            })
+            .filter(|c| works(def, s, player, c))
+            .ok_or_else(|| format!("{} cannot attack like that at this point", name(card_id))),
+        TutorialMove::StayBack { card_id } => copies(card_id)
+            .into_iter()
+            .map(|instance| Command::Attack {
+                instance,
+                target: None,
+            })
+            .find(|c| works(def, s, player, c))
+            .ok_or_else(|| format!("{} is not attacking", name(card_id))),
+        TutorialMove::Block {
+            card_id,
+            attacker,
+            none,
+        } => {
+            let against: Vec<Option<InstanceId>> = if *none {
+                vec![None]
+            } else {
+                s.fight
+                    .iter()
+                    .flat_map(|f| f.attacks.iter().map(|a| a.attacker))
+                    .filter(|a| attacker.as_ref().is_none_or(|x| card_of(s, *a) == *x))
+                    .map(Some)
+                    .collect()
+            };
+            // A copy that does not block yet comes first.
+            let mut blockers = copies(card_id);
+            if let Some(f) = s.fight.as_ref().filter(|_| !*none) {
+                blockers.sort_by_key(|b| f.attacks.iter().any(|a| a.blockers.contains(b)));
+            }
+            blockers
+                .into_iter()
+                .flat_map(|instance| {
+                    against.iter().map(move |a| Command::Block {
+                        instance,
+                        attacker: *a,
+                    })
+                })
+                .find(|c| works(def, s, player, c))
+                .ok_or_else(|| format!("{} cannot block like that at this point", name(card_id)))
+        }
+        TutorialMove::SplitDamage { card_id, amounts } => copies(card_id)
+            .into_iter()
+            .map(|attacker| Command::SplitDamage {
+                attacker,
+                amounts: amounts.clone(),
+            })
+            .find(|c| works(def, s, player, c))
+            .ok_or_else(|| {
+                format!(
+                    "the damage of {} cannot be split like that at this point",
+                    name(card_id)
+                )
+            }),
+        TutorialMove::FightOn => simple(Command::FightOn, "there is no attack to go on with"),
     }
 }
 
@@ -521,7 +651,13 @@ impl Run {
         }
         match resolve(game.def(), s, LEARNER, m) {
             Ok(c) => Now::Move(step, m, c),
-            Err(_) if s.choice.is_some() || s.priority.is_some() => Now::Aside,
+            Err(_)
+                if s.choice.is_some()
+                    || s.priority.is_some()
+                    || super::fight::waits_for(s).is_some() =>
+            {
+                Now::Aside
+            }
             Err(_) => Now::Stuck(step),
         }
     }
@@ -588,7 +724,15 @@ impl Run {
         let s = game.state();
         let card = |i: &InstanceId, id: &str| card_of(s, *i) == id;
         a.play.retain_mut(|p| match asked {
-            Some(TutorialMove::Play { card_id, zone, .. }) if card(&p.instance, card_id) => {
+            Some(TutorialMove::Play {
+                card_id,
+                zone,
+                space,
+                ..
+            }) if card(&p.instance, card_id) => {
+                if let Some(to) = space {
+                    p.spaces.retain(|x| same_space(to, x));
+                }
                 if let Some(z) = zone {
                     p.zones.retain(|x| x == z);
                 }
@@ -610,6 +754,42 @@ impl Run {
         a.end_turn &= asked == Some(&TutorialMove::EndTurn);
         a.draw &= asked == Some(&TutorialMove::Draw);
         a.choose &= matches!(asked, Some(TutorialMove::Choose { .. }));
+    }
+
+    /// The same for what the player can do in the combat system.
+    pub(crate) fn narrow_fight(&self, game: &Game, c: &mut CombatMoves) {
+        let now = self.now(game);
+        let asked = match &now {
+            Now::Read(_, false) => None,
+            Now::Move(step, m, _) if !step.free => Some(*m),
+            _ => return,
+        };
+        let s = game.state();
+        let fits = |c: Command| {
+            as_move(s, &c).is_some_and(|did| asked.is_some_and(|asked| same(asked, &did)))
+        };
+        c.attack.retain_mut(|a| {
+            a.targets.retain(|t| {
+                fits(Command::Attack {
+                    instance: a.instance,
+                    target: Some(t.clone()),
+                })
+            });
+            !a.targets.is_empty()
+        });
+        c.block.retain_mut(|b| {
+            b.attackers.retain(|x| {
+                fits(Command::Block {
+                    instance: b.instance,
+                    attacker: Some(*x),
+                })
+            });
+            !b.attackers.is_empty()
+        });
+        c.fight_on &= matches!(
+            asked,
+            Some(TutorialMove::FightOn | TutorialMove::SplitDamage { .. })
+        );
     }
 
     pub(crate) fn view(&self, game: &Game, v: &MatchView) -> Option<TutorialView> {
@@ -789,6 +969,31 @@ fn used_by(c: &Command, game: &Game, v: &MatchView) -> (Option<Spot>, Option<Spo
             });
             (at, None)
         }
+        Command::Attack { instance, target } => {
+            let to = target.as_ref().map(|t| match t {
+                TargetValue::Card { instance } => Spot::Card {
+                    instance: *instance,
+                },
+                TargetValue::Player { player } => Spot::Player { player: *player },
+            });
+            let card = Spot::Card {
+                instance: *instance,
+            };
+            (Some(card), to)
+        }
+        Command::Block { instance, attacker } => (
+            Some(Spot::Card {
+                instance: *instance,
+            }),
+            attacker.map(|instance| Spot::Card { instance }),
+        ),
+        Command::SplitDamage { attacker, .. } => (
+            Some(Spot::Card {
+                instance: *attacker,
+            }),
+            None,
+        ),
+        Command::FightOn => button(TutorialButton::FightOn),
         Command::NextPhase => button(TutorialButton::NextPhase),
         Command::EndTurn => button(TutorialButton::EndTurn),
         Command::Pass => button(TutorialButton::Pass),
@@ -803,7 +1008,47 @@ fn used_by(c: &Command, game: &Game, v: &MatchView) -> (Option<Spot>, Option<Spo
 fn wording(def: &GameDef, s: &MatchState, m: &TutorialMove) -> String {
     let name = |id: &str| def.card_name(id);
     match m {
+        TutorialMove::Play {
+            card_id,
+            space: Some(to),
+            ..
+        } => format!(
+            "Play {} on {}.",
+            name(card_id),
+            super::spaces::space_words(def, *to)
+        ),
         TutorialMove::Play { card_id, .. } => format!("Play {}.", name(card_id)),
+        TutorialMove::Attack { card_id, target } => match target {
+            Some(TutorialPick::Card { card_id: at, .. }) => {
+                format!("Attack {} with {}.", name(at), name(card_id))
+            }
+            Some(TutorialPick::Player { player }) => {
+                format!("Attack Player {} with {}.", player + 1, name(card_id))
+            }
+            _ => format!("Attack with {}.", name(card_id)),
+        },
+        TutorialMove::StayBack { card_id } => {
+            format!("Take {} out of the attack.", name(card_id))
+        }
+        TutorialMove::Block {
+            card_id,
+            attacker: Some(a),
+            ..
+        } => format!("Block {} with {}.", name(a), name(card_id)),
+        TutorialMove::Block {
+            card_id,
+            none: true,
+            ..
+        } => format!("Don't block with {} after all.", name(card_id)),
+        TutorialMove::Block { card_id, .. } => format!("Block with {}.", name(card_id)),
+        TutorialMove::SplitDamage { card_id, .. } => {
+            format!("Split the damage of {} among its blockers.", name(card_id))
+        }
+        TutorialMove::FightOn => match s.fight.as_ref().map(|f| f.step) {
+            Some(FightStep::Blockers) => "Finish blocking.".into(),
+            Some(FightStep::Split) => "Deal the damage.".into(),
+            _ => "Send the attack.".into(),
+        },
         TutorialMove::Activate {
             card_id, ability, ..
         } => {
@@ -1023,7 +1268,8 @@ impl TutorialJob {
                         Some(c) => Command::Choose {
                             options: (0..c.min as usize).collect(),
                         },
-                        None => Command::Pass,
+                        None if game.state().priority.is_some() => Command::Pass,
+                        None => Command::FightOn,
                     }
                 }
                 Now::Waiting => {

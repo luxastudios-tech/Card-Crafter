@@ -150,6 +150,7 @@ fn put(id: InstanceId) -> Command {
         face_down: false,
         x: None,
         materials: vec![],
+        space: None,
     }
 }
 

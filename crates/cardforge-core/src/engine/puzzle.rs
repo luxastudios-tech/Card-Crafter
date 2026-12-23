@@ -429,9 +429,16 @@ fn words(g: &Game, c: &RecordedCommand) -> String {
     };
     match &c.command {
         Command::PlayCard {
-            instance, onto, x, ..
+            instance,
+            onto,
+            x,
+            space,
+            ..
         } => {
             let mut t = format!("{who} plays {}", card(instance));
+            if let Some(to) = space {
+                t.push_str(&format!(" on {}", super::spaces::space_words(def, *to)));
+            }
             if let Some(o) = onto {
                 t.push_str(&format!(" onto {}", card(o)));
             }
@@ -492,6 +499,34 @@ fn words(g: &Game, c: &RecordedCommand) -> String {
         Command::Reveal { instance } => format!("{who} turns {} face up", card(instance)),
         Command::Discard { instance } => format!("{who} discards {}", card(instance)),
         Command::Buy { instance } => format!("{who} buys {}", card(instance)),
+        Command::Attack { instance, target } => match target {
+            Some(TargetValue::Card { instance: at }) => {
+                format!("{who} attacks {} with {}", card(at), card(instance))
+            }
+            Some(TargetValue::Player { player }) => {
+                format!(
+                    "{who} attacks Player {} with {}",
+                    player + 1,
+                    card(instance)
+                )
+            }
+            None => format!("{who} takes {} out of the attack", card(instance)),
+        },
+        Command::Block { instance, attacker } => match attacker {
+            Some(a) => format!("{who} blocks {} with {}", card(a), card(instance)),
+            None => format!("{who} takes {} back from blocking", card(instance)),
+        },
+        Command::SplitDamage { attacker, .. } => {
+            format!("{who} splits the damage of {}", card(attacker))
+        }
+        Command::FightOn => match s.fight.as_ref().map(|f| (f.step, &f.attacks)) {
+            Some((FightStep::Blockers, a)) if a.iter().all(|a| a.blockers.is_empty()) => {
+                format!("{who} does not block")
+            }
+            Some((FightStep::Blockers, _)) => format!("{who} is done blocking"),
+            Some((FightStep::Split, _)) => format!("{who} deals the damage"),
+            _ => format!("{who} sends the attack"),
+        },
         _ => format!("{who} makes a move"),
     }
 }
@@ -538,7 +573,7 @@ impl Solver<'_> {
         let player = match (&s.choice, &s.priority) {
             (Some(c), _) => c.player,
             (None, Some(p)) => p.player,
-            (None, None) => s.active_player,
+            (None, None) => super::fight::waits_for(s).unwrap_or(s.active_player),
         };
         let mut next: Vec<(Command, MatchState)> = vec![];
         for command in self.moves(s, player) {
@@ -643,20 +678,28 @@ impl Solver<'_> {
             let (pool, total) = actions::sacrifice_pool(self.def, s, player, card);
             payments.extend(actions::payment_sets(&pool, total));
             for zone in &p.zones {
+                // Where it stands can decide who it reaches.
+                let mut spaces: Vec<Option<Space>> = vec![None];
+                if !p.spaces.is_empty() && super::spaces::stands(self.def, zone, &card.id) {
+                    spaces = p.spaces.iter().copied().map(Some).collect();
+                }
                 for &face_down in faces {
                     for onto in &ontos {
                         for payment in &payments {
                             for x in self.xs(p.x) {
-                                out.push(Command::PlayCard {
-                                    instance: p.instance,
-                                    zone: Some(zone.clone()),
-                                    onto: *onto,
-                                    payment: payment.clone(),
-                                    pool_payment: Default::default(),
-                                    face_down,
-                                    x,
-                                    materials: vec![],
-                                });
+                                for space in &spaces {
+                                    out.push(Command::PlayCard {
+                                        instance: p.instance,
+                                        zone: Some(zone.clone()),
+                                        onto: *onto,
+                                        payment: payment.clone(),
+                                        pool_payment: Default::default(),
+                                        face_down,
+                                        x,
+                                        materials: vec![],
+                                        space: *space,
+                                    });
+                                }
                             }
                         }
                     }
@@ -676,6 +719,7 @@ impl Solver<'_> {
         }
         out.extend(a.reveal.iter().map(|i| Command::Reveal { instance: *i }));
         out.extend(a.buy.iter().map(|i| Command::Buy { instance: *i }));
+        self.fight_moves(s, player, &mut out);
         if a.draw {
             out.push(Command::DrawCard);
         }
@@ -692,6 +736,59 @@ impl Solver<'_> {
         out
     }
 
+    /// Attacks and blocks. Taking a card back is never needed: not picking
+    /// it comes to the same.
+    fn fight_moves(&mut self, s: &MatchState, player: usize, out: &mut Vec<Command>) {
+        let Some(c) = actions::combat_moves(self.def, s, Some(player)) else {
+            return;
+        };
+        // One order is enough: they all fight at the same time.
+        let fighting = || s.fight.iter().flat_map(|f| &f.attacks);
+        let last = fighting().map(|a| a.attacker).max();
+        for a in c.attack.iter().filter(|a| Some(a.instance) > last) {
+            out.extend(a.targets.iter().map(|t| Command::Attack {
+                instance: a.instance,
+                target: Some(t.clone()),
+            }));
+        }
+        let own = |id: &InstanceId| s.instances.get(id).is_some_and(|i| i.controller == player);
+        let last = fighting()
+            .flat_map(|a| a.blockers.iter().copied())
+            .filter(own)
+            .max();
+        for b in c.block.iter().filter(|b| Some(b.instance) > last) {
+            out.extend(b.attackers.iter().map(|a| Command::Block {
+                instance: b.instance,
+                attacker: Some(*a),
+            }));
+        }
+        if !c.fight_on {
+            return;
+        }
+        let split = s.fight.iter().filter(|f| f.step == FightStep::Split);
+        for a in split
+            .flat_map(|f| &f.attacks)
+            .filter(|a| a.blockers.len() > 1)
+        {
+            let Some(total) = s
+                .instances
+                .get(&a.attacker)
+                .map(|i| super::fight::power(self.def, i, true))
+            else {
+                continue;
+            };
+            let (ways, complete) = splits(total, a.blockers.len());
+            self.cut |= !complete;
+            out.extend(ways.into_iter().filter(|w| *w != a.split).map(|amounts| {
+                Command::SplitDamage {
+                    attacker: a.attacker,
+                    amounts,
+                }
+            }));
+        }
+        out.push(Command::FightOn);
+    }
+
     fn xs(&mut self, range: Option<actions::XRange>) -> Vec<Option<i64>> {
         let Some(r) = range else {
             return vec![None];
@@ -703,6 +800,29 @@ impl Solver<'_> {
             .map(Some)
             .collect()
     }
+}
+
+/// Every way to share damage among blockers, and whether that is really all
+/// of them.
+fn splits(total: i64, among: usize) -> (Vec<Vec<i64>>, bool) {
+    let mut out: Vec<Vec<i64>> = vec![vec![]];
+    let mut complete = true;
+    for k in 0..among {
+        let mut next = vec![];
+        for w in &out {
+            let left = total - w.iter().sum::<i64>();
+            let from = if k + 1 == among { left } else { 0 };
+            for n in from..=left {
+                if next.len() == MAX_ANSWERS {
+                    complete = false;
+                    break;
+                }
+                next.push([w.as_slice(), &[n]].concat());
+            }
+        }
+        out = next;
+    }
+    (out, complete)
 }
 
 /// Every answer to a choice, and whether that is really all of them.

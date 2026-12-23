@@ -1028,6 +1028,8 @@ A **tutorial** is a scenario that teaches your game step by step. Open a scenari
 
 During a step the player can do only what it asks. Tick **Free play until then** on a step to let them do anything they like until they make that move. The opponent follows its moves turn by turn; a move that is not possible is left out, and in a turn without any it plays normally. After the last step the player can finish the match.
 
+In a game with lanes, a grid or the combat system, steps can also ask for a space to play a card to, and for attacks and blocks.
+
 Recording again keeps your messages for as long as you make the same moves. A board is a puzzle or a tutorial, not both.
 
 Tutorials come with the published game. Homebrew Player offers the first one once to a new player, who can skip it. All of them stay under **Tutorial** in the menu, or behind a front end button that opens the tutorial.

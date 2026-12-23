@@ -7,7 +7,8 @@ import type { Card, Deck, SetupSnapshot } from "../api/types";
 import { Notice, Section } from "../components/ui";
 import type { ScenarioData } from "../scenarios/model";
 import { expand, playerName } from "../routes/TestBench";
-import { BUTTON_LABELS, MOVE_LABELS, moveOf, picksText, tutorialApi, usableAbilities, withCard, withDecks, type ScriptedMove, type TutorialButton, type TutorialCheck, type TutorialData, type TutorialMove, type TutorialPoint, type TutorialStep } from "./model";
+import { BUTTON_LABELS, MOVE_LABELS, moveKinds, moveOf, picksText, tutorialApi, usableAbilities, withCard, withDecks, type ScriptedMove, type TutorialButton, type TutorialCheck, type TutorialData, type TutorialMove, type TutorialPoint, type TutorialStep } from "./model";
+import { spaceName } from "../scenarios/PlaceFields";
 
 interface Game {
   snap: SetupSnapshot;
@@ -15,10 +16,11 @@ interface Game {
   readOnly: boolean;
 }
 
-function CardSelect({ label, value, game, onChange }: { label: string; value: string; game: Game; onChange: (id: string) => void }) {
+function CardSelect({ label, value, any, game, onChange }: { label: string; value: string; any?: string; game: Game; onChange: (id: string) => void }) {
   return (
     <select aria-label={label} value={value} disabled={game.readOnly} onChange={(e) => onChange(e.target.value)}>
-      {!game.cards.some((c) => c.id === value) && <option value={value}>{value ? "A card no longer in the game" : "Pick a card"}</option>}
+      {any && <option value="">{any}</option>}
+      {!(any && !value) && !game.cards.some((c) => c.id === value) && <option value={value}>{value ? "A card no longer in the game" : "Pick a card"}</option>}
       {game.cards.map((c) => (
         <option key={c.id} value={c.id}>
           {c.name}
@@ -69,6 +71,31 @@ function MoveDetails({ m, label, game, onChange }: { m: TutorialMove; label: str
         </select>
       )}
       {m.type === "play" && m.onto && <span className="small">on {nameOf(m.onto)}</span>}
+      {m.type === "play" && m.space && (
+        <span className="row">
+          <span className="small">on {spaceName(snap, m.space)}</span>
+          <button type="button" className="link small" disabled={game.readOnly} onClick={() => onChange({ ...m, space: undefined })}>
+            Allow any space
+          </button>
+        </span>
+      )}
+      {m.type === "attack" && (
+        <span className="row">
+          <span className="small">{m.target ? `Attacks ${picksText([m.target], nameOf)}` : "Attacks anything"}</span>
+          {m.target && (
+            <button type="button" className="link small" disabled={game.readOnly} onClick={() => onChange({ type: "attack", cardId: m.cardId })}>
+              Allow any target
+            </button>
+          )}
+        </span>
+      )}
+      {m.type === "block" &&
+        (m.none ? (
+          <span className="small">does not block after all</span>
+        ) : (
+          <CardSelect label={`${label}: attacker`} value={m.attacker ?? ""} any="Any attacker" game={game} onChange={(id) => onChange({ type: "block", cardId: m.cardId, attacker: id || undefined })} />
+        ))}
+      {m.type === "splitDamage" && <span className="small">as {m.amounts.join(" and ") || "it is"}</span>}
     </>
   );
 }
@@ -78,7 +105,7 @@ function MoveEditor({ m, label, game, message, onChange }: { m: TutorialMove | u
     <>
       <select aria-label={label} value={m?.type ?? ""} disabled={game.readOnly} onChange={(e) => onChange(e.target.value ? moveOf(e.target.value as TutorialMove["type"], m, game.cards, game.snap) : undefined)}>
         {message && <option value="">The player presses Next</option>}
-        {(Object.keys(MOVE_LABELS) as TutorialMove["type"][]).map((t) => (
+        {moveKinds(game.snap, m?.type).map((t) => (
           <option key={t} value={t}>
             {MOVE_LABELS[t]}
           </option>
@@ -121,7 +148,7 @@ function PointEditor({ step, label, game, onChange }: { step: TutorialStep; labe
       )}
       {p?.type === "button" && (
         <select aria-label={`${label}: button`} value={p.button} disabled={readOnly} onChange={(e) => onChange({ type: "button", button: e.target.value as TutorialButton })}>
-          {(Object.keys(BUTTON_LABELS) as TutorialButton[]).map((b) => (
+          {(Object.keys(BUTTON_LABELS) as TutorialButton[]).filter((b) => b !== "fightOn" || b === p.button || !!snap.rules.combat?.system).map((b) => (
             <option key={b} value={b}>
               {BUTTON_LABELS[b]}
             </option>

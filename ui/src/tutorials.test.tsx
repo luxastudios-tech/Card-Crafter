@@ -79,6 +79,26 @@ describe("a scenario as a tutorial", () => {
     expect(now().tutorial!.steps!.map((s) => s.text)).toEqual(["", "Hello"]);
   });
 
+  it("offers attacks and blocks only in a game with the combat system", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Editor start={{ turn: 1, activePlayer: 0, tutorial: { steps: [{ text: "Go" }] } }} />);
+    const kinds = () => within(screen.getAllByRole("combobox").find((x) => within(x).queryByRole("option", { name: "End turn" }))!).getAllByRole("option").map((o) => o.textContent);
+    expect(kinds()).not.toContain("Attack with a card");
+    const rules = snap.rules as unknown as Record<string, unknown>;
+    rules.combat = { system: { attack: "power", health: "health", resource: "life" } };
+    try {
+      rerender(<Editor start={{ turn: 1, activePlayer: 0 }} />);
+      expect(kinds()).toContain("Attack with a card");
+      expect(kinds()).not.toContain("Split damage among blockers");
+      const pick = screen.getAllByRole("combobox").find((x) => within(x).queryByRole("option", { name: "Block with a card" }))!;
+      await user.selectOptions(pick, "Block with a card");
+      await user.selectOptions(screen.getByRole("combobox", { name: /attacker$/ }), "Bee");
+      expect(JSON.parse(screen.getByLabelText("data").textContent!).tutorial.steps[0].wait).toEqual({ type: "block", cardId: "a", attacker: "b" });
+    } finally {
+      delete rules.combat;
+    }
+  });
+
   it("shows which step does not work, until something changes", async () => {
     const user = userEvent.setup();
     answers = { check_tutorial: { problem: { step: 1, why: "Ant cannot be played at this point" }, asides: [0] } };

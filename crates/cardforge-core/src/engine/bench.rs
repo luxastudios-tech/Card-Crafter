@@ -884,6 +884,13 @@ impl Bench {
             {
                 t.narrow(&self.game, a);
             }
+            if let Some(c) = view
+                .combat
+                .as_mut()
+                .filter(|_| viewer == Viewer::Player(super::tutorial::LEARNER))
+            {
+                t.narrow_fight(&self.game, c);
+            }
             t.view(&self.game, &view)
         });
         Ok(BenchView {

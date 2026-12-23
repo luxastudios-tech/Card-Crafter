@@ -3,6 +3,7 @@
 //! their number in one match, so they can be written by hand and still fit
 //! after the board changes. `crate::engine::tutorial` plays them.
 
+use crate::engine::Space;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -81,6 +82,9 @@ pub enum TutorialMove {
         card_id: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         zone: Option<String>,
+        /// The space of the board it goes to. Missing: any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<Space>,
         /// The card it goes on top of.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         onto: Option<String>,
@@ -124,6 +128,31 @@ pub enum TutorialMove {
     Buy {
         card_id: String,
     },
+    /// Combat system: attack with a card. Without a target, any will do.
+    Attack {
+        card_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<TutorialPick>,
+    },
+    /// Combat system: the card stays out of the attack after all.
+    StayBack {
+        card_id: String,
+    },
+    /// Combat system: block an attacking card (without one, any). `none`:
+    /// the card does not block after all.
+    Block {
+        card_id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        attacker: Option<String>,
+        #[serde(default, skip_serializing_if = "no")]
+        none: bool,
+    },
+    SplitDamage {
+        card_id: String,
+        amounts: Vec<i64>,
+    },
+    /// Combat system: attack with what was picked, or done blocking.
+    FightOn,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -178,6 +207,8 @@ pub enum TutorialButton {
     EndTurn,
     Pass,
     Draw,
+    /// The button that sends the attack or ends blocking.
+    FightOn,
 }
 
 impl TutorialData {

@@ -1,10 +1,10 @@
 // Tutorials: scenarios that lead a new player through a match step by step
 // (`setup::tutorial` and `engine::tutorial` in the core).
 import { call } from "../api/client";
-import type { Ability, BenchView, Card, SetupSnapshot, Viewer } from "../api/types";
+import type { Ability, BenchView, BoardSpace, Card, SetupSnapshot, Viewer } from "../api/types";
 import type { ScenarioCard, ScenarioData } from "../scenarios/model";
 
-export type TutorialButton = "nextPhase" | "endTurn" | "pass" | "draw";
+export type TutorialButton = "nextPhase" | "endTurn" | "pass" | "draw" | "fightOn";
 
 export type TutorialPoint = { type: "card"; cardId: string; player: number } | { type: "zone"; zone: string; player: number } | { type: "player"; player: number } | { type: "button"; button: TutorialButton };
 
@@ -18,7 +18,7 @@ interface Paid {
 
 /** A move, naming cards by card and not by their number in one match. */
 export type TutorialMove =
-  | ({ type: "play"; cardId: string; zone?: string; onto?: string; x?: number; faceDown?: boolean; materials?: string[] } & Paid)
+  | ({ type: "play"; cardId: string; zone?: string; space?: BoardSpace; onto?: string; x?: number; faceDown?: boolean; materials?: string[] } & Paid)
   | ({ type: "activate"; cardId: string; ability: string; x?: number } & Paid)
   | { type: "choose"; picks?: TutorialPick[] }
   | { type: "nextPhase" }
@@ -27,7 +27,12 @@ export type TutorialMove =
   | { type: "draw" }
   | { type: "reveal"; cardId: string }
   | { type: "discard"; cardId: string }
-  | { type: "buy"; cardId: string };
+  | { type: "buy"; cardId: string }
+  | { type: "attack"; cardId: string; target?: TutorialPick }
+  | { type: "stayBack"; cardId: string }
+  | { type: "block"; cardId: string; attacker?: string; none?: boolean }
+  | { type: "splitDamage"; cardId: string; amounts: number[] }
+  | { type: "fightOn" };
 
 export interface TutorialStep {
   text?: string;
@@ -113,9 +118,19 @@ export const MOVE_LABELS: Record<TutorialMove["type"], string> = {
   reveal: "Turn a card face up",
   discard: "Discard a card",
   buy: "Buy a card",
+  attack: "Attack with a card",
+  stayBack: "Take a card out of the attack",
+  block: "Block with a card",
+  splitDamage: "Split damage among blockers",
+  fightOn: "Go on with the attack",
 };
+const FIGHT_MOVES: TutorialMove["type"][] = ["attack", "stayBack", "block", "splitDamage", "fightOn"];
 
-export const BUTTON_LABELS: Record<TutorialButton, string> = { nextPhase: "Next phase", endTurn: "End turn", pass: "Pass", draw: "Draw" };
+/** The kinds of moves this game has, and the one picked. Splitting damage can only be recorded. */
+export const moveKinds = (snap: SetupSnapshot, now?: TutorialMove["type"]) =>
+  (Object.keys(MOVE_LABELS) as TutorialMove["type"][]).filter((t) => t === now || (t !== "splitDamage" && (t !== "buy" || !!snap.rules.markets?.length) && (!FIGHT_MOVES.includes(t) || !!snap.rules.combat?.system)));
+
+export const BUTTON_LABELS: Record<TutorialButton, string> = { nextPhase: "Next phase", endTurn: "End turn", pass: "Pass", draw: "Draw", fightOn: "Attack, or done blocking" };
 
 /** The abilities of a card a player can use, its own and its type's. */
 export function usableAbilities(card: Card | undefined, snap: SetupSnapshot): { id: string; name: string }[] {
@@ -133,7 +148,12 @@ export function moveOf(type: TutorialMove["type"], from: TutorialMove | undefine
     case "reveal":
     case "discard":
     case "buy":
+    case "attack":
+    case "stayBack":
+    case "block":
       return { type, cardId };
+    case "splitDamage":
+      return from?.type === type ? from : { type, cardId, amounts: [] };
     case "activate":
       return withCard({ type, cardId, ability: "" }, cardId, cards, snap);
     default:
@@ -144,7 +164,8 @@ export function moveOf(type: TutorialMove["type"], from: TutorialMove | undefine
 /** The same kind of move with another card: nothing recorded for the old one stays. */
 export function withCard(m: TutorialMove, cardId: string, cards: Card[], snap: SetupSnapshot): TutorialMove {
   if (m.type === "activate") return { type: "activate", cardId, ability: usableAbilities(cards.find((c) => c.id === cardId), snap)[0]?.id ?? "" };
-  if (m.type === "play" || m.type === "reveal" || m.type === "discard" || m.type === "buy") return { type: m.type, cardId };
+  if (m.type === "splitDamage") return { ...m, cardId };
+  if ("cardId" in m) return { type: m.type, cardId } as TutorialMove;
   return m;
 }
 

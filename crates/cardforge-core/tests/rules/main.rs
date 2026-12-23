@@ -3,6 +3,7 @@
 mod boards;
 mod combat;
 mod contests;
+mod guides;
 mod library;
 mod linked;
 mod lua_editor;
