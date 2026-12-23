@@ -6,6 +6,9 @@ use cardforge_core::engine::try_ability::{try_ability, AbilityTrial, TryAbility}
 use cardforge_core::engine::view::MatchView;
 use cardforge_core::engine::EngineError;
 use cardforge_core::extensions::Registry;
+use cardforge_core::project::Project;
+use cardforge_core::setup::demo;
+use cardforge_core::setup::model::FieldKind;
 use cardforge_core::setup::refs::State;
 use serde_json::{json, Value};
 
@@ -176,4 +179,94 @@ fn an_unfinished_ability_says_so() {
         .unwrap_err()
         .to_string();
     assert!(e.contains("finish the ability"), "{e}");
+}
+
+/// Try an ability to its end, answering each choice with as few or as many
+/// options as it allows. Says whether anything happened, and whether it asked.
+fn to_the_end(
+    p: &Project,
+    card: &Draft,
+    ability: &str,
+    most: bool,
+) -> Result<(bool, bool), String> {
+    let mut q = TryAbility {
+        card: card.clone(),
+        ability: ability.into(),
+        back: false,
+        seed: 3,
+        answers: vec![],
+        anyway: true,
+    };
+    for _ in 0..40 {
+        let state = State::load(&p.db().conn()).unwrap();
+        let t = try_ability(state, &Registry::default(), q.clone()).map_err(|e| format!("{e}"))?;
+        let Some(c) = &t.after.choice else {
+            return Ok((t.before != t.after, !q.answers.is_empty()));
+        };
+        let n = if most { c.max } else { c.min } as usize;
+        q.answers.push((0..n.min(c.options.len())).collect());
+    }
+    Err("it never ends".into())
+}
+
+#[test]
+fn every_library_and_demo_ability_can_be_tried() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = Project::create(dir.path(), "All", "").unwrap();
+    demo::add(&p).unwrap();
+    let state = State::load(&p.db().conn()).unwrap();
+    let (unit, ty) = state
+        .card_types
+        .iter()
+        .find(|(i, _)| i.name == "Unit")
+        .unwrap();
+    let field = ty.fields.iter().find(|f| f.kind == FieldKind::Abilities);
+    let field = field.unwrap().id.clone();
+    let bear = state.cards.iter().find(|c| c.card_type_id == unit.id);
+
+    let list: Vec<Value> =
+        serde_json::from_str(include_str!("../fixtures/ability_library.json")).unwrap();
+    let mut drafts: Vec<(Draft, String)> = vec![];
+    for a in list {
+        let mut values = bear.unwrap().values.clone();
+        let id = a["id"].as_str().unwrap().to_string();
+        values.insert(field.clone(), json!([a]));
+        let card = Draft {
+            id: String::new(),
+            card_type_id: unit.id.clone(),
+            name: format!("Library {id}"),
+            values,
+        };
+        drafts.push((card, id));
+    }
+    for c in &state.cards {
+        for v in c.values.values().filter_map(Value::as_array) {
+            for a in v.iter().filter(|a| a["trigger"].is_object()) {
+                let card = Draft {
+                    id: c.id.clone(),
+                    card_type_id: c.card_type_id.clone(),
+                    name: c.name.clone(),
+                    values: c.values.clone(),
+                };
+                drafts.push((card, a["id"].as_str().unwrap().into()));
+            }
+        }
+    }
+    assert!(drafts.len() > 60, "{}", drafts.len());
+    let mut wrong = vec![];
+    let mut quiet = vec![];
+    for (card, id) in &drafts {
+        let tried = to_the_end(&p, card, id, false).and_then(|few| match few {
+            (_, true) => to_the_end(&p, card, id, true).map(|most| few.0 || most.0),
+            _ => Ok(few.0),
+        });
+        match tried {
+            Err(e) => wrong.push(format!("{} {id}: {e}", card.name)),
+            // The demo game has no board, so no card has neighbors.
+            Ok(false) if id != "neighbors" => quiet.push(format!("{} {id}", card.name)),
+            Ok(_) => {}
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(quiet.is_empty(), "{quiet:#?}");
 }
