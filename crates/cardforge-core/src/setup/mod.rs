@@ -27,8 +27,10 @@ pub mod model;
 pub mod opponents;
 pub mod refs;
 pub mod ruleset;
+pub mod sheet;
 pub mod sound;
 pub mod states;
+pub mod studio;
 pub mod templates;
 pub(crate) mod validate;
 pub mod visuals;
@@ -72,6 +74,10 @@ pub struct SetupSnapshot {
     /// Imported icons (assets of kind "icons"), so card text can name one
     /// by its file name: `~fire.png~`.
     pub icons: Vec<IconName>,
+    /// Artists of the project's pictures, by asset id (only pictures whose
+    /// credit names one), so cards can print them.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub artists: std::collections::BTreeMap<String, String>,
     /// The demo content's resources, for the "demo settings" choice of the
     /// rules' resource modes.
     pub demo_resources: Vec<demo::DemoResource>,
@@ -97,6 +103,17 @@ fn icon_names(conn: &rusqlite::Connection) -> CoreResult<Vec<IconName>> {
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+fn artists(conn: &rusqlite::Connection) -> CoreResult<std::collections::BTreeMap<String, String>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, json_extract(credit, '$.artist') FROM assets
+         WHERE credit IS NOT NULL AND mime LIKE 'image/%' AND json_extract(credit, '$.artist') IS NOT NULL",
+    )?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
     Ok(rows)
 }
 
@@ -157,6 +174,7 @@ pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
         problems: check(&state),
         demo_resources: demo::resources().to_vec(),
         icons: icon_names(&conn)?,
+        artists: artists(&conn)?,
     })
 }
 

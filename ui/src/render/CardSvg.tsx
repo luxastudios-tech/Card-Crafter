@@ -5,6 +5,7 @@ import { useEffect, useId, type ReactNode } from "react";
 import { ensureFonts, fontAssets, useFontsLoaded } from "./fonts";
 import { DEFAULT_TAG_SEPARATOR, MAX_PAINT_COLORS, type Component, type FoilKind, type Shadow, type TemplateData } from "../api/types";
 import { gradientVector, ShapeOutline } from "./shapes";
+import { SymbolRow } from "./symbols";
 import { FoilLayer } from "./foil";
 import {
   cardSetOf,
@@ -17,7 +18,6 @@ import {
   setCode,
   isVisible,
   keywordNames,
-  keywordSegments,
   paintColors,
   rarityIconAsset,
   resolvePaint,
@@ -25,7 +25,8 @@ import {
   type CardLike,
   type RenderContext,
 } from "./resolve";
-import { ICON_GAP, ICON_SIZE, layoutText, type Line, type Measure, measureText } from "./textLayout";
+import { layoutInBox } from "./componentLayout";
+import { ICON_GAP, ICON_SIZE, type Line, type Measure, measureText } from "./textLayout";
 
 export interface CardSvgProps {
   template: TemplateData;
@@ -120,7 +121,9 @@ function ComponentView({ c, card, ctx, uid, measure, tagSeparator, dim }: ViewPr
   const iconHref = iconId ? ctx.assetHref(iconId) : "";
 
   let box: ReactNode = null;
-  if (c.kind === "setSymbol") {
+  if (c.kind === "symbols") {
+    // The shape is the repeated symbol, drawn below, not a box around them.
+  } else if (c.kind === "setSymbol") {
     // The set's symbol: its silhouette in the fill (for example the card's
     // rarity color), the symbol as it is, or its code when it has none.
     if (iconHref && fill) box = <rect x={c.x} y={c.y} width={c.w} height={c.h} fill={fill} mask={`url(#${ids.mask})`} />;
@@ -159,6 +162,9 @@ function ComponentView({ c, card, ctx, uid, measure, tagSeparator, dim }: ViewPr
     case "cost":
       body = <CostRow c={c} card={card} ctx={ctx} />;
       break;
+    case "symbols":
+      body = <SymbolRow c={c} card={card} ctx={ctx} uid={uid} fill={fill} stroke={stroke} iconHref={c.shape === "custom" ? iconHref : null} measure={measure} />;
+      break;
     case "shape":
     case "setSymbol":
       break;
@@ -175,7 +181,7 @@ function ComponentView({ c, card, ctx, uid, measure, tagSeparator, dim }: ViewPr
         {fillColors.length > 1 && <MultiGradient id={ids.grad} colors={fillColors} angle={angle} sharp={sharp} />}
         {strokeColors.length > 1 && <MultiGradient id={ids.strokeGrad} colors={strokeColors} angle={angle} sharp={sharp} />}
         {c.shadow && shadowColor && <ShadowFilter id={ids.shadow} shadow={c.shadow} color={shadowColor} />}
-        {iconHref && (
+        {iconHref && c.kind !== "symbols" && (
           <mask id={ids.mask} maskUnits="userSpaceOnUse" x={c.x} y={c.y} width={c.w} height={c.h} style={{ maskType: "alpha" }}>
             <image href={iconHref} x={c.x} y={c.y} width={c.w} height={c.h} preserveAspectRatio="xMidYMid meet" />
           </mask>
@@ -231,17 +237,10 @@ function withoutFill(el: ReactNode): ReactNode {
 function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Component; text: string; card: CardLike; ctx: RenderContext; uid: string; measure: Measure; keywords?: boolean }) {
   if (!text) return null;
   const f = c.font;
-  const size = card.layout?.[c.id]?.fontSize ?? f.size;
   const family = fontFamily(f);
   const pad = c.padding;
-  const w = c.w - pad * 2;
   const h = c.h - pad * 2;
-  const segments = keywords ? keywordSegments(text, ctx.snap) : [{ text }];
-  const lay = layoutText(
-    segments,
-    { size, minSize: Math.min(f.minSize, size), autoShrink: f.autoShrink, lineHeight: f.lineHeight, width: w, height: h, font: { family, weight: f.weight, italic: f.italic }, uppercase: f.uppercase, letterSpacing: f.letterSpacing },
-    measure,
-  );
+  const lay = layoutInBox(c, text, card, ctx.snap, measure, !!keywords);
   const textColors = paintColors(f.color, card, ctx.snap);
   const textGradId = `tc-${uid}-${c.id}`;
   const color = textColors.length > 1 ? `url(#${textGradId})` : (textColors[0] ?? "#000000");

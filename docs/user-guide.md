@@ -51,6 +51,10 @@ The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **
 
 **Getting started guide.** The first time you open Homebrew, Home offers a short guide that builds a tiny game with you: a resource, a card type, rules, a template, a few cards, two decks and a test match. It sits in the bottom-right corner while you work, ticks each step off when it sees you have done it, and can be folded into a small button (**–**) or closed at any step (**×** or **Skip the guide**). Choose **No thanks** if you don't want it. You can start it again, or resume where you left off, from Home or **Settings > Getting started guide**.
 
+**Quick open.** Press **Ctrl+K** anywhere (or click **Quick open** at the top of the sidebar) and type a few letters of a name to go straight to a card, deck, template, screen or anything in Game setup. Words can also say what it is ("fire deck"), and first letters work ("es" finds Ember Scout). The arrow keys choose, **Enter** opens and **Esc** closes.
+
+**Help.** Press **F1** (or click **Help** at the bottom of the sidebar) to read this guide beside your work. It opens at the part about the screen you are on, follows you as you move, and has a search. It works without internet.
+
 **Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
 
 ---
@@ -78,6 +82,8 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Back up now** saves a copy inside the project's `backups` folder. Homebrew also backs up automatically each time a project is opened (you can change how many it keeps in **Settings**). **Restore…** puts a backup back, and first saves the current state so a restore can be undone.
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
+
+**Artist credits** (in the Assets panel) writes down who made each picture, sound or font, where it came from and its license. Tick one file or many, fill in the parts you know and click **Save credit**; parts you leave alone keep each file's own value. **Without an artist** lists what is still missing. A template can print the artist on the card, and your published game gets a Credits page (see [Homebrew Player](#19-homebrew-player)).
 
 Only one Homebrew window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.
 
@@ -391,11 +397,14 @@ A template is the visual layout of a card: where the name, art, cost and stats g
 
 1. Open **Templates** and click **New template**.
 2. Choose **A layout for <card type>** to start from a frame style that already places that type's fields: **Classic**, **Ornate**, **Full art** or **Minimal**. Or start blank.
+   **My frames** lists frames you saved yourself. Picking one keeps its size and matches its layers to the card type's fields; a layer that shows something the card type does not have starts hidden.
 3. Set it as the card type's **default template** (in Game setup, on the card type) so new cards use it.
+
+**Save as frame** on any template (or in the designer) keeps a copy in your own frame library, with its pictures and fonts, so you can start from it in every project. **My frames** at the top of Templates renames and removes them. Each frame is one `.cfframe` file you can also share; copy one into the frames folder (**Settings > Folders**) to add it.
 
 ### The designer
 
-- **Canvas** in the middle: click to select, drag to move, drag a handle to resize (Shift keeps proportions). **Preview card** fills the layout with any real card.
+- **Canvas** in the middle: click to select, drag to move, drag a handle to resize (Shift keeps proportions). **Preview card** fills the layout with any real card. **Worst case** builds the hardest card from all of yours: the longest name and texts, the biggest numbers and the most elements at once, and names every layer whose text does not fit.
 - **Add** on the left: Card field, Picture box, Cost, Element icons, Keyword list, Stat badge, Text, Rectangle, Circle, Shape, Icon shape and Image.
 - **Layers** on the left: the top of the list is drawn on top.
 - **Properties** on the right: everything about the selected layer, or about the template (size, orientation, background) when nothing is selected.
@@ -413,6 +422,7 @@ Useful shortcuts: Ctrl+S save draft, Ctrl+Z / Ctrl+Y undo and redo, Ctrl+D dupli
 | Cost | A cost or element cost, drawn with icons. **Show amounts as** Automatic, Repeated icons (3 Fire as three Fire icons) or Number in the icon |
 | Element icons | The card's elements as icons, in order |
 | Keyword list | The card's keywords on one line |
+| Repeating symbols | A number as a row of symbols, such as four stars for Level 4. Pick any shape or your own icon, the most symbols to draw (a larger number shows one symbol and the number), and whether to show the ones not reached |
 | Stat badge | A number on a badge shape, such as a shield for Attack |
 | Shapes and Icon shape | Boxes, gems, banners, or your own uploaded icon used as a shape |
 
@@ -420,7 +430,7 @@ Every component can take any shape, a fill of up to 5 colors (blended or split i
 
 **Colors that follow the card.** Any color can be a fixed color, the card's **element color** (its first element), **all element colors** (a gradient of every element, so a Fire and Water card shows red and blue), the **rarity color** or the **card type color**.
 
-**Placeholders and optional parts.** In text formats, `{value}`, `{name}`, `{type}`, `{element}` or any field key such as `{attack}` is replaced by the card's value. Square brackets make a part optional: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Unit - Giant", or just "Unit" when the card has neither. Typing `{` lists what you can insert.
+**Placeholders and optional parts.** In text formats, `{value}`, `{name}`, `{type}`, `{element}`, `{artist}` (who made the card's picture) or any field key such as `{attack}` is replaced by the card's value. Square brackets make a part optional: `[{supertype} ]{type}[ - {subtypes}]` shows "Legendary Unit - Giant", or just "Unit" when the card has neither. Typing `{` lists what you can insert.
 
 **Show rules** show a component only when conditions hold, for example the "Legendary" banner only when rarity equals Legendary.
 
@@ -453,6 +463,13 @@ In the editor you can also:
 - **Duplicate** the card;
 - use the **Effects** tab to choose this card's animations.
 
+### Your own notes, and where a card is used
+
+At the bottom of a saved card's **Overview** tab:
+
+- **Where this card is used** lists every deck, card pack, ability, keyword and setting that holds or names the card, with links.
+- **Private notes** holds your notes and a to-do list for the card. They save by themselves, only you see them, and they are never part of a published game, an addon or a card file. In the library, cards with a note are marked, and the **Notes** filter finds them.
+
 ### Back sides (double-sided cards)
 
 Tick **This card has a back side** under the card preview to give a card a second face. It is off by default. Use **Front | Back** above the preview to see either side, and fill in the back under **Back side** in Card configuration:
@@ -473,13 +490,25 @@ The back side uses its own template: pick it in the Designer tab while **Back** 
 
 - **List** and **grid** views. The grid shows every card drawn with its template.
 - **Search** covers names and all text on the card.
-- **Filters** by type, element, rarity, keyword and one field (for example "attack at least 3"), and **sort** by any field.
+- **Filters** by type, element, rarity, set, keyword and private notes, and **sort** by any field. **Add a field filter** as often as you need ("attack at least 3" and "text is empty"); a card has to pass all of them.
+- **Saved searches** keeps the filters and sort order you set under a name, in the project, so you can come back to them in one click.
 - Tick cards to **duplicate**, **bulk edit** (set, clear, add to or remove from one field on many cards), **export** or **move to trash** them together.
+- **Find and replace…** changes a word in card names and text on many cards at once. **Show matches** lists every change first; untick the ones you don't want, then **Replace**. With cards ticked, it can look at only those.
+- **Save images…** saves the ticked cards, the cards you filtered, or all of them as PNG pictures in a folder, one file per card, at full, half or quarter size.
 - **Trash** keeps deleted cards until you restore them or empty it.
 
 ### Importing and exporting cards
 
 Cards export to JSON (for moving between Homebrew projects) or CSV (for editing in a spreadsheet). Importing always shows a **preview** first: what will be added, replaced or skipped, and a problem line for any row that cannot be imported. A bad row never affects the others.
+
+**Any spreadsheet.** Choose an Excel workbook (.xlsx, which Google Sheets and LibreOffice can also save) or a CSV file with your own headings, and Homebrew asks what each column is:
+
+1. Pick the **Sheet** and the row the headings are in, if the guess is wrong.
+2. Pick the **Card type**, or let a column say it.
+3. For each column choose what it **becomes** (the name, or a field), or leave it out. Usual headings such as "Atk" or "Colour" are recognised.
+4. Choose what happens to cards that are **already in the project** (same type and name): leave them alone, change them to match the sheet, or add every row as a new card. Changing a card touches only the fields that have a column, so abilities and looks stay. An empty cell empties the field.
+
+The next time you import a sheet with the same headings, your choices are filled in, so you can keep designing in a spreadsheet and bring the changes over.
 
 More detail: [cards.md](cards.md).
 
@@ -624,12 +653,22 @@ More detail: [mechanics.md](mechanics.md).
 ### Building a deck
 
 1. Open **Deck Builder** and click **New deck**.
-2. On the left is your **collection**, with search and type and element filters. Click **+** to add a copy.
+2. On the left is your **collection**, with search and filters for card type, element, keyword, rarity, set, tag and cost. Click **+** to add a copy.
 3. On the right is the **deck**, grouped by card type, with − and + for copies.
 4. A box shows the deck size, each custom rule's count and every problem, updated as you go. Cards involved in a problem are marked.
 5. **Save deck**.
 
 A deck that breaks the rules can still be saved, so you can keep unfinished decks. It just cannot be used in a normal match.
+
+### Deck tools
+
+Under the deck's buttons:
+
+- **Sample hands** deals opening hands from the deck with your game's own hand size, mulligans and draws. **Next turn** draws on. The table below shows how likely it is to have a card, or any card of a type or cost, by each turn.
+- **Deck as text** shows the deck as a plain list ("3 Ember Scout") to copy into a message. Paste another list over it to build that deck, or add it to this one. Lines that name no card of your game are pointed out.
+- **Versions** lists earlier saves of the deck. Pick one to see what changed since, give it a note, or **put it back**. The deck as it was before goes in the list too, so nothing is lost. Versions with a note always stay; of the others, the newest 100 do.
+- **Deck picture** makes one image with every card, its number of copies and the cost curve.
+- **Card images** saves each card of the deck as its own PNG picture.
 
 ### Leaders
 
@@ -638,7 +677,8 @@ In games with a leader rule, click **★** next to a card in the collection to m
 ### Sharing and printing decks
 
 - **Export** saves the deck as a `.cfdeck` file. **Import deck** (top of the Deck Builder) adds it back as a new deck. A file from your published game in Homebrew Player imports here too, and a deck you export here imports into the published game, because cards are matched by their key in the game, not just by name. Cards with no match are listed and left out.
-- **Print sheets** saves every card of the deck at its real size on US Letter or A4 pages, as PNG images in a folder you pick, with a small gap between cards (2 mm by default) for cutting them out. Print them at **actual size** (100%), not "fit to page".
+- **Print sheets** saves every card of the deck at its real size on US Letter or A4 pages, as PNG images in a folder you pick, with a small gap between cards (2 mm by default) for cutting them out. Print them at **actual size** (100%), not "fit to page". Choose **Low-ink playtest slips** under **Print as** for plain black text cards to slide into sleeves. Homebrew remembers what you printed: new and changed cards are marked, and **Only new and changed cards** prints just those next time.
+- **Tabletop Simulator** saves the deck for that program: card sheets, a card back and a `.json` file. Save into its `Saved Objects` folder (`Documents\My Games\Tabletop Simulator\Saves\Saved Objects`), then pick the deck in the game under Objects, Saved Objects. Before playing online, upload the pictures with the game's Cloud Manager and save the deck again, or other players will not see them.
 
 Players have the same Export, Import deck and Print sheets buttons on the Decks screen of a published game.
 
@@ -890,11 +930,13 @@ Homebrew Player is a small separate program for playing published games. It has 
 
 A standalone game zip opens straight into its game: the program inside is Homebrew Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
 
+**Credits** lists everyone you credited in the project's Assets panel, with the cards they illustrated, and the license and source you wrote down. It appears by itself when the game credits anyone; in a front end you designed, give a button the **Credits** action.
+
 ### Designing what players see (Front End)
 
 The **Front End** tab on the left designs the screens players see in Homebrew Player, from the home screen to the menus. Tick **Show this front end in Homebrew Player** and save; until then the Player shows its standard screens.
 
-- **Screens**: start from a preset (Classic, Arcade or Minimal) or add a screen of your own, then add images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, drag a corner to resize. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs, the collection, the profile, settings or quit.
+- **Screens**: start from a preset (Classic, Arcade or Minimal) or add a screen of your own, then add images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, drag a corner to resize. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs, the collection, the profile, settings, credits or quit.
 - **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.
 - **Menu bar**: an optional bar of buttons shown on every screen that asks for it.
 - **Collection, profile and settings**: how locked cards look in the collection, which avatars, card avatars, titles and favorite card players may pick, and which settings players can change.
@@ -912,6 +954,7 @@ The player's name, avatar, title and favorite card are kept outside the game, so
 | Projects | `Documents\CardForge\Projects\` |
 | Custom Lua effects for every project | `Documents\CardForge\CustomEffects\` |
 | Addon library | `Documents\CardForge\Addons\` |
+| Your saved card frames | `Documents\CardForge\Frames\` |
 | Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
 | Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
 | Homebrew Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |

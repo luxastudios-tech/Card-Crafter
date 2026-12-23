@@ -55,7 +55,7 @@ pub fn get(db: &Database, id: &str) -> CoreResult<Card> {
     get_tx(&db.conn(), id)?.ok_or_else(|| CoreError::NotFound(format!("card {id}")))
 }
 
-fn get_tx(conn: &Connection, id: &str) -> CoreResult<Option<Card>> {
+pub(crate) fn get_tx(conn: &Connection, id: &str) -> CoreResult<Option<Card>> {
     Ok(conn
         .query_row(
             &format!("SELECT {COLUMNS} FROM cards WHERE id = ?1"),
@@ -123,6 +123,10 @@ pub struct CardQuery {
     pub needs_ability: bool,
     /// Only cards of this generated batch.
     pub generated_batch: Option<String>,
+    /// Only cards with a private note or a to-do.
+    pub has_notes: bool,
+    /// Only cards with a to-do that is not done.
+    pub open_todos: bool,
     pub offset: usize,
     pub limit: Option<usize>,
 }
@@ -452,6 +456,14 @@ pub fn query(db: &Database, q: &CardQuery) -> CoreResult<CardPage> {
             (!q.needs_ability
                 || super::generator::still_needs_ability(c, state.card_type(&c.card_type_id), n))
                 && q.generated_batch.as_ref().is_none_or(|b| &n.batch_id == b)
+        });
+    }
+    if q.has_notes || q.open_todos {
+        let notes = super::studio::all_notes(&conn)?;
+        cards.retain(|c| {
+            notes
+                .get(&c.id)
+                .is_some_and(|n| !q.open_todos || n.open_todos() > 0)
         });
     }
 

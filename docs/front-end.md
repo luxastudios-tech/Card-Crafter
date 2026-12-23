@@ -64,11 +64,12 @@ never do something Homebrew Player does not know:
 | Open packs | The game's card packs (hidden in games without packs) |
 | Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
+| Credits | Everyone credited in the project's Assets panel (see [assets.md](assets.md)) |
 | Quit the game | Closes Homebrew Player |
 
 ## Built-in screens
 
-Play, Decks, Open packs, Collection, Profile and Settings are drawn by
+Play, Decks, Open packs, Collection, Profile, Settings and Credits are drawn by
 Homebrew in the game's theme, with a Back button and, if chosen, the menu
 bar.
 
@@ -80,6 +81,9 @@ bar.
   the player has), a title from the game's list, and a favorite card. Saved
   by the Player in `profile.json` (see [player.md](player.md)); the name is
   also used as Player 1's name at the table.
+- **Credits**: artists by name, the cards showing their pictures, other files
+  of theirs, licenses and sources. A game without a designed front end shows
+  a Credits section by itself when it credits anyone.
 - **Settings**: animations, enlarging cards, and the table look, if the
   creator offers them. Kept on the player's computer.
 

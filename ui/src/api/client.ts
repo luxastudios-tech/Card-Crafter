@@ -118,6 +118,8 @@ const CHANGES_CARDS = new Set([
   "delete_cards_forever",
   "empty_card_trash",
   "import_cards",
+  "find_replace_cards",
+  "import_card_sheet",
   "apply_template_version",
   "create_project",
   "create_project_from_addon",
@@ -146,7 +148,8 @@ export function cardsChanged(): void {
   for (const fn of [...cardListeners]) fn();
 }
 
-const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
+/** Runs one command of the Rust side. Feature modules (such as `looks.ts`) build their own calls on it. */
+export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
   return result;

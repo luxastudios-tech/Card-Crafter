@@ -39,6 +39,8 @@ projects; see [player.md](player.md).
 | `config` | External `config.json`: load, per-field recovery, atomic save, backup copy | [configuration.md](configuration.md) |
 | `project` | Create, open, save, duplicate, list and validate projects; single-writer lock | [project-format.md](project-format.md) |
 | `db` | Per-project SQLite: connection, migrations, transactions, integrity checks | [database.md](database.md) |
+| `frames` | The creator's frame library: templates saved for any project | [templates.md](templates.md) |
+| `exports` | Writes the files the UI draws (sheets, saved objects), and remembers printed slips | [decks.md](decks.md) |
 | `assets` | Import with content-type detection, dedupe, overwrite protection, trash, scan | [assets.md](assets.md) |
 | `backup` | Automatic and manual backups, restore, `.cfproj` export/import | [project-format.md](project-format.md) |
 | `extensions` | Effect manifest validation, three-source discovery, registry | [extensions.md](extensions.md) |

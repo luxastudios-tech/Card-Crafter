@@ -967,6 +967,8 @@ fn install_tx(
         report.assets_added += 1;
     }
 
+    super::content::apply_credits(tx, &setup.credits, &ids)?;
+
     // 2. Decide each item: insert, replace, use the existing one, or rename.
     let existing = existing_items(tx)?;
     let mut taken: HashMap<SetupKind, HashSet<String>> = existing

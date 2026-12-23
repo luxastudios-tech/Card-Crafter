@@ -415,6 +415,8 @@ pub enum Action {
     Collection,
     Profile,
     Settings,
+    /// Who made the game's pictures, sounds and fonts.
+    Credits,
     /// Close CardForge Player.
     Quit,
 }

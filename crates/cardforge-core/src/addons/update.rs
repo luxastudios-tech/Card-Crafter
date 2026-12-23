@@ -1288,6 +1288,8 @@ fn update_tx(
         )?;
     }
 
+    super::content::apply_credits(tx, &ctx.setup.credits, &ids)?;
+
     // 2. Ids for new cards first (abilities and cards can name them); a new
     // card whose name the project already has is the project's card.
     let mut new_cards: HashSet<String> = HashSet::new();

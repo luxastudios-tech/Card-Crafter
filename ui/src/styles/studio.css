@@ -1,0 +1,80 @@
+/* Card and deck tools: notes, saved searches, find and replace, sample hands
+   and deck versions. Colours come from the theme variables in styles.css. */
+.card-notes, .where-used { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 12px; }
+.card-notes summary, .where-used summary { cursor: pointer; font-weight: 600; }
+.card-notes[open] summary, .where-used[open] summary { margin-bottom: 8px; }
+.todo-list li { align-items: center; padding: 2px 0; }
+.todo-done { text-decoration: line-through; color: var(--muted); }
+
+.saved-searches .menu { max-height: 320px; overflow-y: auto; min-width: 220px; }
+.saved-searches .menu li.row { gap: 0; align-items: center; }
+.saved-searches .menu li.muted { padding: 6px 10px; }
+.saved-searches .menu [aria-current] { font-weight: 600; }
+.menu button.menu-delete { width: auto; color: var(--muted); }
+.field-conditions { gap: 8px; }
+
+.modal:has(.find-replace) { width: min(860px, 94vw); }
+.find-replace .row { align-items: center; }
+.find-results { max-height: 46vh; }
+.find-results del { color: var(--bad); }
+.find-results ins { color: var(--good); font-weight: 600; text-decoration: none; }
+
+/* Deck Builder tools */
+.cost-range { display: inline-flex; align-items: center; gap: 6px; }
+.cost-range input { width: 64px; }
+.modal:has(.sample-hands) { width: min(980px, 95vw); }
+.sample-hands .row { align-items: center; }
+.sample-hand { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+.sample-hand li { min-width: 0; border-radius: 8px; }
+.sample-hand li.drawn { outline: 2px solid var(--highlight); outline-offset: 2px; }
+.sample-hand li > button { padding: 0; border: none; background: none; width: 100%; cursor: pointer; }
+.sample-hand li > button:hover { box-shadow: 0 0 0 3px var(--accent); }
+.sample-name { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 7; border: 1px solid var(--border-strong); border-radius: 8px; padding: 6px; text-align: center; }
+.scroll-x { overflow-x: auto; }
+.odds td, .odds th { text-align: right; font-variant-numeric: tabular-nums; }
+.odds td:first-child, .odds th:first-child { text-align: left; white-space: nowrap; }
+.modal:has(.deck-versions) { width: min(860px, 95vw); }
+.versions-split { display: grid; grid-template-columns: minmax(200px, 2fr) 3fr; gap: 16px; align-items: start; }
+@media (max-width: 700px) { .versions-split { grid-template-columns: 1fr; } }
+.version-list { max-height: 50vh; overflow-y: auto; }
+.version-list button { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; width: 100%; text-align: left; border: none; background: none; padding: 6px 10px; border-radius: var(--radius-small); }
+.version-list button:hover { background: var(--accent-faint); }
+.version-list button.active { background: var(--accent-soft); }
+.diff-more { color: var(--good); font-weight: 600; }
+.diff-less { color: var(--bad); font-weight: 600; }
+.modal:has(.deck-picture) { width: min(1000px, 95vw); }
+.deck-picture img { width: 100%; height: auto; border-radius: var(--radius); }
+.deck-picture .segmented { align-self: flex-start; }
+
+/* Quick open and help */
+.quick-open-backdrop { align-items: flex-start; padding-top: 12vh; z-index: 30; }
+.quick-open { background: var(--panel); border-radius: 10px; width: min(600px, 92vw); padding: 12px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3); }
+.quick-open input { font-size: 16px; padding: 10px 12px; }
+.quick-open ul { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
+.quick-open li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: var(--radius-small); cursor: pointer; }
+.quick-open li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick-open li small { white-space: nowrap; }
+.quick-open li[aria-selected="true"] { background: var(--accent-soft); }
+.sidebar .quick-open-button, .sidebar .help-button { display: flex; justify-content: space-between; align-items: center; width: 100%; background: var(--sidebar-hover); color: var(--sidebar-text); border: 1px solid transparent; padding: 6px 10px; }
+.sidebar .quick-open-button:hover, .sidebar .help-button:hover { border-color: var(--sidebar-muted); }
+kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; }
+.help-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 92vw); background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 30px rgba(0, 0, 0, 0.18); z-index: 9; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
+.help-head { display: flex; align-items: center; gap: 12px; }
+.help-head h2 { margin: 0; }
+.help-body { overflow-y: auto; flex: 1; min-height: 0; overflow-wrap: anywhere; }
+.help-body h3 { margin: 4px 0 8px; font-size: 19px; }
+.help-body h4 { margin: 18px 0 6px; font-size: 15px; }
+.help-body li { margin: 3px 0; }
+.help-body .link { text-align: left; }
+.help-body pre { background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--radius-small); padding: 8px; overflow-x: auto; }
+.help-body .table td { vertical-align: top; }
+/* With room for it, the help sits beside the screen instead of over it. */
+@media (min-width: 1280px) {
+  .shell:has(> .help-panel) > .content { margin-right: 420px; }
+}
+
+/* Spreadsheet import */
+.modal:has(.sheet-import) { width: min(860px, 94vw); max-width: none; }
+.sheet-import .row { align-items: flex-end; flex-wrap: wrap; }
+.sheet-import input[type="number"] { width: 90px; }
+.sheet-sample { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

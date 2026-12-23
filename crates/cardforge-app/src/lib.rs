@@ -3,6 +3,8 @@
 
 mod commands;
 mod commands_rules;
+mod commands_studio;
+mod look_commands;
 mod protocol;
 mod state;
 
@@ -42,6 +44,15 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
+            look_commands::set_asset_credit,
+            look_commands::list_frames,
+            look_commands::save_frame,
+            look_commands::use_frame,
+            look_commands::rename_frame,
+            look_commands::remove_frame,
+            look_commands::write_export,
+            look_commands::printed_slips,
+            look_commands::mark_slips_printed,
             commands::get_config,
             commands::update_settings,
             commands::list_projects,
@@ -188,6 +199,17 @@ pub fn run() {
             commands::restore_template_version,
             commands::asset_data_url,
             commands::write_png,
+            commands_studio::card_notes,
+            commands_studio::save_card_notes,
+            commands_studio::studio_document,
+            commands_studio::save_studio_document,
+            commands_studio::card_where_used,
+            commands_studio::find_replace_cards,
+            commands_studio::read_card_sheet,
+            commands_studio::import_card_sheet,
+            commands_studio::deck_versions,
+            commands_studio::note_deck_version,
+            commands_studio::restore_deck_version,
             commands::reveal,
             commands::log_frontend_error,
             commands_rules::save_shared_ability,

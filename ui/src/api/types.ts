@@ -19,6 +19,7 @@ export interface AppConfig {
   projectsDirectory: string;
   customEffectsDirectory: string;
   addonLibraryDirectory: string;
+  framesDirectory: string;
   recentProjects: RecentProject[];
   ui: {
     theme: Theme;
@@ -110,6 +111,15 @@ export interface Asset {
   sizeBytes: number;
   mime: string;
   importedAt: string;
+  /** Who made it; missing until the creator writes it down. */
+  credit?: AssetCredit;
+}
+
+/** Who made an asset, where it came from and how it may be used. */
+export interface AssetCredit {
+  artist?: string;
+  source?: string;
+  license?: string;
 }
 
 export type ImportOutcome = { status: "imported"; asset: Asset } | { status: "duplicate"; existing: Asset };
@@ -198,13 +208,14 @@ export interface SettingsPatch {
   projectsDirectory?: string;
   customEffectsDirectory?: string;
   addonLibraryDirectory?: string;
+  framesDirectory?: string;
   theme?: Theme;
   backupOnOpen?: boolean;
   backupsKeep?: number;
   guide?: GuideSettings;
 }
 
-export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "addonLibrary" | "logs" | "config";
+export type RevealTarget = "project" | "projectsDirectory" | "customEffects" | "addonLibrary" | "frames" | "logs" | "config";
 
 // ---------------------------------------------------------------- game setup
 // Mirrors crates/cardforge-core/src/setup/model.rs.
@@ -934,6 +945,7 @@ export type FrontAction =
   | { type: "collection" }
   | { type: "profile" }
   | { type: "settings" }
+  | { type: "credits" }
   | { type: "quit" };
 
 export interface MenuItem {
@@ -1375,6 +1387,8 @@ export interface SetupSnapshot {
   problems: Problem[];
   /** Imported icons, so card text can name one by file name: `~fire.png~`. */
   icons: IconName[];
+  /** Artists of the pictures that have one written down, by asset id. */
+  artists?: Record<string, string>;
   /** The demo content's resources, for the "demo settings" resource mode. */
   demoResources?: { id: string; name: string; data: ResourceData }[];
 }
@@ -1502,6 +1516,10 @@ export interface CardQuery {
   needsAbility?: boolean;
   /** Only cards of this generated batch. */
   generatedBatch?: string | null;
+  /** Only cards with a private note or a to-do. */
+  hasNotes?: boolean;
+  /** Only cards with a to-do that is not done. */
+  openTodos?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -1528,7 +1546,7 @@ export interface CardImportOptions {
   commit: boolean;
 }
 export interface CardImportReport {
-  format: "json" | "csv";
+  format: "json" | "csv" | "sheet";
   total: number;
   added: number;
   replaced: number;
@@ -1553,7 +1571,7 @@ export type Paint =
 /** Most colors a fill can blend or split. */
 export const MAX_PAINT_COLORS = 5;
 
-export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost" | "setSymbol";
+export type ComponentKind = "text" | "shape" | "image" | "elementIcons" | "keywords" | "cost" | "setSymbol" | "symbols";
 export type Align = "start" | "center" | "end";
 
 export interface FontStyle {
@@ -1642,7 +1660,21 @@ export interface Component {
   costStyle?: CostStyle;
   /** Shapes: draw the card's rarity icon (its silhouette in the fill) when the rarity has one; the shape is the fallback. */
   rarityIcon?: boolean;
+  /** Symbols: how the number is repeated; missing = defaults. */
+  symbols?: SymbolStyle;
 }
+
+/** How a number is drawn as repeated symbols. */
+export interface SymbolStyle {
+  /** Most symbols drawn; a larger number shows one symbol and the number. */
+  max: number;
+  /** Also draw the symbols the number does not reach, in this color. */
+  empty?: Paint;
+  /** Space between symbols, as a part of their size. */
+  gap: number;
+}
+export const DEFAULT_SYMBOLS: SymbolStyle = { max: 10, gap: 0.15 };
+export const MAX_SYMBOLS = 30;
 
 export interface TemplateData {
   description: string;

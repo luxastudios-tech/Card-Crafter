@@ -1,0 +1,103 @@
+//! Commands for the creator's own tools: card notes, saved searches, where a
+//! card is used, find and replace, and deck versions.
+
+use crate::state::AppState;
+use cardforge_core::decks::{versions, Deck};
+use cardforge_core::setup::card_io::CardImportReport;
+use cardforge_core::setup::sheet::{self, ExistingCard, SheetImport, SheetPreview};
+use cardforge_core::setup::studio::{
+    self, CardNotes, ChangeRef, FindReplace, FindReplaceReport, UsePlace,
+};
+use cardforge_core::CoreError;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use tauri::State;
+
+type Cmd<T> = Result<T, CoreError>;
+
+#[tauri::command]
+pub fn card_notes(state: State<'_, AppState>) -> Cmd<HashMap<String, CardNotes>> {
+    state.with_project(|p| studio::notes(p.db()))
+}
+
+#[tauri::command]
+pub fn save_card_notes(state: State<'_, AppState>, id: String, notes: CardNotes) -> Cmd<CardNotes> {
+    state.with_project(|p| studio::save_notes(p, &id, notes))
+}
+
+#[tauri::command]
+pub fn studio_document(state: State<'_, AppState>, key: String) -> Cmd<Option<Value>> {
+    state.with_project(|p| studio::document(p.db(), &key))
+}
+
+#[tauri::command]
+pub fn save_studio_document(state: State<'_, AppState>, key: String, data: Value) -> Cmd<()> {
+    state.with_project(|p| studio::save_document(p, &key, &data))
+}
+
+#[tauri::command]
+pub fn card_where_used(state: State<'_, AppState>, id: String) -> Cmd<Vec<UsePlace>> {
+    state.with_project(|p| studio::where_used(p, &id))
+}
+
+#[tauri::command]
+pub fn find_replace_cards(
+    state: State<'_, AppState>,
+    query: FindReplace,
+    only: Option<Vec<ChangeRef>>,
+    commit: bool,
+) -> Cmd<FindReplaceReport> {
+    state.with_project(|p| studio::find_replace(p, &query, only.as_deref(), commit))
+}
+
+#[tauri::command]
+pub fn deck_versions(
+    state: State<'_, AppState>,
+    deck_id: String,
+) -> Cmd<Vec<versions::DeckVersion>> {
+    state.with_project(|p| versions::list(p.db(), &deck_id))
+}
+
+#[tauri::command]
+pub fn note_deck_version(
+    state: State<'_, AppState>,
+    deck_id: String,
+    version: Option<i64>,
+    note: String,
+) -> Cmd<()> {
+    state.with_project(|p| versions::set_note(p, &deck_id, version, &note))
+}
+
+#[tauri::command]
+pub fn restore_deck_version(
+    state: State<'_, AppState>,
+    deck_id: String,
+    version: i64,
+) -> Cmd<Deck> {
+    state.with_project(|p| versions::restore(p, &deck_id, version))
+}
+
+#[tauri::command]
+pub fn read_card_sheet(
+    file: PathBuf,
+    sheet: usize,
+    header_row: Option<usize>,
+) -> Cmd<SheetPreview> {
+    sheet::read_sheet(&file, sheet, header_row)
+}
+
+#[tauri::command]
+pub fn import_card_sheet(
+    state: State<'_, AppState>,
+    file: PathBuf,
+    options: SheetImport,
+    confirmed: bool,
+) -> Cmd<CardImportReport> {
+    if options.commit && options.existing == ExistingCard::Update && !confirmed {
+        return Err(CoreError::Cancelled(
+            "changing existing cards needs confirmation".into(),
+        ));
+    }
+    state.with_project(|p| sheet::import_sheet(p, &file, &options))
+}
