@@ -49,7 +49,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
 
   // Element costs only matter once the game has elements.
   const showElementCosts = snap.elements.length > 0;
-  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "states", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
+  const sectionIds = ["players", "start", "turns", "resources", "combat", "zones", "cards", "states", "markets", "winning", "deck", ...(showElementCosts ? ["elementCosts"] : []), "table", "sound"];
   const summaries = rulesSummaries(rules);
 
   return (

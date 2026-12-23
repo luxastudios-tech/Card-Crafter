@@ -337,7 +337,7 @@ function TrialResult({ trial, snap, goTo }: { trial: ScriptTrial; snap: SetupSna
       )}
       {!trial.error && trial.requests.length > 0 && <BoardDiff before={trial.before} after={trial.after} names={names} />}
       <p className="muted small">
-        Used {trial.instructions.toLocaleString()} of {trial.instructionLimit.toLocaleString()} instructions a run may take.
+        Used {trial.instructions < 1000 ? "fewer than 1,000" : trial.instructions.toLocaleString()} of {trial.instructionLimit.toLocaleString()} instructions a run may take.
       </p>
     </div>
   );

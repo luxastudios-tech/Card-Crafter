@@ -185,7 +185,7 @@ Five more steps. All need a normal (not ongoing) ability, all are decided by the
 
 ## Match-wide states
 
-`rules.states` lists them. Each has values or is a number (`min`, `max`), a `start`, an optional `advance` (`every` turn or round, `by`), `abilities` that always work, and abilities for each value that work only while the state has it. These abilities have no card of their own; their controller is the active player.
+`rules.states` lists them. Each has values or is a number (`min`, `max`), a `start`, an optional `advance` (`every` turn or round, `by`), `abilities` that always work, and abilities for each value that work only while the state has it. These abilities have no card of their own; "you" is the player an event is about, or else the active player.
 
 - Step: `{"do": "setState", "state": "weather", "change": {"kind": "value", "value": "rain"}}`. The change can also be the next value, a random one, a number, or an amount to add.
 - Trigger: `{"event": "stateChanged", "state": "weather", "value": "rain"}` (or `reaches` for a number).
