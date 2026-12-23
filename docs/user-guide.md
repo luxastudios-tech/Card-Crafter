@@ -83,6 +83,20 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
 
+### The dashboard
+
+**Dashboard** in the sidebar shows how the open game is coming along:
+
+- **Progress**: how many cards are in each column of the status board, how full each set plan is, and the to-dos left in your card notes.
+- **Needs attention**: cards that no longer fit the game setup, decks that break a rule and artwork files that are missing from the folder, each with the reason and a link.
+- **Missing art**: the cards whose artwork field is still empty.
+- **Balance**: how many cards each element has at each cost, with darker squares for more cards, so gaps stand out. Costs, elements and card types are also charted one by one.
+- **Recent work**: the cards, decks, templates and setup items you changed last.
+
+Pick a set at the top to look at that set alone. **Count demo cards** decides if the example cards take part; it starts off as soon as you have cards of your own. The dashboard only shows things, it never changes any.
+
+### Artist credits
+
 **Artist credits** (in the Assets panel) writes down who made each picture, sound or font, where it came from and its license. Tick one file or many, fill in the parts you know and click **Save credit**; parts you leave alone keep each file's own value. **Without an artist** lists what is still missing. A template can print the artist on the card, and your published game gets a Credits page (see [Homebrew Player](#19-homebrew-player)).
 
 Only one Homebrew window can have a project open at a time. Renaming a project changes its display name, not its folder; a project is identified by an id inside it, so moving or renaming the folder is safe.

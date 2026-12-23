@@ -212,6 +212,7 @@ pub fn run() {
             commands_studio::card_history,
             commands_studio::card_board,
             commands_studio::finish_deck,
+            commands_studio::project_health,
             commands_studio::save_card_board,
             commands_studio::set_card_status,
             commands_studio::note_card_state,

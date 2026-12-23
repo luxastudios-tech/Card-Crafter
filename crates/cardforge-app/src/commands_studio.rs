@@ -152,3 +152,9 @@ pub fn set_card_status(
 pub fn finish_deck(state: State<'_, AppState>, request: FinishRequest) -> Cmd<FinishPlan> {
     state.with_project(|p| finish::for_project(p, &request))
 }
+
+/// What needs attention in the open project.
+#[tauri::command]
+pub fn project_health(state: State<'_, AppState>) -> Cmd<cardforge_core::setup::health::Health> {
+    state.with_project(|p| cardforge_core::setup::health::check(p))
+}

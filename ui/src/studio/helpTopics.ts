@@ -86,6 +86,7 @@ const TOPICS: [string, string][] = [
   ["/addons", "Addons: sharing parts of a game"],
   ["/publish", "Publishing a finished game"],
   ["/settings", "Where your files live"],
+  ["/dashboard", "The dashboard"],
   ["/projects", "Projects"],
   ["/project", "Projects"],
   ["/", "How Homebrew thinks about a game"],

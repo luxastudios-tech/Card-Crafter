@@ -11,6 +11,7 @@ import { Cards } from "./routes/Cards";
 import { CardTrash } from "./routes/CardTrash";
 import { CardGenerator } from "./routes/CardGenerator";
 import { CardPacks } from "./routes/CardPacks";
+import { Dashboard } from "./routes/Dashboard";
 import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
@@ -168,6 +169,7 @@ function Shell() {
           <ErrorBoundary>
             <Routes>
               <Route path="/" element={<Home />} />
+              <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/projects" element={<Projects />} />
               <Route path="/project" element={<ProjectWorkspace />} />
               <Route path="/setup" element={<GameSetup />} />

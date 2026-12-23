@@ -95,7 +95,21 @@ export interface SheetImport {
   commit: boolean;
 }
 
+/** Something that needs attention, and why. */
+export interface Trouble {
+  id: string;
+  name: string;
+  problems: string[];
+}
+export interface ProjectHealth {
+  /** Cards that would not save as they are. */
+  cards: Trouble[];
+  decks: Trouble[];
+  missingFiles: string[];
+}
+
 export const studioApi = {
+  health: () => call<ProjectHealth>("project_health"),
   finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   cardNotes: () => call<Record<string, CardNotes>>("card_notes"),
   saveCardNotes: (id: string, notes: CardNotes) => call<CardNotes>("save_card_notes", { id, notes }),
