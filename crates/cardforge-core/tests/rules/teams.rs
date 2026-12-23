@@ -449,3 +449,37 @@ fn what_a_seat_brings_counts_for_its_team() {
     assert_eq!((life(&g, 0), life(&g, 2)), (4, 4));
     assert!(life(&g, 1) > 4);
 }
+
+#[test]
+fn a_change_to_a_shared_amount_is_every_members() {
+    let w = World::new();
+    let when = |id: &str, whose: &str| {
+        json!({"id": id, "trigger": {"event": "resourceChanged", "resourceId": w.life, "whose": whose},
+            "steps": [{"do": "effect", "effect": "cardforge.modify-resource",
+                       "params": {"resource": w.mana, "amount": 1}, "target": "controller"}]})
+    };
+    for (shared, whose, want) in [
+        (json!([w.life]), "self", [1, 0, 1, 0]),
+        (json!([w.life]), "opponent", [0, 1, 0, 1]),
+        (json!([w.life]), "any", [1, 1, 1, 1]),
+        (json!([]), "self", [0, 0, 1, 0]),
+    ] {
+        let c = unit(&w, json!([when("a", whose)]));
+        set_teams(
+            &w,
+            4,
+            json!({"seats": [0, 1, 0, 1], "shared": shared}),
+            json!({}),
+        )
+        .unwrap();
+        let mut g = table(&w, 4, &c, true);
+        for p in 0..4 {
+            fetch(&mut g, p, &c, "field");
+        }
+        let before: Vec<i64> = (0..4).map(|p| res(&g, p, &w.mana)).collect();
+        hurt(&mut g, &w, 2, -1);
+        let got: Vec<i64> = (0..4).map(|p| res(&g, p, &w.mana) - before[p]).collect();
+        assert_eq!(got, want, "{shared} {whose}");
+        check_replay(&g);
+    }
+}

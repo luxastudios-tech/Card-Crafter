@@ -691,8 +691,12 @@ impl Runner<'_> {
                 Event::ResourceChanged {
                     player, resource, ..
                 },
-            ) if resource_id == resource && self.whose(holder, *whose, *player) => {
-                about = Some((None, Some(*player)));
+            ) if resource_id == resource => {
+                about = (self.def)
+                    .owners_of(resource, *player, self.s.players.len())
+                    .into_iter()
+                    .find(|p| self.whose(holder, *whose, *p))
+                    .map(|p| (None, Some(p)));
             }
             (
                 Trigger::StateChanged {

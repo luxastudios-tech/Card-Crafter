@@ -197,7 +197,7 @@ A phase with `secret: {cards, order, lowest}` lets every player place cards at t
 
 ## Teams
 
-`rules.teams` holds `seats` (the team of each player), `names`, `turns` (`alternate` or `together`), `shared` (resources a team has one amount of) and `seeHands`. The owners `ally` and `team` and the step targets `yourAllies` and `yourTeam` name teammates, and `opponent` is everyone on another team. In a shared turn `activePlayer` is the teammate acting now, and the command `handOver` lets another one act. The turn moves on when every teammate has ended the phase or the turn.
+`rules.teams` holds `seats` (the team of each player), `names`, `turns` (`alternate` or `together`), `shared` (resources a team has one amount of) and `seeHands`. The owners `ally` and `team` and the step targets `yourAllies` and `yourTeam` name teammates, and `opponent` is everyone on another team. In a shared turn `activePlayer` is the teammate acting now, and the command `handOver` lets another one act. A change of a shared amount is told once in the log, for one member, and counts as a change of each member's own amount (`GameDef::owners_of`). The turn moves on when every teammate has ended the phase or the turn.
 
 ## Match-wide states
 

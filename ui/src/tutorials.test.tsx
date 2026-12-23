@@ -99,6 +99,15 @@ describe("a scenario as a tutorial", () => {
     }
   });
 
+  it("shows a recorded step that lets a teammate act", () => {
+    const { rerender } = render(<Editor key="a" start={{ turn: 1, activePlayer: 0, tutorial: { steps: [{ text: "Go", wait: { type: "handOver", player: 2 } }] } }} />);
+    expect(screen.getByLabelText("Step 1 waits for")).toHaveDisplayValue("Let a teammate act");
+    expect(within(screen.getByRole("listitem", { name: "Step 1" })).getByText("Player 3")).toBeInTheDocument();
+    // It names a teammate, so it is not offered for a new step.
+    rerender(<Editor key="b" start={{ turn: 1, activePlayer: 0, tutorial: { steps: [{ text: "Go" }] } }} />);
+    expect(within(screen.getByLabelText("Step 1 waits for")).queryByRole("option", { name: "Let a teammate act" })).toBeNull();
+  });
+
   it("shows which step does not work, until something changes", async () => {
     const user = userEvent.setup();
     answers = { check_tutorial: { problem: { step: 1, why: "Ant cannot be played at this point" }, asides: [0] } };

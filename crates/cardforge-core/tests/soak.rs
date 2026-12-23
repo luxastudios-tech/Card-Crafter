@@ -9,13 +9,17 @@
 use cardforge_core::effects::catalog::{builtins, EffectInfo, ParamInfo, ParamKind, Targets};
 use cardforge_core::effects::{validate_abilities, AbilityHome};
 use cardforge_core::engine::ai::{AiLevel, AiPlayer};
+use cardforge_core::engine::board::capture;
 use cardforge_core::engine::*;
 use cardforge_core::project::Project;
 use cardforge_core::setup::ability::Ability;
+use cardforge_core::setup::boss::BossData;
 use cardforge_core::setup::demo;
 use cardforge_core::setup::markets::MarketDef;
 use cardforge_core::setup::model::*;
+use cardforge_core::setup::opponents::{AiOpponentData, OpponentSnapshot};
 use cardforge_core::setup::refs::State;
+use cardforge_core::setup::scenario::{ScenarioData, ScenarioSnapshot};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -855,7 +859,15 @@ fn check_state(def: &GameDef, s: &MatchState) -> Result<(), String> {
     for (p, pl) in s.players.iter().enumerate() {
         for (rid, v) in &pl.resources {
             if let Some(res) = def.resource(rid) {
-                if *v < res.data.min_value || res.data.max_value.is_some_and(|m| *v > m) {
+                // A boss can have as much as it started with.
+                let boss = (def.bosses.get(&p))
+                    .filter(|b| b.resource == *rid)
+                    .and_then(|_| s.bosses.get(&p));
+                let max = res
+                    .data
+                    .max_value
+                    .map(|m| boss.map_or(m, |b| m.max(b.full)));
+                if *v < res.data.min_value || max.is_some_and(|m| *v > m) {
                     return Err(format!("Player {} has {v} {}", p + 1, res.name));
                 }
             }
@@ -1089,6 +1101,88 @@ fn actor(s: &MatchState, r: &mut R) -> usize {
     s.active_player
 }
 
+/// Sometimes one of the seats is a boss that the others fight together:
+/// how many play, and what each seat brings.
+fn table(w: &World, def: &GameDef, r: &mut R) -> (usize, Vec<Seat>) {
+    if def.rules.teams.is_some() || !r.chance(35) {
+        return (seats(def), vec![]);
+    }
+    let players = 2 + r.below(3);
+    let boss = r.below(players);
+    let mut id = 1000;
+    let mut some = |r: &mut R| -> Vec<Ability> {
+        (0..1 + r.below(2))
+            .filter_map(|_| {
+                id += 1;
+                valid(w.ability(r, id), AbilityHome::Boss)
+            })
+            .collect()
+    };
+    let mut phases = vec![];
+    for (i, percent) in [80, 50, 25].iter().enumerate().take(r.below(4)) {
+        let mut p = json!({"id": format!("p{i}"), "name": format!("Phase {i}"),
+            "at": {"kind": "percent", "percent": percent}, "draw": r.below(3), "abilities": some(r)});
+        if r.chance(50) {
+            p["summon"] = json!([{"cardId": r.pick(&w.cards), "count": 1 + r.below(2)}]);
+        }
+        phases.push(p);
+    }
+    let mut data = json!({"resource": r.pick(&w.resources), "amount": 5 + r.below(30),
+        "perPlayer": {"amount": r.below(10), "startCards": r.below(2), "cardsPerTurn": r.below(2)},
+        "abilities": some(r), "phases": phases});
+    if r.chance(60) {
+        data["turns"] = json!(*r.pick(&["together", "alternate"]));
+    }
+    let data: BossData = serde_json::from_value(data).unwrap();
+    cardforge_core::setup::boss::validate(&data).unwrap();
+    let mut list = vec![Seat::default(); players];
+    list[boss].opponent = Some(OpponentSnapshot {
+        id: "boss".into(),
+        name: "Boss".into(),
+        data: AiOpponentData {
+            boss: Some(data),
+            ..Default::default()
+        },
+    });
+    (players, list)
+}
+
+/// A board saved from the middle of a match starts one that holds together.
+fn check_saved_board(g: &Game, r: &mut R) -> Result<(), String> {
+    let Ok(data) = capture(g.def(), g.state()) else {
+        return Ok(());
+    };
+    let n = g.state().players.len();
+    let start = |data: ScenarioData| {
+        let setup = MatchSetup {
+            decks: vec![vec![]; n],
+            leaders: vec![],
+            secondary: vec![],
+            board: Some(Box::new(ScenarioSnapshot {
+                id: String::new(),
+                name: "Saved".into(),
+                data,
+            })),
+            ..g.record().setup.clone()
+        };
+        Game::new(g.def_arc(), setup).map_err(|e| format!("a saved board does not start: {e}"))
+    };
+    let mut again = start(data)?;
+    check_state(again.def(), again.state()).map_err(|e| format!("on a saved board: {e}"))?;
+    for _ in 0..12 {
+        if again.state().status != Status::Playing {
+            break;
+        }
+        let p = actor(again.state(), r);
+        let cmd = random_command(&again, p, r);
+        again
+            .apply(p, cmd.clone())
+            .map_err(|e| format!("on a saved board {cmd:?} was offered and refused: {e}"))?;
+        check_state(again.def(), again.state()).map_err(|e| format!("on a saved board: {e}"))?;
+    }
+    Ok(())
+}
+
 /// Players in the match: two, or as many as the teams have.
 fn seats(def: &GameDef) -> usize {
     def.rules.teams.as_ref().map_or(2, |t| t.seats.len())
@@ -1098,7 +1192,8 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     let mut r = R(seed.wrapping_mul(0x1000_0001));
     let def = Arc::new(w.game(&mut r));
     let decks = demo::decks();
-    let two: Vec<usize> = (0..seats(&def)).map(|_| r.below(decks.len())).collect();
+    let (players, sitting) = table(w, &def, &mut r);
+    let two: Vec<usize> = (0..players).map(|_| r.below(decks.len())).collect();
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
     let setup = MatchSetup {
         board: None,
@@ -1107,7 +1202,7 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,
         developer_mode: false,
-        seats: vec![],
+        seats: sitting,
         always_ask: r.chance(20),
         leaders: two.iter().map(|d| decks[*d].leader_id.clone()).collect(),
         secondary: if def.rules.deck.secondary.is_some() {
@@ -1117,6 +1212,8 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         },
     };
     let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
+    // With the bosses of this match in it.
+    let def = g.def_arc();
     let mut done = 0;
     for n in 0..max {
         if g.state().status != Status::Playing {
@@ -1147,6 +1244,9 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
             format!("command {n} {cmd:?}: {e}")
         };
         check_state(&def, g.state()).map_err(ctx)?;
+        if n % 20 == 10 && g.state().status == Status::Playing {
+            check_saved_board(&g, &mut r).map_err(|e| format!("command {n}: {e}"))?;
+        }
         if n % 6 == 0 && g.state().status == Status::Playing {
             for q in 0..g.state().players.len() {
                 check_hidden(&def, &g, q).map_err(ctx)?;
@@ -1306,7 +1406,8 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
     }
     let def = Arc::new(def);
     let decks = demo::decks();
-    let two: Vec<usize> = (0..seats(&def) as u64)
+    let (players, sitting) = table(w, &def, &mut r);
+    let two: Vec<usize> = (0..players as u64)
         .map(|p| (seed / 2 + p * (1 + seed / 20)) as usize % decks.len())
         .collect();
     let extra = |r: &mut R| -> Vec<String> { (0..6).map(|_| r.pick(&w.cards).clone()).collect() };
@@ -1317,7 +1418,7 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         decks: two.iter().map(|d| decks[*d].card_ids()).collect(),
         first_player: None,
         developer_mode: false,
-        seats: vec![],
+        seats: sitting,
         always_ask: false,
         leaders: two.iter().map(|d| decks[*d].leader_id.clone()).collect(),
         secondary: if def.rules.deck.secondary.is_some() {
@@ -1326,6 +1427,10 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
             vec![]
         },
     };
+    let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
+    // With the bosses of this match in it.
+    let def = g.def_arc();
+    let decks = g.record().setup.decks.clone();
     let ais: Vec<AiPlayer> = (0..two.len())
         .map(|p| {
             let level = if r.chance(70) {
@@ -1333,10 +1438,9 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
             } else {
                 AiLevel::Easy
             };
-            AiPlayer::new(&def, p, level, &setup.decks).hurried()
+            AiPlayer::new(&def, p, level, &decks).hurried()
         })
         .collect();
-    let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
     let (mut turn, mut in_turn) = (0, 0);
     for n in 0..max {
         let s = g.state();

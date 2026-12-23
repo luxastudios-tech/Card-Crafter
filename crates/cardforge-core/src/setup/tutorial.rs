@@ -153,6 +153,10 @@ pub enum TutorialMove {
     },
     /// Combat system: attack with what was picked, or done blocking.
     FightOn,
+    /// Teams that share a turn: let a teammate act.
+    HandOver {
+        player: usize,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

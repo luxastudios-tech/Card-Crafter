@@ -192,6 +192,7 @@ fn as_move(s: &MatchState, c: &Command) -> Option<TutorialMove> {
             amounts: amounts.clone(),
         },
         Command::FightOn => TutorialMove::FightOn,
+        Command::HandOver { player } => TutorialMove::HandOver { player: *player },
         _ => return None,
     })
 }
@@ -539,6 +540,10 @@ fn resolve(
                 )
             }),
         TutorialMove::FightOn => simple(Command::FightOn, "there is no attack to go on with"),
+        TutorialMove::HandOver { player: to } => simple(
+            Command::HandOver { player: *to },
+            "that teammate cannot act at this point",
+        ),
     }
 }
 
@@ -655,7 +660,8 @@ impl Run {
             Err(_)
                 if s.choice.is_some()
                     || s.priority.is_some()
-                    || super::fight::waits_for(s).is_some() =>
+                    || super::fight::waits_for(s).is_some()
+                    || super::secret::waits_for(s).is_some() =>
             {
                 Now::Aside
             }
@@ -1088,6 +1094,7 @@ fn wording(def: &GameDef, s: &MatchState, m: &TutorialMove) -> String {
                 format!("Choose {}.", picks.join(" and "))
             }
         }
+        TutorialMove::HandOver { player } => format!("Let Player {} act.", player + 1),
         TutorialMove::NextPhase => "Go to the next phase.".into(),
         TutorialMove::EndTurn => "End your turn.".into(),
         TutorialMove::Pass => "You could respond here. Press Pass to let it happen.".into(),
@@ -1121,7 +1128,7 @@ pub fn keep_recording(project: &Project, bench: &Bench) -> CoreResult<usize> {
     let def = bench.game().def_arc();
     let mut g = Game::new(def.clone(), record.setup.clone())
         .map_err(|e| refuse(format!("the match cannot be read: {e}")))?;
-    for c in &record.commands {
+    for c in without_taken_back(&record.commands) {
         let s = g.state();
         let action = as_move(s, &c.command).ok_or_else(|| {
             refuse(
@@ -1179,6 +1186,26 @@ pub fn keep_recording(project: &Project, bench: &Bench) -> CoreResult<usize> {
         },
     )?;
     Ok(count)
+}
+
+/// The moves of a recording, without cards that were placed face down and
+/// taken back again.
+fn without_taken_back(commands: &[RecordedCommand]) -> Vec<&RecordedCommand> {
+    let mut out: Vec<&RecordedCommand> = vec![];
+    for c in commands {
+        if let Command::TakeBack { instance: back } = &c.command {
+            let placed = out.iter().rposition(|x| {
+                x.player == c.player
+                    && matches!(&x.command, Command::PlayCard { instance, .. } if instance == back)
+            });
+            if let Some(i) = placed {
+                out.remove(i);
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn old_rest(ending: String, order: Option<u32>) -> TutorialData {
@@ -1269,7 +1296,11 @@ impl TutorialJob {
                         Some(c) => Command::Choose {
                             options: (0..c.min as usize).collect(),
                         },
-                        None if game.state().priority.is_some() => Command::Pass,
+                        None if game.state().priority.is_some()
+                            || super::secret::waits_for(game.state()).is_some() =>
+                        {
+                            Command::Pass
+                        }
                         None => Command::FightOn,
                     }
                 }

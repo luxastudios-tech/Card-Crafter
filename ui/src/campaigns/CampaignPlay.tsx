@@ -72,6 +72,9 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
   const main = fitting.filter((d) => !d.secondary);
   const chosen = main.some((d) => d.id === deck) ? deck : (main[0]?.id ?? "");
   const secondRule = rulesFor(snap.rules, format).deck.secondary;
+  // One picked at another battle may not fit this one.
+  const seconds = secondRule ? fitting.filter((d) => d.secondary) : [];
+  const chosenSecond = seconds.some((d) => d.id === second) ? second : "";
   const brings = does?.type === "battle" && !does.playerDeck && !campaign.ownDeck;
   const shop = does?.type === "shop" ? snap.rules.campaigns?.shops?.find((s) => s.id === does.shop) : undefined;
   // The campaign's deck rules stand where those of sealed decks do.
@@ -94,13 +97,12 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
       onView(r.view);
       if (r.got.length) setGot(r.got);
       if (s.type === "finish" || s.type === "choose") go(null);
-      if (s.type === "restart") setAsking(false);
       newsMayHaveCome();
     });
   const fight = () =>
     void run(async () => {
       if (brings) localStorage.setItem(LAST_DECK, chosen);
-      await driver.fight(at!, brings ? chosen || null : null, brings && second ? second : null);
+      await driver.fight(at!, brings ? chosen || null : null, brings && chosenSecond ? chosenSecond : null);
     });
 
   const deckChoice = brings && !(view.fighting === at) && (
@@ -119,15 +121,13 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
       {secondRule && (
         <label>
           {secondRule.label || "Secondary deck"}{" "}
-          <select value={second} disabled={busy} onChange={(e) => setSecond(e.target.value)}>
+          <select value={chosenSecond} disabled={busy} onChange={(e) => setSecond(e.target.value)}>
             <option value="">The one of your deck</option>
-            {fitting
-              .filter((d) => d.secondary)
-              .map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
+            {seconds.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
           </select>
         </label>
       )}
@@ -234,7 +234,10 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
           confirmLabel="Start over"
           danger
           onCancel={() => setAsking(false)}
-          onConfirm={() => step({ type: "restart" })}
+          onConfirm={() => {
+            setAsking(false);
+            step({ type: "restart" });
+          }}
         />
       )}
     </div>

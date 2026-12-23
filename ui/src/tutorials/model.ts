@@ -32,7 +32,8 @@ export type TutorialMove =
   | { type: "stayBack"; cardId: string }
   | { type: "block"; cardId: string; attacker?: string; none?: boolean }
   | { type: "splitDamage"; cardId: string; amounts: number[] }
-  | { type: "fightOn" };
+  | { type: "fightOn" }
+  | { type: "handOver"; player: number };
 
 export interface TutorialStep {
   text?: string;
@@ -123,12 +124,13 @@ export const MOVE_LABELS: Record<TutorialMove["type"], string> = {
   block: "Block with a card",
   splitDamage: "Split damage among blockers",
   fightOn: "Go on with the attack",
+  handOver: "Let a teammate act",
 };
 const FIGHT_MOVES: TutorialMove["type"][] = ["attack", "stayBack", "block", "splitDamage", "fightOn"];
 
-/** The kinds of moves this game has, and the one picked. Splitting damage can only be recorded. */
+/** The kinds of moves this game has, and the one picked. Splitting damage and letting a teammate act can only be recorded. */
 export const moveKinds = (snap: SetupSnapshot, now?: TutorialMove["type"]) =>
-  (Object.keys(MOVE_LABELS) as TutorialMove["type"][]).filter((t) => t === now || (t !== "splitDamage" && (t !== "buy" || !!snap.rules.markets?.length) && (!FIGHT_MOVES.includes(t) || !!snap.rules.combat?.system)));
+  (Object.keys(MOVE_LABELS) as TutorialMove["type"][]).filter((t) => t === now || (t !== "splitDamage" && t !== "handOver" && (t !== "buy" || !!snap.rules.markets?.length) && (!FIGHT_MOVES.includes(t) || !!snap.rules.combat?.system)));
 
 export const BUTTON_LABELS: Record<TutorialButton, string> = { nextPhase: "Next phase", endTurn: "End turn", pass: "Pass", draw: "Draw", fightOn: "Attack, or done blocking" };
 
@@ -154,6 +156,8 @@ export function moveOf(type: TutorialMove["type"], from: TutorialMove | undefine
       return { type, cardId };
     case "splitDamage":
       return from?.type === type ? from : { type, cardId, amounts: [] };
+    case "handOver":
+      return from?.type === type ? from : { type, player: 2 };
     case "activate":
       return withCard({ type, cardId, ability: "" }, cardId, cards, snap);
     default:

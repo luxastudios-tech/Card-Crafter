@@ -571,11 +571,7 @@ impl Solver<'_> {
         if !self.seen.insert(key) {
             return None;
         }
-        let player = match (&s.choice, &s.priority) {
-            (Some(c), _) => c.player,
-            (None, Some(p)) => p.player,
-            (None, None) => super::fight::waits_for(s).unwrap_or(s.active_player),
-        };
+        let player = super::bench::must_act(s);
         let mut next: Vec<(Command, MatchState)> = vec![];
         for command in self.moves(s, player) {
             self.tried += 1;

@@ -736,6 +736,7 @@ fn talker_bench(p: &Project, talk: serde_json::Value, seed: u64, name: &str) -> 
         },
     )
     .unwrap();
+    let players = setup::get_rules(p.db()).unwrap().players as usize;
     let deck = demo::decks()[0].card_ids();
     Bench::start(
         p,
@@ -745,7 +746,7 @@ fn talker_bench(p: &Project, talk: serde_json::Value, seed: u64, name: &str) -> 
             keep_decks: false,
             format: None,
             secondary: vec![],
-            decks: vec![deck.clone(), deck],
+            decks: vec![deck; players],
             seed: Some(seed),
             first_player: Some(0),
             developer: true,
@@ -1018,4 +1019,39 @@ fn simulated_quick_checks_of_the_demo_opponents() {
             assert_eq!(r.wins, 0, "the tutorial bot never wins");
         }
     }
+}
+
+#[test]
+fn an_opponent_in_a_team_does_not_talk_about_its_teammate_as_a_rival() {
+    let (_d, p) = demo_project();
+    let health = resource_id(&p, "Health");
+    let mut rules = setup::get_rules(p.db()).unwrap();
+    rules.players = 4;
+    rules.teams =
+        serde_json::from_value(json!({"seats": [0, 1, 0, 1], "shared": [health]})).unwrap();
+    setup::save_rules(&p, &rules).unwrap();
+    let talk = json!([
+        {"when": {"type": "statCrosses", "resourceId": health, "whose": "opponent", "value": 10, "below": true}, "lines": ["You're fading!"]},
+        {"when": {"type": "statCrosses", "resourceId": health, "whose": "me", "value": 10, "below": true}, "lines": ["We're in trouble."]}
+    ]);
+    let mut b = talker_bench(&p, talk, 9, "Chatty");
+    let mut drop = |player: usize| {
+        let have = b.game().state().players[player].resources[&health];
+        let v = b
+            .apply(
+                player,
+                Command::AdjustResource {
+                    player,
+                    resource: health.clone(),
+                    amount: 10 - have,
+                },
+                Viewer::Developer,
+            )
+            .unwrap();
+        assert!(v.error.is_none(), "{:?}", v.error);
+        v.ai_talk.last().unwrap().text.clone()
+    };
+    // Player 4's hit comes off the Health it shares with the opponent.
+    assert_eq!(drop(3), "We're in trouble.");
+    assert_eq!(drop(2), "You're fading!");
 }

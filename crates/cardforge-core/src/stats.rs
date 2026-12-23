@@ -70,7 +70,9 @@ pub fn facts(game: &Game) -> Option<MatchFacts> {
     for id in setup.decks.first().into_iter().flatten() {
         *f.deck.entry(id.clone()).or_default() += 1;
     }
-    if let Some(seat) = setup.seats.get(1) {
+    // In a team game the next seat may be a teammate's.
+    let other = (1..s.players.len()).find(|p| !game.def().allied(0, *p));
+    if let Some(seat) = other.and_then(|p| setup.seats.get(p)) {
         f.computer = seat.ai.is_some() || seat.opponent.is_some();
         f.opponent_id = seat.opponent.as_ref().map(|o| o.id.clone());
         f.opponent = match &seat.opponent {
@@ -92,7 +94,10 @@ pub fn facts(game: &Game) -> Option<MatchFacts> {
                 player: Some(p),
                 amount,
                 ..
-            } if *p != 0 && *amount > 0 && s.instances.get(src).is_some_and(|i| i.owner == 0) => {
+            } if !game.def().allied(0, *p)
+                && *amount > 0
+                && s.instances.get(src).is_some_and(|i| i.owner == 0) =>
+            {
                 f.damage = f.damage.saturating_add(*amount as u64)
             }
             _ => {}
