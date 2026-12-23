@@ -585,6 +585,9 @@ pub struct AiOpponentData {
     /// Lines it says at the table (off when empty).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub talk: Vec<TalkRule>,
+    /// It is a boss the players fight together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boss: Option<super::boss::BossData>,
 }
 
 impl Default for AiOpponentData {
@@ -612,6 +615,7 @@ impl Default for AiOpponentData {
             responses: Responses::default(),
             pacing: Pacing::default(),
             talk: vec![],
+            boss: None,
         }
     }
 }
@@ -685,15 +689,20 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
         range(m.rate, 0.0, 1.0, "the mistake rate")?;
         range(m.size, 0.0, 1.0, "the mistake size")?;
     }
-    let st = &d.style;
-    range(st.aggression, 0.0, 2.0, "aggression")?;
-    range(st.caution, 0.0, 1.0, "caution")?;
-    range(st.card_hoarding, 0.0, 2.0, "card hoarding")?;
-    range(st.life_value, 0.0, 2.0, "life value")?;
-    range(st.board_value, 0.0, 2.0, "board value")?;
-    range(st.pressure, 0.0, 1.0, "pressure")?;
-    range(st.risk, -1.0, 1.0, "risk appetite")?;
-    range(st.focus, 0.0, 1.0, "focus")?;
+    let phases = d.boss.iter().flat_map(|b| &b.phases).map(|p| &p.style);
+    for st in std::iter::once(&d.style).chain(phases) {
+        range(st.aggression, 0.0, 2.0, "aggression")?;
+        range(st.caution, 0.0, 1.0, "caution")?;
+        range(st.card_hoarding, 0.0, 2.0, "card hoarding")?;
+        range(st.life_value, 0.0, 2.0, "life value")?;
+        range(st.board_value, 0.0, 2.0, "board value")?;
+        range(st.pressure, 0.0, 1.0, "pressure")?;
+        range(st.risk, -1.0, 1.0, "risk appetite")?;
+        range(st.focus, 0.0, 1.0, "focus")?;
+    }
+    if let Some(b) = &d.boss {
+        super::boss::validate(b)?;
+    }
     let th = &d.thinking;
     range(th.look_ahead.map(f64::from), 1.0, 5.0, "look-ahead")?;
     range(th.moves_compared.map(f64::from), 1.0, 8.0, "moves compared")?;

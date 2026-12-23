@@ -6,6 +6,7 @@ import { api, errorMessage } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { missingCards, newScenario, uniqueName, whenText, type Scenario } from "../scenarios/model";
+import { STATE_TEXT, hasPuzzles, puzzleApi, type PuzzleStatus } from "../puzzles/model";
 import { useApp } from "../state/AppContext";
 
 function NewScenarioDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (name: string) => Promise<void> }) {
@@ -39,11 +40,21 @@ function NewScenarioDialog({ onClose, onCreate }: { onClose: () => void; onCreat
   );
 }
 
+function PuzzleBadge({ status }: { status: PuzzleStatus | undefined }) {
+  return (
+    <>
+      <span className="badge">Puzzle</span>
+      {status && <span className={`badge ${status.state === "solvable" ? "good" : "warning"}`}>{STATE_TEXT[status.state]}</span>}
+    </>
+  );
+}
+
 export function Scenarios() {
   const { project } = useApp();
   const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Map<string, Card>>(new Map());
+  const [puzzles, setPuzzles] = useState<PuzzleStatus[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -54,6 +65,7 @@ export function Scenarios() {
       const [s, c] = await Promise.all([api.getSetup(), api.listCards({})]);
       setCards(new Map(c.map((x) => [x.id, x])));
       setSnap(s);
+      setPuzzles(hasPuzzles(s) ? await puzzleApi.statuses() : []);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -105,7 +117,7 @@ export function Scenarios() {
     <>
       <PageHeader
         title="Scenarios"
-        subtitle="Boards you set up by hand, to start test matches from. Try a card on the exact board you care about without playing up to it first."
+        subtitle="Boards you set up by hand, to start test matches from. Try a card on the exact board you care about without playing up to it first, or make it a puzzle or a tutorial for your players."
         actions={
           <button className="primary" disabled={readOnly || !snap.rulesConfigured} onClick={() => setCreating(true)}>
             New scenario
@@ -130,7 +142,11 @@ export function Scenarios() {
           return (
             <li key={s.id} className="panel opponent-row" aria-label={s.name}>
               <div className="grow stack tight">
-                <strong>{s.name}</strong>
+                <span className="row wrap">
+                  <strong>{s.name}</strong>
+                  {s.data.tutorial && <span className="badge">Tutorial</span>}
+                  {s.data.puzzle && <PuzzleBadge status={puzzles.find((p) => p.id === s.id)} />}
+                </span>
                 <small className="muted">
                   {whenText(s.data, snap)} · {placed} {placed === 1 ? "card" : "cards"} placed
                   {s.data.description ? ` · ${s.data.description}` : ""}

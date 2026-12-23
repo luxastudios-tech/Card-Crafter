@@ -158,7 +158,7 @@ export function Avatar({ profile, host, size = "100%" }: { profile: PlayerProfil
 }
 
 function MenuButtons({ items, host, style, direction = "vertical", gap = 2, front }: { items: MenuItem[]; host: FrontHost; style?: ButtonStyle; direction?: "vertical" | "horizontal"; gap?: number; front: FrontEnd }) {
-  const shown = items.filter((i) => actionAvailable(i.action, host.snap.rules));
+  const shown = items.filter((i) => actionAvailable(i.action, host.snap));
   return (
     <nav className={`front-menu ${direction}`} style={{ gap: `${gap}cqh` }} aria-label="Menu">
       {shown.map((i, n) => (
@@ -202,7 +202,7 @@ function BlockView({ block: b, host, front }: { block: Block; host: FrontHost; f
         />
       );
     case "button":
-      if (!actionAvailable(b.action, host.snap.rules)) return null;
+      if (!actionAvailable(b.action, host.snap)) return null;
       return (
         <div className="front-block" style={style}>
           <FrontButton label={b.label} style={b.style} onClick={() => host.run(b.action)} />

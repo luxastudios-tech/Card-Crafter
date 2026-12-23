@@ -1,0 +1,1450 @@
+{
+ "id": "race",
+ "name": "Deck-building race",
+ "summary": "Everyone starts with the same ten cards and buys better ones from a shared market. The first to 15 Points wins.",
+ "howToPlay": [
+  "Be the first with 15 Points. After 30 turns each, the player with the most Points wins.",
+  "Play Treasure cards for Coins and Crew cards for what they do. Playing cards costs nothing.",
+  "Spend Coins on cards in the market. A card you buy goes to your discard pile, so you draw it later. Islands give Points at once, but they are dead weight in your deck.",
+  "At the end of your turn you discard everything and draw five new cards. When your deck runs out, your discard pile is shuffled into it."
+ ],
+ "changeFirst": "Change what is in the market first (Game setup, Markets), then the prices and the number of Points to win.",
+ "items": [
+  {
+   "id": "@starter",
+   "kind": "rarity",
+   "name": "Starting card",
+   "data": {
+    "color": "#8a8f98"
+   }
+  },
+  {
+   "id": "@market",
+   "kind": "rarity",
+   "name": "Market card",
+   "data": {
+    "color": "#0f766e"
+   }
+  },
+  {
+   "id": "@coins",
+   "kind": "resource",
+   "name": "Coins",
+   "data": {
+    "description": "Buys cards from the market. What you don't spend is gone at the end of your turn.",
+    "color": "#d4a017",
+    "startingValue": 0,
+    "minValue": 0,
+    "maxValue": null,
+    "generation": {
+     "perTurn": 0,
+     "phase": "",
+     "resetEachTurn": false
+    }
+   }
+  },
+  {
+   "id": "@points",
+   "kind": "resource",
+   "name": "Points",
+   "data": {
+    "description": "The first player with 15 wins.",
+    "color": "#7c3aed",
+    "startingValue": 0,
+    "minValue": 0,
+    "maxValue": null,
+    "generation": {
+     "perTurn": 0,
+     "phase": "",
+     "resetEachTurn": false
+    }
+   }
+  },
+  {
+   "id": "@frame",
+   "kind": "template",
+   "name": "Card frame",
+   "data": {
+    "description": "A frame in the color of the card type. The number at the top is what it costs in the market.",
+    "width": 750,
+    "height": 1050,
+    "cornerRadius": 36,
+    "background": {
+     "type": "fixed",
+     "color": "#ffffff"
+    },
+    "components": [
+     {
+      "id": "frame",
+      "name": "Frame",
+      "kind": "shape",
+      "x": 0,
+      "y": 0,
+      "w": 750,
+      "h": 1050,
+      "fill": {
+       "type": "cardType",
+       "fallback": "#8a8f98"
+      },
+      "radius": 36
+     },
+     {
+      "id": "panel",
+      "name": "Inner panel",
+      "kind": "shape",
+      "x": 24,
+      "y": 24,
+      "w": 702,
+      "h": 1002,
+      "fill": {
+       "type": "fixed",
+       "color": "#fbfaf7"
+      },
+      "radius": 24
+     },
+     {
+      "id": "name_bar",
+      "name": "Name bar",
+      "kind": "shape",
+      "x": 40,
+      "y": 40,
+      "w": 670,
+      "h": 84,
+      "fill": {
+       "type": "cardType",
+       "fallback": "#8a8f98"
+      },
+      "radius": 16,
+      "opacity": 0.92
+     },
+     {
+      "id": "name",
+      "name": "Name",
+      "kind": "text",
+      "x": 60,
+      "y": 40,
+      "w": 400,
+      "h": 84,
+      "field": "name",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 44,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 24,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "cost",
+      "name": "Price",
+      "kind": "text",
+      "x": 470,
+      "y": 48,
+      "w": 228,
+      "h": 68,
+      "field": "price",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 40,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "end",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 14,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "art",
+      "name": "Artwork",
+      "kind": "image",
+      "x": 40,
+      "y": 136,
+      "w": 670,
+      "h": 470,
+      "imageField": "art",
+      "fill": {
+       "type": "fixed",
+       "color": "#e9e6df"
+      },
+      "stroke": {
+       "type": "cardType",
+       "fallback": "#8a8f98"
+      },
+      "strokeWidth": 4,
+      "radius": 12
+     },
+     {
+      "id": "type_line",
+      "name": "Type line",
+      "kind": "text",
+      "x": 40,
+      "y": 618,
+      "w": 670,
+      "h": 56,
+      "text": "{type}[ - {subtypes}][  ·  {points} Points]",
+      "fill": {
+       "type": "fixed",
+       "color": "#eeeae2"
+      },
+      "radius": 12,
+      "padding": 18,
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 28,
+       "weight": 600,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#3a3a3c"
+       },
+       "autoShrink": true,
+       "minSize": 18,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "rules",
+      "name": "Rules text",
+      "kind": "text",
+      "x": 56,
+      "y": 690,
+      "w": 638,
+      "h": 300,
+      "field": "text",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 32,
+       "weight": 400,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "start",
+       "color": {
+        "type": "fixed",
+        "color": "#1d1d1f"
+       },
+       "autoShrink": true,
+       "minSize": 16,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "rarity",
+      "name": "Rarity gem",
+      "kind": "shape",
+      "x": 357,
+      "y": 968,
+      "w": 36,
+      "h": 36,
+      "shape": "ellipse",
+      "fill": {
+       "type": "rarity",
+       "fallback": "#9a9a9a"
+      },
+      "stroke": {
+       "type": "fixed",
+       "color": "#ffffff"
+      },
+      "strokeWidth": 3,
+      "showWhen": [
+       {
+        "field": "rarity",
+        "op": "notEmpty"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@treasure",
+   "kind": "cardType",
+   "name": "Treasure",
+   "data": {
+    "description": "Gives Coins when you play it.",
+    "color": "#d4a017",
+    "fields": [
+     {
+      "id": "subtypes",
+      "label": "Subtypes",
+      "kind": "tags",
+      "required": false
+     },
+     {
+      "id": "art",
+      "label": "Artwork",
+      "kind": "image",
+      "required": false
+     },
+     {
+      "id": "price",
+      "label": "Price",
+      "kind": "number",
+      "required": true,
+      "min": 0,
+      "max": 99,
+      "help": "What it costs in the market."
+     },
+     {
+      "id": "points",
+      "label": "Points",
+      "kind": "number",
+      "required": false,
+      "min": 0,
+      "max": 99,
+      "help": "Shown on the card. The ability gives them."
+     },
+     {
+      "id": "rarity",
+      "label": "Rarity",
+      "kind": "rarity",
+      "required": true,
+      "default": "@market"
+     },
+     {
+      "id": "text",
+      "label": "Rules text",
+      "kind": "longText",
+      "required": false
+     },
+     {
+      "id": "abilities",
+      "label": "Abilities",
+      "kind": "abilities",
+      "required": false
+     }
+    ],
+    "requirementIds": [],
+    "restrictions": {
+     "maxCopiesPerDeck": null,
+     "playZones": [
+      "table"
+     ]
+    },
+    "templateId": "@frame"
+   }
+  },
+  {
+   "id": "@crew",
+   "kind": "cardType",
+   "name": "Crew",
+   "data": {
+    "description": "Does something when you play it.",
+    "color": "#0ea5a4",
+    "fields": [
+     {
+      "id": "subtypes",
+      "label": "Subtypes",
+      "kind": "tags",
+      "required": false
+     },
+     {
+      "id": "art",
+      "label": "Artwork",
+      "kind": "image",
+      "required": false
+     },
+     {
+      "id": "price",
+      "label": "Price",
+      "kind": "number",
+      "required": true,
+      "min": 0,
+      "max": 99,
+      "help": "What it costs in the market."
+     },
+     {
+      "id": "rarity",
+      "label": "Rarity",
+      "kind": "rarity",
+      "required": true,
+      "default": "@market"
+     },
+     {
+      "id": "text",
+      "label": "Rules text",
+      "kind": "longText",
+      "required": false
+     },
+     {
+      "id": "abilities",
+      "label": "Abilities",
+      "kind": "abilities",
+      "required": false
+     }
+    ],
+    "requirementIds": [],
+    "restrictions": {
+     "maxCopiesPerDeck": null,
+     "playZones": [
+      "table"
+     ]
+    },
+    "templateId": "@frame"
+   }
+  },
+  {
+   "id": "@land",
+   "kind": "cardType",
+   "name": "Island",
+   "data": {
+    "description": "Gives Points when you buy it. After that it only takes up room in your deck.",
+    "color": "#4d8b31",
+    "fields": [
+     {
+      "id": "subtypes",
+      "label": "Subtypes",
+      "kind": "tags",
+      "required": false
+     },
+     {
+      "id": "art",
+      "label": "Artwork",
+      "kind": "image",
+      "required": false
+     },
+     {
+      "id": "price",
+      "label": "Price",
+      "kind": "number",
+      "required": true,
+      "min": 0,
+      "max": 99,
+      "help": "What it costs in the market."
+     },
+     {
+      "id": "points",
+      "label": "Points",
+      "kind": "number",
+      "required": false,
+      "min": 0,
+      "max": 99,
+      "help": "Shown on the card. The ability gives them."
+     },
+     {
+      "id": "rarity",
+      "label": "Rarity",
+      "kind": "rarity",
+      "required": true,
+      "default": "@market"
+     },
+     {
+      "id": "text",
+      "label": "Rules text",
+      "kind": "longText",
+      "required": false
+     },
+     {
+      "id": "abilities",
+      "label": "Abilities",
+      "kind": "abilities",
+      "required": false
+     }
+    ],
+    "requirementIds": [],
+    "restrictions": {
+     "maxCopiesPerDeck": null,
+     "playZones": []
+    },
+    "templateId": "@frame"
+   }
+  },
+  {
+   "id": "@merchant",
+   "kind": "aiOpponent",
+   "name": "The Merchant",
+   "data": {
+    "description": "Buys well and races for Points.",
+    "base": "normal",
+    "win": "playToWin",
+    "avoidLosing": true,
+    "winWeight": 1.0,
+    "talk": [
+     {
+      "when": {
+       "type": "matchStarts"
+      },
+      "lines": [
+       "Everything has a price."
+      ]
+     },
+     {
+      "when": {
+       "type": "wins"
+      },
+      "lines": [
+       "Good business."
+      ]
+     },
+     {
+      "when": {
+       "type": "loses"
+      },
+      "lines": [
+       "You drive a hard bargain."
+      ]
+     }
+    ],
+    "suggestedDeckId": "@crewB"
+   }
+  },
+  {
+   "id": "@cousin",
+   "kind": "aiOpponent",
+   "name": "Cousin Benny",
+   "data": {
+    "description": "Buys whatever looks shiny. Good for a first game.",
+    "base": "easy",
+    "win": "playToWin",
+    "avoidLosing": true,
+    "winWeight": 1.0,
+    "talk": [
+     {
+      "when": {
+       "type": "matchStarts"
+      },
+      "lines": [
+       "Ooh, a shop!"
+      ]
+     },
+     {
+      "when": {
+       "type": "loses"
+      },
+      "lines": [
+       "I still like my cards."
+      ]
+     }
+    ],
+    "suggestedDeckId": "@crewB"
+   }
+  }
+ ],
+ "rules": {
+  "players": 2,
+  "zones": [
+   {
+    "id": "deck",
+    "name": "Deck",
+    "role": "deck",
+    "visibility": "hidden",
+    "ordered": true,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "hand",
+    "name": "Hand",
+    "role": "hand",
+    "visibility": "owner",
+    "ordered": false,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "table",
+    "name": "Played this turn",
+    "role": "play",
+    "visibility": "public",
+    "ordered": false,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "discard",
+    "name": "Discard pile",
+    "role": "discard",
+    "visibility": "public",
+    "ordered": true,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "row",
+    "name": "Market",
+    "role": "other",
+    "visibility": "public",
+    "ordered": false,
+    "shared": true,
+    "maxCards": null
+   },
+   {
+    "id": "stock",
+    "name": "Market deck",
+    "role": "other",
+    "visibility": "hidden",
+    "ordered": true,
+    "shared": true,
+    "maxCards": null
+   }
+  ],
+  "phases": [
+   {
+    "id": "main",
+    "name": "Main",
+    "description": "Play cards from your hand and buy from the market."
+   }
+  ],
+  "setup": {
+   "startingHand": 5,
+   "firstPlayer": "random",
+   "firstTurnDraw": false
+  },
+  "turn": {
+   "drawPerTurn": 0,
+   "maxHandSize": null
+  },
+  "winConditions": [
+   {
+    "type": "resourceAtOrAbove",
+    "resourceId": "@points",
+    "value": 15
+   },
+   {
+    "type": "turnLimit",
+    "turns": 60,
+    "resourceId": "@points"
+   }
+  ],
+  "deck": {
+   "minSize": 10,
+   "maxSize": 10,
+   "maxCopies": null,
+   "maxCopiesByRarity": {
+    "@market": 0
+   }
+  },
+  "table": {
+   "centerPopups": true
+  },
+  "states": [
+   {
+    "id": "cleanup",
+    "name": "End of turn",
+    "description": "At the end of your turn, your hand and the cards you played go to your discard pile, unspent Coins are lost and you draw 5 new cards. When your deck runs out, your discard pile is shuffled into it.",
+    "color": "#0f766e",
+    "values": [
+     {
+      "id": "hand",
+      "name": "New hand of 5"
+     }
+    ],
+    "abilities": [
+     {
+      "id": "newHand",
+      "name": "New hand",
+      "trigger": {
+       "event": "turnEnds",
+       "whose": "any"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.mill",
+        "params": {
+         "from": "table",
+         "to": "discard",
+         "count": 100
+        },
+        "target": "controller"
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.mill",
+        "params": {
+         "from": "hand",
+         "to": "discard",
+         "count": 100
+        },
+        "target": "controller"
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "mode": "set",
+         "amount": 0
+        },
+        "target": "controller"
+       },
+       {
+        "do": "if",
+        "condition": {
+         "type": "cardCount",
+         "zone": "deck",
+         "owner": "self",
+         "cardTypeId": null,
+         "elementId": null,
+         "comparison": "atMost",
+         "count": 4
+        },
+        "then": [
+         {
+          "do": "effect",
+          "effect": "cardforge.mill",
+          "params": {
+           "from": "discard",
+           "to": "deck",
+           "count": 100
+          },
+          "target": "controller"
+         },
+         {
+          "do": "effect",
+          "effect": "cardforge.shuffle",
+          "params": {
+           "zone": "deck"
+          },
+          "target": "controller"
+         }
+        ]
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 5
+        },
+        "target": "controller"
+       }
+      ],
+      "text": "At the end of your turn, discard your hand and the cards you played, then draw 5 cards."
+     }
+    ]
+   }
+  ],
+  "markets": [
+   {
+    "id": "harbor",
+    "name": "Market",
+    "row": "row",
+    "deck": "stock",
+    "size": 5,
+    "refill": "atOnce",
+    "resource": "@coins",
+    "price": {
+     "kind": "field",
+     "field": "price"
+    },
+    "cards": [
+     {
+      "cardId": "@silver",
+      "count": 6
+     },
+     {
+      "cardId": "@gold",
+      "count": 4
+     },
+     {
+      "cardId": "@pearl",
+      "count": 3
+     },
+     {
+      "cardId": "@trader",
+      "count": 5
+     },
+     {
+      "cardId": "@navigator",
+      "count": 4
+     },
+     {
+      "cardId": "@smuggler",
+      "count": 3
+     },
+     {
+      "cardId": "@captain",
+      "count": 3
+     },
+     {
+      "cardId": "@storyteller",
+      "count": 3
+     },
+     {
+      "cardId": "@islet",
+      "count": 6
+     },
+     {
+      "cardId": "@bay",
+      "count": 5
+     },
+     {
+      "cardId": "@harbor",
+      "count": 4
+     }
+    ]
+   }
+  ],
+  "rulebook": {
+   "intro": "Be the first with 15 Points. After 30 turns each, the player with the most Points wins.\n\nPlay Treasure cards for Coins and Crew cards for what they do. Playing cards costs nothing.\n\nSpend Coins on cards in the market. A card you buy goes to your discard pile, so you draw it later. Islands give Points at once, but they are dead weight in your deck.\n\nAt the end of your turn you discard everything and draw five new cards. When your deck runs out, your discard pile is shuffled into it."
+  }
+ },
+ "cards": [
+  {
+   "id": "@copper",
+   "cardTypeId": "@treasure",
+   "name": "Copper Coin",
+   "values": {
+    "price": 0,
+    "rarity": "@starter",
+    "text": "+1 Coin",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Copper Coin",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 1
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@sailor",
+   "cardTypeId": "@crew",
+   "name": "Deckhand",
+   "values": {
+    "price": 0,
+    "rarity": "@starter",
+    "text": "Draw a card.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Deckhand",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "if",
+        "condition": {
+         "type": "cardCount",
+         "zone": "deck",
+         "owner": "self",
+         "cardTypeId": null,
+         "elementId": null,
+         "comparison": "atMost",
+         "count": 0
+        },
+        "then": [
+         {
+          "do": "effect",
+          "effect": "cardforge.mill",
+          "params": {
+           "from": "discard",
+           "to": "deck",
+           "count": 100
+          },
+          "target": "controller"
+         },
+         {
+          "do": "effect",
+          "effect": "cardforge.shuffle",
+          "params": {
+           "zone": "deck"
+          },
+          "target": "controller"
+         }
+        ]
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 1
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@silver",
+   "cardTypeId": "@treasure",
+   "name": "Silver Bar",
+   "values": {
+    "price": 3,
+    "rarity": "@market",
+    "text": "+2 Coins",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Silver Bar",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 2
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@gold",
+   "cardTypeId": "@treasure",
+   "name": "Gold Chest",
+   "values": {
+    "price": 6,
+    "rarity": "@market",
+    "text": "+3 Coins",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Gold Chest",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 3
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@pearl",
+   "cardTypeId": "@treasure",
+   "name": "Black Pearl",
+   "values": {
+    "price": 5,
+    "rarity": "@market",
+    "text": "+2 Coins. Worth 1 Point when you buy it.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Black Pearl",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 2
+        },
+        "target": "controller"
+       }
+      ]
+     },
+     {
+      "id": "score",
+      "name": "Points",
+      "trigger": {
+       "event": "bought",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@points",
+         "amount": 1
+        },
+        "target": "triggerPlayer"
+       }
+      ]
+     }
+    ],
+    "points": 1
+   }
+  },
+  {
+   "id": "@trader",
+   "cardTypeId": "@crew",
+   "name": "Spice Trader",
+   "values": {
+    "price": 3,
+    "rarity": "@market",
+    "text": "+1 Coin. Draw a card.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Spice Trader",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 1
+        },
+        "target": "controller"
+       },
+       {
+        "do": "if",
+        "condition": {
+         "type": "cardCount",
+         "zone": "deck",
+         "owner": "self",
+         "cardTypeId": null,
+         "elementId": null,
+         "comparison": "atMost",
+         "count": 0
+        },
+        "then": [
+         {
+          "do": "effect",
+          "effect": "cardforge.mill",
+          "params": {
+           "from": "discard",
+           "to": "deck",
+           "count": 100
+          },
+          "target": "controller"
+         },
+         {
+          "do": "effect",
+          "effect": "cardforge.shuffle",
+          "params": {
+           "zone": "deck"
+          },
+          "target": "controller"
+         }
+        ]
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 1
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@navigator",
+   "cardTypeId": "@crew",
+   "name": "Navigator",
+   "values": {
+    "price": 4,
+    "rarity": "@market",
+    "text": "Draw 2 cards.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Navigator",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "if",
+        "condition": {
+         "type": "cardCount",
+         "zone": "deck",
+         "owner": "self",
+         "cardTypeId": null,
+         "elementId": null,
+         "comparison": "atMost",
+         "count": 1
+        },
+        "then": [
+         {
+          "do": "effect",
+          "effect": "cardforge.mill",
+          "params": {
+           "from": "discard",
+           "to": "deck",
+           "count": 100
+          },
+          "target": "controller"
+         },
+         {
+          "do": "effect",
+          "effect": "cardforge.shuffle",
+          "params": {
+           "zone": "deck"
+          },
+          "target": "controller"
+         }
+        ]
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 2
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@captain",
+   "cardTypeId": "@crew",
+   "name": "Captain",
+   "values": {
+    "price": 5,
+    "rarity": "@market",
+    "text": "+1 Coin. Draw 2 cards.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Captain",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 1
+        },
+        "target": "controller"
+       },
+       {
+        "do": "if",
+        "condition": {
+         "type": "cardCount",
+         "zone": "deck",
+         "owner": "self",
+         "cardTypeId": null,
+         "elementId": null,
+         "comparison": "atMost",
+         "count": 1
+        },
+        "then": [
+         {
+          "do": "effect",
+          "effect": "cardforge.mill",
+          "params": {
+           "from": "discard",
+           "to": "deck",
+           "count": 100
+          },
+          "target": "controller"
+         },
+         {
+          "do": "effect",
+          "effect": "cardforge.shuffle",
+          "params": {
+           "zone": "deck"
+          },
+          "target": "controller"
+         }
+        ]
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 2
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@storyteller",
+   "cardTypeId": "@crew",
+   "name": "Storyteller",
+   "values": {
+    "price": 4,
+    "rarity": "@market",
+    "text": "+1 Point.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Storyteller",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@points",
+         "amount": 1
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@islet",
+   "cardTypeId": "@land",
+   "name": "Small Island",
+   "values": {
+    "price": 2,
+    "rarity": "@market",
+    "text": "Worth 1 Point when you buy it.",
+    "abilities": [
+     {
+      "id": "score",
+      "name": "Points",
+      "trigger": {
+       "event": "bought",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@points",
+         "amount": 1
+        },
+        "target": "triggerPlayer"
+       }
+      ]
+     }
+    ],
+    "points": 1
+   }
+  },
+  {
+   "id": "@bay",
+   "cardTypeId": "@land",
+   "name": "Hidden Bay",
+   "values": {
+    "price": 5,
+    "rarity": "@market",
+    "text": "Worth 3 Points when you buy it.",
+    "abilities": [
+     {
+      "id": "score",
+      "name": "Points",
+      "trigger": {
+       "event": "bought",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@points",
+         "amount": 3
+        },
+        "target": "triggerPlayer"
+       }
+      ]
+     }
+    ],
+    "points": 3
+   }
+  },
+  {
+   "id": "@harbor",
+   "cardTypeId": "@land",
+   "name": "Great Harbor",
+   "values": {
+    "price": 8,
+    "rarity": "@market",
+    "text": "Worth 6 Points when you buy it.",
+    "abilities": [
+     {
+      "id": "score",
+      "name": "Points",
+      "trigger": {
+       "event": "bought",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@points",
+         "amount": 6
+        },
+        "target": "triggerPlayer"
+       }
+      ]
+     }
+    ],
+    "points": 6
+   }
+  },
+  {
+   "id": "@smuggler",
+   "cardTypeId": "@crew",
+   "name": "Smuggler",
+   "values": {
+    "price": 3,
+    "rarity": "@market",
+    "text": "+1 Coin. The other player discards a card.",
+    "abilities": [
+     {
+      "id": "play",
+      "name": "Smuggler",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "foe",
+        "kind": "player",
+        "player": "opponent"
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@coins",
+         "amount": 1
+        },
+        "target": "controller"
+       },
+       {
+        "do": "effect",
+        "effect": "cardforge.discard",
+        "params": {
+         "count": 1
+        },
+        "target": "foe"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "decks": [
+  {
+   "id": "@crewA",
+   "name": "Starting deck",
+   "description": "What every player begins with.",
+   "cards": [
+    {
+     "cardId": "@copper",
+     "count": 7
+    },
+    {
+     "cardId": "@sailor",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "id": "@crewB",
+   "name": "Starting deck (computer)",
+   "description": "The same ten cards, for the computer.",
+   "cards": [
+    {
+     "cardId": "@copper",
+     "count": 7
+    },
+    {
+     "cardId": "@sailor",
+     "count": 3
+    }
+   ]
+  }
+ ]
+}

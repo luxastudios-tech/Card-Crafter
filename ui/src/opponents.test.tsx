@@ -29,7 +29,10 @@ const mockApi = vi.hoisted(() => ({
   savedTableMatch: vi.fn(),
   startTableMatch: vi.fn(),
   logFrontendError: vi.fn(),
+  listProjects: vi.fn(),
 }));
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", async (orig) => ({ ...(await orig<object>()), invoke }));
 vi.mock("./api/client", async (orig) => {
   const actual = await orig<typeof import("./api/client")>();
   return { ...actual, api: mockApi };
@@ -52,6 +55,7 @@ const preview = (patch: Partial<OpponentPreview> = {}): OpponentPreview => ({
 let snap: SetupSnapshot;
 beforeEach(() => {
   Object.values(mockApi).forEach((f) => f.mockReset());
+  invoke.mockReset();
   localStorage.clear();
   snap = demoSnapshot();
   mockApi.getAppInfo.mockResolvedValue(info);
@@ -95,6 +99,57 @@ describe("AI Opponents list", () => {
     expect(within(list).getByText("Normal")).toBeInTheDocument();
     expect(within(list).getByText("Fire Devotee")).toBeInTheDocument();
     expect(within(list).getByText("Tutorial Bot")).toBeInTheDocument();
+  });
+
+  it("starts a new opponent from a ready-made style or one of the game's own", async () => {
+    const user = userEvent.setup();
+    go("#/opponents");
+    await screen.findByLabelText("Computer opponents");
+    await user.click(screen.getByRole("button", { name: "New opponent" }));
+    await user.selectOptions(screen.getByLabelText("Start from"), "Rusher");
+    expect(screen.getByLabelText("Name")).toHaveValue("Rusher");
+    await user.selectOptions(screen.getByLabelText("Start from"), "Fire Devotee");
+    expect(screen.getByLabelText("Name")).toHaveValue("Fire Devotee (copy)");
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Ash");
+    await user.selectOptions(screen.getByLabelText("Start from"), "Rusher");
+    expect(screen.getByLabelText("Name")).toHaveValue("Ash");
+    await user.click(screen.getByRole("button", { name: "Create and open" }));
+    await waitFor(() => expect(mockApi.saveSetupItem).toHaveBeenCalled());
+    const [, item] = mockApi.saveSetupItem.mock.lastCall!;
+    expect(item).toMatchObject({ id: null, name: "Ash", data: { base: "normal", win: "playToWin", style: { aggression: 1.8 } } });
+  });
+
+  it("saves what is in the editor as a new opponent and opens that one", async () => {
+    const user = userEvent.setup();
+    const devotee = snap.aiOpponents.find((o) => o.name === "Fire Devotee")!;
+    go(`#/opponents/${devotee.id}`);
+    await user.click(await screen.findByRole("button", { name: "Save as new" }));
+    expect(await screen.findByText(/You are editing the new one now/)).toBeInTheDocument();
+    expect(mockApi.saveSetupItem.mock.lastCall![1]).toMatchObject({ id: null, name: "Fire Devotee (copy)" });
+    expect(window.location.hash).toBe("#/opponents/new-opponent");
+    expect(await screen.findByDisplayValue("Fire Devotee (copy)")).toBeInTheDocument();
+  });
+
+  it("copies opponents from another project and says what was left out", async () => {
+    const user = userEvent.setup();
+    mockApi.listProjects.mockResolvedValue([
+      { path: "C:/Projects/Alpha", summary: projectView.summary, error: null },
+      { path: "C:/Projects/Beta", summary: { ...projectView.summary, id: "p2", name: "Beta" }, error: null },
+    ]);
+    invoke.mockImplementation(async (cmd: string) =>
+      cmd === "other_project_opponents" ? [{ id: "x", name: "Healer", description: "Heals." }, { id: "y", name: "Miser", description: "" }] : [{ id: "n", name: "Healer", leftOut: ['Goals: this game has no "Rage"'] }],
+    );
+    go("#/opponents");
+    await user.click(await screen.findByRole("button", { name: "Copy from another project" }));
+    const project = screen.getByLabelText("Project");
+    await waitFor(() => expect(within(project).getByText("Beta")).toBeInTheDocument());
+    expect(within(project).queryByText("Alpha")).not.toBeInTheDocument();
+    await user.selectOptions(project, "Beta");
+    await user.click(await screen.findByRole("checkbox", { name: "Miser" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Copy" }));
+    expect(await screen.findByText('Goals: this game has no "Rage"')).toBeInTheDocument();
+    expect(invoke).toHaveBeenCalledWith("copy_opponents", { path: "C:/Projects/Beta", ids: ["x"] });
   });
 
   it("makes a new opponent from a built-in level and opens it", async () => {

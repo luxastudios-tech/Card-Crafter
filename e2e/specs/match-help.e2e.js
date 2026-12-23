@@ -164,7 +164,7 @@ describe("Homebrew match help", () => {
     const replays = await $('ul[aria-label="Saved replays"]');
     await replays.waitForDisplayed();
     assert.match(await replays.getText(), /1 note/);
-    await press(await replays.$("button=Watch"));
+    await press(await replays.$('button[aria-label$="on the bench"]'));
     await (await $('section[aria-label="Playtest notes"]')).waitForDisplayed();
     assert.match(await (await $('section[aria-label="Playtest notes"]')).getText(), /The Golem blocks too much/);
   });

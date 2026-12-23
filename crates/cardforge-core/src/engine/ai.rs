@@ -24,6 +24,7 @@ use super::def::GameDef;
 use super::types::*;
 use super::{playable_sources, rng, values, view, Game, Runner, Viewer, MULLIGAN_KEY};
 use crate::setup::ability::Trigger;
+use crate::setup::boss::{BossData, PhaseAt};
 use crate::setup::model::{
     Comparison, Condition, FieldKind, Owner, PlayFace, WinCondition, ZoneRole,
 };
@@ -1210,6 +1211,8 @@ pub struct AiPlayer {
     pub profile: std::sync::Arc<AiProfile>,
     /// Its goals and play style: the level's, or a creator-made opponent's.
     pub plan: std::sync::Arc<Plan>,
+    /// A boss's goals and play style in each of its phases.
+    pub phases: Vec<std::sync::Arc<Plan>>,
     /// Stop thinking after the level's time limit (on by default). Off, only
     /// the number of simulated steps limits it, so the same match always
     /// gives the same move even on a slow machine (tests).
@@ -1235,6 +1238,7 @@ impl AiPlayer {
             level,
             profile: std::sync::Arc::new(profile),
             plan: std::sync::Arc::new(plan),
+            phases: vec![],
             time_limit: true,
         }
     }
@@ -1260,11 +1264,20 @@ impl AiPlayer {
     ) -> AiPlayer {
         let profile = AiProfile::study(def, decks);
         let plan = Plan::for_opponent(def, o, &profile);
+        let phases = o.data.boss.iter().flat_map(|b| {
+            (1..=b.phases.len()).map(|n| {
+                let mut o = o.clone();
+                o.data.style = b.style_after(&o.data.style, n);
+                std::sync::Arc::new(Plan::for_opponent(def, &o, &profile))
+            })
+        });
+        let phases = phases.collect();
         AiPlayer {
             player,
             level: o.data.base.into(),
             profile: std::sync::Arc::new(profile),
             plan: std::sync::Arc::new(plan),
+            phases,
             time_limit: true,
         }
     }
@@ -1291,14 +1304,27 @@ impl AiPlayer {
     /// A quicker copy for background checks (Quick check): the same goals
     /// and style with a much smaller thinking budget.
     pub fn hurried(&self) -> AiPlayer {
-        let mut plan = (*self.plan).clone();
-        plan.set.sims = plan.set.sims.min(800);
-        plan.set.time = plan.set.time.min(Duration::from_millis(120));
-        plan.set.reply_samples = plan.set.reply_samples.min(1);
+        let quick = |plan: &std::sync::Arc<Plan>| {
+            let mut plan = (**plan).clone();
+            plan.set.sims = plan.set.sims.min(800);
+            plan.set.time = plan.set.time.min(Duration::from_millis(120));
+            plan.set.reply_samples = plan.set.reply_samples.min(1);
+            std::sync::Arc::new(plan)
+        };
         AiPlayer {
-            plan: std::sync::Arc::new(plan),
+            plan: quick(&self.plan),
+            phases: self.phases.iter().map(quick).collect(),
             ..self.clone()
         }
+    }
+
+    /// Its goals and play style as the match stands: a boss's change with
+    /// its phases.
+    fn plan_now(&self, s: &MatchState) -> &std::sync::Arc<Plan> {
+        s.bosses
+            .get(&self.player)
+            .and_then(|b| self.phases.get(b.phase.checked_sub(1)?))
+            .unwrap_or(&self.plan)
     }
 
     /// Its staged goals right now, in words, for the thinking panel
@@ -1436,9 +1462,9 @@ impl<'a> Thinker<'a> {
             def,
             me: ai.player,
             prof: &ai.profile,
-            plan: &ai.plan,
+            plan: ai.plan_now(s),
             set: {
-                let mut set = ai.plan.set.clone();
+                let mut set = ai.plan_now(s).set.clone();
                 if !ai.time_limit {
                     set.time = Duration::MAX;
                 }
@@ -4035,7 +4061,75 @@ fn plan_summary(def: &GameDef, d: &AiOpponentData, p: &Plan) -> Vec<String> {
     if let Some(h) = handicap_words(def, &d.handicap) {
         out.push(h);
     }
+    if let Some(b) = &d.boss {
+        boss_words(def, b, &mut out);
+    }
     out
+}
+
+/// A boss battle in words: how strong it starts, and each phase.
+fn boss_words(def: &GameDef, b: &BossData, out: &mut Vec<String>) {
+    let rn = def.resource_name(&b.resource);
+    let copies = |n: u32, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+    let mut line = match b.amount {
+        Some(n) => format!("Boss: starts with {n} {rn}"),
+        None => format!("Boss: starts with as much {rn} as a player"),
+    };
+    let x = &b.per_player;
+    let mut more = vec![];
+    if x.amount != 0 {
+        more.push(format!("{:+} {rn}", x.amount));
+    }
+    if x.start_cards > 0 {
+        more.push(format!("{} at the start", copies(x.start_cards, "card")));
+    }
+    if x.cards_per_turn > 0 {
+        more.push(format!("{} each turn", copies(x.cards_per_turn, "card")));
+    }
+    if !more.is_empty() {
+        line += &format!("; for each player beyond the first, {}", more.join(", "));
+    }
+    out.push(line + ".");
+    for p in &b.phases {
+        let mut does = vec![];
+        if p.draw > 0 {
+            does.push(format!("draws {}", copies(p.draw, "card")));
+        }
+        if !p.summon.is_empty() {
+            let cards: Vec<String> = p
+                .summon
+                .iter()
+                .map(|c| format!("{} {}", c.count, def.card_name(&c.card_id)))
+                .collect();
+            does.push(format!("brings in {}", cards.join(", ")));
+        }
+        if !p.abilities.is_empty() {
+            let n = p.abilities.len();
+            does.push(format!(
+                "gains {n} abilit{}",
+                if n == 1 { "y" } else { "ies" }
+            ));
+        }
+        if p.style != Default::default() {
+            does.push("changes how it plays".into());
+        }
+        if !p.line.is_empty() {
+            does.push(format!("says \"{}\"", p.line));
+        }
+        let at = match p.at {
+            PhaseAt::Percent { percent } => format!("{percent}% of its {rn}"),
+            PhaseAt::Amount { amount } => format!("{amount} {rn}"),
+        };
+        out.push(format!(
+            "Phase \"{}\", at {at}: {}.",
+            p.name,
+            if does.is_empty() {
+                "nothing changes yet".to_string()
+            } else {
+                does.join(", ")
+            }
+        ));
+    }
 }
 
 /// A handicap in words ("Handicap: +5 Health and 2 extra cards at the
@@ -4233,6 +4327,28 @@ pub fn preview(
                         "A goal asks for {value} {}, above its maximum ({}).",
                         def.resource_name(resource_id),
                         r.data.max_value.unwrap_or_default()
+                    ));
+                }
+            }
+        }
+    }
+    if let Some(b) = &data.boss {
+        let rn = def.resource_name(&b.resource);
+        let falls = profile
+            .goals
+            .iter()
+            .any(|g| matches!(g, Goal::KeepAbove { resource, .. } if *resource == b.resource));
+        if !falls && def.resource(&b.resource).is_some() {
+            warnings.push(format!(
+                "Your rules have no win or loss condition for running out of {rn}, so taking the boss's {rn} does not beat it. Add one in Rules."
+            ));
+        }
+        for p in &b.phases {
+            if let (Some(full), PhaseAt::Amount { amount }) = (b.amount, p.at) {
+                if amount >= full {
+                    warnings.push(format!(
+                        "Phase \"{}\" begins at {amount} {rn}, but the boss starts with {full}, so it begins at once.",
+                        p.name
                     ));
                 }
             }

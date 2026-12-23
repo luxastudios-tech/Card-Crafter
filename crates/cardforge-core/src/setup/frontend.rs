@@ -417,6 +417,12 @@ pub enum Action {
     Packs,
     /// Sealed and draft events (games that have them).
     Limited,
+    /// The game's puzzles (games that have them).
+    Puzzles,
+    /// The game's tutorials (games that have them).
+    Tutorial,
+    /// The player's last matches, to watch again (games that keep them).
+    Replays,
     Collection,
     Profile,
     Settings,

@@ -71,6 +71,9 @@ pub struct MatchView {
     /// The match-wide states, in the order of the game rules.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub states: Vec<StateView>,
+    /// The bosses of the match and how far their phases are.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bosses: Vec<super::boss::BossView>,
     /// The lanes or grid cards stand on (each card's `place`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardView>,
@@ -646,6 +649,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
             _ => super::fight::system(def).map(|_| Default::default()),
         },
         fight: super::fight::view(def, s),
+        bosses: super::boss::views(def, s),
         states: super::states::now(def, s)
             .map(|(d, n)| {
                 let value = d.at(n);
@@ -1270,10 +1274,11 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
             ability,
             ..
         } => {
+            // An ability of a match state or a boss belongs to no card.
+            let of = card_id.as_ref().map(|_| format!("{}, ", card(card_id)));
             format!(
-                "{} triggered ({}, {}).",
-                ability,
-                card(card_id),
+                "{ability} triggered ({}{}).",
+                of.unwrap_or_default(),
                 player(*controller)
             )
         }
@@ -1448,6 +1453,11 @@ pub fn describe(def: &GameDef, e: &Event) -> String {
                 format!("{name} is now {to_text}.")
             }
         }
+        Event::BossPhase { player: p, phase } => format!(
+            "{} enters {}.",
+            player(*p),
+            super::boss::name_of_phase(def, *p, *phase)
+        ),
         Event::CardBought {
             card_id,
             player: p,

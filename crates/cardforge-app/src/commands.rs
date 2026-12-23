@@ -170,7 +170,7 @@ fn view(p: &Project) -> CoreResult<ProjectView> {
     })
 }
 
-fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
+pub(crate) fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
     let v = view(&p)?;
     let (id, root, name) = (
         p.id().to_string(),
@@ -230,6 +230,7 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
 pub fn close_project(state: State<'_, AppState>) {
     *bench_guard(&state) = None;
     *table_guard(&state) = None;
+    crate::match_commands::close_theater(state.clone());
     *state.project() = None;
 }
 
@@ -625,7 +626,7 @@ pub fn end_test_match(state: State<'_, AppState>) {
 
 // ------------------------------------------------------------- game table
 
-fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+pub(crate) fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -768,7 +769,7 @@ pub fn start_table_match(
 }
 
 /// Save the table match after a change; a failed save is logged, not fatal.
-fn save_table(t: &Bench, p: &Project) {
+pub(crate) fn save_table(t: &Bench, p: &Project) {
     if let Err(e) = t.save_record(p) {
         tracing::warn!("could not save the table match: {e}");
     }

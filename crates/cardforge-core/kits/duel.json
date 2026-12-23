@@ -1,0 +1,2198 @@
+{
+ "id": "duel",
+ "name": "Duel",
+ "summary": "Two players with 20 Life each send Units at each other and block. The classic trading card game.",
+ "howToPlay": [
+  "Bring the other player from 20 Life to 0.",
+  "Your Mana fills up at the start of your turn: 1 in the first round, 2 in the second, up to 8. Spend it on Units and Spells.",
+  "Units can attack from the turn after they arrive. The other player may block with their own Units, and Units that fight damage each other."
+ ],
+ "changeFirst": "Change the cards and the two factions first, then try your own keywords.",
+ "items": [
+  {
+   "id": "@common",
+   "kind": "rarity",
+   "name": "Common",
+   "data": {
+    "color": "#8a8f98"
+   }
+  },
+  {
+   "id": "@rare",
+   "kind": "rarity",
+   "name": "Rare",
+   "data": {
+    "color": "#c08a1e"
+   }
+  },
+  {
+   "id": "@mana",
+   "kind": "resource",
+   "name": "Mana",
+   "data": {
+    "description": "Pays for cards. It fills up at the start of your turn.",
+    "color": "#3b82f6",
+    "startingValue": 0,
+    "minValue": 0,
+    "maxValue": 8,
+    "generation": {
+     "perTurn": 0,
+     "phase": "",
+     "resetEachTurn": false
+    }
+   }
+  },
+  {
+   "id": "@life",
+   "kind": "resource",
+   "name": "Life",
+   "data": {
+    "description": "Each player starts with 20. At 0 you lose.",
+    "color": "#dc2626",
+    "startingValue": 20,
+    "minValue": 0,
+    "maxValue": null,
+    "generation": {
+     "perTurn": 0,
+     "phase": "",
+     "resetEachTurn": false
+    }
+   }
+  },
+  {
+   "id": "@ember",
+   "kind": "element",
+   "name": "Ember",
+   "data": {
+    "description": "Fast and fierce.",
+    "color": "#e4572e",
+    "iconAssetId": null,
+    "relations": {}
+   }
+  },
+  {
+   "id": "@tide",
+   "kind": "element",
+   "name": "Tide",
+   "data": {
+    "description": "Patient, with flyers and card draw.",
+    "color": "#2e86de",
+    "iconAssetId": null,
+    "relations": {}
+   }
+  },
+  {
+   "id": "@pay",
+   "kind": "requirement",
+   "name": "Pay its cost",
+   "data": {
+    "description": "The card's own cost is paid when it is played.",
+    "condition": {
+     "type": "resourceCost",
+     "resourceId": "@mana",
+     "amount": null
+    }
+   }
+  },
+  {
+   "id": "@haste",
+   "kind": "keyword",
+   "name": "Haste",
+   "data": {
+    "description": "Can attack on the turn it arrives.",
+    "reminderText": "Can attack at once.",
+    "kind": "passive",
+    "behavior": [
+     {
+      "id": "haste",
+      "name": "Haste",
+      "trigger": {
+       "event": "ongoing"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.combat-trait",
+        "params": {
+         "trait": "attacksAtOnce",
+         "duration": {
+          "type": "permanent"
+         }
+        },
+        "target": "this"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@flying",
+   "kind": "keyword",
+   "name": "Flying",
+   "data": {
+    "description": "When this card attacks, only cards with Flying can block it.",
+    "reminderText": "Can only be blocked by cards with Flying.",
+    "kind": "passive",
+    "behavior": [
+     {
+      "id": "flying",
+      "name": "Flying",
+      "trigger": {
+       "event": "ongoing"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.restrict",
+        "params": {
+         "what": "beBlocked",
+         "unlessKeyword": "@flying",
+         "duration": {
+          "type": "permanent"
+         }
+        },
+        "target": "this"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@defender",
+   "kind": "keyword",
+   "name": "Defender",
+   "data": {
+    "description": "Stays home and blocks.",
+    "reminderText": "Can't attack.",
+    "kind": "passive",
+    "behavior": [
+     {
+      "id": "defender",
+      "name": "Defender",
+      "trigger": {
+       "event": "ongoing"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.restrict",
+        "params": {
+         "what": "attack",
+         "duration": {
+          "type": "permanent"
+         }
+        },
+        "target": "this"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@first",
+   "kind": "keyword",
+   "name": "First strike",
+   "data": {
+    "description": "Deals its combat damage before cards without it.",
+    "reminderText": "Deals combat damage first.",
+    "kind": "passive",
+    "behavior": [
+     {
+      "id": "first",
+      "name": "First strike",
+      "trigger": {
+       "event": "ongoing"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.combat-trait",
+        "params": {
+         "trait": "firstStrike",
+         "duration": {
+          "type": "permanent"
+         }
+        },
+        "target": "this"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@trample",
+   "kind": "keyword",
+   "name": "Trample",
+   "data": {
+    "description": "Damage past what destroys a card also hits its controller.",
+    "reminderText": "Excess damage hits the player.",
+    "kind": "passive",
+    "behavior": [
+     {
+      "id": "trample",
+      "name": "Trample",
+      "trigger": {
+       "event": "ongoing"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.trample",
+        "params": {
+         "resource": "@life",
+         "duration": {
+          "type": "permanent"
+         }
+        },
+        "target": "this"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@lifelink",
+   "kind": "keyword",
+   "name": "Lifelink",
+   "data": {
+    "description": "Whenever this card deals damage, its controller gains that much.",
+    "reminderText": "Damage it deals also heals you.",
+    "kind": "triggered",
+    "behavior": [
+     {
+      "id": "lifelink",
+      "name": "Lifelink",
+      "trigger": {
+       "event": "dealsDamage",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.heal",
+        "params": {
+         "resource": "@life",
+         "amount": {
+          "$damage": true
+         },
+         "cap": false
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@unitFrame",
+   "kind": "template",
+   "name": "Unit frame",
+   "data": {
+    "description": "A frame in the card's faction color, with attack and health badges.",
+    "width": 750,
+    "height": 1050,
+    "cornerRadius": 36,
+    "background": {
+     "type": "fixed",
+     "color": "#ffffff"
+    },
+    "components": [
+     {
+      "id": "frame",
+      "name": "Frame",
+      "kind": "shape",
+      "x": 0,
+      "y": 0,
+      "w": 750,
+      "h": 1050,
+      "fill": {
+       "type": "elements",
+       "fallback": "#8a8f98"
+      },
+      "radius": 36
+     },
+     {
+      "id": "panel",
+      "name": "Inner panel",
+      "kind": "shape",
+      "x": 24,
+      "y": 24,
+      "w": 702,
+      "h": 1002,
+      "fill": {
+       "type": "fixed",
+       "color": "#fbfaf7"
+      },
+      "radius": 24
+     },
+     {
+      "id": "name_bar",
+      "name": "Name bar",
+      "kind": "shape",
+      "x": 40,
+      "y": 40,
+      "w": 670,
+      "h": 84,
+      "fill": {
+       "type": "element",
+       "fallback": "#8a8f98"
+      },
+      "radius": 16,
+      "opacity": 0.92
+     },
+     {
+      "id": "name",
+      "name": "Name",
+      "kind": "text",
+      "x": 60,
+      "y": 40,
+      "w": 400,
+      "h": 84,
+      "field": "name",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 44,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 24,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "cost",
+      "name": "Cost",
+      "kind": "cost",
+      "x": 470,
+      "y": 48,
+      "w": 228,
+      "h": 68,
+      "field": "cost",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 40,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "end",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 14,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "art",
+      "name": "Artwork",
+      "kind": "image",
+      "x": 40,
+      "y": 136,
+      "w": 670,
+      "h": 470,
+      "imageField": "art",
+      "fill": {
+       "type": "fixed",
+       "color": "#e9e6df"
+      },
+      "stroke": {
+       "type": "element",
+       "fallback": "#8a8f98"
+      },
+      "strokeWidth": 4,
+      "radius": 12
+     },
+     {
+      "id": "elements",
+      "name": "Element icons",
+      "kind": "elementIcons",
+      "x": 56,
+      "y": 540,
+      "w": 300,
+      "h": 52,
+      "field": "element",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 28,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "start",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 14,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "type_line",
+      "name": "Type line",
+      "kind": "text",
+      "x": 40,
+      "y": 618,
+      "w": 670,
+      "h": 56,
+      "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
+      "fill": {
+       "type": "fixed",
+       "color": "#eeeae2"
+      },
+      "radius": 12,
+      "padding": 18,
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 28,
+       "weight": 600,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#3a3a3c"
+       },
+       "autoShrink": true,
+       "minSize": 18,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "keywords",
+      "name": "Keywords",
+      "kind": "keywords",
+      "x": 56,
+      "y": 684,
+      "w": 638,
+      "h": 46,
+      "field": "keywords",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 28,
+       "weight": 700,
+       "italic": true,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "start",
+       "color": {
+        "type": "fixed",
+        "color": "#3a3a3c"
+       },
+       "autoShrink": true,
+       "minSize": 16,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "rules",
+      "name": "Rules text",
+      "kind": "text",
+      "x": 56,
+      "y": 734,
+      "w": 638,
+      "h": 190,
+      "field": "text",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 32,
+       "weight": 400,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "start",
+       "color": {
+        "type": "fixed",
+        "color": "#1d1d1f"
+       },
+       "autoShrink": true,
+       "minSize": 16,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "attack_badge",
+      "name": "Attack badge",
+      "kind": "shape",
+      "x": 40,
+      "y": 934,
+      "w": 100,
+      "h": 100,
+      "shape": "ellipse",
+      "fill": {
+       "type": "fixed",
+       "color": "#c2410c"
+      },
+      "stroke": {
+       "type": "fixed",
+       "color": "#ffffff"
+      },
+      "strokeWidth": 5
+     },
+     {
+      "id": "attack",
+      "name": "Attack",
+      "kind": "text",
+      "x": 40,
+      "y": 934,
+      "w": 100,
+      "h": 100,
+      "field": "attack",
+      "text": "{value}",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 46,
+       "weight": 800,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "center",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 20,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "health_badge",
+      "name": "Health badge",
+      "kind": "shape",
+      "x": 610,
+      "y": 934,
+      "w": 100,
+      "h": 100,
+      "shape": "ellipse",
+      "fill": {
+       "type": "fixed",
+       "color": "#15803d"
+      },
+      "stroke": {
+       "type": "fixed",
+       "color": "#ffffff"
+      },
+      "strokeWidth": 5
+     },
+     {
+      "id": "health",
+      "name": "Health",
+      "kind": "text",
+      "x": 610,
+      "y": 934,
+      "w": 100,
+      "h": 100,
+      "field": "health",
+      "text": "{value}",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 46,
+       "weight": 800,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "center",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 20,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "rarity",
+      "name": "Rarity gem",
+      "kind": "shape",
+      "x": 357,
+      "y": 968,
+      "w": 36,
+      "h": 36,
+      "shape": "ellipse",
+      "fill": {
+       "type": "rarity",
+       "fallback": "#9a9a9a"
+      },
+      "stroke": {
+       "type": "fixed",
+       "color": "#ffffff"
+      },
+      "strokeWidth": 3,
+      "showWhen": [
+       {
+        "field": "rarity",
+        "op": "notEmpty"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@spellFrame",
+   "kind": "template",
+   "name": "Spell frame",
+   "data": {
+    "description": "Like the Unit frame, with more room for text and no numbers.",
+    "width": 750,
+    "height": 1050,
+    "cornerRadius": 36,
+    "background": {
+     "type": "fixed",
+     "color": "#ffffff"
+    },
+    "components": [
+     {
+      "id": "frame",
+      "name": "Frame",
+      "kind": "shape",
+      "x": 0,
+      "y": 0,
+      "w": 750,
+      "h": 1050,
+      "fill": {
+       "type": "elements",
+       "fallback": "#8a8f98"
+      },
+      "radius": 36
+     },
+     {
+      "id": "panel",
+      "name": "Inner panel",
+      "kind": "shape",
+      "x": 24,
+      "y": 24,
+      "w": 702,
+      "h": 1002,
+      "fill": {
+       "type": "fixed",
+       "color": "#fbfaf7"
+      },
+      "radius": 24
+     },
+     {
+      "id": "name_bar",
+      "name": "Name bar",
+      "kind": "shape",
+      "x": 40,
+      "y": 40,
+      "w": 670,
+      "h": 84,
+      "fill": {
+       "type": "element",
+       "fallback": "#8a8f98"
+      },
+      "radius": 16,
+      "opacity": 0.92
+     },
+     {
+      "id": "name",
+      "name": "Name",
+      "kind": "text",
+      "x": 60,
+      "y": 40,
+      "w": 400,
+      "h": 84,
+      "field": "name",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 44,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 24,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "cost",
+      "name": "Cost",
+      "kind": "cost",
+      "x": 470,
+      "y": 48,
+      "w": 228,
+      "h": 68,
+      "field": "cost",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 40,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "end",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 14,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "art",
+      "name": "Artwork",
+      "kind": "image",
+      "x": 40,
+      "y": 136,
+      "w": 670,
+      "h": 470,
+      "imageField": "art",
+      "fill": {
+       "type": "fixed",
+       "color": "#e9e6df"
+      },
+      "stroke": {
+       "type": "element",
+       "fallback": "#8a8f98"
+      },
+      "strokeWidth": 4,
+      "radius": 12
+     },
+     {
+      "id": "elements",
+      "name": "Element icons",
+      "kind": "elementIcons",
+      "x": 56,
+      "y": 540,
+      "w": 300,
+      "h": 52,
+      "field": "element",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 28,
+       "weight": 700,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "start",
+       "color": {
+        "type": "fixed",
+        "color": "#ffffff"
+       },
+       "autoShrink": true,
+       "minSize": 14,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "type_line",
+      "name": "Type line",
+      "kind": "text",
+      "x": 40,
+      "y": 618,
+      "w": 670,
+      "h": 56,
+      "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
+      "fill": {
+       "type": "fixed",
+       "color": "#eeeae2"
+      },
+      "radius": 12,
+      "padding": 18,
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 28,
+       "weight": 600,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "center",
+       "color": {
+        "type": "fixed",
+        "color": "#3a3a3c"
+       },
+       "autoShrink": true,
+       "minSize": 18,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "rules",
+      "name": "Rules text",
+      "kind": "text",
+      "x": 56,
+      "y": 690,
+      "w": 638,
+      "h": 300,
+      "field": "text",
+      "font": {
+       "assetId": null,
+       "family": "sans",
+       "size": 32,
+       "weight": 400,
+       "italic": false,
+       "lineHeight": 1.2,
+       "align": "start",
+       "valign": "start",
+       "color": {
+        "type": "fixed",
+        "color": "#1d1d1f"
+       },
+       "autoShrink": true,
+       "minSize": 16,
+       "uppercase": false
+      }
+     },
+     {
+      "id": "rarity",
+      "name": "Rarity gem",
+      "kind": "shape",
+      "x": 357,
+      "y": 968,
+      "w": 36,
+      "h": 36,
+      "shape": "ellipse",
+      "fill": {
+       "type": "rarity",
+       "fallback": "#9a9a9a"
+      },
+      "stroke": {
+       "type": "fixed",
+       "color": "#ffffff"
+      },
+      "strokeWidth": 3,
+      "showWhen": [
+       {
+        "field": "rarity",
+        "op": "notEmpty"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@unit",
+   "kind": "cardType",
+   "name": "Unit",
+   "data": {
+    "description": "A creature that stays on the field. It attacks and blocks with the combat system.",
+    "color": "#7c5cff",
+    "fields": [
+     {
+      "id": "subtypes",
+      "label": "Subtypes",
+      "kind": "tags",
+      "required": false,
+      "help": "Shown after the type. Abilities can look for cards by these tags."
+     },
+     {
+      "id": "art",
+      "label": "Artwork",
+      "kind": "image",
+      "required": false
+     },
+     {
+      "id": "cost",
+      "label": "Cost",
+      "kind": "cost",
+      "required": true
+     },
+     {
+      "id": "element",
+      "label": "Faction",
+      "kind": "element",
+      "required": false
+     },
+     {
+      "id": "attack",
+      "label": "Attack",
+      "kind": "number",
+      "required": true,
+      "min": 0,
+      "max": 99
+     },
+     {
+      "id": "health",
+      "label": "Health",
+      "kind": "number",
+      "required": true,
+      "min": 0,
+      "max": 99
+     },
+     {
+      "id": "keywords",
+      "label": "Keywords",
+      "kind": "keywords",
+      "required": false
+     },
+     {
+      "id": "rarity",
+      "label": "Rarity",
+      "kind": "rarity",
+      "required": true,
+      "default": "@common"
+     },
+     {
+      "id": "text",
+      "label": "Rules text",
+      "kind": "longText",
+      "required": false
+     },
+     {
+      "id": "abilities",
+      "label": "Abilities",
+      "kind": "abilities",
+      "required": false
+     }
+    ],
+    "requirementIds": [
+     "@pay"
+    ],
+    "restrictions": {
+     "maxCopiesPerDeck": null,
+     "playZones": [
+      "field"
+     ]
+    },
+    "templateId": "@unitFrame"
+   }
+  },
+  {
+   "id": "@spell",
+   "kind": "cardType",
+   "name": "Spell",
+   "data": {
+    "description": "A one-time effect. It goes to the discard pile afterwards.",
+    "color": "#0ea5a4",
+    "fields": [
+     {
+      "id": "subtypes",
+      "label": "Subtypes",
+      "kind": "tags",
+      "required": false,
+      "help": "Shown after the type. Abilities can look for cards by these tags."
+     },
+     {
+      "id": "art",
+      "label": "Artwork",
+      "kind": "image",
+      "required": false
+     },
+     {
+      "id": "cost",
+      "label": "Cost",
+      "kind": "cost",
+      "required": true
+     },
+     {
+      "id": "element",
+      "label": "Faction",
+      "kind": "element",
+      "required": false
+     },
+     {
+      "id": "rarity",
+      "label": "Rarity",
+      "kind": "rarity",
+      "required": true,
+      "default": "@common"
+     },
+     {
+      "id": "text",
+      "label": "Rules text",
+      "kind": "longText",
+      "required": false
+     },
+     {
+      "id": "abilities",
+      "label": "Abilities",
+      "kind": "abilities",
+      "required": false
+     }
+    ],
+    "requirementIds": [
+     "@pay"
+    ],
+    "restrictions": {
+     "maxCopiesPerDeck": null,
+     "playZones": []
+    },
+    "templateId": "@spellFrame",
+    "afterPlay": "discard"
+   }
+  },
+  {
+   "id": "@rival",
+   "kind": "aiOpponent",
+   "name": "Captain Cinder",
+   "data": {
+    "description": "Attacks early and often. Plays the Ember deck unless you pick another one.",
+    "base": "normal",
+    "win": "playToWin",
+    "avoidLosing": true,
+    "winWeight": 1.0,
+    "talk": [
+     {
+      "when": {
+       "type": "matchStarts"
+      },
+      "lines": [
+       "Try to keep up!"
+      ]
+     },
+     {
+      "when": {
+       "type": "wins"
+      },
+      "lines": [
+       "Burned to the ground."
+      ]
+     },
+     {
+      "when": {
+       "type": "loses"
+      },
+      "lines": [
+       "Well fought. Again?"
+      ]
+     }
+    ],
+    "style": {
+     "aggression": 1.4
+    },
+    "suggestedDeckId": "@emberDeck"
+   }
+  },
+  {
+   "id": "@teacher",
+   "kind": "aiOpponent",
+   "name": "The Harbor Master",
+   "data": {
+    "description": "A calm partner for learning the game. Makes small mistakes on purpose.",
+    "base": "easy",
+    "win": "playToWin",
+    "avoidLosing": true,
+    "winWeight": 1.0,
+    "talk": [
+     {
+      "when": {
+       "type": "matchStarts"
+      },
+      "lines": [
+       "Welcome! Take all the time you need."
+      ]
+     },
+     {
+      "when": {
+       "type": "loses"
+      },
+      "lines": [
+       "You are getting good at this."
+      ]
+     }
+    ],
+    "suggestedDeckId": "@tideDeck"
+   }
+  }
+ ],
+ "rules": {
+  "players": 2,
+  "zones": [
+   {
+    "id": "deck",
+    "name": "Deck",
+    "role": "deck",
+    "visibility": "hidden",
+    "ordered": true,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "hand",
+    "name": "Hand",
+    "role": "hand",
+    "visibility": "owner",
+    "ordered": false,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "field",
+    "name": "Field",
+    "role": "play",
+    "visibility": "public",
+    "ordered": false,
+    "shared": false,
+    "maxCards": null
+   },
+   {
+    "id": "discard",
+    "name": "Discard pile",
+    "role": "discard",
+    "visibility": "public",
+    "ordered": true,
+    "shared": false,
+    "maxCards": null
+   }
+  ],
+  "phases": [
+   {
+    "id": "start",
+    "name": "Start",
+    "description": "Untap your cards, fill up your Mana and draw a card."
+   },
+   {
+    "id": "main",
+    "name": "Main",
+    "description": "Play cards and attack."
+   },
+   {
+    "id": "end",
+    "name": "End",
+    "description": "Damage and \"this turn\" effects wear off."
+   }
+  ],
+  "setup": {
+   "startingHand": 4,
+   "firstPlayer": "random",
+   "firstTurnDraw": false,
+   "laterPlayerCards": 1,
+   "mulligan": {}
+  },
+  "turn": {
+   "drawPerTurn": 1,
+   "maxHandSize": 10
+  },
+  "winConditions": [
+   {
+    "type": "resourceAtOrBelow",
+    "resourceId": "@life",
+    "value": 0
+   },
+   {
+    "type": "emptyZoneDraw",
+    "zone": "deck"
+   }
+  ],
+  "deck": {
+   "minSize": 20,
+   "maxSize": 40,
+   "maxCopies": 2,
+   "maxCopiesByRarity": {
+    "@rare": 1
+   }
+  },
+  "stateChecks": [
+   {
+    "description": "Cards with no Health left are destroyed.",
+    "field": "health",
+    "atOrBelow": 0,
+    "moveTo": "discard"
+   }
+  ],
+  "table": {
+   "centerPopups": true
+  },
+  "combat": {
+   "attackCards": false,
+   "attackPlayers": true,
+   "blocking": true,
+   "system": {
+    "phase": "main",
+    "cardTypes": [
+     "@unit"
+    ],
+    "attack": "attack",
+    "health": "health",
+    "resource": "@life"
+   }
+  },
+  "states": [
+   {
+    "id": "supply",
+    "name": "Mana this round",
+    "description": "Every player's Mana fills up to this at the start of their turn. It grows by one each round, up to 8.",
+    "color": "#3b82f6",
+    "start": 1,
+    "min": 0,
+    "max": 8,
+    "advance": {
+     "every": "round"
+    },
+    "abilities": [
+     {
+      "id": "fill",
+      "name": "Fill your Mana",
+      "trigger": {
+       "event": "turnStarts",
+       "whose": "any"
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-resource",
+        "params": {
+         "resource": "@mana",
+         "mode": "set",
+         "amount": {
+          "$state": "supply"
+         }
+        },
+        "target": "controller"
+       }
+      ],
+      "text": "At the start of each turn, that player's Mana fills up to this number."
+     }
+    ]
+   }
+  ],
+  "rulebook": {
+   "intro": "Bring the other player from 20 Life to 0.\n\nYour Mana fills up at the start of your turn: 1 in the first round, 2 in the second, up to 8. Spend it on Units and Spells.\n\nUnits can attack from the turn after they arrive. The other player may block with their own Units, and Units that fight damage each other."
+  }
+ },
+ "cards": [
+  {
+   "id": "@imp",
+   "cardTypeId": "@unit",
+   "name": "Spark Imp",
+   "values": {
+    "cost": {
+     "@mana": 1
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 1,
+    "health": 1,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@haste"
+     }
+    ],
+    "subtypes": [
+     "Imp"
+    ]
+   }
+  },
+  {
+   "id": "@hound",
+   "cardTypeId": "@unit",
+   "name": "Cinder Hound",
+   "values": {
+    "cost": {
+     "@mana": 2
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 3,
+    "health": 1,
+    "rarity": "@common",
+    "subtypes": [
+     "Beast"
+    ]
+   }
+  },
+  {
+   "id": "@raider",
+   "cardTypeId": "@unit",
+   "name": "Ash Raider",
+   "values": {
+    "cost": {
+     "@mana": 2
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 2,
+    "health": 2,
+    "rarity": "@common",
+    "text": "When you play this, it deals 1 damage to the opponent.",
+    "subtypes": [
+     "Warrior"
+    ],
+    "abilities": [
+     {
+      "id": "spark",
+      "name": "Spark",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "foe",
+        "kind": "player",
+        "player": "opponent"
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.damage",
+        "params": {
+         "amount": 1,
+         "resource": "@life"
+        },
+        "target": "foe"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@lancer",
+   "cardTypeId": "@unit",
+   "name": "Flame Lancer",
+   "values": {
+    "cost": {
+     "@mana": 3
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 3,
+    "health": 2,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@first"
+     }
+    ],
+    "subtypes": [
+     "Warrior"
+    ]
+   }
+  },
+  {
+   "id": "@drake",
+   "cardTypeId": "@unit",
+   "name": "Furnace Drake",
+   "values": {
+    "cost": {
+     "@mana": 4
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 3,
+    "health": 3,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@flying"
+     }
+    ],
+    "subtypes": [
+     "Dragon"
+    ]
+   }
+  },
+  {
+   "id": "@ram",
+   "cardTypeId": "@unit",
+   "name": "Magma Ram",
+   "values": {
+    "cost": {
+     "@mana": 5
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 5,
+    "health": 4,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@trample"
+     }
+    ],
+    "subtypes": [
+     "Beast"
+    ]
+   }
+  },
+  {
+   "id": "@titan",
+   "cardTypeId": "@unit",
+   "name": "Pyre Titan",
+   "values": {
+    "cost": {
+     "@mana": 6
+    },
+    "element": [
+     "@ember"
+    ],
+    "attack": 6,
+    "health": 6,
+    "rarity": "@rare",
+    "keywords": [
+     {
+      "id": "@trample"
+     }
+    ],
+    "text": "When you play this, it deals 2 damage to each enemy Unit.",
+    "subtypes": [
+     "Giant"
+    ],
+    "abilities": [
+     {
+      "id": "quake",
+      "name": "Eruption",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "all",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "opponent",
+         "cardTypeId": "@unit"
+        },
+        "chooser": "all"
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.damage",
+        "params": {
+         "amount": 2,
+         "field": "health"
+        },
+        "target": "all"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@bolt",
+   "cardTypeId": "@spell",
+   "name": "Fire Bolt",
+   "values": {
+    "cost": {
+     "@mana": 1
+    },
+    "element": [
+     "@ember"
+    ],
+    "rarity": "@common",
+    "text": "Deal 2 damage to an enemy Unit.",
+    "abilities": [
+     {
+      "id": "bolt",
+      "name": "Bolt",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "unit",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "opponent",
+         "cardTypeId": "@unit"
+        }
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.damage",
+        "params": {
+         "amount": 2,
+         "field": "health"
+        },
+        "target": "unit"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@volley",
+   "cardTypeId": "@spell",
+   "name": "Ember Volley",
+   "values": {
+    "cost": {
+     "@mana": 2
+    },
+    "element": [
+     "@ember"
+    ],
+    "rarity": "@common",
+    "text": "Deal 3 damage to the opponent.",
+    "abilities": [
+     {
+      "id": "volley",
+      "name": "Volley",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "foe",
+        "kind": "player",
+        "player": "opponent"
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.damage",
+        "params": {
+         "amount": 3,
+         "resource": "@life"
+        },
+        "target": "foe"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@rally",
+   "cardTypeId": "@spell",
+   "name": "Battle Cry",
+   "values": {
+    "cost": {
+     "@mana": 3
+    },
+    "element": [
+     "@ember"
+    ],
+    "rarity": "@common",
+    "text": "Your Units get +2 Attack this turn.",
+    "abilities": [
+     {
+      "id": "rally",
+      "name": "Battle cry",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "all",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "self",
+         "cardTypeId": "@unit"
+        },
+        "chooser": "all"
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-value",
+        "params": {
+         "field": "attack",
+         "amount": 2,
+         "duration": {
+          "type": "endOfTurn"
+         }
+        },
+        "target": "all"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@inferno",
+   "cardTypeId": "@spell",
+   "name": "Inferno",
+   "values": {
+    "cost": {
+     "@mana": 4
+    },
+    "element": [
+     "@ember"
+    ],
+    "rarity": "@common",
+    "text": "Deal 5 damage to an enemy Unit.",
+    "abilities": [
+     {
+      "id": "inferno",
+      "name": "Inferno",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "unit",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "opponent",
+         "cardTypeId": "@unit"
+        }
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.damage",
+        "params": {
+         "amount": 5,
+         "field": "health"
+        },
+        "target": "unit"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@shell",
+   "cardTypeId": "@unit",
+   "name": "Shellback",
+   "values": {
+    "cost": {
+     "@mana": 1
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 0,
+    "health": 4,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@defender"
+     }
+    ],
+    "subtypes": [
+     "Turtle"
+    ]
+   }
+  },
+  {
+   "id": "@scout",
+   "cardTypeId": "@unit",
+   "name": "Reef Scout",
+   "values": {
+    "cost": {
+     "@mana": 2
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 2,
+    "health": 2,
+    "rarity": "@common",
+    "text": "When you play this, draw a card.",
+    "subtypes": [
+     "Merfolk"
+    ],
+    "abilities": [
+     {
+      "id": "scout",
+      "name": "Scout",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 1
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@ray",
+   "cardTypeId": "@unit",
+   "name": "Glider Ray",
+   "values": {
+    "cost": {
+     "@mana": 2
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 1,
+    "health": 3,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@flying"
+     }
+    ],
+    "subtypes": [
+     "Fish"
+    ]
+   }
+  },
+  {
+   "id": "@healer",
+   "cardTypeId": "@unit",
+   "name": "Tidal Healer",
+   "values": {
+    "cost": {
+     "@mana": 3
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 2,
+    "health": 3,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@lifelink"
+     }
+    ],
+    "subtypes": [
+     "Merfolk"
+    ]
+   }
+  },
+  {
+   "id": "@crab",
+   "cardTypeId": "@unit",
+   "name": "Armored Crab",
+   "values": {
+    "cost": {
+     "@mana": 3
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 2,
+    "health": 5,
+    "rarity": "@common",
+    "subtypes": [
+     "Crab"
+    ]
+   }
+  },
+  {
+   "id": "@serpent",
+   "cardTypeId": "@unit",
+   "name": "Storm Serpent",
+   "values": {
+    "cost": {
+     "@mana": 5
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 4,
+    "health": 5,
+    "rarity": "@common",
+    "keywords": [
+     {
+      "id": "@flying"
+     }
+    ],
+    "subtypes": [
+     "Serpent"
+    ]
+   }
+  },
+  {
+   "id": "@whale",
+   "cardTypeId": "@unit",
+   "name": "Ancient Whale",
+   "values": {
+    "cost": {
+     "@mana": 6
+    },
+    "element": [
+     "@tide"
+    ],
+    "attack": 5,
+    "health": 8,
+    "rarity": "@rare",
+    "text": "When you play this, gain 4 Life.",
+    "subtypes": [
+     "Whale"
+    ],
+    "abilities": [
+     {
+      "id": "song",
+      "name": "Whale song",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.heal",
+        "params": {
+         "resource": "@life",
+         "amount": 4,
+         "cap": false
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@wave",
+   "cardTypeId": "@spell",
+   "name": "Undertow",
+   "values": {
+    "cost": {
+     "@mana": 2
+    },
+    "element": [
+     "@tide"
+    ],
+    "rarity": "@common",
+    "text": "Return an enemy Unit to its owner's hand.",
+    "abilities": [
+     {
+      "id": "wave",
+      "name": "Undertow",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "unit",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "opponent",
+         "cardTypeId": "@unit"
+        }
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.move",
+        "params": {
+         "to": "hand"
+        },
+        "target": "unit"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@insight",
+   "cardTypeId": "@spell",
+   "name": "Deep Insight",
+   "values": {
+    "cost": {
+     "@mana": 3
+    },
+    "element": [
+     "@tide"
+    ],
+    "rarity": "@common",
+    "text": "Draw 2 cards.",
+    "abilities": [
+     {
+      "id": "insight",
+      "name": "Insight",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.draw",
+        "params": {
+         "count": 2
+        },
+        "target": "controller"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@shield",
+   "cardTypeId": "@spell",
+   "name": "Coral Shield",
+   "values": {
+    "cost": {
+     "@mana": 1
+    },
+    "element": [
+     "@tide"
+    ],
+    "rarity": "@common",
+    "text": "One of your Units gets +3 Health for good.",
+    "abilities": [
+     {
+      "id": "shield",
+      "name": "Coral shield",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "unit",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "self",
+         "cardTypeId": "@unit"
+        }
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.modify-value",
+        "params": {
+         "field": "health",
+         "amount": 3,
+         "duration": {
+          "type": "permanent"
+         }
+        },
+        "target": "unit"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "@frost",
+   "cardTypeId": "@spell",
+   "name": "Freezing Depths",
+   "values": {
+    "cost": {
+     "@mana": 4
+    },
+    "element": [
+     "@tide"
+    ],
+    "rarity": "@common",
+    "text": "Destroy an enemy Unit.",
+    "abilities": [
+     {
+      "id": "frost",
+      "name": "Freeze",
+      "trigger": {
+       "event": "played",
+       "source": {
+        "who": "this"
+       }
+      },
+      "targets": [
+       {
+        "key": "unit",
+        "kind": "card",
+        "filter": {
+         "zone": "field",
+         "owner": "opponent",
+         "cardTypeId": "@unit"
+        }
+       }
+      ],
+      "steps": [
+       {
+        "do": "effect",
+        "effect": "cardforge.destroy",
+        "params": {},
+        "target": "unit"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "decks": [
+  {
+   "id": "@emberDeck",
+   "name": "Ember Rush",
+   "description": "Cheap, fast Units and damage. Attack every turn.",
+   "cards": [
+    {
+     "cardId": "@imp",
+     "count": 2
+    },
+    {
+     "cardId": "@hound",
+     "count": 2
+    },
+    {
+     "cardId": "@raider",
+     "count": 2
+    },
+    {
+     "cardId": "@lancer",
+     "count": 2
+    },
+    {
+     "cardId": "@drake",
+     "count": 2
+    },
+    {
+     "cardId": "@ram",
+     "count": 2
+    },
+    {
+     "cardId": "@bolt",
+     "count": 2
+    },
+    {
+     "cardId": "@volley",
+     "count": 2
+    },
+    {
+     "cardId": "@inferno",
+     "count": 2
+    },
+    {
+     "cardId": "@titan",
+     "count": 1
+    },
+    {
+     "cardId": "@rally",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "id": "@tideDeck",
+   "name": "Tide Guard",
+   "description": "Block early, fly over later.",
+   "cards": [
+    {
+     "cardId": "@shell",
+     "count": 2
+    },
+    {
+     "cardId": "@scout",
+     "count": 2
+    },
+    {
+     "cardId": "@ray",
+     "count": 2
+    },
+    {
+     "cardId": "@healer",
+     "count": 2
+    },
+    {
+     "cardId": "@crab",
+     "count": 2
+    },
+    {
+     "cardId": "@serpent",
+     "count": 2
+    },
+    {
+     "cardId": "@wave",
+     "count": 2
+    },
+    {
+     "cardId": "@insight",
+     "count": 2
+    },
+    {
+     "cardId": "@shield",
+     "count": 2
+    },
+    {
+     "cardId": "@whale",
+     "count": 1
+    },
+    {
+     "cardId": "@frost",
+     "count": 1
+    }
+   ]
+  }
+ ]
+}

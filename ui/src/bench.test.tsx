@@ -571,7 +571,7 @@ describe("test bench tools", () => {
     expect(list).toHaveTextContent("My replay");
     expect(list).toHaveTextContent("2 steps · seed 42");
     mockApi.openTestReplay.mockResolvedValue({ ...withTools(tools(2, { step: 0 }), matchView({ log: [] })), error: "The replay stops after step 1 of 2" });
-    await user.click(within(list).getByRole("button", { name: "Watch My replay" }));
+    await user.click(within(list).getByRole("button", { name: "Open My replay on the bench" }));
     await waitFor(() => expect(mockApi.openTestReplay).toHaveBeenCalledWith("20261210-0001.json", { type: "developer" }));
     expect(await screen.findByText("The replay stops after step 1 of 2")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Looking back" })).toHaveTextContent("step 0 of 2");

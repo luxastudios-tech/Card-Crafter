@@ -8,7 +8,7 @@ use crate::extensions::Registry;
 use crate::setup::model::*;
 use crate::setup::refs::State;
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -43,6 +43,8 @@ pub struct GameDef {
     /// Front card ids of double-sided cards whose back side stays flipped
     /// when the card changes zone.
     pub stays_flipped: std::collections::HashSet<String>,
+    /// The bosses of the match being played, by seat (set by `Game::new`).
+    pub bosses: BTreeMap<usize, Arc<crate::setup::boss::BossData>>,
 }
 
 impl GameDef {
@@ -140,6 +142,7 @@ impl GameDef {
             card_types,
             cards: all_cards.into_iter().map(|c| (c.id.clone(), c)).collect(),
             stays_flipped,
+            bosses: BTreeMap::new(),
             resources: s
                 .resources
                 .iter()

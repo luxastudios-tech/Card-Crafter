@@ -283,7 +283,7 @@ fn clean(input: &DeckInput) -> CoreResult<Cleaned> {
     Ok((name, input.description.trim().to_string(), cards, leader))
 }
 
-fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<Deck> {
+pub(crate) fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<Deck> {
     let (name, description, cards, leader) = clean(input)?;
     let existing = match &input.id {
         Some(id) => get_tx(tx, id)?,

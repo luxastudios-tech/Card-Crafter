@@ -124,6 +124,12 @@ pub fn custom_uses(state: &State) -> Vec<CustomUse> {
             ability_uses(list, &place, &mut out);
         }
     }
+    for (item, d) in &state.ai_opponents {
+        for (place, list) in d.boss.iter().flat_map(|b| b.ability_lists()) {
+            let place = format!("computer opponent \"{}\", {place}", item.name);
+            ability_uses(list, &place, &mut out);
+        }
+    }
     for (item, t) in &state.card_types {
         if let Some(p) = &t.element_payment {
             payment_uses(p, &format!("card type \"{}\"", item.name), &mut out);
