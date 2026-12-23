@@ -372,6 +372,12 @@ fn computer(g: &mut Game, p: usize, decks: &[Vec<String>]) -> Vec<Command> {
 fn the_computer_attacks_and_blocks_sensibly() {
     let w = World::new();
     set_combat(&w, json!({}), Value::Null).unwrap();
+    let mut rules = setup::get_rules(w.p.db()).unwrap();
+    rules.win_conditions = serde_json::from_value(
+        json!([{"type": "resourceAtOrBelow", "resourceId": w.life, "value": 0}]),
+    )
+    .unwrap();
+    setup::save_rules(&w.p, &rules).unwrap();
     let big = fighter(&w, "Big", 5, 5, &[]);
     let small = fighter(&w, "Small", 2, 2, &[]);
     let decks = vec![vec![big.clone(); 4], vec![small.clone(); 4]];

@@ -107,4 +107,5 @@
 .fight-picks select { max-width: 60%; }
 .table-card.fighting { outline: 2px solid var(--highlight, #e0a030); outline-offset: 2px; }
 .fight-target { outline: 2px dashed var(--highlight, #e0a030); outline-offset: 2px; }
+.table-card-badges:has(.fight) { top: 34%; bottom: auto; right: 2px; justify-content: center; text-align: center; }
 .table-card-badges .badge.fight { background: rgba(150, 40, 20, 0.92); color: #fff; }
