@@ -20,6 +20,7 @@ import { ScreenDesigner } from "../frontend/ScreenDesigner";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { newId } from "../progression/goals";
 import { newRun, runProblems } from "../runs/model";
+import { useUnsaved } from "../studio/unsaved";
 import { RunEditor, RunLook } from "../runs/RunEditor";
 import { RunTest } from "../runs/RunTest";
 import type { Run } from "../runs/types";
@@ -123,6 +124,7 @@ export function Campaigns() {
   const run = runs.find((r) => r.id === open);
   const problems = useMemo(() => (campaign ? problemsOf(campaign, doc, deckIds) : new Map<string, string[]>()), [campaign, doc, deckIds]);
   const dirty = !!snap && JSON.stringify(tidyCampaigns(doc)) !== JSON.stringify(tidyCampaigns(snap.rules.campaigns));
+  useUnsaved(dirty);
   useEffect(() => {
     if (!dirty) return;
     const h = (e: BeforeUnloadEvent) => e.preventDefault();

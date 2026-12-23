@@ -8,36 +8,86 @@ import type { SetupItem, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { newOpponent, type BaseSkill, type OpponentData } from "../opponents/model";
 import { AI_LEVELS } from "../table/computer";
+import { CopyFromProject, type CopiedOpponent } from "../opponents/CopyFromProject";
+import { STARTERS } from "../opponents/starters";
+import { uniqueName } from "../scenarios/model";
 import { useApp } from "../state/AppContext";
 
 type Opponent = SetupItem<OpponentData>;
 
-function uniqueName(base: string, taken: string[]): string {
-  const lower = taken.map((t) => t.toLowerCase());
-  let name = base.slice(0, 60);
-  for (let n = 2; lower.includes(name.toLowerCase()); n++) name = `${base} ${n}`.slice(0, 60);
-  return name;
+/** Where a new opponent starts from: "easy", "normal", "style:<id>" or "own:<id>". */
+type Start = string;
+
+/** The document a new opponent starts with. */
+function startData(start: Start, own: Opponent[]): OpponentData {
+  const mine = own.find((o) => `own:${o.id}` === start);
+  if (mine) return mine.data;
+  const style = STARTERS.find((s) => `style:${s.id}` === start);
+  return style ? { ...newOpponent("normal"), ...style.data, description: style.description } : newOpponent(start as BaseSkill);
 }
 
-function NewOpponentDialog({ start, onClose, onCreate }: { start: BaseSkill; onClose: () => void; onCreate: (name: string, base: BaseSkill) => Promise<void> }) {
-  const [name, setName] = useState("");
-  const [base, setBase] = useState<BaseSkill>(start);
+function NewOpponentDialog({ first, own, onClose, onCreate }: { first: Start; own: Opponent[]; onClose: () => void; onCreate: (name: string, start: Start) => Promise<void> }) {
+  const [start, setStart] = useState<Start>(first);
+  const suggest = (s: Start) => {
+    const mine = own.find((o) => `own:${o.id}` === s);
+    const base = mine ? `${mine.name} (copy)` : STARTERS.find((x) => `style:${x.id}` === s)?.name;
+    return base ? uniqueName(base, own.map((o) => o.name)) : "";
+  };
+  const [name, setName] = useState(() => suggest(first));
+  // A name typed by hand stays when another start is picked.
+  const [typed, setTyped] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const help = AI_LEVELS.find((l) => l.id === start)?.help ?? STARTERS.find((s) => `style:${s.id}` === start)?.description ?? "Everything it does now, to change from there.";
   return (
     <Modal title="New computer opponent" onClose={onClose}>
       <label>
-        Name
-        <input aria-label="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="e.g. Super Healer" />
-      </label>
-      <label>
         Start from
-        <select aria-label="Start from" value={base} onChange={(e) => setBase(e.target.value as BaseSkill)}>
-          {AI_LEVELS.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}: {l.help}
-            </option>
-          ))}
+        <select
+          aria-label="Start from"
+          value={start}
+          onChange={(e) => {
+            setStart(e.target.value);
+            if (!typed) setName(suggest(e.target.value));
+          }}
+        >
+          <optgroup label="Built in">
+            {AI_LEVELS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Ready-made styles">
+            {STARTERS.map((s) => (
+              <option key={s.id} value={`style:${s.id}`}>
+                {s.name}
+              </option>
+            ))}
+          </optgroup>
+          {own.length > 0 && (
+            <optgroup label="Opponents of this game">
+              {own.map((o) => (
+                <option key={o.id} value={`own:${o.id}`}>
+                  {o.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
+      </label>
+      <p className="muted small">{help}</p>
+      <label>
+        Name
+        <input
+          aria-label="Name"
+          value={name}
+          maxLength={60}
+          onChange={(e) => {
+            setName(e.target.value);
+            setTyped(e.target.value !== "");
+          }}
+          placeholder="e.g. Super Healer"
+        />
       </label>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="modal-actions">
@@ -47,7 +97,7 @@ function NewOpponentDialog({ start, onClose, onCreate }: { start: BaseSkill; onC
           disabled={!name.trim()}
           onClick={() => {
             setError(null);
-            onCreate(name.trim(), base).catch((e) => setError(errorMessage(e)));
+            onCreate(name.trim(), start).catch((e) => setError(errorMessage(e)));
           }}
         >
           Create and open
@@ -62,7 +112,9 @@ export function AiOpponents() {
   const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [creating, setCreating] = useState<BaseSkill | null>(null);
+  const [creating, setCreating] = useState<Start | null>(null);
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState<CopiedOpponent[]>([]);
   const [deleting, setDeleting] = useState<Opponent | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -83,8 +135,8 @@ export function AiOpponents() {
   const list = snap.aiOpponents as Opponent[];
   const names = list.map((o) => o.name);
 
-  async function create(name: string, base: BaseSkill) {
-    const out = await api.saveSetupItem("aiOpponent", { id: null, name, data: newOpponent(base) });
+  async function create(name: string, start: Start) {
+    const out = await api.saveSetupItem("aiOpponent", { id: null, name, data: startData(start, list) });
     navigate(`/opponents/${out.id}`);
   }
 
@@ -127,9 +179,14 @@ export function AiOpponents() {
         title="AI Opponents"
         subtitle="Computer opponents for your game: what each one tries to do, how well it plays and how it behaves. Players pick them where they choose who plays a seat."
         actions={
-          <button className="primary" disabled={readOnly} onClick={() => setCreating("normal")}>
-            New opponent
-          </button>
+          <div className="row wrap">
+            <button disabled={readOnly} onClick={() => setCopying(true)}>
+              Copy from another project
+            </button>
+            <button className="primary" disabled={readOnly} onClick={() => setCreating("normal")}>
+              New opponent
+            </button>
+          </div>
         }
       />
       {error && (
@@ -138,6 +195,23 @@ export function AiOpponents() {
         </Notice>
       )}
       {message && <Notice kind="success">{message}</Notice>}
+      {copied.length > 0 && (
+        <Notice kind={copied.some((c) => c.leftOut.length > 0) ? "warning" : "success"} onDismiss={() => setCopied([])}>
+          Copied {copied.map((c) => `"${c.name}"`).join(", ")}.
+          {copied
+            .filter((c) => c.leftOut.length > 0)
+            .map((c) => (
+              <div key={c.id}>
+                Left out of {c.name}:
+                <ul>
+                  {c.leftOut.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+        </Notice>
+      )}
       <ul className="opponent-list" aria-label="Computer opponents">
         {AI_LEVELS.map((l) => (
           <li key={l.id} className="panel opponent-row">
@@ -189,7 +263,19 @@ export function AiOpponents() {
           No opponents of your own yet. Copy Easy or Normal to make one, such as a "Super Healer" that races to build up its Health, or a tutorial partner that never goes for the win.
         </p>
       )}
-      {creating && <NewOpponentDialog start={creating} onClose={() => setCreating(null)} onCreate={create} />}
+      {copying && (
+        <CopyFromProject
+          current={project.summary}
+          onClose={() => setCopying(false)}
+          onCopied={(c) => {
+            setCopying(false);
+            setMessage(null);
+            setCopied(c);
+            void load();
+          }}
+        />
+      )}
+      {creating && <NewOpponentDialog first={creating} own={list} onClose={() => setCreating(null)} onCreate={create} />}
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.name}"?`}

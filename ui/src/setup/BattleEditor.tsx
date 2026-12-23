@@ -55,6 +55,10 @@ export function BattleSettings({ table, snap, assets, disabled, set }: { table: 
         <input type="checkbox" checked={!!table.coach} disabled={disabled} onChange={(e) => set({ coach: e.target.checked || undefined })} />
         Let players of the published game ask the computer to suggest a move
       </label>
+      <label className="check" title="Adds a Replays screen to the published game, with the last 20 matches and the ones the player keeps">
+        <input type="checkbox" checked={!!table.replays} disabled={disabled} onChange={(e) => set({ replays: e.target.checked || undefined })} />
+        Let players of the published game watch their last matches again
+      </label>
       {rows.length > 0 && (
         <table className="table compact" aria-label="How amounts look">
           <thead>

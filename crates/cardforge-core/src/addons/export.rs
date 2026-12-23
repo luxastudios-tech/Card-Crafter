@@ -1299,6 +1299,13 @@ fn item_data(conn: &Connection, kind: SetupKind, id: &str) -> CoreResult<Value> 
                 .map_err(|e| CoreError::Other(format!("template: {e}")));
         }
     }
+    let place = if kind == SetupKind::Scenario {
+        crate::setup::list_items(conn, kind)?
+            .iter()
+            .position(|i| i.id == id)
+    } else {
+        None
+    };
     crate::setup::get_item(conn, kind, id)?
         .map(|mut i| {
             // Saved decks are not part of an addon: the player picks one.
@@ -1307,6 +1314,15 @@ fn item_data(conn: &Connection, kind: SetupKind, id: &str) -> CoreResult<Value> 
                 for p in players.into_iter().flatten() {
                     if let Some(o) = p.as_object_mut() {
                         o.remove("deckId");
+                    }
+                }
+                // Installing does not keep the list's order, and puzzles and
+                // tutorials are played in it.
+                for part in ["puzzle", "tutorial"] {
+                    if let (Some(p), Some(n)) =
+                        (i.data.get_mut(part).and_then(|p| p.as_object_mut()), place)
+                    {
+                        p.insert("order".into(), json!(n));
                     }
                 }
             }

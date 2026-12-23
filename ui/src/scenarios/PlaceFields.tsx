@@ -20,6 +20,12 @@ function spacesFor(c: ScenarioCard, at: Place, typeId: string | undefined, snap:
   return spaceRows(b, at.player ?? 0, at.player).flat().map((s) => (at.player === null ? { column: s.column, row: s.row } : s));
 }
 
+/** A space of the game's board in words. */
+export function spaceName(snap: SetupSnapshot, to: BoardSpace): string {
+  const b = board(snap);
+  return b ? spaceWords(b, to) : "a space";
+}
+
 /** A card's space in words, for its caption. */
 export function placeText(c: ScenarioCard, snap: SetupSnapshot): string | undefined {
   const b = board(snap);

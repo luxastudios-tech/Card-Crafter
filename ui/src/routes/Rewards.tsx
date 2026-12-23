@@ -3,6 +3,7 @@
 // rules, so they are published with the game.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Navigate } from "react-router-dom";
+import { Unsaved } from "../studio/unsaved";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, Deck, GameRules, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
@@ -97,6 +98,7 @@ export function Rewards() {
 
   return (
     <>
+      <Unsaved when={dirty} />
       <PageHeader
         title="Rewards"
         subtitle="Give players of your published game something to reach for: achievements, daily and weekly quests, tournaments, looks to unlock and more currencies. All of it works offline and is published with the game."

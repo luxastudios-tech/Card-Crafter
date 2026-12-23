@@ -10,7 +10,7 @@
 use crate::addons::install;
 use crate::engine::bench::{Bench, MatchNote, MAX_NOTE};
 use crate::engine::card_tests::{differences, outcomes, Outcomes};
-use crate::engine::MatchRecord;
+use crate::engine::{Game, MatchRecord};
 use crate::error::{CoreError, CoreResult};
 use crate::extensions::Registry;
 use crate::fsutil::{now_iso, now_stamp, read_json, write_json_atomic};
@@ -37,7 +37,7 @@ fn unwritable(e: serde_json::Error) -> CoreError {
 }
 
 /// A kind and key: what an item of a published game is called everywhere.
-type ItemKey = (String, String);
+pub(crate) type ItemKey = (String, String);
 
 /// The file a tester sends.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,12 +60,12 @@ struct ReportFile {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct ReportedMatch {
-    /// The turn it was when the report was written.
-    turn: u32,
-    record: MatchRecord,
+pub(crate) struct ReportedMatch {
+    /// The turn it was when this was written.
+    pub turn: u32,
+    pub record: MatchRecord,
     /// Where the match stood, to notice that it goes differently now.
-    outcomes: Outcomes,
+    pub outcomes: Outcomes,
     /// The game's items the match names, by the id used here.
     #[serde(default)]
     items: BTreeMap<String, ItemKey>,
@@ -127,6 +127,40 @@ fn rename_ids(v: &mut Value, new_id: &dyn Fn(&str) -> Option<String>) {
     }
 }
 
+impl ReportedMatch {
+    /// A match of an installed game, with the keys of everything it names.
+    pub(crate) fn of(project: &Project, game_id: &str, game: &Game) -> CoreResult<Self> {
+        let keys: HashMap<String, ItemKey> = install::item_ids(project, game_id)?
+            .into_iter()
+            .map(|(key, id)| (id, key))
+            .collect();
+        let mut m = ReportedMatch {
+            turn: game.state().turn,
+            record: game.record().clone(),
+            outcomes: outcomes(game),
+            items: BTreeMap::new(),
+        };
+        let named = std::cell::RefCell::new(BTreeMap::new());
+        rename_ids(&mut serde_json::to_value(&m).map_err(unwritable)?, &|id| {
+            if let Some(k) = keys.get(id) {
+                named.borrow_mut().insert(id.to_string(), k.clone());
+            }
+            None
+        });
+        m.items = named.into_inner();
+        Ok(m)
+    }
+
+    /// Name every item by this project's own ids, found by their keys.
+    pub(crate) fn use_ids(&mut self, ids: &HashMap<ItemKey, String>) -> CoreResult<()> {
+        let items = std::mem::take(&mut self.items);
+        let mut v = serde_json::to_value(&*self).map_err(unwritable)?;
+        rename_ids(&mut v, &|id| ids.get(items.get(id)?).cloned());
+        *self = serde_json::from_value(v).map_err(unwritable)?;
+        Ok(())
+    }
+}
+
 /// Write a tester's report to `dest`: the note, and the match being played
 /// (or just finished) when there is one.
 pub fn write_report(
@@ -143,27 +177,7 @@ pub fn write_report(
     }
     let played = match bench {
         None => None,
-        Some(b) => {
-            let keys: HashMap<String, ItemKey> = install::item_ids(project, game.id)?
-                .into_iter()
-                .map(|(key, id)| (id, key))
-                .collect();
-            let mut m = ReportedMatch {
-                turn: b.game().state().turn,
-                record: b.game().record().clone(),
-                outcomes: outcomes(b.game()),
-                items: BTreeMap::new(),
-            };
-            let named = std::cell::RefCell::new(BTreeMap::new());
-            rename_ids(&mut serde_json::to_value(&m).map_err(unwritable)?, &|id| {
-                if let Some(k) = keys.get(id) {
-                    named.borrow_mut().insert(id.to_string(), k.clone());
-                }
-                None
-            });
-            m.items = named.into_inner();
-            Some(m)
-        }
+        Some(b) => Some(ReportedMatch::of(project, game.id, b.game())?),
     };
     let file = ReportFile {
         format: FORMAT.into(),
@@ -287,11 +301,8 @@ pub fn add(project: &Project, path: &Path) -> CoreResult<String> {
     report.note = report.note.trim().chars().take(MAX_NOTE).collect();
     report.tester = report.tester.trim().chars().take(MAX_NAME).collect();
     if let Some(m) = &mut report.played {
-        let ids = published_ids(project, &report.game_id)?;
-        let items = std::mem::take(&mut m.items);
-        let mut v = serde_json::to_value(&*m).map_err(unwritable)?;
-        rename_ids(&mut v, &|id| ids.get(items.get(id)?).cloned());
-        *m = serde_json::from_value(v).map_err(|_| bad())?;
+        m.use_ids(&published_ids(project, &report.game_id)?)
+            .map_err(|_| bad())?;
     }
     let dir = reports_dir(project);
     std::fs::create_dir_all(&dir)

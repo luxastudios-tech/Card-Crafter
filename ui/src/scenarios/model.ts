@@ -2,6 +2,8 @@
 // (`setup::scenario` in the core).
 import { call } from "../api/client";
 import type { BoardSpace, Card, SetupItem, SetupSnapshot, Zone } from "../api/types";
+import type { PuzzleData } from "../puzzles/model";
+import { tidyTutorial, type TutorialData } from "../tutorials/model";
 import type { MatchPlace } from "../table/matchTools";
 
 export interface ScenarioPlayer {
@@ -67,6 +69,10 @@ export interface ScenarioData {
   scratch?: Record<string, unknown>;
   /** Match-wide states: the position of the value, or the number. The others start as the rules say. */
   states?: Record<string, number>;
+  /** Players solve this board by winning before the turn ends. */
+  puzzle?: PuzzleData;
+  /** Leads new players through a match step by step. */
+  tutorial?: TutorialData;
 }
 
 export type Scenario = SetupItem<ScenarioData>;
@@ -231,8 +237,8 @@ export function tidy(d: ScenarioData): ScenarioData {
     if (out.key !== undefined && !keep && !hasAttached(d, c)) delete out.key;
     return out;
   });
-  const { players: _p, cards: _c, ...rest } = d;
-  return { ...clean(rest), turn: d.turn, activePlayer: d.activePlayer, ...(players.length ? { players } : {}), ...(cards.length ? { cards } : {}) };
+  const { players: _p, cards: _c, puzzle, tutorial, ...rest } = d;
+  return { ...clean(rest), ...(puzzle ? { puzzle: clean(puzzle) } : {}), ...(tutorial ? { tutorial: tidyTutorial(tutorial) } : {}), turn: d.turn, activePlayer: d.activePlayer, ...(players.length ? { players } : {}), ...(cards.length ? { cards } : {}) };
 }
 
 /** Whether a player's deck comes from the scenario, so none is picked at the start. */

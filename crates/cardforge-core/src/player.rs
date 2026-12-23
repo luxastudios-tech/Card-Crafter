@@ -15,6 +15,7 @@
 //!   campaigns/<game id>.json  how far the player is in each campaign ([`crate::campaign`])
 //!   tournaments/<game id>.json  the tournament being played ([`crate::tournament`])
 //!   changes/<game id>.json    what each update brought ([`crate::whats_new`])
+//!   replays/<game id>/        the last matches played and the ones kept (see `replays`)
 //!   profile.json              the player's name, and per game their avatar,
 //!                             title and favorite card (by card or asset key)
 //! ```
@@ -445,6 +446,55 @@ pub fn check_profile(
     Ok(PlayerProfile { name, ..p.clone() })
 }
 
+/// The puzzles a player solved in a game, by their published keys, so they
+/// stay solved when the game is updated.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct PuzzleStore {
+    solved: std::collections::BTreeSet<String>,
+}
+
+/// A puzzle as the Player lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerPuzzle {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    pub solved: bool,
+    /// The player has reached it.
+    pub open: bool,
+}
+
+/// What a player did with a game's tutorials, by their published keys.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct TutorialStore {
+    /// The game asked once whether the player wants to learn it.
+    offered: bool,
+    done: std::collections::BTreeSet<String>,
+}
+
+/// The game's tutorials as the Player lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerTutorials {
+    /// The player was not asked yet.
+    pub offer: bool,
+    pub tutorials: Vec<PlayerTutorial>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerTutorial {
+    pub id: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    pub done: bool,
+}
+
 /// The Player's data folder.
 #[derive(Debug, Clone)]
 pub struct Library {
@@ -492,6 +542,25 @@ impl Library {
             .root
             .join("limited")
             .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn puzzles_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("puzzles")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn tutorials_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("tutorials")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    /// Where the replays of a game's matches are kept.
+    pub(crate) fn replays_dir(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self.root.join("replays").join(folder_name(id)?))
     }
 
     pub(crate) fn collection_file(&self, id: &str) -> CoreResult<PathBuf> {
@@ -1218,6 +1287,13 @@ impl Library {
         project: &Project,
         game: &crate::engine::Game,
     ) -> CoreResult<Option<MatchReward>> {
+        // Puzzles and tutorials can be played again and again; they count
+        // for nothing.
+        if crate::engine::puzzle::is_puzzle(game.record())
+            || crate::engine::tutorial::is_tutorial(game.record())
+        {
+            return Ok(None);
+        }
         if let Some(f) = crate::stats::facts(game) {
             // A damaged record must not cost the player their reward.
             if let Err(e) = self.count_match(game_id, project, &f) {
@@ -1264,6 +1340,13 @@ impl Library {
         let Status::Finished { winners, .. } = &game.state().status else {
             return Ok(None);
         };
+        // Puzzles and tutorials can be played again and again; they earn
+        // nothing.
+        if crate::engine::puzzle::is_puzzle(game.record())
+            || crate::engine::tutorial::is_tutorial(game.record())
+        {
+            return Ok(None);
+        }
         let rules = State::load(&project.db().conn())?.rules.packs;
         let earning = rules.enabled && rules.earning.enabled;
         let shop = rules.enabled && rules.shop.enabled;
@@ -1457,6 +1540,167 @@ impl Library {
             packs: opened,
             status: self.pack_status(game_id, project)?,
         })
+    }
+
+    // ---------------------------------------------------------- tutorials
+
+    fn tutorial_store(&self, game_id: &str) -> CoreResult<TutorialStore> {
+        let p = self.tutorials_file(game_id)?;
+        if !p.exists() {
+            return Ok(TutorialStore::default());
+        }
+        // A broken file only means being asked again.
+        Ok(read_json(&p).unwrap_or_default())
+    }
+
+    /// The game's tutorials in order, and whether to offer them now.
+    pub fn tutorials(&self, game_id: &str, project: &Project) -> CoreResult<PlayerTutorials> {
+        let mut list = crate::engine::tutorial::tutorials(project)?;
+        if list.is_empty() {
+            return Ok(PlayerTutorials {
+                offer: false,
+                tutorials: vec![],
+            });
+        }
+        list.sort_by_key(|(_, _, d)| d.tutorial.as_ref().and_then(|t| t.order));
+        let store = self.tutorial_store(game_id)?;
+        let (_, by_id) = Self::key_maps(project, game_id, "scenario")?;
+        Ok(PlayerTutorials {
+            offer: !store.offered,
+            tutorials: list
+                .into_iter()
+                .map(|(id, name, d)| PlayerTutorial {
+                    done: by_id.get(&id).is_some_and(|k| store.done.contains(k)),
+                    id,
+                    name,
+                    text: d.description,
+                })
+                .collect(),
+        })
+    }
+
+    /// The player was asked about the tutorial, whatever they answered.
+    pub fn tutorial_offered(&self, game_id: &str) -> CoreResult<()> {
+        let mut store = self.tutorial_store(game_id)?;
+        if !store.offered {
+            store.offered = true;
+            write_json_atomic(&self.tutorials_file(game_id)?, &store)?;
+        }
+        Ok(())
+    }
+
+    /// The match of a tutorial.
+    pub fn tutorial_setup(
+        &self,
+        project: &Project,
+        id: &str,
+        player_name: &str,
+    ) -> CoreResult<crate::engine::bench::BenchSetup> {
+        let name: String = player_name.trim().chars().take(40).collect();
+        crate::engine::tutorial::setup(project, id, &name)
+    }
+
+    /// Remember the tutorial on the table as done, once its last step is.
+    /// Safe to call again.
+    pub fn tutorial_done(
+        &self,
+        game_id: &str,
+        project: &Project,
+        bench: &crate::engine::bench::Bench,
+    ) -> CoreResult<bool> {
+        let Some(id) = bench.finished_tutorial() else {
+            return Ok(false);
+        };
+        let (_, by_id) = Self::key_maps(project, game_id, "scenario")?;
+        let Some(key) = by_id.get(&id) else {
+            return Ok(false);
+        };
+        let mut store = self.tutorial_store(game_id)?;
+        if store.done.insert(key.clone()) {
+            store.offered = true;
+            write_json_atomic(&self.tutorials_file(game_id)?, &store)?;
+        }
+        Ok(true)
+    }
+
+    // ------------------------------------------------------------ puzzles
+
+    fn solved_puzzles(&self, game_id: &str) -> CoreResult<PuzzleStore> {
+        let p = self.puzzles_file(game_id)?;
+        if !p.exists() {
+            return Ok(PuzzleStore::default());
+        }
+        read_json(&p)
+    }
+
+    /// The game's puzzles in order, and how far the player is. A puzzle
+    /// opens once the one before it is solved; solved ones stay open.
+    pub fn puzzles(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerPuzzle>> {
+        let mut list = crate::engine::puzzle::puzzles(project)?;
+        if list.is_empty() {
+            return Ok(vec![]);
+        }
+        list.sort_by_key(|(_, _, d)| d.puzzle.as_ref().and_then(|p| p.order));
+        let store = self.solved_puzzles(game_id)?;
+        let (_, by_id) = Self::key_maps(project, game_id, "scenario")?;
+        let mut before = true;
+        Ok(list
+            .into_iter()
+            .map(|(id, name, d)| {
+                let solved = by_id.get(&id).is_some_and(|k| store.solved.contains(k));
+                let open = solved || before;
+                before = solved;
+                PlayerPuzzle {
+                    id,
+                    name,
+                    text: d.description,
+                    solved,
+                    open,
+                }
+            })
+            .collect())
+    }
+
+    /// The match of a puzzle the player has reached.
+    pub fn puzzle_setup(
+        &self,
+        game_id: &str,
+        project: &Project,
+        id: &str,
+        player_name: &str,
+    ) -> CoreResult<crate::engine::bench::BenchSetup> {
+        if !self
+            .puzzles(game_id, project)?
+            .iter()
+            .any(|p| p.id == id && p.open)
+        {
+            return Err(refuse("solve the puzzles before this one first"));
+        }
+        let name: String = player_name.trim().chars().take(40).collect();
+        crate::engine::puzzle::setup(project, id, &name)
+    }
+
+    /// Remember the puzzle on the table as solved, if it is. Safe to call
+    /// again.
+    pub fn puzzle_solved(
+        &self,
+        game_id: &str,
+        project: &Project,
+        game: &crate::engine::Game,
+    ) -> CoreResult<bool> {
+        use crate::engine::puzzle::{view, Attempt};
+        let Some(v) = view(game).filter(|v| v.state == Attempt::Solved) else {
+            return Ok(false);
+        };
+        let (_, by_id) = Self::key_maps(project, game_id, "scenario")?;
+        let Some(key) = by_id.get(&v.id) else {
+            return Ok(false);
+        };
+        let mut store = self.solved_puzzles(game_id)?;
+        if store.solved.insert(key.clone()) {
+            write_json_atomic(&self.puzzles_file(game_id)?, &store)?;
+        }
+        Ok(true)
     }
 
     // ------------------------------------------------------ sealed and draft

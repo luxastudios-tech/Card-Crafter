@@ -188,7 +188,7 @@ export function FightPanel({ view, act, busy = false }: { view: MatchView; act: 
       {step === "split" && mine && f!.attacks.filter((a) => a.blockers.length > 1).map((a) => <Split key={a.attacker} view={view} attack={a} busy={busy} act={act} />)}
       {mine && f && (
         <div className="row wrap">
-          <button type="button" className="primary" disabled={busy} onClick={() => act({ type: "fightOn" }, c.player)}>
+          <button type="button" data-tutorial-button="fightOn" className="primary" disabled={busy} onClick={() => act({ type: "fightOn" }, c.player)}>
             {step === "attackers" ? "Attack" : step === "blockers" ? (f.attacks.some((a) => a.blockers.length) ? "Done blocking" : "No blocks") : "Deal the damage"}
           </button>
           {step === "attackers" && f.attacks.length > 0 && (

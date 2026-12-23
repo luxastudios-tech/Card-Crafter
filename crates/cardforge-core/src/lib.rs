@@ -26,6 +26,7 @@ pub mod player;
 pub mod progress;
 pub mod project;
 pub mod publish;
+pub mod replays;
 pub mod run;
 pub mod scripting;
 pub mod setup;

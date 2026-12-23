@@ -31,7 +31,8 @@ cardforge-core         player::Library, publish, engine
   files import as the player's own decks, and Print sheets saves its cards
   at real size for printing, see [decks.md](decks.md)), and, for games with card packs, Open
   packs (see [card-packs.md](card-packs.md)), and, for games with sealed or
-  draft events, Sealed & draft (see [limited.md](limited.md)).
+  draft events, Sealed & draft (see [limited.md](limited.md)), and, for games with
+  tutorials or puzzles, Tutorial and Puzzles, and, for games that keep them, Replays.
 
 - **Statistics**: the player's record in the game (below). A designed front
   end shows it where the creator adds a Statistics button.
@@ -101,6 +102,9 @@ campaigns/<game id>.json         how far the player is in each campaign, by stop
 runs/<game id>.json              the run being played, past runs and the most fights won in each, by card key (see runs.md)
 changes/<game id>.json           what the last updates changed, by card key
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
+puzzles/<game id>.json           the puzzles the player solved, by their published key
+tutorials/<game id>.json         whether the tutorial was offered, and which ones the player finished, by published key
+replays/<game id>/               the last 20 matches and the ones the player keeps, as `.cfreplay` content with a favorite mark
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
 ```
 

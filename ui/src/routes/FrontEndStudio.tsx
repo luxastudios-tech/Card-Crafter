@@ -25,6 +25,7 @@ import { BLOCK_LABELS, PLAIN_BLOCKS, FRONT_PRESETS, clampBox, describeAction, ne
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
+import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
 type Tab = "screens" | "theme" | "menu" | "options" | "looks" | "preview";
@@ -47,6 +48,7 @@ export function FrontEndStudio() {
   const [past, setPast] = useState<FrontEnd[]>([]);
   const [future, setFuture] = useState<FrontEnd[]>([]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [tab, setTab] = useState<Tab>("screens");
   const [screenId, setScreenId] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
@@ -751,7 +753,7 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
       </p>
     );
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;
-  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
+  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "puzzles" || page === "tutorial" ? { to: "/scenarios", name: "Scenarios" } : page === "replays" ? { to: "/bench", name: "the test bench" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =
     page === "play"
       ? action.type === "play" && action.mode === "computer"
@@ -761,6 +763,12 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
           : "the match setup"
       : page === "decks"
         ? "the player's decks"
+        : page === "tutorial"
+          ? "the game's tutorials"
+          : page === "puzzles"
+          ? "the game's puzzles"
+          : page === "replays"
+            ? "the player's last matches"
         : page === "limited"
           ? "the game's sealed and draft events"
           : "the card packs to open";

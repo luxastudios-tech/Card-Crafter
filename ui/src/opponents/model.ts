@@ -1,7 +1,7 @@
 // Computer opponents a creator designs (AI Opponents). Mirrors
 // `setup::opponents` in the core; every setting is optional and one left out
 // comes from the base skill. See docs/ai-opponents.md.
-import type { Condition } from "../api/types";
+import type { Ability, Condition } from "../api/types";
 
 export type BaseSkill = "easy" | "normal";
 export type WinIntent = "playToWin" | "goalsFirst" | "ignoreWin" | "avoidWin";
@@ -150,6 +150,27 @@ export interface OpponentData {
   responses?: Responses;
   pacing?: Pacing;
   talk?: TalkRule[];
+  boss?: BossData;
+}
+
+/** What makes it a boss (`setup::boss` in the core). */
+export interface BossData {
+  resource: string;
+  amount?: number;
+  perPlayer?: { amount?: number; startCards?: number; cardsPerTurn?: number };
+  abilities?: Ability[];
+  phases?: BossPhase[];
+}
+export type PhaseAt = { kind: "percent"; percent: number } | { kind: "amount"; amount: number };
+export interface BossPhase {
+  id: string;
+  name: string;
+  at: PhaseAt;
+  line?: string;
+  style?: PlayStyle;
+  draw?: number;
+  summon?: { cardId: string; count: number; zone?: string }[];
+  abilities?: Ability[];
 }
 
 /** Play style sliders: range, and the words at each end. Left alone, the base skill decides. */
@@ -351,6 +372,15 @@ export function tidy(d: OpponentData): OpponentData {
       })
       .filter((r) => r.lines.length > 0);
     if (out.talk.length === 0) delete out.talk;
+  }
+  if (out.boss) {
+    const b = { ...out.boss };
+    b.perPlayer = prune(Object.fromEntries(Object.entries(b.perPlayer ?? {}).filter(([, n]) => n)));
+    b.phases = b.phases?.map((p) => {
+      const line = p.line?.trim();
+      return { ...prune({ ...p, line, draw: p.draw || undefined, style: prune(p.style), summon: p.summon?.filter((c) => c.cardId) })!, id: p.id, name: p.name.trim(), at: p.at };
+    });
+    out.boss = { ...prune(b), resource: b.resource };
   }
   if (out.deck?.type === "always") delete out.suggestedDeckId;
   if (!out.suggestedDeckId) delete out.suggestedDeckId;

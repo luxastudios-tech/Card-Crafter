@@ -353,7 +353,7 @@ describe("Homebrew Player", () => {
     await press(await $("button=Close"));
   });
 
-  it("has a Report button in a tester version, which writes the match to a file", async () => {
+  it("offers its tutorial once, and leads through it step by step", async () => {
     // The standalone copy itself was updated too, as a new download would be.
     const bundle = process.env.CARDFORGE_PLAYER_BUNDLE_DIR;
     fs.rmSync(path.join(bundle, "five-realms-1.0.0.cfgame"));
@@ -361,7 +361,44 @@ describe("Homebrew Player", () => {
     // The last test left its match on the table.
     await invoke("end_table_match", {});
     await browser.refresh();
-    await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
+    const offer = await $('[role="dialog"][aria-label="New to Five Realms?"]');
+    await offer.waitForDisplayed({ timeout: 30000 });
+    await snap("player-tutorial-offer");
+    await press(await offer.$("button=Start the tutorial"));
+    const bar = await $('section[aria-label="Tutorial"]');
+    await bar.waitForDisplayed();
+    const says = (text) => $('[role="dialog"][aria-label="Tutorial message"]').$(`p*=${text}`).waitForDisplayed({ timeout: 30000 });
+    await says("These are the cards in your hand");
+    await snap("player-tutorial");
+    assert.equal(await (await $("button=End turn")).isEnabled(), false);
+    await press(await $('[aria-label="Tutorial message"]').$("button=Next"));
+    await says("Play Ember Crag");
+    await (await $(".tutorial-ring.goal")).waitForExist();
+    await browser.pause(700);
+    await snap("player-tutorial-play");
+    const me = { type: "player", player: 0 };
+    const v = (await invoke("table_match_view", { viewer: me })).ok;
+    assert.equal(v.view.actions.play.length, 1);
+    const r = await invoke("table_match_command", { player: 0, command: { type: "playCard", instance: v.tutorial.point.instance }, viewer: me, version: null });
+    assert.ok(r.ok && !r.ok.error, JSON.stringify(r));
+    // The move went past the screen; opening it again goes on at the same step.
+    await browser.refresh();
+    await says("End your turn");
+    assert.equal(await $('[role="dialog"][aria-label="New to Five Realms?"]').isExisting(), false, "asked only once");
+    await press(await $("button=End turn"));
+    await says("Your rival played a land too");
+    await press(await $('[aria-label="Tutorial message"]').$("button=Next"));
+    await says("You know the basics");
+    await snap("player-tutorial-done");
+    await press(await $('[aria-label="Tutorial message"]').$("button=Close"));
+    await press(await bar.$("button=Leave the tutorial"));
+    const list = await $('ol[aria-label="Tutorials"]');
+    await (await list.$("button=Play again")).waitForDisplayed();
+    await snap("player-tutorials");
+  });
+
+  it("has a Report button in a tester version, which writes the match to a file", async () => {
+    await press(await $("button=Play"));
     const report = await $("button=Report");
     await report.waitForDisplayed();
     const premade = (await invoke("list_decks", {})).ok.filter((d) => d.premade);
@@ -387,5 +424,90 @@ describe("Homebrew Player", () => {
     const card = file.match.record.setup.decks[0][0];
     assert.equal(file.match.items[card][0], "card", "cards are named by their published key");
     await press(await dialog.$("button=Cancel"));
+  });
+
+  it("opens a game's puzzles in order and remembers what is solved", async () => {
+    await press(await $("button=New match"));
+    await press(await $("button=Puzzles"));
+    const list = await $('ol[aria-label="Puzzles"]');
+    await list.waitForDisplayed();
+    const play = () => list.$$("button");
+    assert.equal((await play()).length, 2);
+    assert.equal(await (await play())[1].isEnabled(), false);
+    await snap("player-puzzles");
+    await press((await play())[0]);
+    const bar = await $('section[aria-label="Puzzle"]');
+    await bar.waitForDisplayed();
+    const me = { type: "player", player: 0 };
+    const send = async (command) => {
+      const r = await invoke("table_match_command", { player: 0, command, viewer: me, version: null });
+      assert.ok(r.ok && !r.ok.error, JSON.stringify(r.err ?? r.ok.error));
+      return r.ok;
+    };
+    let v = (await invoke("table_match_view", { viewer: me })).ok;
+    v = await send({ type: "activate", instance: v.view.actions.activate[0].instance, ability: v.view.actions.activate[0].ability });
+    v = await send({ type: "playCard", instance: v.view.actions.play[0].instance });
+    for (let n = 0; n < 6 && v.view.status.type === "playing"; n++) {
+      if (v.aiToAct) v = (await invoke("table_ai_step", { viewer: me })).ok;
+      else if (v.view.choice) v = await send({ type: "choose", options: [v.view.choice.options.findIndex((o) => o.type === "player" && o.player === 1)] });
+      else v = await send({ type: "pass" });
+    }
+    assert.equal(v.puzzle.state, "solved", JSON.stringify(v.puzzle));
+    // The moves went past the screen; opening it again shows them.
+    await browser.refresh();
+    const next = await $("button=Next puzzle");
+    await next.waitForDisplayed();
+    await snap("player-puzzle-solved");
+    await press(next);
+    await (await $("strong=Twice as hot")).waitForDisplayed();
+    await press(await $("button=All puzzles"));
+    await list.waitForDisplayed();
+    await (await $("p*=1 of 2 solved")).waitForDisplayed();
+  });
+
+  it("keeps finished matches to watch again and to share", async () => {
+    await press(await $("button=Replays"));
+    const list = await $('ul[aria-label="Replays"]');
+    await list.waitForExist();
+    const before = (await list.$$("li")).length;
+    // A short match against the computer, given up on turn 3.
+    const decks = (await invoke("list_decks", {})).ok;
+    const deck = (d) => d.cards.flatMap((c) => Array(c.count).fill(c.cardId));
+    const me = { type: "player", player: 0 };
+    let r = await invoke("start_table_match", { setup: { decks: [deck(decks[0]), deck(decks[1])], seed: 5, developer: false, seats: [{ name: "Kim" }, { ai: "easy", name: "Rival" }] }, viewer: me });
+    assert.ok(r.ok, JSON.stringify(r.err));
+    let v = r.ok;
+    for (let n = 0; n < 200 && v.view.status.type === "playing"; n++) {
+      r = v.aiToAct ? await invoke("table_ai_step", { viewer: me }) : await invoke("table_match_command", { player: 0, command: { type: v.view.turn >= 3 ? "concede" : "endTurn" }, viewer: me, version: null });
+      assert.ok(r.ok, JSON.stringify(r.err));
+      v = r.ok;
+      if (v.error) v = (await invoke("table_match_command", { player: 0, command: { type: "concede" }, viewer: me, version: null })).ok;
+    }
+    assert.equal(v.view.status.type, "finished");
+    await press(await $("button=Decks"));
+    await press(await $("button=Replays"));
+    const row = await $('li[aria-label="Kim vs Rival"]');
+    await row.waitForDisplayed();
+    assert.equal((await $$('ul[aria-label="Replays"] li')).length, before + 1);
+    await press(await row.$("button=☆ Keep"));
+    await (await row.$("button=★ Kept")).waitForDisplayed();
+    await snap("player-replays");
+    await press(await row.$("button=Watch"));
+    const theater = await $('[role="dialog"][aria-label="Replay theater"]');
+    await (await theater.$('button[aria-label="4 times speed"]')).waitForDisplayed();
+    await press(await theater.$('button[aria-label="4 times speed"]'));
+    await browser.pause(1500);
+    await snap("player-theater");
+    await (await theater.$("strong=Rival won")).waitForDisplayed({ timeout: 60000 });
+    await press(await theater.$("button=Close"));
+
+    // The shared file opens again here, and says so when it is no replay.
+    const { file } = (await invoke("player_replays", {})).ok.find((x) => x.favorite);
+    const dest = path.join(path.dirname(games()), "shared.cfreplay");
+    assert.ok((await invoke("share_replay", { file, dest })).ok);
+    const info = await invoke("open_theater", { source: { type: "shared", path: dest } });
+    assert.deepEqual(info.ok?.winners, [1], JSON.stringify(info.err));
+    fs.writeFileSync(dest, "{}");
+    assert.match((await invoke("open_theater", { source: { type: "shared", path: dest } })).err.message, /not a replay/);
   });
 });

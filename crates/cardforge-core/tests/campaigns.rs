@@ -447,4 +447,17 @@ fn a_battle_starts_from_a_scenario() {
     let kind = setup::model::SetupKind::Scenario;
     let no = setup::delete_item(&p, kind, &ambush.id, true).unwrap_err();
     assert!(no.to_string().contains("still used"), "{no}");
+
+    // A puzzle's board is only a board here.
+    let mut data = ambush.data.clone();
+    data["puzzle"] = json!({});
+    let input = setup::ItemInput {
+        id: Some(ambush.id.clone()),
+        name: "Ambush".into(),
+        data,
+    };
+    setup::save_item(&p, kind, input).unwrap();
+    let (_, setup) = campaign::test_fight(&p, "tide", Journey::default(), "fight", None).unwrap();
+    let b = Bench::start(&p, &registry(), setup).unwrap();
+    assert!(b.view(Viewer::Player(0), None).unwrap().puzzle.is_none());
 }

@@ -1,6 +1,7 @@
 //! Player state: its own data folder, the library, and the open game.
 
 use cardforge_core::engine::bench::Bench;
+use cardforge_core::engine::theater::Theater;
 use cardforge_core::player::Library;
 use cardforge_core::project::Project;
 use cardforge_core::{CoreError, CoreResult};
@@ -22,6 +23,8 @@ pub struct PlayerState {
     pub library: Library,
     game: Mutex<Option<OpenGame>>,
     pub table: Mutex<Option<Bench>>,
+    /// The replay being watched, apart from the match on the table.
+    pub theater: Mutex<Option<Theater>>,
     _log_guard: tracing_appender::non_blocking::WorkerGuard,
 }
 
@@ -76,6 +79,7 @@ impl PlayerState {
             exe_dir,
             game: Mutex::new(None),
             table: Mutex::new(None),
+            theater: Mutex::new(None),
             _log_guard: guard,
         })
     }
@@ -86,6 +90,10 @@ impl PlayerState {
 
     pub fn table(&self) -> MutexGuard<'_, Option<Bench>> {
         self.table.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    pub fn theater(&self) -> MutexGuard<'_, Option<Theater>> {
+        self.theater.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     /// Run `f` on the open game.

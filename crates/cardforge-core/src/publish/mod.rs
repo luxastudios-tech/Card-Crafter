@@ -21,6 +21,7 @@ use crate::addons::install::{self, InstallOptions, RulesChoice};
 use crate::addons::manifest::{AddonType, CONTENT_FORMAT};
 use crate::assets::{self, detect_type, FileType};
 use crate::decks::{self, DeckEntry, DeckInput};
+use crate::engine::puzzle::PuzzleState;
 use crate::engine::ENGINE_RULES_VERSION;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::extensions::Registry;
@@ -236,9 +237,16 @@ fn export_request(
                 .into_iter()
                 .map(move |(id, _)| ItemRef { kind: k, id })
         })
-        // Scenarios are the creator's own test boards, except the ones a
-        // battle starts from.
-        .filter(|i| i.kind != SetupKind::Scenario || boards.contains(i.id.as_str()))
+        // Scenarios are the creator's own test boards, except for puzzles,
+        // tutorials and the ones a battle starts from.
+        .filter(|r| {
+            r.kind != SetupKind::Scenario
+                || boards.contains(r.id.as_str())
+                || state
+                    .scenarios
+                    .iter()
+                    .any(|(i, d)| i.id == r.id && (d.puzzle.is_some() || d.tutorial.is_some()))
+        })
         .collect();
     let cards = state
         .cards
@@ -263,6 +271,14 @@ fn export_request(
         // A published game is complete on its own.
         copy_dependencies: true,
     })
+}
+
+/// The game has its own front end, and nothing on it does `action`.
+fn lacks_button(rules: &crate::setup::model::GameRules, action: &str) -> bool {
+    rules.front_end.enabled
+        && !serde_json::to_string(&rules.front_end)
+            .unwrap_or_default()
+            .contains(&format!(r#""type":"{action}""#))
 }
 
 /// Check a publish without writing anything.
@@ -401,6 +417,57 @@ pub fn check(
     let all = decks::list(project.db())?;
     let known = all.iter().map(|d| d.id.as_str()).collect();
     c.errors.extend(campaigns.problems(&known));
+
+    // Puzzles are solved in order: one nobody can solve would block the rest.
+    for s in crate::engine::puzzle::statuses(project, registry)? {
+        match s.state {
+            PuzzleState::Solvable => {}
+            PuzzleState::Unchecked => c.errors.push(format!(
+                "puzzle \"{}\" has not been solved yet; open it under Scenarios and check that it can be solved",
+                s.name
+            )),
+            PuzzleState::Broken => c.errors.push(format!(
+                "puzzle \"{}\" can no longer be solved the way it was; open it under Scenarios and check it again",
+                s.name
+            )),
+        }
+    }
+
+    if state.scenarios.iter().any(|(_, d)| d.puzzle.is_some())
+        && lacks_button(&state.rules, "puzzles")
+    {
+        c.warnings.push(
+            "your front end has no button that opens the puzzles, so players will not find them"
+                .into(),
+        );
+    }
+
+    for (id, name, _) in crate::engine::tutorial::tutorials(project)? {
+        let c1 = crate::engine::tutorial::prepare(project, registry, &id).map(|j| j.run(false));
+        let why = match c1 {
+            Err(e) => e.to_string(),
+            Ok(k) => match k.problem {
+                None => continue,
+                Some(p) => format!("step {}: {}", p.step + 1, p.why),
+            },
+        };
+        c.warnings
+            .push(format!("tutorial \"{name}\" cannot be followed ({why})"));
+    }
+    if state.scenarios.iter().any(|(_, d)| d.tutorial.is_some())
+        && lacks_button(&state.rules, "tutorial")
+    {
+        c.warnings.push(
+            "your front end has no button that opens the tutorial, so players can only take it the first time"
+                .into(),
+        );
+    }
+    if state.rules.table.replays && lacks_button(&state.rules, "replays") {
+        c.warnings.push(
+            "your front end has no button that opens the replays, so players will not find them"
+                .into(),
+        );
+    }
 
     // Cover.
     if let Some(id) = &req.cover_asset_id {

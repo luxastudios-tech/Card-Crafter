@@ -19,7 +19,7 @@ import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } f
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "whatsNew" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "whatsNew" | "settings" | "credits";
 
 /** Pages the Player draws itself. */
 export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
@@ -43,6 +43,9 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   decks: "Decks",
   packs: "Open packs",
   limited: "Sealed & draft",
+  puzzles: "Puzzles",
+  tutorial: "Tutorial",
+  replays: "Replays",
   collection: "Collection",
   profile: "Profile",
   stats: "Statistics",
@@ -121,6 +124,9 @@ export function FrontEndShell(props: ShellProps) {
       case "decks":
       case "packs":
       case "limited":
+      case "puzzles":
+      case "tutorial":
+      case "replays":
       case "collection":
       case "profile":
       case "stats":

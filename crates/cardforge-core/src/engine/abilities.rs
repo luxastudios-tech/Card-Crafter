@@ -12,7 +12,7 @@
 use super::conditions::{matches_memory, Ctx, Eval};
 use super::effects::Exec;
 use super::payment::PayInput;
-use super::states::is_stand_in;
+use super::states::{is_stand_in, no_card};
 use super::types::*;
 use super::values::{self, HeldAbility};
 use super::{rng, Runner};
@@ -141,6 +141,9 @@ impl Runner<'_> {
             self.remove_vanished_tokens();
             self.win_conditions();
             self.finish_if_decided();
+            if self.s.status == Status::Playing && self.boss_phases() {
+                continue;
+            }
             if self.s.status != Status::Playing
                 || self.s.choice.is_some()
                 || self.s.priority.is_some()
@@ -305,6 +308,11 @@ impl Runner<'_> {
                 if let Some((card, player)) = about {
                     out.push((holder, h, card, player));
                 }
+            }
+        }
+        for (holder, h) in self.boss_abilities() {
+            if let Some((card, player)) = self.trigger_about(&holder, &h.ability, e) {
+                out.push((holder, h, card, player));
             }
         }
         out
@@ -635,7 +643,7 @@ impl Runner<'_> {
             _ => {}
         }
         let (card, player) = about?;
-        if is_stand_in(holder) {
+        if no_card(holder) {
             return Some((card, player));
         }
         // A card's abilities about itself work wherever it is; the rest
@@ -654,7 +662,7 @@ impl Runner<'_> {
             LimitPer::Turn => "turn",
             LimitPer::Game => "game",
         };
-        Some(if l.by_name || is_stand_in(inst) {
+        Some(if l.by_name || no_card(inst) {
             format!("{per}:{}/{}", inst.card_id, a.id)
         } else {
             format!("{per}:#{}/{}", inst.id, a.id)
@@ -709,7 +717,7 @@ impl Runner<'_> {
             self.due_later(&event, &mut found);
             for (holder, h, card, player) in self.triggers_for(&event) {
                 let controller = holder.controller;
-                let source = (!is_stand_in(&holder)).then_some(holder.id);
+                let source = (!no_card(&holder)).then_some(holder.id);
                 if let Some(c) = &h.ability.condition {
                     let ctx = Ctx {
                         controller,
@@ -1263,6 +1271,7 @@ impl Runner<'_> {
         match &e.origin {
             AbilityOrigin::Keyword { keyword } => self.def.keyword_name(keyword),
             AbilityOrigin::State { state } => super::states::name(self.def, state),
+            AbilityOrigin::Boss { player } => format!("Player {}'s boss ability", player + 1),
             AbilityOrigin::Card | AbilityOrigin::CardType { .. } => e
                 .source
                 .and_then(|s| self.s.instances.get(&s))
@@ -1933,8 +1942,9 @@ impl Runner<'_> {
                     }
                 }
             }
-            if self.has_states() {
-                for (holder, h) in self.state_abilities() {
+            if self.has_states() || !self.s.bosses.is_empty() {
+                let list = self.state_abilities().into_iter();
+                for (holder, h) in list.chain(self.boss_abilities()) {
                     let a = &h.ability;
                     let fits = matches!(a.trigger, Trigger::Ongoing { .. })
                         && (kind == OngoingKind::Other || ongoing_kind(&a.steps) == kind);

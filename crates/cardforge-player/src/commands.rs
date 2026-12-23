@@ -6,15 +6,17 @@ use crate::state::{OpenGame, PlayerState};
 use cardforge_core::decks::{DeckEntry, DeckInput, DeckReport};
 use cardforge_core::engine::ai::AiLevel;
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
+use cardforge_core::engine::theater::TheaterInfo;
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::feedback;
 use cardforge_core::limited::{LimitedMode, LimitedView};
 use cardforge_core::player::{
     InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
-    PlayerDeckImport, PlayerProfile,
+    PlayerDeckImport, PlayerProfile, PlayerPuzzle, PlayerTutorials,
 };
 use cardforge_core::project::Project;
+use cardforge_core::replays::{KeptReplay, ReplaySource};
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
 use cardforge_core::{assets, CoreError, CoreResult};
@@ -92,6 +94,7 @@ fn close_if_open(state: &PlayerState, id: &str) {
     let mut g = state.game();
     if g.as_ref().is_some_and(|g| g.id == id) {
         *state.table() = None;
+        *state.theater() = None;
         *g = None;
     }
 }
@@ -153,6 +156,7 @@ pub fn open_game(
         let mut g = state.game();
         if g.as_ref().map(|g| g.id.as_str()) != Some(id.as_str()) {
             *state.table() = None;
+            *state.theater() = None;
             *g = None;
             let project = state.library.open(&id)?;
             *g = Some(OpenGame { id, project });
@@ -173,6 +177,7 @@ pub fn current_game(state: State<'_, PlayerState>) -> Cmd<Option<OpenedGame>> {
 #[tauri::command]
 pub fn close_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>) {
     *state.table() = None;
+    *state.theater() = None;
     *state.game() = None;
     let _ = window.set_title("Homebrew Player");
 }
@@ -369,6 +374,90 @@ pub(crate) fn start_table(state: &PlayerState, setup: BenchSetup) -> Cmd<BenchVi
     Ok(view)
 }
 
+// ---------------------------------------------------------------- puzzles
+
+/// The game's puzzles in order, and how far the player is.
+#[tauri::command]
+pub fn player_puzzles(state: State<'_, PlayerState>) -> Cmd<Vec<PlayerPuzzle>> {
+    state.with_game(|game, p| state.library.puzzles(game, p))
+}
+
+/// Start a puzzle the player has reached (again).
+#[tauri::command]
+pub fn start_puzzle(
+    state: State<'_, PlayerState>,
+    id: String,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup =
+        state.with_game(|game, p| state.library.puzzle_setup(game, p, &id, &player_name))?;
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(table.game().state().active_player), None)?;
+    *state.table() = Some(table);
+    Ok(view)
+}
+
+/// Remember the puzzle on the table as solved, once it is.
+#[tauri::command]
+pub fn puzzle_solved(state: State<'_, PlayerState>) -> Cmd<bool> {
+    with_table(&state, |b, p, game| {
+        state.library.puzzle_solved(game, p, b.game())
+    })
+}
+
+// -------------------------------------------------------------- tutorials
+
+/// The game's tutorials, and whether to offer them now.
+#[tauri::command]
+pub fn player_tutorials(state: State<'_, PlayerState>) -> Cmd<PlayerTutorials> {
+    state.with_game(|game, p| state.library.tutorials(game, p))
+}
+
+/// The player was asked about the tutorial.
+#[tauri::command]
+pub fn tutorial_offered(state: State<'_, PlayerState>) -> Cmd<()> {
+    state.with_game(|game, _| state.library.tutorial_offered(game))
+}
+
+/// Start a tutorial (again).
+#[tauri::command]
+pub fn start_tutorial(
+    state: State<'_, PlayerState>,
+    id: String,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup = state.with_game(|_, p| state.library.tutorial_setup(p, &id, &player_name))?;
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(0), None)?;
+    *state.table() = Some(table);
+    Ok(view)
+}
+
+/// Go on after a message of the tutorial.
+#[tauri::command]
+pub fn tutorial_next(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd<BenchView> {
+    with_table(&state, |b, _, _| {
+        b.tutorial_next();
+        b.view(viewer, None)
+    })
+}
+
+/// Remember the tutorial on the table as done, once it is.
+#[tauri::command]
+pub fn tutorial_done(state: State<'_, PlayerState>) -> Cmd<bool> {
+    with_table(&state, |b, p, game| state.library.tutorial_done(game, p, b))
+}
+
 // ---------------------------------------------------------------- profile
 
 #[tauri::command]
@@ -415,6 +504,13 @@ fn with_table<T>(
 fn save_table(t: &Bench, p: &Project) {
     if let Err(e) = t.save_record(p) {
         tracing::warn!("could not save the match: {e}");
+    }
+}
+
+/// A finished match joins the player's replays (games that keep them).
+fn keep_replay(state: &PlayerState, game: &str, p: &Project, b: &Bench) {
+    if let Err(e) = state.library.keep_replay(game, p, b) {
+        tracing::warn!("could not keep the replay: {e}");
     }
 }
 
@@ -500,6 +596,7 @@ pub fn table_match_command(
             if let Err(e) = state.library.match_ended(game, p, b.game()) {
                 tracing::warn!("could not give the match's packs: {e}");
             }
+            keep_replay(&state, game, p, b);
         }
         Ok(v)
     })
@@ -523,6 +620,7 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
         if let Err(e) = state.library.match_ended(game, p, b.game()) {
             tracing::warn!("could not give the match's packs: {e}");
         }
+        keep_replay(&state, game, p, b);
         Ok(v)
     })
 }
@@ -623,4 +721,54 @@ pub fn end_table_match(state: State<'_, PlayerState>) {
         Ok(())
     });
     *state.table() = None;
+}
+
+// ---------------------------------------------------------------- replays
+
+/// The matches kept to watch again, newest first.
+#[tauri::command]
+pub fn player_replays(state: State<'_, PlayerState>) -> Cmd<Vec<KeptReplay>> {
+    state.with_game(|game, _| state.library.replays(game))
+}
+
+#[tauri::command]
+pub fn favorite_replay(state: State<'_, PlayerState>, file: String, favorite: bool) -> Cmd<()> {
+    state.with_game(|game, _| state.library.favorite_replay(game, &file, favorite))
+}
+
+#[tauri::command]
+pub fn delete_replay(state: State<'_, PlayerState>, file: String) -> Cmd<()> {
+    state.with_game(|game, _| state.library.delete_replay(game, &file))
+}
+
+/// Write a replay for someone else. Returns the file written.
+#[tauri::command]
+pub fn share_replay(state: State<'_, PlayerState>, file: String, dest: PathBuf) -> Cmd<PathBuf> {
+    state.with_game(|game, _| state.library.share_replay(game, &file, &dest))
+}
+
+/// Set up a replay for watching. The match on the table stays as it is.
+#[tauri::command]
+pub fn open_theater(state: State<'_, PlayerState>, source: ReplaySource) -> Cmd<TheaterInfo> {
+    let reg = registry(&state)?;
+    let theater = state.with_game(|game, p| state.library.watch_replay(game, p, &reg, &source))?;
+    let info = theater.info().clone();
+    *state.theater() = Some(theater);
+    Ok(info)
+}
+
+/// The board of the replay being watched after `step` moves. The match is
+/// over, so every hand may be seen.
+#[tauri::command]
+pub fn theater_view(state: State<'_, PlayerState>, step: usize, viewer: Viewer) -> Cmd<BenchView> {
+    state
+        .theater()
+        .as_mut()
+        .ok_or_else(|| CoreError::NotFound("no replay is open".into()))?
+        .view(step, viewer)
+}
+
+#[tauri::command]
+pub fn close_theater(state: State<'_, PlayerState>) {
+    *state.theater() = None;
 }

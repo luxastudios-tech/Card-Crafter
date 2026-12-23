@@ -2,9 +2,11 @@
 // blocks, presets, action names and the collection's numbers. No React here,
 // so it is easy to test.
 import { applyStyle } from "../render/gameStyle";
-import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, TableBox, TableLook, TableLayout } from "../api/types";
+import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, SetupSnapshot, TableBox, TableLook, TableLayout } from "../api/types";
 import type { CampaignPart } from "../campaigns/types";
 import { hasGoals, hasLooks, hasTournaments } from "../progression/goals";
+import { hasPuzzles } from "../puzzles/model";
+import { hasTutorials } from "../tutorials/model";
 import { clampBox } from "../table/designModel";
 
 export { clampBox, snapBox } from "../table/designModel";
@@ -16,6 +18,9 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   decks: "Decks",
   packs: "Open packs",
   limited: "Sealed and draft",
+  puzzles: "Puzzles",
+  tutorial: "Tutorial",
+  replays: "Replays",
   collection: "Collection",
   profile: "Profile",
   stats: "Statistics",
@@ -75,7 +80,11 @@ export function describeAction(a: FrontAction, front: FrontEnd | undefined): str
 }
 
 /** Whether a game can run an action at all (packs need card packs). */
-export function actionAvailable(a: FrontAction, rules: GameRules): boolean {
+export function actionAvailable(a: FrontAction, snap: Pick<SetupSnapshot, "rules" | "scenarios">): boolean {
+  const rules = snap.rules;
+  if (a.type === "puzzles") return hasPuzzles(snap);
+  if (a.type === "tutorial") return hasTutorials(snap);
+  if (a.type === "replays") return !!rules.table?.replays;
   if (a.type === "packs") return !!rules.packs?.enabled;
   if (a.type === "limited") return !!(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled);
   if (a.type === "goals") return hasGoals(rules);

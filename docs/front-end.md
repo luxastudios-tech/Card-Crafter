@@ -86,6 +86,9 @@ never do something Homebrew Player does not know:
 | Decks | The player's decks |
 | Open packs | The game's card packs (hidden in games without packs) |
 | Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
+| Puzzles | The game's puzzles, in order (hidden in games without them) |
+| Tutorial | The game's tutorials, to play again at any time (hidden in games without them) |
+| Replays | The player's last matches, to watch again (hidden unless the battle settings turn it on) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
 | Statistics | The player's record: matches won and lost, by deck and opponent, and the cards they play most (see [player.md](player.md)) |
 | Achievements and quests, Looks | What players can reach, unlock and wear (hidden in games without them; see [rewards.md](rewards.md)) |

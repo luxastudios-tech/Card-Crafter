@@ -67,10 +67,23 @@ Each game is a **project**: a folder of its own with a database, its artwork and
 
 1. Open **Projects** and click **New project**.
 2. Give it a name and an optional description.
-3. Tick **Include demo content** if you want the example game to learn from, or leave it unticked to start empty.
+3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty.
 4. Click **Create project**.
 
 You can also start from a game someone shared as an addon: **New project**, then **Start from an addon…** (see [Addons](#17-addons-sharing-parts-of-a-game)).
+
+### Starter kits
+
+A starter kit is a small finished game you can play right away and then make your own. Choosing one shows how it is played. Each brings its rules, cards, ready decks and computer opponents:
+
+- **Duel**: two players with 20 Life send Units at each other and block. Mana grows by one each round.
+- **Lane battler**: three lanes, and every Unit fights straight ahead, so where you play a card matters.
+- **Deck-building race**: everyone starts with the same ten cards and buys better ones from a shared market. The first to 15 Points wins.
+- **Boss battle**: you against the Stone Giant, a computer boss with its own deck and two phases.
+
+To play, open **Game Studio**, pick two of the decks and give the second player a computer opponent. In the boss battle, choose The Stone Giant; it always brings its own deck.
+
+Everything a kit adds is an ordinary part of your project. Nothing in it is locked or marked as an example, and later versions of Homebrew never change it.
 
 ### Working with projects
 
@@ -82,6 +95,16 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - **Back up now** saves a copy inside the project's `backups` folder. Homebrew also backs up automatically each time a project is opened (you can change how many it keeps in **Settings**). **Restore…** puts a backup back, and first saves the current state so a restore can be undone.
 - **Assets** holds the project's images and fonts. Every image picker in Homebrew also has **Upload image…** at the top, so you rarely need to come here first. **Check files** finds artwork that went missing from the folder.
 - **Close project**.
+
+### Undo and redo
+
+**Undo** and **Redo** in the sidebar take back what was saved in the project, one action at a time, and do it again. Each button names its action, such as "Save card: Ember Scout" or "Move to trash: 12 cards". **Ctrl+Z** and **Ctrl+Y** do the same.
+
+- It covers cards (saving, copying, bulk edits, find and replace, imports, generated cards, the table view, artwork, notes and status, the trash), decks, templates and everything in Game setup, including the front end, table and rulebook. A large import or edit is one step.
+- The last 100 actions are kept, until the project closes. Doing something new after an undo forgets what was undone.
+- Not covered: emptying the trash, deleting a picture or another file, installing, updating or removing addons and the sample game, publishing, set plans, checkpoints and settings. When one of these changes something for good, earlier actions on the same things leave the list too.
+- In a text box Ctrl+Z undoes your typing as usual. The template, table and front end designers, the test bench and Game Studio have their own undo instead; what you saved there is on the list again on any other screen. While a screen has changes you have not saved, the keys do nothing and the buttons ask first, because the screen is loaded again.
+- If something else needs what would be taken back, or it was changed in another way since, Homebrew says so, changes nothing and goes on with the action before.
 
 ### Working in two windows
 
@@ -1015,7 +1038,7 @@ During the match:
 - **Restart** replays the same decks and seed on the project as it is now, so after you fix a card you can try again immediately. **New match** goes back to deck selection.
 - **Undo** takes back the last action (Ctrl+Z), and **Redo** plays it again (Ctrl+Y). Undo goes back one action at a time, all the way to the start of the match. Doing something new after an undo forgets what was undone.
 - **History** lists every action so far. Click one, drag the slider or use ◀ ▶ to **look back**: the board shows exactly how the match was after that step, in whichever view you picked. Nothing can be done while looking back; **Back to now** returns, and **Continue from here** undoes everything after that step so you can try something else.
-- **Save replay** keeps the whole match (decks, seed and every action) under a name. After **New match**, the setup lists **Saved replays**: **Watch** opens one at its first step, to step through with the History. A replay plays on the project as it is now, so it also shows what your card changes do to an old match; if a step no longer works, it stops there and says why. You can keep playing from any step.
+- **Save replay** keeps the whole match (decks, seed and every action) under a name. After **New match**, the setup lists **Saved replays**: **Watch** plays one like a video (see [Replay theater](#replay-theater)), and **Open on the bench** opens it at its first step, to step through with the History. A replay plays on the project as it is now, so it also shows what your card changes do to an old match; if a step no longer works, it stops there and says why. You can keep playing from any step.
 
 A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant. In developer test matches the status line also shows **Also weighed**: up to three other moves the computer considered and how much worse each looked, so you can see how it reads your cards.
 
@@ -1034,7 +1057,7 @@ These work on the test bench and at the game table in Game Studio. **Match help*
 
 Press **N** during a match (or **Add note**) to write a note about this exact moment, such as "this card came down too early". The computer and the decision timer wait while you write; Ctrl+Enter saves. **Playtest notes** lists them: click one on the test bench to see the board as it was then, and **Back to now** to return.
 
-The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
+The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; press **Open on the bench** to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
 
 ### Match recap
 
@@ -1044,6 +1067,18 @@ When a match is over, press **Match recap** on the test bench, in Game Studio or
 - A chart of the resources, starting with the ones that decide the match, such as Health. Point at it to read a turn's amounts, or open **Show the numbers**.
 - **Cards that did the most**: damage to players, cards defeated, cards drawn, and resources taken or given.
 - **Turn by turn**: what each player played, attacked with and lost. On the test bench, **Show the board** goes to the end of that turn.
+
+### Replay theater
+
+Watch a match like a video, on your game's own table with its animations, sounds and music. Press **Watch the replay** when a match is over on the test bench or in Game Studio, or **Watch** beside a saved replay.
+
+- **Play** and **Pause** (or Space), and a speed from ½× to 4×.
+- Drag the bar, use **Previous turn** and **Next turn**, or pick a turn under **Go to**. ◂ and ▸ (or the arrow keys) go one step at a time.
+- Pick whose side you see, or tick **Show every hand**.
+
+Watching changes nothing: a match still running on the test bench stays as it is.
+
+**In your published game**, tick **Let players of the published game watch their last matches again** in the Table designer's battle settings. Homebrew Player then has a **Replays** screen (or a front end button that opens Replays) with the player's last 20 matches. **Keep** holds on to a match when newer ones push out the old. **Share, with both hands** saves a `.cfreplay` file for a friend. It shows both players' hands, and the friend needs the same version of the game: with another version, Homebrew Player says so instead of showing a match that never happened. Puzzles are not kept.
 
 ### Scenarios
 
@@ -1060,7 +1095,37 @@ Placing a card does not play it, so its "when played" abilities do not go off. I
 
 In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. In a game with lanes or a grid, click a placed card and choose the space it **Stands on**; without a choice it takes the first free one. With the combat system, tick **Came into play this turn** for a card that should not be able to attack yet. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
 
-**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. A battle in a campaign and a fight in a run can start from a scenario too, with the decks chosen there. Publishing a game includes only the scenarios such fights use; the others stay yours alone. They can be added to an addon by ticking them, together with the cards they use.
+**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. A battle in a campaign and a fight in a run can start from a scenario too, with the decks chosen there. Publishing a game includes only the scenarios such fights use, puzzles and tutorials; the others stay yours alone. They can be added to an addon by ticking them, together with the cards they use.
+
+### Puzzles
+
+A **puzzle** is a scenario your players solve: win before this turn ends. Open a scenario and tick **Players solve this board** under **Puzzle**.
+
+- The player whose turn it is solves the puzzle, and the computer plays the others. The notes become the text the player reads, and you can add a **hint** that shows only when the player asks for it.
+- Everyone meets the same board, so a puzzle uses no saved decks: only the cards you place are in the decks. Coin flips, shuffles and other luck fall the same way every time.
+- **Check it can be solved** lets Homebrew look for a way to win that works whatever the other player answers, and shows it move by move. It says so when it finds none, or when it runs out of time on a very full board. If you know a way it missed, press **Play it**, win, and press **Use this as the solution**.
+- **Watch the solution** plays the moves on the test bench.
+
+The Scenarios list shows how each puzzle stands. When a later change to the game breaks a solution, it says **Solution no longer works**: check the puzzle again.
+
+Puzzles come with the published game. Players find them under **Puzzles** in Homebrew Player (or behind a front end button that opens Puzzles) and solve them in the order of your Scenarios list: each one opens when the one before it is solved. That is why a game can only be published when all its puzzles have a working solution. Puzzles earn no packs or currency.
+
+### Tutorials
+
+A **tutorial** is a scenario that teaches your game step by step. Open a scenario and tick **Teach new players the game on this board, step by step**. The learner is Player 1, and the computer plays the others.
+
+1. Place both decks in the order you want, or press **Fill the decks from saved decks** to shuffle them once and keep that order. Everyone who plays the tutorial sees the same cards.
+2. Press **Record the steps** and play the match on the test bench. Player 1's moves become the steps, and the other side's moves become what the opponent does. **Undo** takes a move back. Press **Use these moves as the steps** when you are done.
+3. Write a message for each step. A step can also be only a message, which goes on when the player presses **Next**. The message points at what its move uses, or at the card, zone, player or button you pick.
+4. Press **Check every step**. Homebrew plays the whole tutorial and says at which step it stops, if it does. Check again after changing cards or rules.
+
+During a step the player can do only what it asks. Tick **Free play until then** on a step to let them do anything they like until they make that move. The opponent follows its moves turn by turn; a move that is not possible is left out, and in a turn without any it plays normally. After the last step the player can finish the match.
+
+In a game with lanes, a grid or the combat system, steps can also ask for a space to play a card to, and for attacks and blocks.
+
+Recording again keeps your messages for as long as you make the same moves. A board is a puzzle or a tutorial, not both.
+
+Tutorials come with the published game. Homebrew Player offers the first one once to a new player, who can skip it. All of them stay under **Tutorial** in the menu, or behind a front end button that opens the tutorial.
 
 ### Tester feedback
 
@@ -1092,6 +1157,12 @@ Turn off **Run after every change** to run tests only with **Run all now**. Afte
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
 
+Quick ways to a new opponent:
+
+- **New opponent** can start from a built-in level, from a ready-made style (such as Rusher, Defender or Beginner), or from any opponent of this game.
+- **Save as new**, in the editor, keeps the opponent as it was saved and puts what you see into a new one. Use it to try a stronger or milder version.
+- **Copy from another project** brings opponents over from another project on this computer. The resources, zones, cards and decks they refer to are found by name in this game. What this game does not have is left out, and Homebrew lists it.
+
 The editor has these sections (only Identity, Winning and Goals start open; click a section's title to open it). Anything you leave alone comes from the base skill.
 
 - **Identity**: the name and description players see, and **Hide from players** (only the test bench lists a hidden opponent).
@@ -1101,6 +1172,7 @@ The editor has these sections (only Identity, Winning and Goals start open; clic
 - **Staged goals**: a target that rises over the match, such as 30 Health by round 5 and then 100 by round 20, with what to do if a checkpoint is missed and after the last one (including switching to playing to win).
 - **Mistakes**: how often it picks a weaker move and how much weaker, fewer when losing, and never a mistake that throws the game away.
 - **Handicaps**: extra resources, element pool and cards at the start and on each of its turns (optionally from a later round).
+- **Boss battle**: makes it a boss with phases. See [Boss battles](#boss-battles).
 - **Deck**: let the player choose its deck (with an optional suggested deck), or always play one deck.
 - **Play style**: sliders for aggression, caution, card hoarding, life value, board value, pressure, risk appetite and focus (with three or more players). A slider you haven't touched follows the base skill; **Reset to base skill** puts it back.
 - **Thinking**: how many of its own moves it plans in a row, how many options it compares, whether it thinks about your reply, and the most seconds per move.
@@ -1122,6 +1194,20 @@ The panel on the right, **How it plays**, sums up the opponent in words as you c
 To play against one, pick it under **Player 2 is played by** in Game Studio, or for either seat on the test bench. Picking an opponent that always plays one deck switches that seat to its deck; a suggested deck is picked for you, and you can change it.
 
 ---
+
+### Boss battles
+
+A boss is a computer opponent that is stronger than a player and changes as the fight goes on. Open an opponent in **AI Opponents**, open **Boss battle**, and turn on **This opponent is a boss**.
+
+- **It is beaten by losing its** resource, such as Health. Your rules need a win condition for running out of it; the summary on the right says so when they do not have one.
+- **It starts with** its own amount, which can be more than the game normally allows a player. Healing can bring it back up to that amount, never past it. Leave it empty to start like any player.
+- **For each player beyond the first** makes the boss stronger when more people fight it: more of its resource, more cards at the start and more cards each turn.
+- **Abilities it always has** work all match long without a card. "You" is the boss, and "your turn" is its turn.
+- **Phases** begin when the boss has fallen to a share of its starting amount, or to an amount. Each begins once, in order, even if the boss is healed again. A phase can say a line, draw cards, bring cards into play for free, change how the boss plays, and give it more abilities. What a phase changes stays for the rest of the fight. A hit that ends the match begins no phase.
+
+Its deck, extra resources, extra cards each turn and other talk lines are set in the rest of the editor, as for any opponent.
+
+At the table, a bar shows how much of the boss is left, with a mark where each phase begins and the name of the phase it is in. Boss battles work in the test bench, Game Studio and a published game, wherever you can choose the computer opponent. Starting a match from a scenario works too: the boss begins with what the board gives it, and its phases count from there.
 
 ## 15. The table designer
 

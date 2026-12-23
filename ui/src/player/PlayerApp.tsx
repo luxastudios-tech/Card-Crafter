@@ -12,6 +12,11 @@ import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 import { PlayerStatsScreen } from "./PlayerStats";
 import { PlayerLimited } from "./PlayerLimited";
+import { PlayerReplays } from "./PlayerReplays";
+import { PlayerPuzzles, playerPuzzleHost } from "./PlayerPuzzles";
+import { PlayerTutorials, TutorialOffer, playerTutorialHost } from "./PlayerTutorials";
+import { hasPuzzles } from "../puzzles/model";
+import { hasTutorials } from "../tutorials/model";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -230,8 +235,12 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
     cardsMayHaveCome();
     return t;
   };
+  // The tutorial the game offered is on the table; closing it leads to the front end.
+  const [learning, setLearning] = useState(false);
+  if (learning) return <PlayTable projectId={opened.summary.id} player header={<span />} defaultName={profile.name} tutorials={playerTutorialHost(profile.name, () => setLearning(false))} />;
   return (
     <>
+      {hasTutorials(data.snap) && <TutorialOffer gameName={g.name} playerName={profile.name} onPlay={() => setLearning(true)} />}
       <FrontEndShell
         front={front}
         snap={data.snap}
@@ -264,6 +273,8 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
                 afterMatch={afterMatch}
                 preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
                 defaultName={profile.name}
+                puzzles={playerPuzzleHost(profile.name, back)}
+                tutorials={playerTutorialHost(profile.name, back)}
               />
             );
           if (page === "whatsNew") return <WhatsNewPage load={playerApi.changes} />;
@@ -273,6 +284,9 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
           if (page === "campaign") return <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "campaign" ? action.campaign : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
           if (page === "run") return <PlayerRuns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "run" ? action.run : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
           if (page === "shop") return <PlayerShop shopId={action.type === "shop" ? action.shop : ""} gameName={g.name} run={run} onBack={back} onChange={cardsMayHaveCome} />;
+          if (page === "puzzles") return <DesignedPuzzles gameId={opened.summary.id} playerName={profile.name} />;
+          if (page === "tutorial") return <DesignedTutorials gameId={opened.summary.id} playerName={profile.name} />;
+          if (page === "replays") return <PlayerReplays gameId={opened.summary.id} />;
           if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "packs")
             return (
@@ -329,6 +343,20 @@ function AfterUpdate({ gameName, onClose }: { gameName: string; onClose: () => v
   return <WhatsNewDialog gameName={gameName} v={data.view.versions[0]} snap={data.snap} cards={data.cards} onClose={onClose} />;
 }
 
+/** Puzzles inside a designed front end: playing one opens the table in place. */
+function DesignedPuzzles({ gameId, playerName }: { gameId: string; playerName: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (!playing) return <PlayerPuzzles playerName={playerName} onPlay={() => setPlaying(true)} />;
+  return <PlayTable projectId={gameId} player header={<span />} defaultName={playerName} puzzles={playerPuzzleHost(playerName, () => setPlaying(false))} />;
+}
+
+/** Tutorials inside a designed front end: playing one opens the table in place. */
+function DesignedTutorials({ gameId, playerName }: { gameId: string; playerName: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (!playing) return <PlayerTutorials playerName={playerName} onPlay={() => setPlaying(true)} />;
+  return <PlayTable projectId={gameId} player header={<span />} defaultName={playerName} tutorials={playerTutorialHost(playerName, () => setPlaying(false))} />;
+}
+
 /** What the Credits section shows, or null for a game that credits no one. */
 async function loadCredits(snap: SetupSnapshot) {
   if (!hasCredits(await api.listAssets())) return null;
@@ -336,7 +364,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   /** The game, when it has currencies, looks, achievements or quests. */
@@ -346,6 +374,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   const [limited, setLimited] = useState(false);
   // Binders get a section of their own where no Packs section shows them.
   const [binders, setBinders] = useState(false);
+  const [puzzles, setPuzzles] = useState(false);
+  const [tutorials, setTutorials] = useState(false);
+  const [replays, setReplays] = useState(false);
   // A game that credits its artists gets a Credits section.
   const [credits, setCredits] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Remounts the table after a sealed or draft match started elsewhere.
@@ -362,6 +393,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         setPacks(!!s.rules.packs?.enabled);
         setBinders(!s.rules.packs?.enabled && !!s.rules.frontEnd?.collection?.binder);
         setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
+        setPuzzles(hasPuzzles(s));
+        setTutorials(hasTutorials(s));
+        setReplays(!!s.rules.table?.replays);
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
           const [cards, profile, progress, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.progression ? playerApi.progress().catch(() => null) : Promise.resolve(null), cardsCanBeLocked(s.rules) ? playerApi.packStatus() : Promise.resolve(null)]);
@@ -429,6 +463,21 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Sealed &amp; draft
           </button>
         )}
+        {tutorials && (
+          <button type="button" aria-pressed={tab === "tutorial"} onClick={() => setTab("tutorial")}>
+            Tutorial
+          </button>
+        )}
+        {puzzles && (
+          <button type="button" aria-pressed={tab === "puzzles"} onClick={() => setTab("puzzles")}>
+            Puzzles
+          </button>
+        )}
+        {replays && (
+          <button type="button" aria-pressed={tab === "replays"} onClick={() => setTab("replays")}>
+            Replays
+          </button>
+        )}
         {rewards && hasGoals(rewards.snap.rules) && (
           <button type="button" aria-pressed={tab === "goals"} onClick={() => setTab("goals")}>
             Achievements
@@ -470,10 +519,16 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       </div>
     </div>
   );
+  // Show the match that was just started elsewhere.
+  const toTable = () => {
+    setTableKey((k) => k + 1);
+    setTab("play");
+  };
   return (
     <div className="stack">
+      {tutorials && <TutorialOffer gameName={g.name} onPlay={toTable} />}
       {tab === "play" ? (
-        <PlayTable key={`${opened.summary.id}-${tableKey}`} projectId={opened.summary.id} player header={header} afterMatch={rewardText} />
+        <PlayTable key={`${opened.summary.id}-${tableKey}`} projectId={opened.summary.id} player header={header} afterMatch={rewardText} puzzles={playerPuzzleHost("", () => setTab("puzzles"))} tutorials={playerTutorialHost("", () => setTab("tutorial"))} />
       ) : (
         <>
           {header}
@@ -495,13 +550,14 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
+          ) : tab === "replays" ? (
+            <PlayerReplays gameId={opened.summary.id} />
+          ) : tab === "tutorial" ? (
+            <PlayerTutorials onPlay={toTable} />
+          ) : tab === "puzzles" ? (
+            <PlayerPuzzles onPlay={toTable} />
           ) : tab === "limited" ? (
-            <PlayerLimited
-              onPlay={() => {
-                setTableKey((k) => k + 1);
-                setTab("play");
-              }}
-            />
+            <PlayerLimited onPlay={toTable} />
           ) : (
             <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />
           )}

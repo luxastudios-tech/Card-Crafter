@@ -33,7 +33,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
           }}
         >
           {(Object.keys(ACTION_LABELS) as FrontAction["type"][])
-            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && (t !== "limited" || actionAvailable({ type: "limited" }, snap.rules) || value.type === "limited") && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "run" || runs.length > 0 || value.type === "run") && (t !== "shop" || openShops.length > 0 || value.type === "shop"))
+            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && ((t !== "limited" && t !== "puzzles" && t !== "tutorial" && t !== "replays") || actionAvailable({ type: t }, snap) || value.type === t) && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "run" || runs.length > 0 || value.type === "run") && (t !== "shop" || openShops.length > 0 || value.type === "shop"))
             .map((t) => (
               <option key={t} value={t}>
                 {ACTION_LABELS[t]}
@@ -118,8 +118,11 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
         </label>
       )}
       {value.type === "packs" && !snap.rules.packs?.enabled && <p className="small danger-text">This game has no card packs, so players will not see this.</p>}
-      {(value.type === "goals" || value.type === "looks" || value.type === "tournaments") && !actionAvailable(value, snap.rules) && <p className="small danger-text">This game has none yet (the Rewards tab), so players will not see this.</p>}
-      {value.type === "limited" && !actionAvailable(value, snap.rules) && <p className="small danger-text">This game has no sealed or draft events (Card packs, Sealed and draft), so players will not see this.</p>}
+      {(value.type === "goals" || value.type === "looks" || value.type === "tournaments") && !actionAvailable(value, snap) && <p className="small danger-text">This game has none yet (the Rewards tab), so players will not see this.</p>}
+      {value.type === "limited" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no sealed or draft events (Card packs, Sealed and draft), so players will not see this.</p>}
+      {value.type === "tutorial" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no tutorial (Scenarios), so players will not see this.</p>}
+      {value.type === "puzzles" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no puzzles (Scenarios), so players will not see this.</p>}
+      {value.type === "replays" && !actionAvailable(value, snap) && <p className="small danger-text">Watching matches again is off (Table designer, battle settings), so players will not see this.</p>}
     </div>
   );
 }
