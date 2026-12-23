@@ -33,6 +33,7 @@ pub mod sheet;
 pub mod sound;
 pub mod states;
 pub mod studio;
+pub mod secret;
 pub mod teams;
 pub mod templates;
 pub(crate) mod validate;

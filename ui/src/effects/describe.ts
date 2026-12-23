@@ -5,6 +5,7 @@ import type { Ability, CardFilter, Condition, Duration, KeywordParam, LibraryEff
 import { ANY_ELEMENT, colorlessName } from "../api/types";
 import { laneName, nearText } from "./board";
 import { contestText } from "./contests";
+import { secretPickText } from "./secretPick";
 import { moreStepText } from "./describeSteps";
 import { stateConditionText, stateName, stateTriggerText } from "./states";
 import { keyWords } from "./stepKinds";
@@ -180,6 +181,7 @@ export function refText(ref: string | undefined, _ctx: DescribeContext, refs: Re
     case "triggerPlayer":
       return "that player";
     case "each":
+      return refs.each ?? "it";
     case "candidate":
       return "it";
     default:
@@ -369,7 +371,7 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     return `if ${conditionText(s.condition, ctx, refs)}, ${then}${other}`;
   }
   if (s.do === "forEach") {
-    return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, refs, defaultTarget)}`;
+    return `for each of ${refText(s.target, ctx, refs)}: ${stepsText(s.steps, ctx, { ...refs, each: "it" }, defaultTarget)}`;
   }
   if (s.do === "coinFlip") {
     return `flip a coin: if heads, ${stepsText(s.heads, ctx, refs, defaultTarget)}; if tails, ${stepsText(s.tails, ctx, refs, defaultTarget)}`;
@@ -388,6 +390,10 @@ export function stepText(s: Step, ctx: DescribeContext, refs: Record<string, str
     return `${who} — ${opts.join("; or ")}`;
   }
   if (s.do === "bid" || s.do === "vote") return contestText(s, ctx, refs, (steps, inside) => stepsText(steps, ctx, inside, defaultTarget));
+  if (s.do === "secretPick") {
+    const filter = s.pick.kind === "card" && s.pick.filter && Object.keys(s.pick.filter).length ? filterText(s.pick.filter, ctx, { min: 1, max: 1 }, undefined, refs) : "";
+    return secretPickText(s, refs, filter, (steps, inside) => stepsText(steps, ctx, inside, defaultTarget));
+  }
   if (s.do !== "effect") return moreStepText(s, ctx, refs, (steps) => stepsText(steps, ctx, refs, defaultTarget));
   const info = ctx.library.find((e) => e.id === s.effect);
   const p = s.params ?? {};

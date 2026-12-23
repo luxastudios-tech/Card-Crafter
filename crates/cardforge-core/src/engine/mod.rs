@@ -31,6 +31,7 @@ pub(crate) mod rng;
 mod scripts;
 pub(crate) mod states;
 mod steps;
+pub mod secret;
 mod teams;
 pub mod talk;
 pub mod tryout;
@@ -204,7 +205,7 @@ pub(crate) fn player_resource(
 
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
-pub const ENGINE_RULES_VERSION: u32 = 4;
+pub const ENGINE_RULES_VERSION: u32 = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -401,6 +402,7 @@ impl Game {
             scanned: 0,
             next_turn: None,
             teams: Default::default(),
+            secret: None,
             scratch: BTreeMap::new(),
             goto: None,
             extra_turns: vec![],
@@ -2046,6 +2048,7 @@ impl Runner<'_> {
             self.phase_income(player, &phase);
         }
         self.team_phase_starts();
+        self.start_secret();
     }
 
     /// What a phase gives a player whose turn it is: emptied pools, new
@@ -2468,6 +2471,7 @@ impl Runner<'_> {
             if self.s.turn != turn
                 || self.s.choice.is_some()
                 || self.s.status != Status::Playing
+                || self.s.secret.is_some()
                 || self.team_waits()
             {
                 break;
@@ -2522,7 +2526,19 @@ impl Runner<'_> {
         {
             return Err(EngineError::Invalid("finish the attack first".into()));
         }
+        self.check_secret(player, command)?;
+        if secret::picks(&self.s, player) {
+            match command {
+                Command::PlayCard { .. } => return self.place_secretly(player, command),
+                Command::TakeBack { instance } => return self.take_back(player, *instance),
+                Command::Pass | Command::TimeOut => return self.done_placing(player),
+                _ => {}
+            }
+        }
         match command {
+            Command::TakeBack { .. } => {
+                Err(EngineError::Invalid("no card is placed face down".into()))
+            }
             Command::Pass => self.pass(player),
             Command::DrawCard => {
                 self.check_timing(player, Speed::Normal)?;

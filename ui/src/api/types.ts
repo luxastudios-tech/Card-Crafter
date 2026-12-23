@@ -589,7 +589,19 @@ export type Step =
   /** The steps inside can name the winner (`key`) and the other bidders (`key_others`); {"$result": key} is the winning bid. */
   | { do: "bid"; key: string; prompt?: string; resource: string; who?: Owner; secret?: boolean; min?: unknown; allPay?: boolean; tie?: "random" | "controller" | "nobody"; then: Step[]; else?: Step[] }
   /** The steps of an option can name who voted for it (`key`); {"$result": key} is its number of votes. */
-  | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] };
+  | { do: "vote"; key: string; prompt?: string; who?: Owner; secret?: boolean; tie?: "random" | "controller" | "nobody"; options: StepOption[] }
+  /** Picks stay hidden until everyone has picked. See `SecretKind` for what the names stand for. */
+  | { do: "secretPick"; key: string; prompt?: string; who?: Owner; pick: SecretKind; each?: Step[]; then?: Step[] };
+
+/**
+ * What players pick in secret. The steps of an option, and `each`, run once
+ * for every pick, with "each" as the player (or the card they picked).
+ */
+export type SecretKind =
+  | { kind: "option"; options: StepOption[] }
+  | { kind: "number"; min: number; max: number; lowest?: boolean }
+  /** From their hand, unless the filter names a zone. */
+  | { kind: "card"; filter?: CardFilter; optional?: boolean };
 
 /** A row of cards for sale that refills from a common deck. */
 export interface MarketDef {
@@ -798,6 +810,15 @@ export interface Phase {
   responseWindow?: boolean;
   /** Skip this phase on the first player's first turn, or on every player's first turn. */
   skipFirstTurn?: "firstPlayer" | "everyPlayer";
+  /** Everyone places cards face down at the same time in this phase. */
+  secret?: SecretPhase;
+}
+export interface SecretPhase {
+  /** Most cards each player places (0: any number). */
+  cards?: number;
+  /** A number field: cards are played in its order (default: players in turn). */
+  order?: string;
+  lowest?: boolean;
 }
 export type WinCondition =
   | { type: "resourceAtOrBelow"; resourceId: string; value: number }
@@ -1996,6 +2017,8 @@ export interface MatchView {
   teams?: { name: string; players: number[] }[];
   /** In a turn a whole team has together: teammates who could act now instead. */
   handOver?: number[];
+  /** A secret phase going on: who still places cards, how many each placed, and the placed cards the viewer knows. */
+  secret?: { picking: number[]; placed: number[]; cards: number[]; most: number; shown: boolean };
   zones: MatchZoneView[];
   stack: MatchStackView[];
   choice: MatchChoiceView | null;
@@ -2136,6 +2159,7 @@ export type MatchCommand =
   | { type: "nextPhase" }
   | { type: "endTurn" }
   | { type: "handOver"; player: number }
+  | { type: "takeBack"; instance: number }
   | { type: "pass" }
   | { type: "drawCard" }
   | { type: "reveal"; instance: number }

@@ -51,6 +51,11 @@ impl Runner<'_> {
             }
             return Ok(());
         }
+        if let Some(x) = &self.s.secret {
+            if x.playing == Some(player) || x.picking.contains(&player) {
+                return Ok(());
+            }
+        }
         if player != self.s.active_player && !self.s.developer_mode {
             return Err(EngineError::NotYourTurn);
         }

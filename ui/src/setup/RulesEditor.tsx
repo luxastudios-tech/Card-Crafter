@@ -10,6 +10,7 @@ import { ConditionEditor } from "./ConditionEditor";
 import { MatchStartEditor, TermsEditor } from "./MatchStartEditor";
 import { PaymentEditor, PAYMENT_LABELS } from "./PaymentEditor";
 import { RulesSection, RulesSections } from "./RulesSection";
+import { SecretPhaseFields } from "./SecretPhaseFields";
 import { BoardEditor, boardSummary } from "./BoardEditor";
 import { fitTeams, TeamEditor, teamSummary } from "./TeamEditor";
 import { CombatEditor, ResourceModesEditor } from "./CombatEditor";
@@ -169,6 +170,7 @@ export function RulesEditor({ snap, assets = [], onSaved, disabled }: { snap: Se
                     </select>
                   </label>
                 )}
+                <SecretPhaseFields phase={p} snap={snap} disabled={disabled} onChange={(next) => setPhase(i, next)} />
                 <MoveButtons index={i} length={rules.phases.length} onMove={(a, b) => set({ phases: moveItem(rules.phases, a, b) })} label={`phase ${p.name}`} disabled={disabled} />
                 <button type="button" className="link danger-text" disabled={disabled} onClick={() => set({ phases: rules.phases.filter((_, j) => j !== i) })}>
                   Remove

@@ -25,9 +25,9 @@ const MAX_SCHEDULED: usize = 100;
 const LUCK_SHOWN: usize = 8;
 
 impl Runner<'_> {
-    /// Whether a condition holds for a step.
-    pub(crate) fn holds(&self, condition: &Condition, ex: &Exec) -> bool {
-        let eval = Eval {
+    /// Conditions and filters as a step sees them.
+    pub(crate) fn eval_for<'a>(&'a self, ex: &'a Exec) -> Eval<'a> {
+        Eval {
             def: self.def,
             s: &self.s,
             ctx: Ctx {
@@ -40,9 +40,13 @@ impl Runner<'_> {
                 ..Default::default()
             },
             lua: Some(&self.lua),
-        };
+        }
+    }
+
+    /// Whether a condition holds for a step.
+    pub(crate) fn holds(&self, condition: &Condition, ex: &Exec) -> bool {
         let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
-        eval.eval(condition, &mut p, &mut f, &mut n)
+        self.eval_for(ex).eval(condition, &mut p, &mut f, &mut n)
     }
 
     /// A number setting of a step: a number, or a reference to one.

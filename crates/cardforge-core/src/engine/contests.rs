@@ -12,6 +12,9 @@ use crate::setup::model::*;
 /// Most different bids a player picks from at once.
 const MAX_BIDS: i64 = 50;
 
+/// The answer that picks no card.
+const NO_CARD: &str = "No card";
+
 /// How the decision keys of bids start.
 pub(crate) const BID_KEY: &str = "bid:";
 
@@ -317,5 +320,174 @@ impl Runner<'_> {
                 .collect(),
         );
         self.exec_steps(&options[w].steps, &inner);
+    }
+
+    /// Everyone picks in secret, then all picks are shown and used.
+    pub(crate) fn secret_pick(&mut self, step: &Step, ex: &Exec) {
+        let Step::SecretPick {
+            key,
+            prompt,
+            who,
+            pick,
+            each,
+            then,
+        } = step
+        else {
+            return;
+        };
+        if !self.resolving || ex.ongoing.is_some() {
+            return;
+        }
+        let ask = match pick {
+            _ if !prompt.is_empty() => prompt.clone(),
+            SecretKind::Option { .. } => "Pick one in secret".to_string(),
+            SecretKind::Number { .. } => "Pick a number in secret".to_string(),
+            SecretKind::Card { .. } => "Pick a card in secret".to_string(),
+        };
+        // Who picked, and which: an option, a number, or a card.
+        let mut picks: Vec<(usize, i64)> = vec![];
+        let mut asked = vec![];
+        for p in self.taking_part(*who, ex.controller) {
+            let mut cards = vec![];
+            let labels: Vec<String> = match pick {
+                SecretKind::Option { options } => options.iter().map(|o| o.label.clone()).collect(),
+                SecretKind::Number { min, max, .. } => {
+                    (*min..=*max).map(|n| n.to_string()).collect()
+                }
+                SecretKind::Card { filter, optional } => {
+                    cards = self.own_cards(p, filter, ex);
+                    if cards.is_empty() {
+                        continue;
+                    }
+                    let mut names: Vec<String> = cards
+                        .iter()
+                        .map(|c| self.def.card_name(&self.s.instances[c].card_id))
+                        .collect();
+                    if *optional {
+                        names.push(NO_CARD.into());
+                    }
+                    names
+                }
+            };
+            let k = format!("secret:{key}:p{p}");
+            let Some(i) = self.ask_player(k.clone(), p, ask.clone(), labels, true, ex) else {
+                return;
+            };
+            asked.push(k);
+            match pick {
+                SecretKind::Option { .. } => picks.push((p, i as i64)),
+                SecretKind::Number { min, .. } => picks.push((p, min + i as i64)),
+                SecretKind::Card { .. } => {
+                    if let Some(c) = cards.get(i) {
+                        picks.push((p, i64::from(*c)));
+                    }
+                }
+            }
+        }
+        for k in asked {
+            self.show_answer(&k, ex);
+        }
+        for (p, n) in &picks {
+            let what = match pick {
+                SecretKind::Option { options } => format!("\"{}\"", options[*n as usize].label),
+                SecretKind::Number { .. } => n.to_string(),
+                SecretKind::Card { .. } => self
+                    .s
+                    .instances
+                    .get(&(*n as InstanceId))
+                    .map(|i| self.def.card_name(&i.card_id))
+                    .unwrap_or_default(),
+            };
+            self.note(format!("Player {} picked {what}.", p + 1));
+            self.luck.push(format!("Player {} picked {what}", p + 1));
+        }
+        let players = |list: Vec<usize>| -> Vec<TargetValue> {
+            list.into_iter()
+                .map(|player| TargetValue::Player { player })
+                .collect()
+        };
+        let mut inner = ex.clone();
+        let result = match pick {
+            SecretKind::Option { .. } => {
+                let mut kinds: Vec<i64> = picks.iter().map(|x| x.1).collect();
+                kinds.sort_unstable();
+                kinds.dedup();
+                kinds.len() as i64
+            }
+            SecretKind::Number { lowest, .. } => {
+                let all = picks.iter().map(|x| x.1);
+                let best = if *lowest { all.min() } else { all.max() };
+                let (won, others): (Vec<_>, Vec<_>) =
+                    picks.iter().partition(|x| Some(x.1) == best);
+                inner.targets.insert(
+                    key.clone(),
+                    players(won.into_iter().map(|x: (usize, i64)| x.0).collect()),
+                );
+                inner.targets.insert(
+                    format!("{key}{OTHERS_SUFFIX}"),
+                    players(others.into_iter().map(|x: (usize, i64)| x.0).collect()),
+                );
+                picks.iter().map(|x| x.1).sum()
+            }
+            SecretKind::Card { .. } => {
+                let cards = picks.iter().map(|x| TargetValue::Card {
+                    instance: x.1 as InstanceId,
+                });
+                inner.targets.insert(key.clone(), cards.collect());
+                picks.len() as i64
+            }
+        };
+        self.results.insert(key.clone(), result);
+        for (p, n) in &picks {
+            if self.pause.is_some() {
+                return;
+            }
+            let (one, steps) = match pick {
+                SecretKind::Option { options } => (None, &options[*n as usize].steps),
+                SecretKind::Number { .. } => {
+                    self.results.insert(key.clone(), *n);
+                    (None, each)
+                }
+                SecretKind::Card { .. } => (Some(*n as InstanceId), each),
+            };
+            let run = Exec {
+                each: Some(match one {
+                    Some(instance) => TargetValue::Card { instance },
+                    None => TargetValue::Player { player: *p },
+                }),
+                ..inner.clone()
+            };
+            self.exec_steps(steps, &run);
+        }
+        if self.pause.is_some() {
+            return;
+        }
+        self.results.insert(key.clone(), result);
+        self.exec_steps(then, &inner);
+    }
+
+    /// A player's own cards that match, in the filter's zone (their hand
+    /// when it names none).
+    fn own_cards(&self, player: usize, filter: &CardFilter, ex: &Exec) -> Vec<InstanceId> {
+        let f = CardFilter {
+            zone: Some(
+                filter
+                    .zone
+                    .clone()
+                    .unwrap_or_else(|| self.def.hand_zone.clone()),
+            ),
+            owner: FilterOwner::Any,
+            ..filter.clone()
+        };
+        let eval = self.eval_for(ex);
+        self.s
+            .zones
+            .iter()
+            .filter(|z| Some(&z.zone_id) == f.zone.as_ref())
+            .flat_map(|z| &z.cards)
+            .filter_map(|c| self.s.instances.get(c))
+            .filter(|i| i.controller == player && eval.matches(i, &f))
+            .map(|i| i.id)
+            .collect()
     }
 }

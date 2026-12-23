@@ -5,6 +5,7 @@
 import { StatesBar } from "../table/states";
 import { BoardCards, onBoard, SpacePicker, SpaceSelect, tableZones } from "../table/board";
 import { FightButtons, fightBadge, FightPanel } from "../table/fight";
+import { isPlaced, SecretPanel } from "../table/secret";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { termLower } from "../table/terms";
@@ -317,6 +318,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
           {c.attachedTo !== null && <span className="badge">on #{c.attachedTo}</span>}
           {c.token && <span className="badge">token</span>}
           {fightBadge(ctx.view, c.instance) && <span className="badge warning">{fightBadge(ctx.view, c.instance)}</span>}
+          {isPlaced(ctx.view, c.instance) && <span className="badge good">placed</span>}
         </span>
       </button>
       {zoom.rect && face && <ZoomPreview rect={zoom.rect} card={face} other={sides?.other} snap={ctx.snap} size={ctx.hoverZoom?.size ?? DEFAULT_HOVER_ZOOM.size} name={name} />}
@@ -1045,7 +1047,7 @@ export function TestBench() {
       setBench(v);
       setPicked(new Set());
       if (v && selected !== null && !v.view.zones.some((z) => z.cards?.some((c) => c.instance === selected))) setSelected(null);
-      if (v && followTurn) setSeat(v.view.choice ? v.view.choice.player : v.view.priority ? v.view.priority.player : v.view.activePlayer);
+      if (v && followTurn) setSeat(v.view.choice ? v.view.choice.player : v.view.priority ? v.view.priority.player : (v.view.secret?.picking[0] ?? v.view.activePlayer));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -1529,6 +1531,7 @@ export function TestBench() {
       )}
 
       <FightPanel view={view} act={act} busy={busy || lookingBack} />
+      <SecretPanel view={view} seat={seat} act={act} nameOf={playerName} busy={busy || lookingBack} />
 
       <div className="bench-layout" ref={benchRef}>
         <div className="stack">

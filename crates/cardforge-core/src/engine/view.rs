@@ -38,6 +38,9 @@ pub struct MatchView {
     /// In a turn a whole team has together: who else could act now.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hand_over: Vec<usize>,
+    /// The secret phase going on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<super::secret::SecretView>,
     pub zones: Vec<ZoneView>,
     /// Abilities waiting to resolve; the last one resolves first.
     pub stack: Vec<StackView>,
@@ -468,6 +471,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
         } else {
             vec![]
         },
+        secret: super::secret::view(def, s, viewer),
         players: s
             .players
             .iter()

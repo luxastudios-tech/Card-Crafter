@@ -278,6 +278,7 @@ impl Runner<'_> {
                 Step::MoveOnBoard { .. } => self.move_on_board(step, ex),
                 Step::Bid { .. } => self.bid(step, ex),
                 Step::Vote { .. } => self.vote(step, ex),
+                Step::SecretPick { .. } => self.secret_pick(step, ex),
             }
         }
     }

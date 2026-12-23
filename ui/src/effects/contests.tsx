@@ -18,7 +18,7 @@ export function contestRefs(s: Bid | Vote): Option[] {
   ];
 }
 
-const everyone = (who: Owner | undefined) => (who === "self" ? "you" : who === "opponent" ? "each opponent" : who === "ally" ? "each teammate" : who === "team" ? "each of your team" : "each player");
+export const everyone = (who: Owner | undefined) => (who === "self" ? "you" : who === "opponent" ? "each opponent" : who === "ally" ? "each teammate" : who === "team" ? "each of your team" : "each player");
 
 export function contestText(s: Bid | Vote, ctx: DescribeContext, refs: Record<string, string>, steps: (s: Step[], refs: Record<string, string>) => string): string {
   const who = everyone(s.who);
@@ -53,16 +53,16 @@ const WHO: Option[] = [
   { value: "any", label: "Every player" },
   { value: "opponent", label: "Only opponents" },
 ];
-const whoOptions = (snap: SetupSnapshot, value?: string): Option[] =>
+export const whoOptions = (snap: SetupSnapshot, value?: string): Option[] =>
   snap.rules.teams || value === "ally" || value === "team" ? [...WHO, { value: "ally", label: "Only your teammates" }, { value: "team", label: "Your whole team" }] : WHO;
 
-interface Common {
+export interface StepFormProps {
   scope: ParamScope;
   disabled?: boolean;
   inner: (steps: Step[], onChange: (s: Step[]) => void) => ReactNode;
 }
 
-function Prompt({ value, placeholder, disabled, onChange }: { value?: string; placeholder: string; disabled?: boolean; onChange: (v: string | undefined) => void }) {
+export function Prompt({ value, placeholder, disabled, onChange }: { value?: string; placeholder: string; disabled?: boolean; onChange: (v: string | undefined) => void }) {
   return (
     <label>
       Question (optional)
@@ -71,7 +71,7 @@ function Prompt({ value, placeholder, disabled, onChange }: { value?: string; pl
   );
 }
 
-export function BidStep({ step, onChange, scope, disabled, inner }: Common & { step: Bid; onChange: (s: Step) => void }) {
+export function BidStep({ step, onChange, scope, disabled, inner }: StepFormProps & { step: Bid; onChange: (s: Step) => void }) {
   return (
     <>
       <div className="row wrap">
@@ -126,7 +126,7 @@ export function BidStep({ step, onChange, scope, disabled, inner }: Common & { s
   );
 }
 
-export function VoteStep({ step, onChange, scope, disabled, inner }: Common & { step: Vote; onChange: (s: Step) => void }) {
+export function VoteStep({ step, onChange, scope, disabled, inner }: StepFormProps & { step: Vote; onChange: (s: Step) => void }) {
   const setOption = (i: number, patch: Partial<Vote["options"][number]>) => onChange({ ...step, options: step.options.map((o, j) => (j === i ? { ...o, ...patch } : o)) });
   return (
     <>

@@ -12,6 +12,7 @@ import { useFoilLookup } from "../render/foil";
 import { AmountView, ElementChips, ZoomPreview, handSlotStyle, useHoverZoom } from "./battle";
 import { BoardCards, onBoard, tableZones, useCardDrop } from "./board";
 import { canFight, fightBadge, fightDrop } from "./fight";
+import { isPlaced } from "./secret";
 import { looksLike, PriceBadge } from "./market";
 import { TeamBadge } from "./seats";
 import { matchSides } from "../render/back";
@@ -235,6 +236,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
         {(c.faceDown && !c.hidden) || fighting || c.price || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
             <PriceBadge card={c} snap={ctx.snap} />
+            {isPlaced(ctx.view, c.instance) && <span className="badge good">placed</span>}
             {fighting && <span className="badge fight">{fighting}</span>}
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
             {c.flipped && <span className="badge">flipped</span>}

@@ -41,7 +41,7 @@ fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
             Step::Later { .. } => return false,
             Step::Remember { what, .. } => (what.is_picked(), true),
             Step::MoveOnBoard { chooser, .. } => (*chooser != Chooser::Random, true),
-            Step::Bid { .. } | Step::Vote { .. } => (true, true),
+            Step::Bid { .. } | Step::Vote { .. } | Step::SecretPick { .. } => (true, true),
             _ => (false, true),
         };
         asks || s
@@ -210,6 +210,12 @@ impl Runner<'_> {
             if let Some(p) = self.s.next_turn.take() {
                 self.start_turn(p);
                 continue;
+            }
+            if self.go_on_secretly() {
+                continue;
+            }
+            if self.s.secret.is_some() {
+                return;
             }
             if self.run_resume() || self.pass_lost_turn() {
                 continue;

@@ -2056,6 +2056,9 @@ pub struct Phase {
     /// turn, or every player's first turn.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skip_first_turn: Option<FirstTurnSkip>,
+    /// Everyone places cards face down at the same time in this phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<super::secret::SecretPhase>,
 }
 
 /// Whose first turn skips a phase.

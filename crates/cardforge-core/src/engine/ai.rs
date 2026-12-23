@@ -1383,6 +1383,9 @@ impl AiPlayer {
         if let Some(p) = super::fight::waits_for(s) {
             return p == self.player;
         }
+        if s.secret.as_ref().is_some_and(|x| !x.picking.is_empty()) {
+            return super::secret::picks(s, self.player);
+        }
         s.active_player == self.player
     }
 
@@ -1532,6 +1535,16 @@ impl<'a> Thinker<'a> {
                     None => break,
                 }
             }
+            // Nobody knows what the others place: as if they were ready.
+            if let Some(p) = super::secret::waits_for(&s) {
+                match self.step(&s, p, &Command::Pass) {
+                    Some(n) => {
+                        s = n;
+                        continue;
+                    }
+                    None => break,
+                }
+            }
             if s.fight.is_some() {
                 if let Some(n) = self.fight_step(&s) {
                     s = n;
@@ -1639,6 +1652,10 @@ impl<'a> Thinker<'a> {
                     e.decisions.insert(k.clone(), guess as usize);
                 }
             }
+        }
+        // Nor which cards the others placed face down.
+        if let Some(x) = b.secret.as_mut().filter(|x| !x.shown) {
+            x.placed.retain(|c| c.player == self.me);
         }
         let keep: HashSet<InstanceId> = s
             .choice
@@ -2038,6 +2055,7 @@ impl<'a> Thinker<'a> {
             && s.mulligan.is_none()
             && s.active_player == self.me
             && s.next_turn.is_none()
+            && s.secret.is_none()
     }
 
     /// The best value reachable by continuing the turn from `s` (stopping
@@ -2099,10 +2117,22 @@ impl<'a> Thinker<'a> {
     /// (playing as well as the AI would at Easy level, on the belief copy).
     fn reply(&mut self, s: &MatchState) -> f64 {
         let mut s = s.clone();
+        let turn = s.turn;
         if self.free_turn(&s) {
             match self.step(&s, self.me, &Command::EndTurn) {
                 Some(n) => s = self.settle(n, 0),
                 None => return self.eval(&s),
+            }
+            // A secret phase on the way holds the turn up once.
+            let phases = self.def.rules.phases.iter();
+            for _ in phases.filter(|p| p.secret.is_some()) {
+                if s.turn != turn || !self.free_turn(&s) {
+                    break;
+                }
+                match self.step(&s, self.me, &Command::EndTurn) {
+                    Some(n) => s = self.settle(n, 0),
+                    None => break,
+                }
             }
         }
         let me = self.me;
@@ -2172,6 +2202,9 @@ impl<'a> Thinker<'a> {
         }
         if real.fight.is_some() && real.priority.is_none() {
             return self.decide_fight(real);
+        }
+        if super::secret::picks(real, self.me) {
+            return self.decide_secret(real);
         }
         if real.priority.is_some() && self.plan.response_use == ResponseUse::Never {
             return AiMove {
@@ -2261,6 +2294,41 @@ impl<'a> Thinker<'a> {
             here
         };
         self.pick(&s, scored, stop, responding)
+    }
+
+    /// The next card to place face down, or being ready. Each is judged by
+    /// how the match stands once this player's cards are played.
+    fn decide_secret(&mut self, real: &MatchState) -> AiMove {
+        let s = self.belief(real);
+        let mut scored = vec![];
+        for cmd in self.candidates(&s) {
+            if !matches!(cmd, Command::PlayCard { .. }) {
+                continue;
+            }
+            if self.out_of_budget() && !scored.is_empty() {
+                break;
+            }
+            if let Some(n) = self.step(&s, self.me, &cmd) {
+                let n = self.settle(n, 1);
+                scored.push((cmd, self.eval(&n), n));
+            }
+        }
+        let stop = match self.step(&s, self.me, &Command::Pass) {
+            Some(n) => {
+                let n = self.settle(n, 1);
+                self.eval(&n)
+            }
+            None => self.eval(&s),
+        };
+        let mut mv = self.pick(&s, scored, stop, true);
+        // Its reasons would give the card away.
+        mv.weighed = vec![];
+        mv.reason = if mv.command == Command::Pass {
+            "is ready".into()
+        } else {
+            "keeps it a secret until everyone is ready".into()
+        };
+        mv
     }
 
     /// Pick the best scored move, or stop (end the turn, or pass) when no

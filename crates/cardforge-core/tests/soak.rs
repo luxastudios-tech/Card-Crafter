@@ -332,7 +332,32 @@ impl World {
                 let again = |r: &mut R, n: &mut usize| {
                     self.steps(r, ongoing, cards, players, depth + 1, n)
                 };
-                match r.below(if ongoing { 2 } else { 15 }) {
+                match r.below(if ongoing { 2 } else { 16 }) {
+                    15 => {
+                        let kind = r.below(3);
+                        let mut who = players.to_vec();
+                        let mut on = cards.to_vec();
+                        if kind == 1 {
+                            who.extend([key.clone(), format!("{key}_others")]);
+                        } else if kind == 2 {
+                            on.push(key.clone());
+                        }
+                        let then = self.steps(r, ongoing, &on, &who, depth + 1, n);
+                        // Inside a pick, "each" is the player or their card.
+                        let (mut who, mut on) = (who, on);
+                        if kind == 2 { &mut on } else { &mut who }.push("each".into());
+                        let mut each = |r: &mut R| self.steps(r, ongoing, &on, &who, depth + 1, n);
+                        match kind {
+                            0 => json!({"do": "secretPick", "key": key, "who": self.owner(r), "then": then,
+                                "pick": {"kind": "option", "options": [
+                                    {"label": "One", "steps": each(r)}, {"label": "Two", "steps": each(r)}]}}),
+                            1 => json!({"do": "secretPick", "key": key, "who": self.owner(r), "then": then,
+                                "each": each(r), "pick": {"kind": "number", "min": 0, "max": r.below(6), "lowest": r.chance(50)}}),
+                            _ => json!({"do": "secretPick", "key": key, "who": self.owner(r), "then": then,
+                                "each": each(r), "pick": {"kind": "card", "optional": r.chance(50),
+                                    "filter": if r.chance(50) { json!({}) } else { json!({"zone": *r.pick(&["discard", "field"])}) }}}),
+                        }
+                    }
                     5 => json!({"do": "rollDice", "key": "roll", "count": at_least_one(self.number(r, cards)),
                         "sides": 2 + r.below(19), "plus": r.below(3),
                         "keep": *r.pick(&["all", "highest", "lowest"])}),
@@ -511,6 +536,14 @@ impl World {
                 p.response_window = r.chance(40);
             }
         }
+        if r.chance(35) {
+            let n = rules.phases.len();
+            let mut secret = json!({"cards": r.below(4), "lowest": r.chance(50)});
+            if r.chance(50) {
+                secret["order"] = json!(r.pick(&FIELDS));
+            }
+            rules.phases[r.below(n)].secret = Some(serde_json::from_value(secret).unwrap());
+        }
         if r.chance(60) {
             rules.deck.secondary = Some(
                 serde_json::from_value(json!({"primaryLabel": "Main", "label": "Extra",
@@ -650,7 +683,14 @@ impl World {
             .unwrap();
         }
         if r.chance(40) {
-            let seats = r.pick(&[&[0, 1][..], &[0, 1, 0], &[0, 1, 0, 1], &[0, 1, 1, 1], &[0, 0, 1, 1]]);
+            const SEATS: [&[u32]; 5] = [
+                &[0, 1],
+                &[0, 1, 0],
+                &[0, 1, 0, 1],
+                &[0, 1, 1, 1],
+                &[0, 0, 1, 1],
+            ];
+            let seats = *r.pick(&SEATS);
             let shared: Vec<&String> = self.resources.iter().filter(|_| r.chance(40)).collect();
             def.rules.players = seats.len() as u32;
             def.rules.teams = serde_json::from_value(json!({"seats": seats, "shared": shared,
@@ -793,6 +833,12 @@ fn check_state(def: &GameDef, s: &MatchState) -> Result<(), String> {
             }
         }
     }
+    if let Some(x) = &s.secret {
+        let waits = s.choice.is_some() || s.priority.is_some() || !x.picking.is_empty();
+        if s.status == Status::Playing && !waits {
+            return Err(format!("the secret phase is stuck: {x:?}"));
+        }
+    }
     if let Some(f) = &s.fight {
         let waits = s.choice.is_some()
             || s.priority.is_some()
@@ -849,6 +895,15 @@ fn check_hidden(def: &GameDef, g: &Game, p: usize) -> Result<(), String> {
     }
     // Cards in a zone the viewer cannot see never carry their name.
     let s = g.state();
+    // Which cards the others placed face down is not told.
+    if let Some(x) = &s.secret {
+        let shown = def.rules.teams.as_ref().is_some_and(|t| t.see_hands);
+        let told = v["secret"]["cards"].as_array().map_or(0, |c| c.len());
+        let known = x.placed.iter().filter(|c| c.player == p || shown && def.allied(c.player, p));
+        if told != known.count() {
+            return Err(format!("Player {} sees {}", p + 1, v["secret"]));
+        }
+    }
     for (z, zone) in s.zones.iter().enumerate() {
         let Some(d) = def.zone(&zone.zone_id) else {
             continue;
@@ -896,6 +951,12 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
     if !v.hand_over.is_empty() && s.fight.is_none() && s.priority.is_none() && r.chance(10) {
         let player = *r.pick(&v.hand_over);
         return Command::HandOver { player };
+    }
+    if let Some(x) = v.secret.as_ref().filter(|x| x.picking.contains(&p)) {
+        if !x.cards.is_empty() && s.priority.is_none() && r.chance(15) {
+            let instance = *r.pick(&x.cards);
+            return Command::TakeBack { instance };
+        }
     }
     let a = v.actions.unwrap();
     let fight = v.combat.unwrap_or_default();
@@ -996,12 +1057,16 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
     r.pick(&list).clone()
 }
 
-fn actor(s: &MatchState) -> usize {
+fn actor(s: &MatchState, r: &mut R) -> usize {
     if let Some(c) = &s.choice {
         return c.player;
     }
     if let Some(p) = &s.priority {
         return p.player;
+    }
+    // Placing cards face down: anyone who is not ready.
+    if let Some(x) = s.secret.as_ref().filter(|x| !x.picking.is_empty()) {
+        return *r.pick(&x.picking);
     }
     if let Some(f) = &s.fight {
         if f.step == FightStep::Blockers {
@@ -1042,7 +1107,7 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         if g.state().status != Status::Playing {
             break;
         }
-        let p = actor(g.state());
+        let p = actor(g.state(), &mut r);
         let cmd = random_command(&g, p, &mut r);
         let t = std::time::Instant::now();
         g.apply(p, cmd.clone()).map_err(|e| {
@@ -1101,7 +1166,7 @@ fn results_made(v: &Value, out: &mut Vec<String>) {
         Value::Object(o) => {
             let makes = matches!(
                 o.get("do").and_then(Value::as_str),
-                Some("rollDice" | "randomTable" | "repeat" | "bid" | "vote")
+                Some("rollDice" | "randomTable" | "repeat" | "bid" | "vote" | "secretPick")
             );
             if let (true, Some(key)) = (makes, o.get("key").and_then(Value::as_str)) {
                 out.push(key.into());

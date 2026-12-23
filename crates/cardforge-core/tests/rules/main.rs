@@ -9,5 +9,6 @@ mod lua_editor;
 mod markets;
 mod states;
 mod steps;
+mod secret;
 mod teams;
 mod world;

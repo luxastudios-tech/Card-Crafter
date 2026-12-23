@@ -756,6 +756,58 @@ pub enum Step {
         tie: TieBreak,
         options: Vec<StepOption>,
     },
+    /// Players each secretly pick an option, a number or a card; all picks
+    /// are shown together. With options, the steps of an option run once
+    /// for every player who picked it, with that player as "each". With
+    /// numbers and cards, `each` runs once per pick ("each" is the player,
+    /// or the card they picked). `then` runs once afterwards. The number
+    /// `{"$result": "<key>"}` and the target `<key>` are what
+    /// [`SecretKind`] says.
+    SecretPick {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        who: Owner,
+        pick: SecretKind,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        each: Vec<Step>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Step>,
+    },
+}
+
+/// What players pick in secret.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum SecretKind {
+    /// One of these. The result is how many different options were picked
+    /// (1: everyone picked the same).
+    Option { options: Vec<StepOption> },
+    /// A number. Inside `each` the result is that player's number, in
+    /// `then` all of them added up. The target is whoever picked the
+    /// highest, `<key>_others` everybody else.
+    Number {
+        min: i64,
+        max: i64,
+        /// The target is whoever picked the lowest instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lowest: bool,
+    },
+    /// One of their own cards (from their hand, unless the filter names a
+    /// zone). The target is every card picked, the result how many.
+    Card {
+        #[serde(default)]
+        filter: Box<CardFilter>,
+        /// They may pick no card.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
+    },
 }
 
 /// Who wins when the highest bids or the most votes are equal.
@@ -965,6 +1017,18 @@ impl Step {
                 then, otherwise, ..
             } => vec![then, otherwise],
             Step::Vote { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
+            Step::SecretPick {
+                pick, each, then, ..
+            } => {
+                let mut out: Vec<&[Step]> = match pick {
+                    SecretKind::Option { options } => {
+                        options.iter().map(|o| o.steps.as_slice()).collect()
+                    }
+                    _ => vec![],
+                };
+                out.extend([each.as_slice(), then.as_slice()]);
+                out
+            }
         }
     }
 
@@ -1001,7 +1065,8 @@ pub fn result_keys(list: &[Step]) -> Vec<String> {
         | Step::RandomTable { key, .. }
         | Step::Repeat { key, .. }
         | Step::Bid { key, .. }
-        | Step::Vote { key, .. } = s
+        | Step::Vote { key, .. }
+        | Step::SecretPick { key, .. } = s
         {
             if !key.is_empty() && !out.contains(key) {
                 out.push(key.clone());

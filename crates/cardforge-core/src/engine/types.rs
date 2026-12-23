@@ -661,6 +661,9 @@ pub struct MatchState {
     /// Team play: whose turns have been, and who is done in a shared turn.
     #[serde(default, skip_serializing_if = "super::teams::TeamPlay::is_unused")]
     pub teams: super::teams::TeamPlay,
+    /// The secret phase going on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<super::secret::SecretTurn>,
 }
 
 impl MatchState {
@@ -707,6 +710,7 @@ impl MatchState {
             states,
             fight,
             teams,
+            secret,
         } = self;
         let unscanned = (*scanned).min(log.len());
         MatchState {
@@ -746,6 +750,7 @@ impl MatchState {
             states: states.clone(),
             fight: fight.clone(),
             teams: teams.clone(),
+            secret: secret.clone(),
         }
     }
 }
@@ -825,6 +830,9 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         space: Option<Space>,
     },
+    /// In a secret phase: take back a card placed face down (`PlayCard`
+    /// places one, `Pass` says the player is ready).
+    TakeBack { instance: InstanceId },
     /// Use an activated ability.
     #[serde(rename_all = "camelCase")]
     Activate {
