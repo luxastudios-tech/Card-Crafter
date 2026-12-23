@@ -338,6 +338,8 @@ describe("game setup", () => {
     await openSetup();
     await user.click(screen.getByRole("tab", { name: "Rules" }));
     await user.click(screen.getByRole("button", { name: "Expand all" }));
+    // Every section opens: none is missing from the list "Expand all" uses.
+    expect(document.querySelectorAll('.rules-section-head[aria-expanded="false"]').length).toBe(0);
     const method = await screen.findByLabelText("How element costs are paid");
     await user.selectOptions(method, "Move cards of that element (for example, discard them)");
     expect(screen.getByLabelText("From zone")).toHaveValue("field");

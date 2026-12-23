@@ -20,6 +20,19 @@ Only direct subfolders are scanned. Symlinks and folders starting with `.` are i
 2. In **Settings, Effect extensions**, click **Reload**. Restarting Homebrew also works.
 3. Check its status. Invalid effects stay listed with the exact reason.
 
+## Writing effects inside Homebrew
+
+The Lua editor (Effects > New Lua effect, code in `extensions/authoring.rs`) writes the same folders. What it may touch:
+
+- New effects go in a new folder named after the id, in the custom effects folder or the project's `effects` folder. An id that is already installed is refused.
+- Existing effects are changed only when they are real folders directly inside one of those two (links are refused). Official effects are read-only.
+- A folder the editor made has an empty `.made-here` file. Any other effect opens read-only until its user says it is theirs to change.
+- A save is refused if either file changed on disk since it was opened. The id and the entry file name never change.
+- The files a save replaces are kept in `.backups/<folder>/`, beside the effect folders, 20 per effect. Folders that start with a dot are not effects.
+- Settings in `effect.json` that this version does not know are kept.
+
+A test run (`engine/tryout.rs`) puts the unsaved script on a pretend board made of the project's cards, under the same sandbox, limits and permissions as in a match. The open match and the project are never touched.
+
 ## effect.json
 
 ```json

@@ -1,0 +1,1 @@
+{"name": "Pay with a resource", "description": "Pays element costs with a resource instead: one for each element in the cost.", "kind": "payment", "parameters": [{"key": "each", "type": "integer", "label": "For each element", "required": true, "default": 1, "min": 1, "max": 20}], "permissions": ["game.read", "game.modify"]}

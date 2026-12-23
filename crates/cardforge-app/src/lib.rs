@@ -2,6 +2,7 @@
 //! the React UI and `cardforge-core`. No game or data logic lives here.
 
 mod commands;
+mod commands_rules;
 mod commands_studio;
 mod look_commands;
 mod protocol;
@@ -211,6 +212,15 @@ pub fn run() {
             commands_studio::restore_deck_version,
             commands::reveal,
             commands::log_frontend_error,
+            commands_rules::save_shared_ability,
+            commands_rules::delete_shared_ability,
+            commands_rules::shared_ability_uses,
+            commands_rules::effect_starters,
+            commands_rules::open_effect,
+            commands_rules::read_earlier_effect,
+            commands_rules::check_effect,
+            commands_rules::save_effect,
+            commands_rules::try_effect,
         ])
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {

@@ -1,0 +1,77 @@
+/* Rules and abilities: the ability library, shared abilities and the Lua editor. */
+.modal:has(.ability-library),
+.modal:has(.shared-ability-form) { width: min(860px, 94vw); }
+.ability-library { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 1.2fr); gap: 16px; align-items: start; }
+.ability-library-list { max-height: 56vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ability-library-list h4 { margin: 10px 0 2px; }
+.ability-library-list button { width: 100%; text-align: left; border-color: transparent; background: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 6px 8px; height: auto; }
+.ability-library-list button:hover { background: var(--accent-faint); }
+.ability-library-list button[aria-pressed="true"] { border-color: var(--accent); }
+@media (max-width: 760px) {
+  .ability-library { grid-template-columns: 1fr; }
+  .ability-library-list { max-height: 34vh; }
+}
+
+/* Match-wide states on the table. */
+.match-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.match-states li { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--border); border-radius: 999px; background: var(--panel); color: var(--text); font-size: 0.85rem; }
+.match-state-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+.match-state-name { color: var(--muted); }
+
+/* Markets: the cards of a common deck in the rules, and prices on the table. */
+.market-cards td {
+  padding: 2px 8px 2px 0;
+  vertical-align: middle;
+}
+.price-badge {
+  font-weight: 600;
+}
+
+/* The Lua editor. */
+.lua-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; align-items: start; }
+.lua-main, .lua-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.lua-main .panel, .lua-side .panel { margin: 0; }
+@media (max-width: 1000px) { .lua-columns { grid-template-columns: minmax(0, 1fr); } }
+.code-editor { display: flex; height: min(58vh, 620px); min-height: 280px; resize: vertical; overflow: hidden; border: 1px solid var(--border-strong); border-radius: var(--radius-small); background: var(--input-bg); font: 13px/20px Consolas, "Cascadia Mono", monospace; }
+.code-editor:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.code-gutter { flex: none; min-width: 40px; overflow: hidden; padding: 8px 8px 8px 4px; text-align: right; color: var(--muted); border-right: 1px solid var(--border); user-select: none; }
+.code-gutter .bad { background: var(--bad); color: var(--bad-text); border-radius: 3px; padding: 0 3px; }
+.code-body { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.code-body pre, .code-body textarea { margin: 0; padding: 8px; border: 0; font: inherit; letter-spacing: normal; tab-size: 2; white-space: pre; word-wrap: normal; box-sizing: border-box; }
+.code-body pre { position: absolute; top: 0; left: 0; min-width: 100%; pointer-events: none; color: var(--text); }
+.code-body textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: auto; background: none; color: transparent; caret-color: var(--text); outline: none; border-radius: 0; box-shadow: none; }
+.code-body textarea::selection { background: var(--accent-soft); color: transparent; }
+.lua-comment { color: var(--muted); font-style: italic; }
+.lua-string { color: var(--good); }
+.lua-number { color: var(--action); }
+.lua-keyword { color: var(--accent); font-weight: 600; }
+.lua-api { color: var(--warn); }
+.lua-problems { margin: 8px 0 0; padding: 0; list-style: none; color: var(--bad); }
+.lua-details { display: flex; flex-direction: column; gap: 10px; }
+.lua-details .row label { flex: 1 1 110px; min-width: 0; }
+.lua-details input:not([type="checkbox"]), .lua-details textarea, .lua-details select { width: 100%; box-sizing: border-box; }
+.lua-setting { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; align-items: end; padding: 8px 0; border-top: 1px solid var(--border); }
+.lua-reference { list-style: none; margin: 4px 0 8px; padding: 0; }
+.lua-reference li { display: flex; flex-direction: column; align-items: flex-start; padding: 3px 0; }
+.lua-reference button { text-align: left; white-space: normal; overflow-wrap: anywhere; height: auto; }
+.lua-ids { display: flex; flex-wrap: wrap; gap: 4px; }
+.lua-ids button { padding: 2px 8px; height: auto; min-height: 24px; }
+.lua-log { margin: 0; padding: 8px; max-height: 200px; overflow: auto; background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--radius-small); white-space: pre-wrap; }
+.pre-wrap { white-space: pre-wrap; }
+.starter-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 60vh; overflow-y: auto; }
+.starter-list button { width: 100%; height: auto; padding: 8px 12px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; }
+
+/* A pretend board before and after. */
+.board-diff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.board-side { min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-small); }
+.board-side h4 { margin: 0 0 6px; }
+.board-player { padding: 6px 0; border-top: 1px solid var(--border); }
+.board-amounts { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.85rem; }
+.board-zone { margin-top: 4px; font-size: 0.85rem; }
+.board-zone ul { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.board-zone li { padding: 2px 6px; border-radius: 4px; background: var(--accent-faint); }
+.board-side .changed { background: color-mix(in srgb, var(--highlight) 24%, transparent); box-shadow: inset 3px 0 0 var(--highlight); padding-left: 8px; border-radius: 4px; }
+.board-change { display: block; font-weight: 600; }
+/* On a card the badge needs its own dark ground: the table's text is light. */
+.table-card-badges .badge { margin-left: 0; }
+.table-card-badges .badge:not(.good) { background: rgba(20, 24, 20, 0.86); color: #fff; }

@@ -21,12 +21,15 @@ pub mod demo;
 pub mod frontend;
 pub mod generator;
 pub mod leader;
+pub mod linked;
+pub mod markets;
 pub mod model;
 pub mod opponents;
 pub mod refs;
 pub mod ruleset;
 pub mod sheet;
 pub mod sound;
+pub mod states;
 pub mod studio;
 pub mod templates;
 pub(crate) mod validate;
@@ -240,7 +243,13 @@ pub(crate) fn save_item_tx(
     demo: bool,
 ) -> CoreResult<SetupItem> {
     let name = validate::item_name(&input.name, kind.label())?;
-    let data = validate::item_data(kind, &input.data)?;
+    let mut data = input.data.clone();
+    if matches!(kind, SetupKind::CardType | SetupKind::Keyword) {
+        if let Some(rules) = load_rules_row(tx)? {
+            linked::refresh(&rules, &mut data);
+        }
+    }
+    let data = validate::item_data(kind, &data)?;
     let now = now_iso();
     let table = kind.table();
 
@@ -451,11 +460,14 @@ pub fn get_rules(db: &Database) -> CoreResult<GameRules> {
 }
 
 /// Replace the game rules. Refused if it would break a reference elsewhere,
-/// for example removing a zone that a summoning requirement checks.
+/// for example removing a zone that a summoning requirement checks. Shared
+/// abilities are kept as stored: `linked` changes them, with their copies.
 pub fn save_rules(project: &Project, rules: &GameRules) -> CoreResult<GameRules> {
-    project
-        .db()
-        .with_transaction(|tx| save_rules_tx(tx, rules, false))
+    project.db().with_transaction(|tx| {
+        let mut rules = rules.clone();
+        rules.shared_abilities = load_rules_row(tx)?.unwrap_or_default().shared_abilities;
+        save_rules_tx(tx, &rules, false)
+    })
 }
 
 pub(crate) fn save_rules_tx(
