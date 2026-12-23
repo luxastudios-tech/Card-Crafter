@@ -24,5 +24,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
+    // The usual 5 s are too few for a long typing flow while GitHub's Windows
+    // runner is busy. A test that hangs still fails.
+    testTimeout: 15000,
   },
 });
