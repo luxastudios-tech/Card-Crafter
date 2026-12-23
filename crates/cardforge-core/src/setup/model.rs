@@ -12,6 +12,7 @@ pub use super::ability::*;
 pub use super::frontend::FrontEnd;
 pub use super::opponents::AiOpponentData;
 pub use super::sound::SoundRules;
+pub use super::states::{MatchStateDef, StateAdvance, StateEvery, StateValue};
 pub use super::visuals::*;
 
 /// The kinds of setup item that live in their own table.
@@ -581,6 +582,42 @@ pub enum Condition {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         to: String,
     },
+    /// A number made earlier in the same ability (dice, a table, "repeat").
+    Result {
+        key: String,
+        #[serde(default)]
+        comparison: Comparison,
+        value: i64,
+    },
+    /// The ability's card remembers something under this name; with a
+    /// value, a number that compares with it.
+    Remembers {
+        key: String,
+        #[serde(default)]
+        comparison: Comparison,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<i64>,
+    },
+    /// A card matches what the ability's card remembers under this name:
+    /// it is that card, is that player's, or has that element or type.
+    #[serde(rename_all = "camelCase")]
+    MatchesMemory {
+        #[serde(default = "this_ref")]
+        subject: String,
+        key: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        same_name: bool,
+    },
+    /// A match-wide state has a value, or its number compares with `amount`.
+    MatchState {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        #[serde(default)]
+        comparison: Comparison,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        amount: Option<i64>,
+    },
     /// Anything the visual options cannot express. With an effect id, a
     /// custom condition effect (Lua, manifest kind "condition") decides;
     /// without one it is only described and not checked.
@@ -710,6 +747,16 @@ pub struct GameRules {
     pub formats: Vec<Format>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub main_format: String,
+    /// Abilities kept once and used by many cards (see `setup::linked`).
+    /// Matches do not read them: each user holds its own copy.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shared_abilities: Vec<Ability>,
+    /// Match-wide states, such as the weather or a threat level.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub states: Vec<MatchStateDef>,
+    /// Rows of cards for sale that refill from a common deck.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub markets: Vec<super::markets::MarketDef>,
 }
 
 /// A way to play the game with some rules of its own. A part left out is
@@ -2016,6 +2063,9 @@ impl Default for GameRules {
             tokens_vanish: false,
             formats: vec![],
             main_format: String::new(),
+            shared_abilities: vec![],
+            states: vec![],
+            markets: vec![],
         }
     }
 }
