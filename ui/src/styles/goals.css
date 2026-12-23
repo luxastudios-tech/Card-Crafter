@@ -52,6 +52,7 @@
 .goal-edit-list .grow, .goal-editor .grow { flex: 1; min-width: 180px; }
 .goal-editor { padding-top: 10px; border-top: 1px solid var(--border); }
 .goal-editor fieldset { min-width: 0; }
+.goal-editor h4 { margin: 8px 0 0; }
 .pick-label { min-width: 60px; }
 .reward-row { align-items: end; }
 .look-grid > li > .look-pick { width: 100%; height: 100%; color: inherit; border: 1px solid transparent; white-space: normal; }
