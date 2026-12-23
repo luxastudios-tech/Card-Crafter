@@ -14,6 +14,7 @@ use cardforge_core::engine::Viewer;
 use cardforge_core::feedback::{self, ReportSummary};
 use cardforge_core::project::Project;
 use cardforge_core::setup::model::{SetupItem, SetupKind};
+use cardforge_core::setup::opponent_copy::{self, CopiedOpponent, OtherOpponent};
 use cardforge_core::setup::{self, ItemInput};
 use cardforge_core::{CoreError, CoreResult};
 use serde::Deserialize;
@@ -256,6 +257,22 @@ pub fn open_puzzle_solution(
     view.error = stopped;
     *bench_guard(&state) = Some(bench);
     Ok(view)
+}
+
+/// The computer opponents of another project's folder.
+#[tauri::command]
+pub fn other_project_opponents(path: PathBuf) -> Cmd<Vec<OtherOpponent>> {
+    opponent_copy::list(&path)
+}
+
+/// Copy opponents of another project into the open one.
+#[tauri::command]
+pub fn copy_opponents(
+    state: State<'_, AppState>,
+    path: PathBuf,
+    ids: Vec<String>,
+) -> Cmd<Vec<CopiedOpponent>> {
+    state.with_project(|p| opponent_copy::copy(p, &path, &ids))
 }
 
 /// Reports testers sent, newest first.

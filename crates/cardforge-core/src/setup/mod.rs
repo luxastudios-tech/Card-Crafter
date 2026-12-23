@@ -31,6 +31,7 @@ pub mod leader;
 pub mod linked;
 pub mod markets;
 pub mod model;
+pub mod opponent_copy;
 pub mod opponents;
 pub mod refs;
 pub mod ruleset;

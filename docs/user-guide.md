@@ -1035,6 +1035,12 @@ Turn off **Run after every change** to run tests only with **Run all now**. Afte
 
 **AI Opponents** in the sidebar is where you design computer opponents for your game. The list starts with the built-in **Easy** and **Normal** levels; **Copy** (or **New opponent**) makes an opponent of your own that starts from one of them. Your opponents can be edited, duplicated, deleted, and moved up or down (the order players see them in).
 
+Quick ways to a new opponent:
+
+- **New opponent** can start from a built-in level, from a ready-made style (such as Rusher, Defender or Beginner), or from any opponent of this game.
+- **Save as new**, in the editor, keeps the opponent as it was saved and puts what you see into a new one. Use it to try a stronger or milder version.
+- **Copy from another project** brings opponents over from another project on this computer. The resources, zones, cards and decks they refer to are found by name in this game. What this game does not have is left out, and Homebrew lists it.
+
 The editor has these sections (only Identity, Winning and Goals start open; click a section's title to open it). Anything you leave alone comes from the base skill.
 
 - **Identity**: the name and description players see, and **Hide from players** (only the test bench lists a hidden opponent).

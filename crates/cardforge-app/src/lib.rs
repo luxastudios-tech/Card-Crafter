@@ -143,6 +143,8 @@ pub fn run() {
             match_commands::set_tester_report_done,
             match_commands::delete_tester_report,
             match_commands::open_tester_report,
+            match_commands::other_project_opponents,
+            match_commands::copy_opponents,
             match_commands::puzzle_statuses,
             match_commands::check_puzzle,
             match_commands::start_puzzle,
