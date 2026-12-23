@@ -103,3 +103,16 @@ button.can-use { box-shadow: 0 0 0 2px var(--accent); }
 .report-saved { position: fixed; z-index: 71; right: 16px; bottom: 64px; width: min(420px, 92vw); overflow-wrap: anywhere; }
 .report-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-done { opacity: 0.7; }
+
+/* ------------------------------------------------------------ puzzles */
+.puzzle-bar { display: flex; flex-direction: column; gap: 6px; border-left: 4px solid var(--accent); }
+.puzzle-bar.solved { border-left-color: var(--good); }
+.puzzle-bar.failed { border-left-color: var(--bad); }
+.puzzle-goal { font-weight: 600; }
+.puzzle-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.puzzle-moves { margin: 6px 0 0; padding-left: 22px; }
+.puzzle-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.puzzle-list .locked { opacity: 0.65; }
+.puzzle-number { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; border: 2px solid currentColor; font-weight: 700; }
+.puzzle-bar .row { align-items: center; }
+.puzzle-list li { flex-direction: row; align-items: center; gap: 14px; }

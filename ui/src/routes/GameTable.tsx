@@ -5,7 +5,7 @@
 // specific to one game.
 import { StatesBar } from "../table/states";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type {
   BenchSetup,
@@ -26,6 +26,8 @@ import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leader
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
+import { PuzzleBar } from "../puzzles/PuzzleBar";
+import { puzzleApi, type PuzzleHost } from "../puzzles/model";
 import { RecapButton } from "../table/MatchRecap";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
@@ -116,8 +118,9 @@ export function GameTable() {
   const { project } = useApp();
   // "Play against it" from AI Opponents: start the saved setup at once.
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   if (!project) return <Navigate to="/projects" replace />;
-  return <PlayTable projectId={project.summary.id} autoStart={params.get("start") === "1"} onAutoStarted={() => setParams({}, { replace: true })} />;
+  return <PlayTable projectId={project.summary.id} autoStart={params.get("start") === "1"} onAutoStarted={() => setParams({}, { replace: true })} puzzles={{ start: puzzleApi.start, keep: puzzleApi.keepSolution, leave: (id) => navigate(`/scenarios/${id}`), leaveLabel: "Back to the scenario" }} />;
 }
 
 /** The match screen. `player`: inside Homebrew Player (no developer testing, no editors to point at). */
@@ -134,7 +137,10 @@ export function PlayTable({
   onAutoStarted,
   preset,
   defaultName,
+  puzzles,
 }: {
+  /** What to do around a puzzle on the table. */
+  puzzles?: PuzzleHost;
   /** Player 1's name when none was typed (the player's profile name). */
   defaultName?: string;
   /** A front end's play button: who plays the other side ("computer" with an optional creator-made opponent). */
@@ -287,7 +293,8 @@ export function PlayTable({
     viewer,
     busy,
     player: developer && table ? table.toAct : seat,
-    coach: !player || !!snap?.rules.table?.coach,
+    // A puzzle is for the player to solve.
+    coach: !table?.puzzle && (!player || !!snap?.rules.table?.coach),
     notes: !player,
     covered: handOver,
     noteName: () => {
@@ -299,7 +306,8 @@ export function PlayTable({
   });
 
   // The computer moves on its own whenever it has to act.
-  useComputerTurns(table, busy, tools.paused, () => void run(() => conn.aiStep(viewer)));
+  // A puzzle ends with the turn: nobody plays on.
+  useComputerTurns(table, busy, tools.paused || table?.puzzle?.state === "failed", () => void run(() => conn.aiStep(viewer)));
 
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const tableRef = useRef<HTMLDivElement>(null);
@@ -538,6 +546,7 @@ export function PlayTable({
   }
 
   const view = table.view;
+  const puzzle = table.puzzle;
   const finished = view.status.type === "finished" ? view.status : null;
   const ctx: TableCtx = {
     snap,
@@ -582,9 +591,9 @@ export function PlayTable({
   const choice = view.choice;
   const choiceByComputer = !!choice && !!table.ai?.some((a) => a.player === choice.player);
   const centerChoice = !!choice && !choiceByComputer;
-  const timerSeconds = setup.timer && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
+  const timerSeconds = setup.timer && !puzzle && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
   const popupKey = finished ? `end:${table.seed}` : view.choice ? null : view.priority ? `respond:${view.version}` : null;
-  const popup = !!layout?.centerPopups && popupKey !== null && popupAside !== popupKey;
+  const popup = !!layout?.centerPopups && !(puzzle && finished) && popupKey !== null && popupAside !== popupKey;
   const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />;
   const prompts = (
     <>
@@ -612,6 +621,20 @@ export function PlayTable({
   const endMatch = () =>
     run(async () => {
       await conn.end();
+      return null;
+    });
+
+  const startPuzzle = (id: string) =>
+    void run(async () => {
+      const v = await puzzles!.start(id);
+      setSeat(v.puzzle?.player ?? 0);
+      setSelected(null);
+      return v;
+    });
+  const leavePuzzle = (id: string) =>
+    void run(async () => {
+      await conn.end();
+      puzzles!.leave(id);
       return null;
     });
 
@@ -650,15 +673,19 @@ export function PlayTable({
         <button type="button" disabled={busy || !!finished || !canEnd} onClick={() => act({ type: "endTurn" }, developer ? view.activePlayer : seat)}>
           End turn
         </button>
-        <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
-          Concede
-        </button>
-        <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
-          Restart
-        </button>
-        <button type="button" disabled={busy} onClick={() => void endMatch()}>
-          New match
-        </button>
+        {!puzzle && (
+          <>
+            <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
+              Concede
+            </button>
+            <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
+              Restart
+            </button>
+            <button type="button" disabled={busy} onClick={() => void endMatch()}>
+              New match
+            </button>
+          </>
+        )}
         <label className="check" title="Play visual effects when cards are played, act or are destroyed">
           <input
             type="checkbox"
@@ -685,6 +712,7 @@ export function PlayTable({
         {tools.bar}
       </div>
       <StatesBar view={view} />
+      {puzzle && puzzles && <PuzzleBar puzzle={puzzle} host={{ ...puzzles, leave: leavePuzzle }} busy={busy} onStart={startPuzzle} />}
       {developer && (
         <div className="table-bar table-dev" role="group" aria-label="Developer testing">
           <span>Acting as</span>
@@ -706,7 +734,7 @@ export function PlayTable({
           <span className="muted small">seed {table.seed}</span>
         </div>
       )}
-      {finished && (
+      {finished && !puzzle && (
         <Notice kind="success">
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
           {afterText && afterText.seed === table.seed && (

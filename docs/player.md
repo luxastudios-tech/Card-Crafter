@@ -31,7 +31,8 @@ cardforge-core         player::Library, publish, engine
   files import as the player's own decks, and Print sheets saves its cards
   at real size for printing, see [decks.md](decks.md)), and, for games with card packs, Open
   packs (see [card-packs.md](card-packs.md)), and, for games with sealed or
-  draft events, Sealed & draft (see [limited.md](limited.md)).
+  draft events, Sealed & draft (see [limited.md](limited.md)), and, for games with
+  puzzles, Puzzles.
 
 ## Data folder
 
@@ -51,6 +52,7 @@ games/<game id>/project/         the game installed as a project (engine and ren
 decks/<game id>.json             the player's own decks, by card key
 collections/<game id>.json       cards pulled from card packs, by card key (see card-packs.md)
 limited/<game id>.json           the current sealed or draft event, by card key (see limited.md)
+puzzles/<game id>.json           the puzzles the player solved, by their published key
 profile.json                     the player's name, and per game their avatar, title and favorite card (see front-end.md)
 ```
 

@@ -518,6 +518,7 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
             instance: s.next_instance,
             id: s.next_id,
         }),
+        puzzle: None,
     };
     crate::setup::scenario::validate(&d)?;
     Ok(d)

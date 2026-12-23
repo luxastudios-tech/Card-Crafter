@@ -21,6 +21,7 @@ use crate::addons::install::{self, InstallOptions, RulesChoice};
 use crate::addons::manifest::{AddonType, CONTENT_FORMAT};
 use crate::assets::{self, detect_type, FileType};
 use crate::decks::{self, DeckEntry, DeckInput};
+use crate::engine::puzzle::PuzzleState;
 use crate::engine::ENGINE_RULES_VERSION;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::extensions::Registry;
@@ -198,12 +199,18 @@ fn export_request(
     let state = State::load(&conn)?;
     let items: Vec<ItemRef> = SetupKind::ALL
         .into_iter()
-        // Scenarios are the creator's own test boards.
-        .filter(|k| *k != SetupKind::Scenario)
         .flat_map(|k| {
             export::items_of(&state, k)
                 .into_iter()
                 .map(move |(id, _)| ItemRef { kind: k, id })
+        })
+        // Scenarios are the creator's own test boards, except for puzzles.
+        .filter(|r| {
+            r.kind != SetupKind::Scenario
+                || state
+                    .scenarios
+                    .iter()
+                    .any(|(i, d)| i.id == r.id && d.puzzle.is_some())
         })
         .collect();
     let cards = state
@@ -355,6 +362,33 @@ pub fn check(
             ));
         }
         c.decks += 1;
+    }
+
+    // Puzzles are solved in order: one nobody can solve would block the rest.
+    for s in crate::engine::puzzle::statuses(project, registry)? {
+        match s.state {
+            PuzzleState::Solvable => {}
+            PuzzleState::Unchecked => c.errors.push(format!(
+                "puzzle \"{}\" has not been solved yet; open it under Scenarios and check that it can be solved",
+                s.name
+            )),
+            PuzzleState::Broken => c.errors.push(format!(
+                "puzzle \"{}\" can no longer be solved the way it was; open it under Scenarios and check it again",
+                s.name
+            )),
+        }
+    }
+
+    if state.scenarios.iter().any(|(_, d)| d.puzzle.is_some())
+        && state.rules.front_end.enabled
+        && !serde_json::to_string(&state.rules.front_end)
+            .unwrap_or_default()
+            .contains(r#""type":"puzzles""#)
+    {
+        c.warnings.push(
+            "your front end has no button that opens the puzzles, so players will not find them"
+                .into(),
+        );
     }
 
     // Cover.

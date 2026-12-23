@@ -445,6 +445,9 @@ pub struct BenchView {
     /// Playtest notes on this match, in step order.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub notes: Vec<MatchNote>,
+    /// The puzzle being played, when the match is one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub puzzle: Option<super::puzzle::PuzzleView>,
     /// Developer view only: what the player who must act can do now, to
     /// highlight it (a player's own view has it in `view.actions`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -827,6 +830,7 @@ impl Bench {
                 .clone()
                 .filter(|_| self.game.state().developer_mode),
             notes: self.notes.clone(),
+            puzzle: super::puzzle::view(&self.game),
             hints: (viewer == Viewer::Developer && self.reports && self.ai_to_act().is_none())
                 .then(|| {
                     super::actions::available(self.game.def(), self.game.state(), self.to_act())
@@ -956,6 +960,8 @@ impl Bench {
             ai_talk: vec![],
             ai_report: None,
             notes: self.notes.clone(),
+            // Looking back, not playing.
+            puzzle: None,
             hints: None,
             tools: Some(self.tools(Some(step))),
         })

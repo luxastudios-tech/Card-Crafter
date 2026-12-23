@@ -151,4 +151,43 @@ describe("Homebrew Player", () => {
     assert.equal(file.match.items[card][0], "card", "cards are named by their published key");
     await press(await dialog.$("button=Cancel"));
   });
+
+  it("opens a game's puzzles in order and remembers what is solved", async () => {
+    await press(await $("button=New match"));
+    await press(await $("button=Puzzles"));
+    const list = await $('ol[aria-label="Puzzles"]');
+    await list.waitForDisplayed();
+    const play = () => list.$$("button");
+    assert.equal((await play()).length, 2);
+    assert.equal(await (await play())[1].isEnabled(), false);
+    await snap("player-puzzles");
+    await press((await play())[0]);
+    const bar = await $('section[aria-label="Puzzle"]');
+    await bar.waitForDisplayed();
+    const me = { type: "player", player: 0 };
+    const send = async (command) => {
+      const r = await invoke("table_match_command", { player: 0, command, viewer: me, version: null });
+      assert.ok(r.ok && !r.ok.error, JSON.stringify(r.err ?? r.ok.error));
+      return r.ok;
+    };
+    let v = (await invoke("table_match_view", { viewer: me })).ok;
+    v = await send({ type: "activate", instance: v.view.actions.activate[0].instance, ability: v.view.actions.activate[0].ability });
+    v = await send({ type: "playCard", instance: v.view.actions.play[0].instance });
+    for (let n = 0; n < 6 && v.view.status.type === "playing"; n++) {
+      if (v.aiToAct) v = (await invoke("table_ai_step", { viewer: me })).ok;
+      else if (v.view.choice) v = await send({ type: "choose", options: [v.view.choice.options.findIndex((o) => o.type === "player" && o.player === 1)] });
+      else v = await send({ type: "pass" });
+    }
+    assert.equal(v.puzzle.state, "solved", JSON.stringify(v.puzzle));
+    // The moves went past the screen; opening it again shows them.
+    await browser.refresh();
+    const next = await $("button=Next puzzle");
+    await next.waitForDisplayed();
+    await snap("player-puzzle-solved");
+    await press(next);
+    await (await $("strong=Twice as hot")).waitForDisplayed();
+    await press(await $("button=All puzzles"));
+    await list.waitForDisplayed();
+    await (await $("p*=1 of 2 solved")).waitForDisplayed();
+  });
 });

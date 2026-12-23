@@ -417,6 +417,8 @@ pub enum Action {
     Packs,
     /// Sealed and draft events (games that have them).
     Limited,
+    /// The game's puzzles (games that have them).
+    Puzzles,
     Collection,
     Profile,
     Settings,

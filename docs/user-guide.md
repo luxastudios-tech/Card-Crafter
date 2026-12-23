@@ -990,7 +990,20 @@ Placing a card does not play it, so its "when played" abilities do not go off. I
 
 In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. In a game with lanes or a grid, click a placed card and choose the space it **Stands on**; without a choice it takes the first free one. With the combat system, tick **Came into play this turn** for a card that should not be able to attack yet. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
 
-**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out. They can be added to an addon by ticking them, together with the cards they use.
+**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out, except for puzzles. They can be added to an addon by ticking them, together with the cards they use.
+
+### Puzzles
+
+A **puzzle** is a scenario your players solve: win before this turn ends. Open a scenario and tick **Players solve this board** under **Puzzle**.
+
+- The player whose turn it is solves the puzzle, and the computer plays the others. The notes become the text the player reads, and you can add a **hint** that shows only when the player asks for it.
+- Everyone meets the same board, so a puzzle uses no saved decks: only the cards you place are in the decks. Coin flips, shuffles and other luck fall the same way every time.
+- **Check it can be solved** lets Homebrew look for a way to win that works whatever the other player answers, and shows it move by move. It says so when it finds none, or when it runs out of time on a very full board. If you know a way it missed, press **Play it**, win, and press **Use this as the solution**.
+- **Watch the solution** plays the moves on the test bench.
+
+The Scenarios list shows how each puzzle stands. When a later change to the game breaks a solution, it says **Solution no longer works**: check the puzzle again.
+
+Puzzles come with the published game. Players find them under **Puzzles** in Homebrew Player (or behind a front end button that opens Puzzles) and solve them in the order of your Scenarios list: each one opens when the one before it is solved. That is why a game can only be published when all its puzzles have a working solution. Puzzles earn no packs or currency.
 
 ### Tester feedback
 

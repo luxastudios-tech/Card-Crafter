@@ -896,8 +896,8 @@ export function FrontEndStudio() {
 }
 
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
-function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited"; action: FrontAction }) {
-  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
+function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "limited" | "puzzles"; action: FrontAction }) {
+  const where = page === "play" ? { to: "/game", name: "Game Studio" } : page === "decks" ? { to: "/decks", name: "the Deck Builder" } : page === "puzzles" ? { to: "/scenarios", name: "Scenarios" } : page === "limited" ? { to: "/limited-test", name: "Sealed & draft test" } : { to: "/pack-test", name: "Pack test" };
   const what =
     page === "play"
       ? action.type === "play" && action.mode === "computer"
@@ -907,6 +907,8 @@ function BuiltInStandIn({ page, action }: { page: "play" | "decks" | "packs" | "
           : "the match setup"
       : page === "decks"
         ? "the player's decks"
+        : page === "puzzles"
+          ? "the game's puzzles"
         : page === "limited"
           ? "the game's sealed and draft events"
           : "the card packs to open";

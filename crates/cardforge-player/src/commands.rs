@@ -12,7 +12,7 @@ use cardforge_core::feedback;
 use cardforge_core::limited::{LimitedMode, LimitedView};
 use cardforge_core::player::{
     InstallCheck, InstalledGame, MatchReward, PackOpening, PackStatus, PlayerDeck,
-    PlayerDeckImport, PlayerProfile,
+    PlayerDeckImport, PlayerProfile, PlayerPuzzle,
 };
 use cardforge_core::project::Project;
 use cardforge_core::scripting::{Limits, Sandbox};
@@ -362,6 +362,42 @@ pub fn start_limited_match(
     let view = table.view(Viewer::Player(0), None)?;
     *state.table() = Some(table);
     Ok(view)
+}
+
+// ---------------------------------------------------------------- puzzles
+
+/// The game's puzzles in order, and how far the player is.
+#[tauri::command]
+pub fn player_puzzles(state: State<'_, PlayerState>) -> Cmd<Vec<PlayerPuzzle>> {
+    state.with_game(|game, p| state.library.puzzles(game, p))
+}
+
+/// Start a puzzle the player has reached (again).
+#[tauri::command]
+pub fn start_puzzle(
+    state: State<'_, PlayerState>,
+    id: String,
+    player_name: String,
+) -> Cmd<BenchView> {
+    let setup =
+        state.with_game(|game, p| state.library.puzzle_setup(game, p, &id, &player_name))?;
+    let reg = registry(&state)?;
+    let table = state.with_game(|_, p| {
+        let t = Bench::start(p, &reg, setup)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(table.game().state().active_player), None)?;
+    *state.table() = Some(table);
+    Ok(view)
+}
+
+/// Remember the puzzle on the table as solved, once it is.
+#[tauri::command]
+pub fn puzzle_solved(state: State<'_, PlayerState>) -> Cmd<bool> {
+    with_table(&state, |b, p, game| {
+        state.library.puzzle_solved(game, p, b.game())
+    })
 }
 
 // ---------------------------------------------------------------- profile

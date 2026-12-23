@@ -28,6 +28,7 @@ pub(crate) mod markets;
 mod payment;
 mod play;
 mod priority;
+pub mod puzzle;
 pub mod quick;
 pub mod recap;
 pub mod report;

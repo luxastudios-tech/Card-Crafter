@@ -10,6 +10,8 @@ import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type Op
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 import { PlayerLimited } from "./PlayerLimited";
+import { PlayerPuzzles, playerPuzzleHost } from "./PlayerPuzzles";
+import { hasPuzzles } from "../puzzles/model";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -221,7 +223,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
           </button>
         )
       }
-      renderBuiltIn={(page, action) => {
+      renderBuiltIn={(page, action, back) => {
         if (page === "play")
           return (
             <PlayTable
@@ -236,8 +238,10 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
               }}
               preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
               defaultName={profile.name}
+              puzzles={playerPuzzleHost(profile.name, back)}
             />
           );
+        if (page === "puzzles") return <DesignedPuzzles gameId={opened.summary.id} playerName={profile.name} />;
         if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
         if (page === "packs")
           return (
@@ -268,6 +272,13 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
+/** Puzzles inside a designed front end: playing one opens the table in place. */
+function DesignedPuzzles({ gameId, playerName }: { gameId: string; playerName: string }) {
+  const [playing, setPlaying] = useState(false);
+  if (!playing) return <PlayerPuzzles playerName={playerName} onPlay={() => setPlaying(true)} />;
+  return <PlayTable projectId={gameId} player header={<span />} defaultName={playerName} puzzles={playerPuzzleHost(playerName, () => setPlaying(false))} />;
+}
+
 /** What the Credits section shows, or null for a game that credits no one. */
 async function loadCredits(snap: SetupSnapshot) {
   if (!hasCredits(await api.listAssets())) return null;
@@ -275,10 +286,11 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "puzzles" | "credits">("play");
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
+  const [puzzles, setPuzzles] = useState(false);
   // A game that credits its artists gets a Credits section.
   const [credits, setCredits] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Remounts the table after a sealed or draft match started elsewhere.
@@ -291,6 +303,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         const s = await api.getSetup();
         setPacks(!!s.rules.packs?.enabled);
         setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
+        setPuzzles(hasPuzzles(s));
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
           const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
@@ -337,6 +350,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Sealed &amp; draft
           </button>
         )}
+        {puzzles && (
+          <button type="button" aria-pressed={tab === "puzzles"} onClick={() => setTab("puzzles")}>
+            Puzzles
+          </button>
+        )}
         {credits && (
           <button type="button" aria-pressed={tab === "credits"} onClick={() => setTab("credits")}>
             Credits
@@ -348,7 +366,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   return (
     <div className="stack">
       {tab === "play" ? (
-        <PlayTable key={`${opened.summary.id}-${tableKey}`} projectId={opened.summary.id} player header={header} afterMatch={rewardText} />
+        <PlayTable key={`${opened.summary.id}-${tableKey}`} projectId={opened.summary.id} player header={header} afterMatch={rewardText} puzzles={playerPuzzleHost("", () => setTab("puzzles"))} />
       ) : (
         <>
           {header}
@@ -356,6 +374,13 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerPacks />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
+          ) : tab === "puzzles" ? (
+            <PlayerPuzzles
+              onPlay={() => {
+                setTableKey((k) => k + 1);
+                setTab("play");
+              }}
+            />
           ) : tab === "limited" ? (
             <PlayerLimited
               onPlay={() => {

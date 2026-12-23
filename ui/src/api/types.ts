@@ -1,4 +1,5 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
+import type { PuzzleView } from "../puzzles/model";
 
 export interface CoreError {
   code: string;
@@ -1029,6 +1030,7 @@ export type FrontAction =
   | { type: "decks" }
   | { type: "packs" }
   | { type: "limited" }
+  | { type: "puzzles" }
   | { type: "collection" }
   | { type: "profile" }
   | { type: "settings" }
@@ -2158,6 +2160,8 @@ export interface BenchView {
   aiReport?: LossReport;
   /** Playtest notes on this match, in step order. */
   notes?: MatchNote[];
+  /** The puzzle being played, when the match is one. */
+  puzzle?: PuzzleView;
   /** Developer view only: what the player who must act can do now. */
   hints?: MatchActions;
   /** Test bench only: the history for undo, redo and looking back. */

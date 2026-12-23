@@ -8,6 +8,7 @@ import { api, errorMessage } from "../api/client";
 import { ANY_ELEMENT, colorlessName, type Card, type Deck, type SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
+import { PuzzleSection } from "../puzzles/PuzzleSection";
 import { matchSides } from "../render/back";
 import { CardPicker } from "../scenarios/CardPicker";
 import { PlaceFields, placeText } from "../scenarios/PlaceFields";
@@ -415,19 +416,21 @@ export function ScenarioEditor() {
               {e.name} pool
             </NumberBox>
           ))}
-          <label>
-            {deckZone?.name ?? "Deck"}
-            <select aria-label={`${playerName(p)} deck`} disabled={readOnly} value={pl.deckId ?? ""} onChange={(e) => change(setPlayer(data, p, { deckId: e.target.value || undefined }))}>
-              <option value="">{placedDeck ? "Only the cards placed in it" : "Picked when the match starts"}</option>
-              {primary.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                  {placedDeck ? ", under the placed cards" : ""}
-                </option>
-              ))}
-              {pl.deckId && !decks.some((x) => x.id === pl.deckId) && <option value={pl.deckId}>A deck that no longer exists</option>}
-            </select>
-          </label>
+          {!data.puzzle && (
+            <label>
+              {deckZone?.name ?? "Deck"}
+              <select aria-label={`${playerName(p)} deck`} disabled={readOnly} value={pl.deckId ?? ""} onChange={(e) => change(setPlayer(data, p, { deckId: e.target.value || undefined }))}>
+                <option value="">{placedDeck ? "Only the cards placed in it" : "Picked when the match starts"}</option>
+                {primary.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
+                    {placedDeck ? ", under the placed cards" : ""}
+                  </option>
+                ))}
+                {pl.deckId && !decks.some((x) => x.id === pl.deckId) && <option value={pl.deckId}>A deck that no longer exists</option>}
+              </select>
+            </label>
+          )}
           <NumberBox label={`${playerName(p)} also draws`} min={0} value={pl.draw} placeholder="0" disabled={readOnly} onChange={(n) => change(setPlayer(data, p, { draw: n }))}>
             Also draws
           </NumberBox>
@@ -550,17 +553,18 @@ export function ScenarioEditor() {
         )}
         <p className="muted small">{data.phase ? "The match starts inside this phase. What happens at its start, such as drawing or gaining resources, has already happened." : "The turn begins as usual: the player draws, gains resources, and abilities that trigger at the start of a turn go off."}</p>
         <label>
-          Notes
-          <textarea aria-label="Notes" rows={2} maxLength={4000} value={data.description ?? ""} disabled={readOnly} placeholder="What this board is for" onChange={(e) => set({ description: e.target.value })} />
+          {data.puzzle ? "What the player reads" : "Notes"}
+          <textarea aria-label={data.puzzle ? "What the player reads" : "Notes"} rows={2} maxLength={4000} value={data.description ?? ""} disabled={readOnly} placeholder={data.puzzle ? "Set the scene, or say what makes this one hard" : "What this board is for"} onChange={(e) => set({ description: e.target.value })} />
         </label>
       </Section>
+      <PuzzleSection id={id!} data={data} savedAs={saved.data} readOnly={readOnly} ready={!busy && gone === 0 && !!name.trim()} save={async () => !dirty || readOnly || (await save())} onChange={change} />
       <div className="scenario-layout">
         <div className="stack">
           {players.map((p) => (
             <Section key={p} title={playerName(p)}>
               {playerBox(p)}
               <div className="bench-zones">{board.filter((b) => b.player === p).map(zoneBox)}</div>
-              {!bringsDeck(data, p, snap) && <p className="muted small">You pick this player's deck when you start the match.</p>}
+              {!bringsDeck(data, p, snap) && <p className="muted small">{data.puzzle ? "This player's deck is empty." : "You pick this player's deck when you start the match."}</p>}
             </Section>
           ))}
           {board.some((b) => b.player === null) && (

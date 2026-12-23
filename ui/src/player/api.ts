@@ -85,6 +85,16 @@ export interface MatchReward {
   currencyTotal?: number | null;
 }
 
+/** A puzzle of the game, and how far the player is. */
+export interface PlayerPuzzle {
+  id: string;
+  name: string;
+  text?: string;
+  solved: boolean;
+  /** The player has reached it. */
+  open: boolean;
+}
+
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
@@ -94,6 +104,10 @@ export const playerApi = {
   limitedSaveDeck: (cards: DeckEntry[], leaderId: string | null, auto: boolean) => call<LimitedView>("limited_save_deck", { cards, leaderId, auto }),
   limitedEnd: () => call<void>("limited_end"),
   startLimitedMatch: (rival: number, level: AiLevel, playerName: string) => call<BenchView>("start_limited_match", { rival, level, playerName }),
+  puzzles: () => call<PlayerPuzzle[]>("player_puzzles"),
+  startPuzzle: (id: string, playerName: string) => call<BenchView>("start_puzzle", { id, playerName }),
+  /** Remember the puzzle on the table as solved, once it is. */
+  puzzleSolved: () => call<boolean>("puzzle_solved"),
   info: () => call<PlayerInfo>("player_info"),
   games: () => call<InstalledGame[]>("library_games"),
   checkFile: (path: string) => call<InstallCheck>("check_game_file", { path }),

@@ -625,7 +625,7 @@ pub fn end_test_match(state: State<'_, AppState>) {
 
 // ------------------------------------------------------------- game table
 
-fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
+pub(crate) fn table_guard(state: &AppState) -> std::sync::MutexGuard<'_, Option<Bench>> {
     state.table.lock().unwrap_or_else(|p| p.into_inner())
 }
 
@@ -768,7 +768,7 @@ pub fn start_table_match(
 }
 
 /// Save the table match after a change; a failed save is logged, not fatal.
-fn save_table(t: &Bench, p: &Project) {
+pub(crate) fn save_table(t: &Bench, p: &Project) {
     if let Err(e) = t.save_record(p) {
         tracing::warn!("could not save the table match: {e}");
     }

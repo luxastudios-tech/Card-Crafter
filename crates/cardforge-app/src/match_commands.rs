@@ -1,11 +1,14 @@
 //! Tauri commands for matches and testing that work on either running match:
 //! the test bench's or the game table's.
 
-use crate::commands::{bench_guard, registry, with_bench, with_table, Cmd};
+use crate::commands::{
+    bench_guard, registry, save_table, table_guard, with_bench, with_table, Cmd,
+};
 use crate::state::AppState;
 use cardforge_core::engine::bench::{Bench, BenchView};
 use cardforge_core::engine::card_tests::{self, CardTestResult};
 use cardforge_core::engine::coach::CoachTip;
+use cardforge_core::engine::puzzle::{self, PuzzleCheck, PuzzleStatus};
 use cardforge_core::engine::recap::Recap;
 use cardforge_core::engine::Viewer;
 use cardforge_core::feedback::{self, ReportSummary};
@@ -195,6 +198,60 @@ pub fn delete_card_test(state: State<'_, AppState>, file: String) -> Cmd<()> {
 pub fn open_card_test(state: State<'_, AppState>, file: String, viewer: Viewer) -> Cmd<BenchView> {
     let reg = registry(&state)?;
     let (mut bench, stopped) = state.with_project(|p| card_tests::open(p, &reg, &file))?;
+    let mut view = bench.view_at(0, viewer)?;
+    view.error = stopped;
+    *bench_guard(&state) = Some(bench);
+    Ok(view)
+}
+
+/// The project's puzzles and whether they can still be solved.
+#[tauri::command]
+pub fn puzzle_statuses(state: State<'_, AppState>) -> Cmd<Vec<PuzzleStatus>> {
+    let reg = registry(&state)?;
+    state.with_project(|p| puzzle::statuses(p, &reg))
+}
+
+/// Look for a way to solve a puzzle, off the main thread, and keep it.
+#[tauri::command]
+pub async fn check_puzzle(state: State<'_, AppState>, id: String) -> Cmd<PuzzleCheck> {
+    let reg = registry(&state)?;
+    let job = state.with_project(|p| puzzle::prepare(p, &reg, &id))?;
+    let found = tauri::async_runtime::spawn_blocking(move || job.run())
+        .await
+        .map_err(|e| CoreError::Other(format!("the check stopped: {e}")))??;
+    state.with_project(|p| puzzle::keep(p, found))
+}
+
+/// Play a puzzle on the game table, as its players will meet it.
+#[tauri::command]
+pub fn start_puzzle(state: State<'_, AppState>, id: String) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let table = state.with_project(|p| {
+        let t = Bench::start(p, &reg, puzzle::setup(p, &id, "")?)?;
+        save_table(&t, p);
+        Ok(t)
+    })?;
+    let view = table.view(Viewer::Player(table.game().state().active_player), None)?;
+    *table_guard(&state) = Some(table);
+    Ok(view)
+}
+
+/// Keep the puzzle just solved on the game table as its solution.
+#[tauri::command]
+pub fn keep_puzzle_solution(state: State<'_, AppState>) -> Cmd<()> {
+    let reg = registry(&state)?;
+    with_table(&state, |b, p| puzzle::keep_played(p, &reg, b))
+}
+
+/// Open a puzzle's solution on the test bench at its first step.
+#[tauri::command]
+pub fn open_puzzle_solution(
+    state: State<'_, AppState>,
+    id: String,
+    viewer: Viewer,
+) -> Cmd<BenchView> {
+    let reg = registry(&state)?;
+    let (mut bench, stopped) = state.with_project(|p| puzzle::open_solution(p, &reg, &id))?;
     let mut view = bench.view_at(0, viewer)?;
     view.error = stopped;
     *bench_guard(&state) = Some(bench);
