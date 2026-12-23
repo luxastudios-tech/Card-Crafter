@@ -396,4 +396,10 @@ fn a_fight_on_a_board_keeps_health_and_upgrades() {
     let s = b.game().state();
     let beside = s.zones.iter().filter(|z| z.zone_id == "$boons");
     assert_eq!(beside.map(|z| z.cards.len()).sum::<usize>(), 1);
+
+    // The saved match comes back as it was.
+    b.save_record(&p).unwrap();
+    let again = Bench::resume(&p, &registry()).unwrap();
+    let state = |b: &Bench| serde_json::to_value(b.game().state()).unwrap();
+    assert_eq!(state(&again), state(&b));
 }
