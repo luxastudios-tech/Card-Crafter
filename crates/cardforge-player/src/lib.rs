@@ -42,6 +42,7 @@ pub fn run() {
             commands::import_deck,
             commands::list_decks,
             commands::check_deck,
+            commands::finish_deck,
             commands::save_deck,
             commands::delete_deck,
             commands::set_deck_prints,

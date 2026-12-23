@@ -126,3 +126,7 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 /* Formats of a game */
 .formats-bar .segmented { flex-wrap: wrap; }
 .formats-bar .segmented button { margin-left: 0; }
+
+/* Finish my deck */
+.finish-list { max-height: 46vh; overflow-y: auto; }
+.finish-list li.row { align-items: center; }

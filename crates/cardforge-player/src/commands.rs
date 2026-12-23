@@ -235,6 +235,15 @@ pub fn check_deck(state: State<'_, PlayerState>, id: String) -> Cmd<DeckReport> 
     state.with_game(|game, p| state.library.check_deck(game, p, &id))
 }
 
+/// Suggest cards that finish a deck, from the cards the player may use.
+#[tauri::command]
+pub fn finish_deck(
+    state: State<'_, PlayerState>,
+    request: cardforge_core::decks::finish::FinishRequest,
+) -> Cmd<cardforge_core::decks::finish::FinishPlan> {
+    state.with_game(|game, p| state.library.finish_deck(game, p, &request))
+}
+
 #[tauri::command]
 pub fn save_deck(state: State<'_, PlayerState>, input: DeckInput) -> Cmd<PlayerDeck> {
     state.with_game(|game, p| state.library.save_deck(game, p, input))

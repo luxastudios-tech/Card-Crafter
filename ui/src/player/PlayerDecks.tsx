@@ -13,6 +13,7 @@ import { formatName, hasFormats, rulesFor, snapFor } from "../setup/formats";
 import { CardFace } from "../render/CardFace";
 import { PrintPicker } from "../cards/PrintPicker";
 import { allPrints, livePrints, printLook, printName } from "../render/versions";
+import { FinishDeckDialog } from "../decks/FinishDeckDialog";
 import { DeckBadge } from "../routes/DeckBuilder";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
 
@@ -57,6 +58,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   const [notice, setNotice] = useState<string | null>(null);
   const [printing, setPrinting] = useState<PlayerDeck | null>(null);
   const [busy, setBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   /** Games with card packs: what the player has unlocked. */
   const [owned, setOwned] = useState<PackStatus | null>(null);
   const zoom = useCardHover(snap);
@@ -256,6 +258,9 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
             </span>
           )}
           <span className="spacer" />
+          <button type="button" onClick={() => setFinishing(true)} title="Suggest cards that fill the deck's gaps, up to a legal size">
+            Finish my deck
+          </button>
           <button type="button" className="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
             Save deck
           </button>
@@ -325,6 +330,20 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
           </Section>
           <Section title="Card">{preview && byId.get(preview) ? <CardSides card={byId.get(preview)!} snap={snap} width={260} /> : <p className="muted">Click a card to see it, or rest the pointer on it.</p>}</Section>
         </div>
+        {finishing && (
+          <FinishDeckDialog
+            deck={{ cards: draft.cards, leaderId: leaderRule ? draft.leaderId : null, kind: draft.kind ?? "primary", formatId: draft.formatId ?? null, deckId: draft.id }}
+            cards={byId}
+            snap={snap}
+            suggest={playerApi.finishDeck}
+            hover={zoom.hover}
+            onClose={() => setFinishing(false)}
+            onAdd={(list) => {
+              setFinishing(false);
+              setDraft({ ...draft, cards: list });
+            }}
+          />
+        )}
         {zoom.overlay}
       </div>
     );

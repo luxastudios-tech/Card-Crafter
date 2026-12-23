@@ -5,6 +5,7 @@
 //! the project's own rules (`GameRules.deck`, card type copy limits and the
 //! creator's custom deck rules); nothing here assumes one game.
 
+pub mod finish;
 pub mod versions;
 
 use crate::db::Database;
@@ -651,7 +652,8 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
             };
             save_tx(
                 tx,
-                &DeckInput { format_id: None,
+                &DeckInput {
+                    format_id: None,
                     id: Some(d.id),
                     name: d.name,
                     description: d.description,

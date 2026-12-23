@@ -2,6 +2,7 @@
 // is used, find and replace, and deck versions.
 import { call } from "../api/client";
 import type { Card, CardImportReport, Deck, DeckEntry } from "../api/types";
+import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
 export interface Todo {
   text: string;
@@ -95,6 +96,7 @@ export interface SheetImport {
 }
 
 export const studioApi = {
+  finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   cardNotes: () => call<Record<string, CardNotes>>("card_notes"),
   saveCardNotes: (id: string, notes: CardNotes) => call<CardNotes>("save_card_notes", { id, notes }),
   document: <T>(key: string) => call<T | null>("studio_document", { key }),

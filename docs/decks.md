@@ -164,6 +164,10 @@ In Homebrew Player, any deck (premade or the player's own) can be exported, and 
 - **Deck as text** (`ui/src/decks/deckText.ts`): reads `3 Name`, `3x Name`, `Name x3` and `Name`, skips headings and comments, and takes `Leader: Name` (or the game's own word). A card's full name wins over a count in it.
 - **Deck picture** (`ui/src/decks/deckPicture.ts`): drawn on a canvas with the shared card renderer.
 
+### Finish my deck
+
+`decks::finish` adds one copy at a time. Each card gets a score from the deck rules with an unmet minimum, how far its card type and cost are from the wanted share, the balance of the deck's elements, its worth to the computer player and the copies already there; the best one is added if `check_kind` finds no new problem with it, else it is closed for good (more cards never lift such a problem). The wanted shares are the average of the game's other valid decks of the same format and kind, or of the cards themselves without any. Equal scores go by name, so the answer is always the same. In the Player, cards beyond what the player owns are not suggested.
+
 ### Low-ink playtest slips
 
 In the studio, **Print as: Low-ink playtest slips** prints plain black text at the card's size (name, type, every filled-in field and the rules text; what the abilities do when nothing is written), for this deck or for every card once. Each slip has a fingerprint of its text; after printing, the fingerprints are kept in the project (`print.slips` in the `meta` table), so cards are marked **NEW** or **CHANGED** and can be printed alone next time. Changing artwork or a template does not change a slip. Both faces of a double-sided card are on one slip. See `ui/src/render/slips.ts`.

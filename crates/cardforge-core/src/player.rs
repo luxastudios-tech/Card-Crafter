@@ -1704,6 +1704,39 @@ impl Library {
         })
     }
 
+    /// Suggest cards that finish a deck, from the cards the player may use.
+    pub fn finish_deck(
+        &self,
+        game_id: &str,
+        project: &Project,
+        req: &decks::finish::FinishRequest,
+    ) -> CoreResult<decks::finish::FinishPlan> {
+        let all = self.decks(game_id, project)?;
+        let state = State::load(&project.db().conn())?;
+        let limits = if state.rules.packs.enabled {
+            let pulled = self.pulled(game_id, project)?;
+            let mut limits: HashMap<String, u32> =
+                packs::ownership(&state, &pulled, &Default::default())
+                    .into_iter()
+                    .filter_map(|o| Some((o.card_id, o.allowed?)))
+                    .collect();
+            // The leader is one of the copies the player has.
+            if let Some(n) = req
+                .leader_id
+                .as_ref()
+                .filter(|_| state.rules.deck.leader.is_some())
+                .and_then(|l| limits.get_mut(l))
+            {
+                *n = n.saturating_sub(1);
+            }
+            Some(limits)
+        } else {
+            None
+        };
+        let examples = req.examples(all.iter().map(|d| &d.deck));
+        decks::finish::finish(state, req, &examples, limits.as_ref())
+    }
+
     /// Check any deck (premade or the player's) against the game's deck rules.
     pub fn check_deck(
         &self,

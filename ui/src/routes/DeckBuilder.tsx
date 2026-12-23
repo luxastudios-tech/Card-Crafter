@@ -18,7 +18,9 @@ import { DeckStatsPanel } from "./DeckStats";
 import { DeckPictureDialog } from "../decks/DeckPictureDialog";
 import { DeckTextDialog } from "../decks/DeckTextDialog";
 import { DeckVersionsDialog } from "../decks/DeckVersionsDialog";
+import { FinishDeckDialog } from "../decks/FinishDeckDialog";
 import { SampleHands } from "../decks/SampleHands";
+import { studioApi } from "../studio/api";
 import { NO_COLLECTION_FILTERS, anyFilter, passes, type CollectionFilters } from "../decks/filters";
 import { tagsInUse } from "../setup/tags";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
@@ -160,7 +162,7 @@ export function DeckBuilder() {
   const [notice, setNotice] = useState<ReactNode>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [printing, setPrinting] = useState(false);
-  const [tool, setTool] = useState<"hands" | "text" | "versions" | "picture" | "images" | null>(null);
+  const [tool, setTool] = useState<"finish" | "hands" | "text" | "versions" | "picture" | "images" | null>(null);
   const [tabletop, setTabletop] = useState(false);
   const [discard, setDiscard] = useState<(() => void) | null>(null);
   const [busy, setBusy] = useState(false);
@@ -649,6 +651,9 @@ export function DeckBuilder() {
                 {dirty && <span className="muted small">Unsaved changes</span>}
               </div>
               <div className="row wrap" role="group" aria-label="Deck tools">
+                <button type="button" onClick={() => setTool("finish")} title="Suggest cards that fill the deck's gaps, up to a legal size">
+                  Finish my deck
+                </button>
                 <button type="button" onClick={() => setTool("hands")} disabled={draft.cards.length === 0} title="Deal opening hands from this deck and see the odds by turn">
                   Sample hands
                 </button>
@@ -819,6 +824,21 @@ export function DeckBuilder() {
           danger
           onConfirm={() => void remove()}
           onCancel={() => setConfirmDelete(false)}
+        />
+      )}
+      {tool === "finish" && draft && (
+        <FinishDeckDialog
+          deck={{ cards: draft.cards, leaderId: leaderRule ? draft.leaderId : null, kind: draft.kind, formatId: draft.formatId, deckId: draft.id }}
+          cards={cardById}
+          snap={snap}
+          suggest={studioApi.finishDeck}
+          hover={zoom.hover}
+          onClose={() => setTool(null)}
+          onAdd={(list, message) => {
+            setTool(null);
+            setDraft({ ...draft, cards: list });
+            setNotice(message);
+          }}
         />
       )}
       {tool === "hands" && draft && <SampleHands entries={draft.cards} leader={leaderRule ? leaderCard : undefined} cards={cardById} snap={snap} onClose={() => setTool(null)} />}

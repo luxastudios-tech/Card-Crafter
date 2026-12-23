@@ -642,6 +642,7 @@ A deck that breaks the rules can still be saved, so you can keep unfinished deck
 Under the deck's buttons:
 
 - **Sample hands** deals opening hands from the deck with your game's own hand size, mulligans and draws. **Next turn** draws on. The table below shows how likely it is to have a card, or any card of a type or cost, by each turn.
+- **Finish my deck** suggests cards that fill the deck up to a legal size, or to a size you type. It fills what the deck lacks in card types, costs and elements, puts cards your deck rules ask for first, and never breaks a rule. What a deck should look like is learned from your other valid decks of the same format (or from your cards, while you have none). Each suggestion says why it is there. Change how many copies to take, or click **Swap** to get something else, then **Add**. Players have this too, with the cards they own.
 - **Deck as text** shows the deck as a plain list ("3 Ember Scout") to copy into a message. Paste another list over it to build that deck, or add it to this one. Lines that name no card of your game are pointed out.
 - **Versions** lists earlier saves of the deck. Pick one to see what changed since, give it a note, or **put it back**. The deck as it was before goes in the list too, so nothing is lost. Versions with a note always stay; of the others, the newest 100 do.
 - **Deck picture** makes one image with every card, its number of copies and the cost curve.

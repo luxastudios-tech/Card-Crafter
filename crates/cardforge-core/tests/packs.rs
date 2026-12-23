@@ -399,6 +399,23 @@ fn copies_mode_counts_each_pull() {
         .problems
         .iter()
         .any(|x| x.kind == ProblemKind::Locked && x.message.contains("you own")));
+
+    // "Finish my deck" keeps to the player's own copies too.
+    let plan = lib
+        .finish_deck(&g.id, &project, &Default::default())
+        .unwrap();
+    let status = lib.pack_status(&g.id, &project).unwrap();
+    assert!(!plan.adds.is_empty());
+    for a in &plan.adds {
+        let c = status.cards.iter().find(|c| c.card_id == a.card_id);
+        let most = c.unwrap().allowed.unwrap_or(u32::MAX);
+        assert!(a.count <= most, "{} of {most}", a.count);
+    }
+    assert!(!plan
+        .after
+        .problems
+        .iter()
+        .any(|x| x.kind == ProblemKind::Locked));
 }
 
 /// Publish with packs earned by playing: 2 to start, 2 per win, 1 per

@@ -2,6 +2,7 @@
 //! card is used, find and replace, and deck versions.
 
 use crate::state::AppState;
+use cardforge_core::decks::finish::{self, FinishPlan, FinishRequest};
 use cardforge_core::decks::{versions, Deck};
 use cardforge_core::setup::card_io::CardImportReport;
 use cardforge_core::setup::history::{self, CardState};
@@ -144,4 +145,10 @@ pub fn set_card_status(
     status: Option<String>,
 ) -> Cmd<()> {
     state.with_project(|p| studio::set_status(p, &ids, status.as_deref()))
+}
+
+/// Suggest cards that fill a deck's gaps up to a legal size.
+#[tauri::command]
+pub fn finish_deck(state: State<'_, AppState>, request: FinishRequest) -> Cmd<FinishPlan> {
+    state.with_project(|p| finish::for_project(p, &request))
 }
