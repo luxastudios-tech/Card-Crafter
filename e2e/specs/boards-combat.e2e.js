@@ -176,6 +176,21 @@ describe("Homebrew boards and combat", () => {
     assert.match((await view()).log.map((l) => l.text).join("\n"), /blocks/);
   });
 
+  it("keeps where cards stand in a scenario", async () => {
+    const mine = cardsOf(await view(), "field", 0);
+    const { id, data } = await call("save_match_as_scenario", { place: "table", name: "Lane board", step: null });
+    const saved = data.cards.filter((c) => c.zone === "field" && (c.player ?? 0) === 0);
+    assert.deepEqual(saved.map((c) => c.place), mine.map((c) => c.place));
+    await browser.execute((to) => (window.location.hash = to), `#/scenarios/${id}`);
+    await heading("Lane board");
+    await press(await $('button.scenario-card'));
+    await (await $('select[aria-label="Stands on"]')).waitForExist();
+    await (await $("aside.scenario-side")).scrollIntoView();
+    await snap("boards-scenario");
+    await nav("Game Studio");
+    await (await $(".game-table")).waitForDisplayed();
+  });
+
   it("plays on one grid for both players", async () => {
     await press(await $("button=New match"));
     await openRules();
