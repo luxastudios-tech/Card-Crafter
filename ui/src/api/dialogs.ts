@@ -19,7 +19,7 @@ export const dialogs = {
     return save({ title: "Export project", defaultPath: defaultName, filters: [{ name: "Homebrew project", extensions: ["cfproj"] }] });
   },
   async pickCardFile(): Promise<string | null> {
-    const r = await open({ multiple: false, title: "Import cards", filters: [{ name: "Card files", extensions: ["json", "csv"] }] });
+    const r = await open({ multiple: false, title: "Import cards", filters: [{ name: "Card files and spreadsheets", extensions: ["json", "csv", "tsv", "txt", "xlsx", "xlsm"] }] });
     return typeof r === "string" ? r : null;
   },
   async saveCardFile(defaultName: string, format: "json" | "csv"): Promise<string | null> {

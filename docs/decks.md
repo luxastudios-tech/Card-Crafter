@@ -152,6 +152,12 @@ In Homebrew Player, any deck (premade or the player's own) can be exported, and 
 - The leader comes first, then every copy of every card in deck order. Cards that are gone, have no template or are larger than the page are left out and listed.
 - The sheets are drawn by the same renderer as the editor and the table (`ui/src/render/printSheet.ts`); the core writes the files (`images::write_png_at` with a dpi, which sets the PNG's `pHYs` chunk).
 
+## Deck tools
+
+- **Versions** (`decks::versions`): every save that changes a deck's name, description, cards or leader adds a version, and a deck saved for the first time since versions exist keeps its earlier state too. The newest 100 without a note are kept, and all with one. Putting one back is an ordinary save: the deck keeps its name and its paired deck.
+- **Sample hands** (`ui/src/decks/sampleHand.ts`): uses the starting hand, mulligan, draw and opening deal rules, and the leader's own numbers in games with leader stats. The odds are exact (at least one of N copies among the cards seen) and leave out mulligans and cards that draw more.
+- **Deck as text** (`ui/src/decks/deckText.ts`): reads `3 Name`, `3x Name`, `Name x3` and `Name`, skips headings and comments, and takes `Leader: Name` (or the game's own word). A card's full name wins over a count in it.
+- **Deck picture** (`ui/src/decks/deckPicture.ts`): drawn on a canvas with the shared card renderer.
 
 ### Low-ink playtest slips
 
