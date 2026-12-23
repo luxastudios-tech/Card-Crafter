@@ -69,6 +69,7 @@ pub fn setup(project: &Project, id: &str, name: &str) -> CoreResult<BenchSetup> 
     }
     let players = crate::setup::get_rules(project.db())?.players as usize;
     Ok(BenchSetup {
+        format: None,
         decks: vec![vec![]; players],
         seed: Some(SEED),
         first_player: None,

@@ -149,6 +149,7 @@ pub fn setup(project: &Project, id: &str, name: &str) -> CoreResult<BenchSetup> 
     }
     let players = crate::setup::get_rules(project.db())?.players as usize;
     Ok(BenchSetup {
+        format: None,
         decks: vec![vec![]; players],
         seed: Some(SEED),
         first_player: None,
@@ -258,7 +259,7 @@ pub fn statuses(project: &Project, registry: &Registry) -> CoreResult<Vec<Puzzle
         return Ok(vec![]);
     }
     let known = load(project).solutions;
-    let def = game_def(project, registry)?;
+    let def = game_def(project, registry, None)?;
     list.into_iter()
         .map(|(id, name, _)| {
             let state = match known.get(&id) {
@@ -296,7 +297,7 @@ pub fn keep_played(project: &Project, registry: &Registry, bench: &Bench) -> Cor
         ));
     }
     let m = match_setup(project, setup(project, &id, "")?)?;
-    if solves(game_def(project, registry)?, &m, &record.commands).is_none() {
+    if solves(game_def(project, registry, None)?, &m, &record.commands).is_none() {
         return Err(refuse(
             "these moves do not win when a player solves the puzzle; it may have changed since this match started, or luck helped",
         ));
@@ -315,7 +316,7 @@ pub fn open_solution(
         .remove(id)
         .ok_or_else(|| refuse("no solution is known yet; check the puzzle first"))?;
     let setup = match_setup(project, setup(project, id, "")?)?;
-    let def = game_def(project, registry)?;
+    let def = game_def(project, registry, None)?;
     let mut record = new_game(def, setup)?.record().clone();
     record.commands = commands;
     // The creator watches it; the computer has no say in a recorded match.
@@ -340,7 +341,7 @@ pub struct Found {
 pub fn prepare(project: &Project, registry: &Registry, id: &str) -> CoreResult<PuzzleJob> {
     Ok(PuzzleJob {
         id: id.to_string(),
-        def: game_def(project, registry)?,
+        def: game_def(project, registry, None)?,
         setup: match_setup(project, setup(project, id, "")?)?,
     })
 }
