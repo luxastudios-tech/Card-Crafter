@@ -466,7 +466,10 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     .collect(),
             })
             .collect(),
-        hand_over: if s.status == Status::Playing && s.turn > 0 {
+        hand_over: if s.status == Status::Playing
+            && s.turn > 0
+            && super::secret::waits_for(s).is_none()
+        {
             super::teams::can_take_over(def, s)
         } else {
             vec![]

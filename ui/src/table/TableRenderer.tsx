@@ -727,13 +727,19 @@ export function TableSurface({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactN
   if (ctx.layout?.mode === "free") return <FreeTable ctx={ctx} overlay={overlay} />;
   const zones = tableZones(view);
   const zonesOf = (owner: number | null) => zones.filter((z) => z.owner === owner);
-  const others = view.players.filter((p) => p.index !== seat);
+  // In turn order, starting after the player at this side of the table.
+  const others = view.players.map((_, i) => view.players[(seat + i) % view.players.length]).filter((p) => p.index !== seat);
   const me = view.players.find((p) => p.index === seat) ?? view.players[0];
+  const sides = others.map((p) => <Side key={p.index} player={p} zones={zonesOf(p.index)} ctx={ctx} far />);
   return (
     <div className="table-surface">
-      {others.map((p) => (
-        <Side key={p.index} player={p} zones={zonesOf(p.index)} ctx={ctx} far />
-      ))}
+      {others.length > 1 ? (
+        <div className="table-others" style={{ "--others": others.length } as CSSProperties}>
+          {sides}
+        </div>
+      ) : (
+        sides
+      )}
       <div className="table-shared" aria-label="Middle of the table">
         {zonesOf(null).map((z) => (
           <TableZone key={z.zone} z={z} ctx={ctx} />

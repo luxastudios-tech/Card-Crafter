@@ -60,7 +60,8 @@ pub(crate) fn combat_moves(
         player,
         ..Default::default()
     };
-    if s.status != Status::Playing || s.choice.is_some() {
+    let placing = super::secret::waits_for(s).is_some();
+    if s.status != Status::Playing || s.choice.is_some() || placing {
         return Some(out);
     }
     out.fight_on = waits == Some(player);
@@ -471,7 +472,10 @@ pub(crate) fn playable(
                 .position(|x| x.zone_id == **z && x.owner.is_none_or(|o| o == player))?;
             Some(super::board::open_spaces(def, s, k, player, true))
         })
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|x| !super::secret::has_taken(s, player, x))
+        .collect();
     Some(PlayableCard {
         instance: id,
         zones,

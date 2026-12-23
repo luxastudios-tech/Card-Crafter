@@ -953,8 +953,14 @@ fn random_command(g: &Game, p: usize, r: &mut R) -> Command {
         return Command::HandOver { player };
     }
     if let Some(x) = v.secret.as_ref().filter(|x| x.picking.contains(&p)) {
-        if !x.cards.is_empty() && s.priority.is_none() && r.chance(15) {
-            let instance = *r.pick(&x.cards);
+        let mine: Vec<InstanceId> = x
+            .cards
+            .iter()
+            .copied()
+            .filter(|c| s.instances[c].controller == p)
+            .collect();
+        if !mine.is_empty() && s.priority.is_none() && r.chance(15) {
+            let instance = *r.pick(&mine);
             return Command::TakeBack { instance };
         }
     }

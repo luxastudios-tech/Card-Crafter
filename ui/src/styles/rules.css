@@ -111,3 +111,7 @@
 .fight-target { outline: 2px dashed var(--highlight, #e0a030); outline-offset: 2px; }
 .table-card-badges:has(.fight) { top: 34%; bottom: auto; right: 2px; justify-content: center; text-align: center; }
 .table-card-badges .badge.fight { background: rgba(150, 40, 20, 0.92); color: #fff; }
+
+/* More than two players: the others sit side by side, smaller, so the table fits. */
+.table-others { display: grid; grid-template-columns: repeat(var(--others, 2), minmax(0, 1fr)); gap: 12px; zoom: 0.68; }
+.table-others .table-side { min-width: 0; }

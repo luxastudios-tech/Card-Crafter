@@ -220,3 +220,5 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-23 | Lanes, grids and the combat system are optional settings in the rules (`rules.board`, `rules.combat.system`), off by default | No migration, and games made before them play and save exactly as they did |
 | 2026-12-23 | A card's space is a property of the card, not a zone of its own | Every rule about zones, triggers and moving cards keeps working, and a board can be added to a game that already exists |
 | 2026-12-23 | The combat system deals its damage through the built-in damage effect | Triggers, protection, elements and keywords work the same in both kinds of combat |
+| 2026-12-23 | Teams are an optional setting in the rules (`rules.teams`), and a shared turn has one teammate acting at a time who can hand over | No migration, games without teams play exactly as they did, and every rule about "the player whose turn it is" keeps working |
+| 2026-12-23 | In a secret phase the normal play command places a card, and the cards stay in the hand until they are shown | Every way to play a card works there too, and the engine alone decides who learns which card it is |

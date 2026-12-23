@@ -71,6 +71,14 @@ pub(crate) fn picks(s: &MatchState, player: usize) -> bool {
             .is_some_and(|x| x.picking.contains(&player))
 }
 
+/// Whether one of the player's placed cards goes to this space of the board.
+pub(crate) fn has_taken(s: &MatchState, player: usize, at: &Space) -> bool {
+    s.secret.iter().flat_map(|x| &x.placed).any(|c| {
+        c.player == player
+            && matches!(&c.play, Command::PlayCard { space: Some(x), .. } if x == at)
+    })
+}
+
 /// The first player the secret phase waits for.
 pub(crate) fn waits_for(s: &MatchState) -> Option<usize> {
     let p = *s.secret.as_ref()?.picking.first()?;
@@ -208,10 +216,19 @@ impl Runner<'_> {
             trial.command(player, c)?;
         }
         trial.command(player, play)?;
+        let mut play = play.clone();
+        // On a board: the space it would get now, so the player's other
+        // cards keep clear of it.
+        if let Command::PlayCard {
+            instance, space, ..
+        } = &mut play
+        {
+            *space = space.or(trial.s.instances.get(instance).and_then(|i| i.place));
+        }
         if let Some(x) = self.s.secret.as_mut() {
             x.placed.push(Placed {
                 player,
-                play: play.clone(),
+                play,
             });
         }
         self.note(format!("Player {} places a card face down.", player + 1));
