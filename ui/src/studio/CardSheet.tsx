@@ -8,6 +8,7 @@ import type { CardQuery, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice } from "../components/ui";
 import { studioApi, type CardGrid, type CellProblem, type GridColumn, type GridEdits } from "./api";
 import { NAME, afterSave, blockOf, changedOutside, countCells, draftOf, fillDown, fromClipboard, hint, inside, keepDraft, moveColumn, ordered, pasteAt, readLook, savedText, textAt, toClipboard, visible, widthOf, withCells, type ColumnLook, type Draft, type Put, type Spot } from "./grid";
+import { useUnsaved } from "./unsaved";
 import { onOtherWindow } from "./windows";
 
 const ROW = 32;
@@ -89,6 +90,7 @@ export function CardSheet({ projectId, snap, query, typeId, version, readOnly, o
 
   // ----- changed cells
   const { edits } = draft;
+  useUnsaved(Object.keys(edits).length > 0);
   const latest = useRef(draft);
   latest.current = draft;
   const keep = useCallback(

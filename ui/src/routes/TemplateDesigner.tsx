@@ -20,6 +20,7 @@ import { selfArrange } from "../render/componentLayout";
 import { renameInGrow } from "../templates/GrowInputs";
 import { worstCaseCard } from "../templates/worstCase";
 import { useApp } from "../state/AppContext";
+import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
 
@@ -36,6 +37,7 @@ export function TemplateDesigner() {
   const [past, setPast] = useState<TemplateData[]>([]);
   const [future, setFuture] = useState<TemplateData[]>([]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [selection, setSelection] = useState<string[]>([]);
   const selectedId = selection.length === 1 ? selection[0] : null;
   const setSelectedId = useCallback((id: string | null) => setSelection(id ? [id] : []), []);

@@ -22,13 +22,13 @@ type Cmd<T> = Result<T, CoreError>;
 /// Create a shared ability, or change it on every card that uses it.
 #[tauri::command]
 pub fn save_shared_ability(state: State<'_, AppState>, ability: Ability) -> Cmd<SharedChange> {
-    state.with_project(|p| linked::save(p, &ability))
+    state.change("Save shared ability", "", |p| linked::save(p, &ability))
 }
 
 /// Stop sharing an ability; its users keep their own copies.
 #[tauri::command]
 pub fn delete_shared_ability(state: State<'_, AppState>, id: String) -> Cmd<SharedChange> {
-    state.with_project(|p| linked::delete(p, &id))
+    state.change("Delete shared ability", "", |p| linked::delete(p, &id))
 }
 
 #[tauri::command]

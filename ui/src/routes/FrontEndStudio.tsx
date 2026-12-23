@@ -19,6 +19,7 @@ import { BLOCK_LABELS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScr
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { BoxFields, NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
+import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
 type Tab = "screens" | "theme" | "menu" | "options" | "looks" | "preview";
@@ -76,6 +77,7 @@ export function FrontEndStudio() {
   const [past, setPast] = useState<FrontEnd[]>([]);
   const [future, setFuture] = useState<FrontEnd[]>([]);
   const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const [tab, setTab] = useState<Tab>("screens");
   const [screenId, setScreenId] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
