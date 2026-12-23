@@ -103,7 +103,7 @@ On the **Projects** screen, **Duplicate** makes a full copy of a project with a 
 - It covers cards (saving, copying, bulk edits, find and replace, imports, generated cards, the table view, artwork, notes and status, the trash), decks, templates and everything in Game setup, including the front end, table and rulebook. A large import or edit is one step.
 - The last 100 actions are kept, until the project closes. Doing something new after an undo forgets what was undone.
 - Not covered: emptying the trash, deleting a picture or another file, installing, updating or removing addons and the sample game, publishing, set plans, checkpoints and settings. When one of these changes something for good, earlier actions on the same things leave the list too.
-- In a text box Ctrl+Z undoes your typing as usual. The template, table and front end designers, the test bench and Game Studio have their own undo instead; what you saved there is on the list again on any other screen. While a screen has changes you have not saved, the keys do nothing and the buttons ask first, because the screen is loaded again.
+- In a text box Ctrl+Z undoes your typing as usual. The template, table and front end designers, Campaigns, the test bench and Game Studio have their own undo instead; what you saved there is on the list again on any other screen. While a screen has changes you have not saved, the keys do nothing and the buttons ask first, because the screen is loaded again.
 - If something else needs what would be taken back, or it was changed in another way since, Homebrew says so, changes nothing and goes on with the action before.
 
 ### Working in two windows
@@ -917,6 +917,16 @@ open, and the end of each match says what it earned. Player 1's result counts:
 in a hotseat match, that is whoever sits as Player 1. Homebrew's own Deck
 Builder and test bench always use every card.
 
+### Guaranteed pulls
+
+Under **Guaranteed pulls** on a pack, click **Add a guarantee** to promise a rarity: tick the rarities that count, how many cards, and within how many packs. 1 means every pack; 10 means a player never opens more than 10 of that pack without one. Players see the promise under the pack, with how many packs are left until it comes true. Give a rarity a weight of 0 to make it come only through its guarantee.
+
+### Crafting
+
+Tick **Players can craft cards** under **Crafting** on the Card packs tab to let players break spare copies down into a material and make the cards they are missing. Name the material (Dust, Shards, anything), and for each rarity choose what a copy gives and what making one costs; untick either one to rule it out for that rarity.
+
+In the published game, players click a card in their collection to make it or break copies down, or use **Break down all spares**, which never touches foils or copies their decks can use. **Can make** shows only the cards they can afford. Try it in the **Pack test** tab.
+
 ### Sealed and draft
 
 Under **Card packs**, **Sealed and draft**, a game can offer events where a
@@ -938,6 +948,66 @@ collection. The **Sealed & draft test** tab runs events the way a player
 will (Build it for me fills a deck automatically), and a Play button next to
 each rival starts a match in Game Studio. In the published game, **Sealed &
 draft** sits next to Play and Decks. More detail: [limited.md](limited.md).
+
+### Rewards
+
+The **Rewards** tab gives players of your published game something to reach for. Use only the parts you want; nothing shows until you add it.
+
+- **Achievements**: goals a player reaches once. Choose what to do (win, finish or win matches in a row, play certain cards, deal damage, open packs, collect or craft cards) and how many. Under **Only some matches** you can ask for a deck with only certain cards, such as "win with only Water cards", a certain opponent, or a quick win. Homebrew writes the goal out as a sentence so you can check it. Tick **Secret until reached** to keep one as a surprise.
+- **Quests**: goals that come and go. Fill a daily and a weekly list, choose how many come up at a time, and tick **Players get quests**. They change by the player's own clock, without the internet.
+- **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
+- **Tournaments**: brackets or leagues against computer rivals; see below.
+- **Looks**: avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
+- **Currencies**: more currencies next to the shop's, each with its own name, icon and match earnings. A pack or a deck in the shop can be sold for any of them.
+- **As a player** shows the pages the way players see them.
+
+In the published game, players find **Achievements** and **Looks** next to Play and Decks. On the Looks page they buy looks and give each of their decks a box, sleeves, a card back and a playmat, which both players see at the table. In a front end you designed, add buttons that open **Achievements and quests**, **Looks** and **Tournaments**. More detail: [rewards.md](rewards.md).
+
+### Tournaments
+
+In the **Rewards** tab, under **Tournaments**, click **Add a tournament**:
+
+- **Format**: a bracket (lose a match and you are out) or a round robin (everyone plays everyone).
+- **Decks**: players bring their own deck, or everyone builds one from packs opened or drafted for the tournament. Sealed and draft tournaments use the packs chosen under **Card packs**, **Sealed and draft**; the events there can stay off.
+- **Players** (3 to 16, at most 8 for a draft) and whether a match is one game or the best of 3 or 5.
+- **Rivals**: tick the computer opponents you made that take part. The other seats go to unnamed rivals at the level you choose. With players' own decks, rivals bring the premade decks you publish.
+- **Entry fee and prizes**: prizes go by place, such as one for the winner and one for 4th place or better.
+
+In the published game, players find **Tournaments** next to Play and Decks. They play their own matches at the table; the matches between rivals are decided by chance, with stronger opponents winning more often. A tournament waits between matches, and leaving a match does not deal a better hand.
+
+### Campaigns
+
+The **Campaigns** page on the left builds a map players travel through, stop by stop. Click **Add a campaign**, then:
+
+- **Map and stops**: add stops and drag them into place. Drag the arrow of a stop to another one to draw a path; a stop opens when the one before it is done. Click a stop to set what it does, how it looks on the map, its rewards, whether it needs every path or just one, and whether it stays secret until it opens.
+  - **Battle**: the computer opponent and its deck, who begins, a deck the player must use, a **scenario** to start from instead of a fresh deal, what each win pays, and whether trying again after a loss costs something, in any of your currencies.
+  - **Conversation**: who says what, with portraits.
+  - **Reward**: cards, packs, currency, titles or looks. Players can get all of them or pick some.
+  - **Shop**: one of your shops.
+  - **Choice**: up to six answers. Draw a path from the choice and say which answer opens it.
+- **Design its screen** opens a designer for what players see at a stop: start from a ready-made look, then add pictures, animated scenery such as swaying grass, texts and movement, and drag everything into place. A stop without a design borrows the look of the map.
+- **Map picture**: the map's own background, scenery and movement.
+- **Settings and deck**: the campaign's name and picture, how paths look, and whether it has **a deck of its own**. With one, players start with the deck you choose and build it only from cards they find in the campaign.
+- **Test**: play the campaign from the start or from any stop. Nothing you do there changes the project.
+
+Under **Shops**, make shops that sell single cards, packs and looks. Tick **Campaign shop** to open a shop only at the stops of one campaign; any other shop opens with a button on a front end screen. In a campaign with its own deck, each card can stay in the campaign or also join the player's collection. Tick **Found only in campaigns** at a card to keep it out of everything else: it is never in packs and cannot be crafted.
+
+In the published game, players find **Campaigns** next to Play and Decks. Their progress is kept when you publish an update. Full detail: [campaigns.md](campaigns.md).
+
+### Runs
+
+A run is a row of fights with a deck that grows on the way. On the **Campaigns** page, click **Add a run**, then:
+
+- **Decks to start with**: the player picks one of these.
+- **Opponents**: who can turn up, and from which fight to which. A **boss** comes before everyone else in its fights. The strip on top shows who can turn up in each fight. A fight can start from a saved **scenario**.
+- **Cards to take**: how many cards to choose from after a win, and which ones. Give rare cards lower odds, or offer strong ones only after a few wins.
+- **Upgrades**: each helps the player until the run ends, with extra resources and cards, or with a card whose abilities work all match long without being played. Build that card like any other, with the ability editor.
+- **Between fights**: whether the player may remove a card instead of taking one, and whether Health (or another resource) carries over from fight to fight, with rest stops that give some back.
+- **Prizes**: for how many wins the player gets what. Cards and upgrades from the run stay in the run.
+- **Look**: scenery, pictures and movement behind it all.
+- **Test**: play it from any fight. **Count as won** goes on without playing.
+
+In the published game, players find **Runs** next to Play and Decks. One loss ends a run. They play one run at a time and can leave it and go on later; leaving a fight does not deal a better hand. Full detail: [runs.md](runs.md).
 
 ### Sharing decks
 
@@ -1025,7 +1095,7 @@ Placing a card does not play it, so its "when played" abilities do not go off. I
 
 In a game with match states you choose what each one starts as, and a market opens as usual unless you place cards in its row or its common deck yourself. In a game with lanes or a grid, click a placed card and choose the space it **Stands on**; without a choice it takes the first free one. With the combat system, tick **Came into play this turn** for a card that should not be able to attack yet. While an ability still has something to do later, a match cannot be saved as a scenario; save it once that has happened.
 
-**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. Scenarios are yours alone: publishing a game leaves them out, except for puzzles. They can be added to an addon by ticking them, together with the cards they use.
+**Test it** starts a match on the test bench. The test bench and Game Studio also have a **Start from** choice. A match keeps its own copy of the board, so its replay still works after you change or delete the scenario. A battle in a campaign and a fight in a run can start from a scenario too, with the decks chosen there. Publishing a game includes only the scenarios such fights use, puzzles and tutorials; the others stay yours alone. They can be added to an addon by ticking them, together with the cards they use.
 
 ### Puzzles
 
@@ -1235,7 +1305,8 @@ The first time, enter a **publisher name** (your name or studio) and click **Mak
    - **Players use the premade decks below**: pick the decks that ship with the game.
    - **Players build their own decks** in the Player, using your deck rules.
 4. The screen checks everything live: the setup has no broken references, every card uses its template's latest published version, every premade deck follows the rules, every custom effect can run. Fix anything it lists.
-5. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
+5. Under **What's new**, write a few words for this version, and look at which cards are new or changed since you last published. Untick **Show players which cards are new or changed** to keep that to yourself.
+6. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
 
 A published game contains only the published parts: draft templates, trashed cards, backups and unused art are left out.
 
@@ -1257,7 +1328,9 @@ Homebrew Player is a small separate program for playing published games. It has 
 
 - **Library**: open a `.cfgame` file to add the game. The Player checks the signature first and refuses a file that was changed after it was published.
 - **Updates**: opening a newer version of a game you have replaces it, but only if it is signed with the same publisher key. A file signed by someone else is refused.
+- **What's new**: after an update the player sees once what changed: your notes, the new cards, and each changed card with its old and new values. The **What's new** section keeps the last updates. In a front end you designed, add a button that opens **What's new**.
 - **Decks**: play with the game's premade decks, or build your own when the game allows it. Your decks are kept outside the game, so they survive updates.
+- **Statistics**: the player's own record in the game: win rate by deck and opponent, longest winning streak, the cards they play most and their latest matches. It counts matches finished as Player 1, stays on the player's computer, and can be cleared. In a game with its own front end, add a button that opens **Statistics**.
 - **Play**: the same table as Game Studio: two players on one device with the hand-over screen between turns, or one player against the computer (Easy or Normal).
 
 A standalone game zip opens straight into its game: the program inside is Homebrew Player under your game's name. During a match only the table shows; **New match** brings back the Decks tab.
@@ -1271,8 +1344,11 @@ The **Front End** tab on the left designs the screens players see in Homebrew Pl
 - **Screens**: start from a preset (Classic, Arcade or Minimal) or add a screen of your own, then add images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, drag a corner to resize. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs, the collection, the profile, settings, credits or quit.
 - **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.
 - **Menu bar**: an optional bar of buttons shown on every screen that asks for it.
-- **Collection, profile and settings**: how locked cards look in the collection, which avatars, card avatars, titles and favorite card players may pick, and which settings players can change.
+- **Collection, profile and settings**: whether players can flip through **binders**, one for each set, with an empty pocket for every card they still miss (choose the pockets on a page, the order, the covers, and whether every version of a card gets its own pocket), how locked cards look in the collection, which avatars, card avatars, titles and favorite card players may pick, and which settings players can change.
 - **Table looks**: extra table designs that players can choose between.
+- **Movement**: under **Theme**, choose how screens change (fade, slide, zoom, wipe), a moving background, and something in the air: snow, rain, embers, falling leaves, petals, fireflies, bubbles or stars. Buttons can grow, lift, glow, wiggle or shine when pointed at, and bounce or flash when pressed. A screen can have its own background movement and its own way to open.
+- **Animated scenery**: add swaying grass, trees, clouds, waves, flames or fog to a screen. Homebrew draws it, so you need no pictures; change its colors, how much there is and its speed.
+- **Moving blocks**: every block has a **Movement** section: how it appears (and after how long), then how it keeps moving, such as swaying around its bottom edge. For your own art, an image can be a **sprite sheet** that plays its frames, or be drawn in **many copies** that each move at their own moment, like a field of your own grass. **Play movement** in the toolbar shows a screen appear again.
 - **Preview as player** runs the whole front end with a test profile, without leaving CardForge.
 
 The player's name, avatar, title and favorite card are kept outside the game, so they survive updates. Full detail: [front-end.md](front-end.md).

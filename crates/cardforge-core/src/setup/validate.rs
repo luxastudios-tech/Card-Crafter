@@ -1172,7 +1172,10 @@ fn front_end(r: &GameRules) -> CoreResult<()> {
             other => format!("{what}: {other}"),
         })
     };
-    super::frontend::validate(&r.front_end, &color_check, &table_check).map_err(bad)
+    let check =
+        |f: &super::frontend::FrontEnd| super::frontend::validate(f, &color_check, &table_check);
+    check(&r.front_end).map_err(bad)?;
+    super::campaigns::check(r, &check, &color_check).map_err(bad)
 }
 
 fn table_theme(t: &TableTheme) -> CoreResult<()> {
@@ -1547,6 +1550,14 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
         text(&c.description, MAX_TEXT, "a state check description")?;
     }
     packs(&r.packs)?;
+    super::goals::check(r).map_err(bad)?;
+    for id in (r.packs.packs.iter().map(|p| &p.price_currency))
+        .chain(r.packs.shop.decks.iter().map(|d| &d.currency))
+    {
+        if !id.is_empty() && r.currency(id).is_none() {
+            return Err(bad("a price uses a currency that is not in the game"));
+        }
+    }
     super::sound::validate(&r.sound).map_err(bad)?;
     if r.element_damage.len() > 20 {
         return Err(bad("a game can have at most 20 element damage rules"));
@@ -1599,7 +1610,7 @@ fn tags(list: &[TagInfo]) -> CoreResult<()> {
 
 /// Most packs a game can define, and most cards in one pack.
 pub const MAX_PACKS: usize = 50;
-pub const MAX_CARDS_PER_PACK: u32 = 30;
+pub const MAX_CARDS_PER_PACK: u32 = MAX_CARDS_PER_PACK_RULE;
 const MAX_PACK_POOL: usize = 5000;
 /// Most pack points a player can be given at the start or for one match,
 /// and most points one pack can cost.
@@ -1696,9 +1707,12 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if pack.price.is_some_and(|n| n > MAX_PRICE) {
             return Err(bad(format!("{what}: a price is 0 to {MAX_PRICE}")));
         }
+        super::progression::check_guarantees(&pack.guarantees, pack.cards_per_pack)
+            .map_err(|e| bad(format!("{what}: {e}")))?;
     }
     foils(&p.foils)?;
     shop(&p.shop)?;
+    super::progression::check_crafting(&p.crafting).map_err(bad)?;
     limited(&p.limited, &ids)
 }
 

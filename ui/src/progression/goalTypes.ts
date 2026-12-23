@@ -1,0 +1,125 @@
+// More currencies, looks, achievements and quests (mirrors the core's
+// setup::goals and progress).
+import type { Currency } from "../api/types";
+import type { TournamentRules } from "./tournamentTypes";
+
+export interface GameCurrency {
+  id: string;
+  currency: Currency;
+}
+
+/** `currency`: a GameCurrency id; missing or empty: the shop's. */
+export interface Price {
+  currency?: string;
+  amount: number;
+}
+
+export type Reward =
+  | { type: "currency"; currency?: string; amount: number }
+  | { type: "points"; amount: number }
+  | { type: "packs"; packId: string; count: number }
+  | { type: "card"; cardId: string; count: number }
+  | { type: "title"; title: string }
+  | { type: "look"; lookId: string };
+
+export type LookKind = "avatar" | "deckBox" | "sleeve" | "cardBack" | "playmat" | "table";
+
+export interface Look {
+  id: string;
+  name: string;
+  description?: string;
+  kind: LookKind;
+  assetId?: string;
+  /** The box's color, or the sleeve's edge. */
+  color: string;
+  /** `table`: the table design it unlocks. */
+  tableLookId?: string;
+  /** Everyone has it from the start. */
+  free?: boolean;
+  /** Players can buy it; missing: only rewards give it. */
+  price?: Price;
+}
+
+/** How a deck looks at the table, by look id. */
+export interface DeckStyle {
+  box?: string;
+  sleeve?: string;
+  back?: string;
+  mat?: string;
+}
+
+export type GoalKind = "win" | "play" | "streak" | "playCards" | "damage" | "openPacks" | "collect" | "craft";
+
+export interface CardPick {
+  elementIds?: string[];
+  cardTypeIds?: string[];
+  rarityIds?: string[];
+  setIds?: string[];
+  cardIds?: string[];
+}
+
+export interface Goal {
+  id: string;
+  name: string;
+  description?: string;
+  iconAssetId?: string;
+  kind: GoalKind;
+  /** 0 (collect only): every card that fits. */
+  count: number;
+  cards?: CardPick;
+  deck?: CardPick;
+  opponentId?: string;
+  computerOnly?: boolean;
+  maxTurns?: number;
+  oneMatch?: boolean;
+  rewards?: Reward[];
+  secret?: boolean;
+}
+
+export interface QuestRules {
+  enabled: boolean;
+  perDay: number;
+  perWeek: number;
+  daily?: Goal[];
+  weekly?: Goal[];
+}
+
+export interface ProgressionRules {
+  currencies?: GameCurrency[];
+  looks?: Look[];
+  /** Premade decks' looks, by deck id. */
+  deckStyles?: Record<string, DeckStyle>;
+  achievements?: Goal[];
+  quests?: QuestRules;
+  tournaments?: TournamentRules[];
+}
+
+export interface Money {
+  id: string;
+  name: string;
+  icon: string;
+  amount: number;
+}
+
+export interface GoalView {
+  id: string;
+  n: number;
+  target: number;
+  done?: string;
+}
+
+export interface ProgressView {
+  money: Money[];
+  looks: string[];
+  titles: string[];
+  packs: Record<string, number>;
+  achievements: GoalView[];
+  daily: GoalView[];
+  weekly: GoalView[];
+}
+
+export interface News {
+  kind: "match" | "achievement" | "quest" | "tournament" | "campaign" | "run";
+  name: string;
+  rewards: Reward[];
+}

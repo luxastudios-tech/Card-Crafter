@@ -201,12 +201,12 @@ fn deck_problems_name_locked_cards_and_missing_copies() {
     let s = state(&p);
     let one = HashMap::from([(a.clone(), 1)]);
     assert!(packs::deck_problems(&s, &deck, None, &one).is_empty());
-    assert_eq!(packs::allowed_copies(&s.rules.packs, a, 0), Some(0));
-    assert_eq!(packs::allowed_copies(&s.rules.packs, a, 1), None);
+    assert_eq!(packs::allowed_copies(&s.rules, a, 0), Some(0));
+    assert_eq!(packs::allowed_copies(&s.rules, a, 1), None);
     // Cards nobody locked are always free.
     let free = id_of(&p, "Stone Brute");
     if !locked.contains(&free) {
-        assert_eq!(packs::allowed_copies(&s.rules.packs, &free, 0), None);
+        assert_eq!(packs::allowed_copies(&s.rules, &free, 0), None);
     }
 }
 
@@ -461,6 +461,7 @@ fn table(p: &Project, seed: u64) -> Bench {
         &registry(p),
         BenchSetup {
             scenario: None,
+            keep_decks: false,
             format: None,
             secondary: vec![],
             decks: vec![d.clone(), d],
@@ -862,6 +863,7 @@ fn the_shop_sells_packs_and_premade_decks_for_a_currency_earned_by_playing() {
         decks: vec![ShopDeck {
             deck_id: sold.id.clone(),
             price: 50,
+            currency: String::new(),
         }],
     };
     setup::save_rules(&p, &rules).unwrap();

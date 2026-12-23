@@ -298,6 +298,7 @@ pub fn prepare(
                 project,
                 BenchSetup {
                     scenario: None,
+                    keep_decks: false,
                     decks: vec![against_deck.card_ids(), own_deck.card_ids()],
                     seed: Some(base_seed.wrapping_add(u64::from(n))),
                     first_player: Some((n % 2) as usize),

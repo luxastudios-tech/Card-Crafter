@@ -31,6 +31,7 @@ use crate::scripting::{Sandbox, API_VERSION};
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::SetupKind;
 use crate::setup::refs::State;
+use crate::whats_new::{self, CardChanges, VersionNotes, WhatsNew};
 use game::{
     Contents, DeckCard, DeckMode, DecksFile, FacesFile, GameCompatibility, GameManifest,
     PublishedDeck, Publisher, VerifiedGame,
@@ -43,6 +44,8 @@ use std::path::{Path, PathBuf};
 
 /// The project's publishing settings: `<project>/publish.json`.
 pub const SETTINGS_FILE: &str = "publish.json";
+/// The cards as they were last published, to show what changed since.
+const PUBLISHED_CARDS_FILE: &str = "published-cards.json";
 const MAX_DESCRIPTION: usize = 2000;
 const MAX_NAME: usize = 120;
 
@@ -65,6 +68,12 @@ pub struct PublishRequest {
     pub deck_mode: DeckMode,
     /// A project image shown in the Player's library.
     pub cover_asset_id: Option<String>,
+    /// What the creator says about this version on the "What's new" page.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    /// Players are not shown which cards an update changed.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hide_changes: bool,
     /// A version for testers, with a Report button.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tester: bool,
@@ -80,6 +89,9 @@ pub struct PublishSettings {
     pub last_package_hash: Option<String>,
     pub last_published_at: Option<String>,
     pub last_file: Option<String>,
+    /// Notes of earlier versions, newest last.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<VersionNotes>,
 }
 
 fn settings_path(project: &Project) -> PathBuf {
@@ -153,6 +165,8 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
         Some(v) => bump_patch(v),
         None => "1.0.0".into(),
     };
+    // Notes are about one version.
+    request.notes.clear();
     // Drop decks that no longer exist.
     let existing: Vec<String> = decks::list(project.db())?
         .into_iter()
@@ -167,6 +181,20 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
         last_published_at: s.last_published_at,
         last_package_hash: s.last_package_hash,
     })
+}
+
+/// How the cards differ from the last published version, by card id. `None`
+/// when that is not known: never published, or by an older Homebrew.
+pub fn changes_since(project: &Project) -> CoreResult<Option<CardChanges>> {
+    let p = project.root().join(PUBLISHED_CARDS_FILE);
+    if !p.exists() {
+        return Ok(None);
+    }
+    let old: whats_new::Sheet = read_json(&p)?;
+    Ok(Some(whats_new::compare(
+        &old,
+        &whats_new::sheet(project, None)?,
+    )))
 }
 
 /// Everything known before publishing. Any error blocks the publish.
@@ -197,6 +225,11 @@ fn export_request(
 ) -> CoreResult<ExportRequest> {
     let conn = project.db().conn();
     let state = State::load(&conn)?;
+    let named = state.rules.campaigns.setup_ids();
+    let boards: std::collections::HashSet<&str> = (named.iter())
+        .filter(|(_, kind, _)| *kind == SetupKind::Scenario)
+        .map(|(_, _, id)| *id)
+        .collect();
     let items: Vec<ItemRef> = SetupKind::ALL
         .into_iter()
         .flat_map(|k| {
@@ -204,10 +237,11 @@ fn export_request(
                 .into_iter()
                 .map(move |(id, _)| ItemRef { kind: k, id })
         })
-        // Scenarios are the creator's own test boards, except for puzzles
-        // and tutorials.
+        // Scenarios are the creator's own test boards, except for puzzles,
+        // tutorials and the ones a battle starts from.
         .filter(|r| {
             r.kind != SetupKind::Scenario
+                || boards.contains(r.id.as_str())
                 || state
                     .scenarios
                     .iter()
@@ -279,6 +313,12 @@ pub fn check(
     if req.description.chars().count() > MAX_DESCRIPTION {
         c.errors.push(format!(
             "the description is longer than {MAX_DESCRIPTION} characters"
+        ));
+    }
+    if req.notes.chars().count() > whats_new::MAX_NOTES {
+        c.errors.push(format!(
+            "what's new is longer than {} characters",
+            whats_new::MAX_NOTES
         ));
     }
     match semver::Version::parse(req.version.trim()) {
@@ -372,6 +412,11 @@ pub fn check(
         }
         c.decks += 1;
     }
+    // Campaigns bring the decks their battles use, whatever players may pick.
+    let campaigns = crate::setup::get_rules(project.db())?.campaigns;
+    let all = decks::list(project.db())?;
+    let known = all.iter().map(|d| d.id.as_str()).collect();
+    c.errors.extend(campaigns.problems(&known));
 
     // Puzzles are solved in order: one nobody can solve would block the rest.
     for s in crate::engine::puzzle::statuses(project, registry)? {
@@ -561,7 +606,11 @@ pub fn publish(
     // Premade decks, by card key.
     let mut published = vec![];
     let mut seen = std::collections::HashSet::new();
-    for id in &req.decks {
+    // The campaigns' decks come too, out of the players' sight when they are
+    // not among the premade ones.
+    let campaigns = crate::setup::get_rules(project.db())?.campaigns;
+    let extra: Vec<String> = campaigns.decks().into_iter().map(String::from).collect();
+    for id in req.decks.iter().chain(&extra) {
         if !seen.insert(id) {
             continue;
         }
@@ -606,7 +655,14 @@ pub fn publish(
             leader,
             kind: deck.kind,
             format_id: deck.format_id,
-            id: Some(deck.id),
+            // Demo decks share ids with other demo content. The rules name
+            // such a deck by that content's key once exported, so it goes by
+            // the same key here.
+            id: Some(match built.keys.iter().find(|(_, id, _)| *id == deck.id) {
+                Some((_, _, key)) => key.clone(),
+                None => deck.id,
+            }),
+            campaign: !req.decks.contains(id),
         });
     }
 
@@ -629,6 +685,21 @@ pub fn publish(
         Some(id) => Some(cover_bytes(project, id)?),
         None => None,
     };
+    let published_at = now_iso();
+    let mut notes = load_settings(project).notes;
+    if !req.notes.trim().is_empty() {
+        notes.push(VersionNotes {
+            version: req.version.trim().into(),
+            at: published_at.clone(),
+            text: req.notes.trim().into(),
+        });
+        let extra = notes.len().saturating_sub(whats_new::MAX_VERSIONS);
+        notes.drain(..extra);
+    }
+    let news = WhatsNew {
+        hide_cards: req.hide_changes,
+        notes: notes.clone(),
+    };
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
         format: game::GAME_FORMAT.into(),
@@ -641,7 +712,7 @@ pub fn publish(
             name: key.name().into(),
             public_key: key.public_key(),
         },
-        published_at: now_iso(),
+        published_at,
         compatibility: GameCompatibility {
             min_app_version: APP_VERSION.into(),
             content_format: CONTENT_FORMAT,
@@ -652,6 +723,7 @@ pub fn publish(
         decks: req.deck_mode,
         tester: req.tester,
         cover: None,
+        whats_new: (!news.is_empty()).then_some(news),
         files: BTreeMap::new(),
         extra: Map::new(),
     };
@@ -688,8 +760,15 @@ pub fn publish(
         last_package_hash: Some(verified.package_hash.clone()),
         last_published_at: Some(verified.manifest.published_at.clone()),
         last_file: Some(path.display().to_string()),
+        notes,
     };
     write_json_atomic(&settings_path(project), &settings)?;
+    // Only feeds the list of changes on the Publish screen.
+    let cards = whats_new::sheet(project, None)
+        .and_then(|s| write_json_atomic(&project.root().join(PUBLISHED_CARDS_FILE), &s));
+    if let Err(e) = cards {
+        tracing::warn!(error = %e, "the published cards were not remembered");
+    }
     Ok(PublishResult {
         path,
         game_id,
@@ -760,6 +839,7 @@ pub fn install_game(
             )?;
         }
         let mut deck_ids = vec![];
+        let mut battle_decks = vec![];
         let mut shop_ids: HashMap<String, String> = HashMap::new();
         for d in &game.decks {
             let mut entries = vec![];
@@ -789,14 +869,29 @@ pub fn install_game(
                 },
             )?;
             if let Some(old) = &d.id {
-                shop_ids.insert(old.clone(), deck.id.clone());
+                let named = ids.iter().find(|((_, key), _)| key == old);
+                let named = named.map_or(old, |(_, id)| id).clone();
+                shop_ids.insert(named, deck.id.clone());
             }
-            deck_ids.push(deck.id);
+            if d.campaign {
+                battle_decks.push(deck.id);
+            } else {
+                deck_ids.push(deck.id);
+            }
         }
-        // The shop names decks by the publisher's ids: point it at the
+        // The shop and the decks' looks name decks by the publisher's ids: point it at the
         // installed decks, and drop decks the game did not include.
         let mut rules = crate::setup::get_rules(project.db())?;
-        if !rules.packs.shop.decks.is_empty() {
+        if !rules.packs.shop.decks.is_empty()
+            || !rules.progression.deck_styles.is_empty()
+            || !rules.campaigns.is_default()
+        {
+            rules.campaigns.rename_decks(&shop_ids);
+            rules.campaigns.battle_decks = battle_decks;
+            rules.progression.deck_styles = std::mem::take(&mut rules.progression.deck_styles)
+                .into_iter()
+                .filter_map(|(old, style)| Some((shop_ids.get(&old)?.clone(), style)))
+                .collect();
             rules
                 .packs
                 .shop

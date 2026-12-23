@@ -113,7 +113,11 @@ fn recall(m: &Remembered, card: &dyn Fn(InstanceId) -> Option<(InstanceId, usize
 impl Runner<'_> {
     /// Put the board in place and start in its turn and phase. The decks
     /// are already in their zones, shuffled.
-    pub(super) fn start_from_board(&mut self, board: &ScenarioSnapshot) -> Result<(), EngineError> {
+    pub(super) fn start_from_board(
+        &mut self,
+        board: &ScenarioSnapshot,
+        setup: &MatchSetup,
+    ) -> Result<(), EngineError> {
         let d = &board.data;
         let players = self.s.players.len();
         self.s.active_player = d.active_player;
@@ -171,6 +175,7 @@ impl Runner<'_> {
                 placed.push((n, id));
             }
         }
+        self.place_boons(setup);
         if let Some(n) = d.numbers {
             self.s.next_instance = self.s.next_instance.max(n.instance);
             self.s.next_id = self.s.next_id.max(n.id);
@@ -335,6 +340,18 @@ impl Runner<'_> {
             let n = (sp.draw as usize).min(self.s.zones[deck].cards.len());
             self.draw(p, n as u32, MoveCause::Setup);
         }
+        // What a player brings from earlier fights counts on top of the board;
+        // one kept from the middle of a match has it already.
+        if d.numbers.is_none() {
+            for (p, seat) in setup.seats.iter().enumerate().take(players) {
+                for (r, n) in &seat.start {
+                    self.set_resource(p, r, *n);
+                }
+                if seat.has_upgrades() {
+                    self.start_extras(p);
+                }
+            }
+        }
         match &d.phase {
             None => {
                 // Nothing so far sets anything off; the turn's start does.
@@ -440,7 +457,8 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
             let Some(i) = s.instances.get(id) else {
                 continue;
             };
-            if i.left_play {
+            // Upgrades come with the seats, not with the board.
+            if i.left_play || is_boon(s, i) {
                 continue;
             }
             let player = z.owner.unwrap_or(i.owner);

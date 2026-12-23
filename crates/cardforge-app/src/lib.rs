@@ -6,6 +6,7 @@ mod commands_rules;
 mod commands_studio;
 mod look_commands;
 mod match_commands;
+mod progress;
 mod protocol;
 mod state;
 mod windows;
@@ -202,6 +203,16 @@ pub fn run() {
             commands::check_deck,
             commands::test_pack_status,
             commands::test_open_packs,
+            progress::test_craft,
+            progress::sample_progress,
+            progress::changes_since_publish,
+            progress::test_campaign,
+            progress::test_campaign_battle,
+            commands::test_campaign_fought,
+            progress::test_run,
+            progress::test_run_fight,
+            commands::test_run_fought,
+            commands::test_run_win,
             commands::test_limited_start,
             commands::test_limited_view,
             commands::test_limited_pick,

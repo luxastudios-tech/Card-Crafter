@@ -3,6 +3,7 @@
 //! renderers with CardForge, and has no editors.
 
 mod commands;
+mod progress;
 mod protocol;
 mod state;
 
@@ -49,6 +50,28 @@ pub fn run() {
             commands::pack_status,
             commands::open_pack,
             commands::buy_deck,
+            progress::craft,
+            progress::player_stats,
+            progress::clear_player_stats,
+            progress::player_progress,
+            progress::take_progress_news,
+            progress::buy_look,
+            progress::set_deck_style,
+            progress::game_changes,
+            progress::game_changes_seen,
+            progress::tournaments,
+            progress::tournament_start,
+            progress::tournament_pick,
+            progress::tournament_save_deck,
+            progress::tournament_leave,
+            progress::start_tournament_match,
+            progress::campaigns,
+            progress::campaign_step,
+            progress::start_campaign_match,
+            progress::runs,
+            progress::run_step,
+            progress::start_run_match,
+            progress::single_shop,
             commands::limited_event,
             commands::limited_start,
             commands::limited_pick,

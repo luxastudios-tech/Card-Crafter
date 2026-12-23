@@ -2,6 +2,11 @@
 import type { PuzzleView } from "../puzzles/model";
 import type { TutorialView } from "../tutorials/model";
 
+import type { CampaignPart, CampaignRules } from "../campaigns/types";
+import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
+import type { DeckStyle, Money, ProgressionRules } from "../progression/goalTypes";
+import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
+
 export interface CoreError {
   code: string;
   message: string;
@@ -875,6 +880,9 @@ export interface GameRules {
   terms?: GameTerms;
   /** Card packs: players of the published game open packs to unlock cards. Missing: off. */
   packs?: PackRules;
+  /** More currencies, looks to unlock, achievements and quests. Missing: none. */
+  progression?: ProgressionRules;
+  campaigns?: CampaignRules;
   /** Which attacks are allowed and whether defenders may block. Missing: everything allowed. */
   combat?: CombatRules;
   /** Lanes or a grid that cards in play stand on. */
@@ -1002,6 +1010,9 @@ export interface ButtonStyle {
   imageAssetId?: string;
   hoverAssetId?: string;
   pressedAssetId?: string;
+  /** Movement while pointed at and when pressed. On a block, missing: the theme's. */
+  hoverMotion?: HoverMotion;
+  pressMotion?: PressMotion;
 }
 
 export interface FrontTheme {
@@ -1020,6 +1031,8 @@ export interface FrontTheme {
   namedHeadingFont?: string;
   logoAssetId?: string;
   button?: ButtonStyle;
+  /** Movement behind every screen that has none of its own. */
+  backdrop?: Backdrop;
 }
 
 export type PlayMode = "choose" | "hotseat" | "computer";
@@ -1036,6 +1049,14 @@ export type FrontAction =
   | { type: "replays" }
   | { type: "collection" }
   | { type: "profile" }
+  | { type: "stats" }
+  | { type: "goals" }
+  | { type: "looks" }
+  | { type: "tournaments" }
+  | { type: "campaign"; campaign?: string }
+  | { type: "run"; run?: string }
+  | { type: "shop"; shop: string }
+  | { type: "whatsNew" }
   | { type: "settings" }
   | { type: "credits" }
   | { type: "quit" };
@@ -1046,7 +1067,8 @@ export interface MenuItem {
 }
 
 export type BlockKind =
-  | { kind: "image"; assetId: string; fit?: BackgroundFit }
+  | { kind: "image"; assetId: string; fit?: BackgroundFit; sheet?: SpriteSheet; scatter?: Scatter }
+  | { kind: "scenery"; scene: SceneryKind; color?: string; color2?: string; amount?: number; speed?: number }
   | { kind: "text"; text: string; size?: number; color?: string; bold?: boolean; align?: "center" | "left" | "right"; heading?: boolean }
   | { kind: "shape"; shape?: "rectangle" | "ellipse"; fill?: string; border?: string; radius?: number }
   | { kind: "button"; label: string; action: FrontAction; style?: ButtonStyle }
@@ -1054,7 +1076,9 @@ export type BlockKind =
   | { kind: "title"; color?: string }
   | { kind: "cards"; cardIds: string[]; fan?: boolean }
   | { kind: "profile"; color?: string }
-  | { kind: "collection" };
+  | { kind: "collection" }
+  /** What a campaign's stop shows here. */
+  | { kind: "campaign"; part: CampaignPart; color?: string; size?: number; label?: string; style?: ButtonStyle };
 
 export type Block = BlockKind & {
   id: string;
@@ -1063,6 +1087,7 @@ export type Block = BlockKind & {
   rotation?: number;
   opacity?: number;
   hidden?: boolean;
+  motion?: BlockMotion;
 };
 
 export interface Screen {
@@ -1073,6 +1098,10 @@ export interface Screen {
   backgroundFit?: BackgroundFit;
   showMenu?: boolean;
   blocks?: Block[];
+  /** Movement behind the blocks. Missing: the theme's. */
+  backdrop?: Backdrop;
+  /** How this screen opens. Missing: the front end's way. */
+  transition?: Transition;
 }
 
 export interface MenuBar {
@@ -1089,6 +1118,23 @@ export interface CollectionOptions {
   showCompletion?: boolean;
   /** Pixels, 80 to 400. */
   cardSize?: number;
+  /** Binders to flip through, one for each set. Missing: only the grid. */
+  binder?: Partial<BinderOptions>;
+}
+
+export interface BinderOptions {
+  /** Pockets on a page, 1 to 5 each way. */
+  columns: number;
+  rows: number;
+  order?: "name" | "rarity" | "cardType" | "element";
+  /** Every version of a card has a pocket of its own. */
+  versions: boolean;
+  /** Empty pockets name the missing card. */
+  names: boolean;
+  /** Missing: each set's own color. */
+  coverColor?: string;
+  coverAssetId?: string;
+  pageColor?: string;
 }
 
 export interface ProfileOptions {
@@ -1121,6 +1167,8 @@ export interface FrontEnd {
   profile?: ProfileOptions;
   settings?: SettingsOptions;
   tableLooks?: TableLook[];
+  /** How screens change. Missing: at once. */
+  transition?: Transition;
 }
 
 /** The player's profile in one game (Homebrew Player; a test profile in the preview). */
@@ -1201,6 +1249,8 @@ export interface PackRules {
   foils?: FoilKind[];
   /** The shop: a currency players earn and spend on packs and premade decks. */
   shop?: ShopRules;
+  /** Crafting: spare copies become a material that makes other cards. */
+  crafting?: CraftRules;
 }
 
 export interface Currency {
@@ -1218,6 +1268,8 @@ export interface Currency {
 export interface ShopDeck {
   deckId: string;
   price: number;
+  /** What it is paid in: one of the game's other currencies; missing: the shop's. */
+  currency?: string;
 }
 
 export interface ShopRules {
@@ -1343,6 +1395,10 @@ export interface CardPack {
   pointCost?: number | null;
   /** Price in the shop's currency; missing: not sold there. */
   price?: number | null;
+  /** What `price` is paid in: one of the game's other currencies; missing: the shop's. */
+  priceCurrency?: string;
+  /** Rarities the pack promises, in each pack or within a number of packs. */
+  guarantees?: PullGuarantee[];
 }
 
 export interface PackLook {
@@ -1911,6 +1967,8 @@ export interface MatchPlayerView {
   outcome: MatchOutcome | null;
   /** The seat's name from the match setup. */
   name?: string;
+  /** How the seat's deck looks. */
+  style?: DeckStyle;
 }
 /** What the viewing player may do right now (only in a player's own view). */
 export interface MatchActions {
@@ -2265,7 +2323,7 @@ export interface BenchSetup {
   /** Developer test match (default). False: hotseat with the rules and hidden information enforced. */
   developer?: boolean;
   /** Who sits in each seat. */
-  seats?: { name?: string; key?: string; ai?: AiLevel; prints?: Prints; secondaryPrints?: Prints }[];
+  seats?: { name?: string; key?: string; ai?: AiLevel; style?: DeckStyle; prints?: Prints; secondaryPrints?: Prints }[];
   /** A creator-made computer opponent for each seat, by id (null: as the seat says). */
   opponents?: (string | null)[];
   /** Ask at every response window even if the rules auto-pass. */
@@ -2855,6 +2913,10 @@ export interface PublishRequest {
   decks: string[];
   deckMode: DeckMode;
   coverAssetId: string | null;
+  /** What the creator says about this version on the "What's new" page. */
+  notes?: string;
+  /** Players are not shown which cards an update changed. */
+  hideChanges?: boolean;
   /** A version for testers, with a Report button. */
   tester?: boolean;
 }
@@ -2935,6 +2997,8 @@ export interface CardOwnership {
 
 export interface PackStatus {
   enabled: boolean;
+  /** Players can lack cards, from packs or from campaigns. */
+  someLocked?: boolean;
   packsOpened: number;
   cards: CardOwnership[];
   /** Pack points the player has; null when packs are opened freely. */
@@ -2946,6 +3010,14 @@ export interface PackStatus {
   boughtDecks?: string[];
   /** The decks the shop sells. */
   shopDecks?: ShopDeckView[];
+  /** Promises over several packs, and how close each is. */
+  guarantees?: GuaranteeStatus[];
+  /** Games with crafting: the player's material and each card's amounts. */
+  crafting?: CraftStatus;
+  /** The game's other currencies. */
+  money?: Money[];
+  /** Pack id -> packs from rewards, to open at no cost. */
+  granted?: Record<string, number>;
 }
 
 export interface ShopDeckView {
@@ -2953,13 +3025,14 @@ export interface ShopDeckView {
   name: string;
   description: string;
   price: number;
+  currency?: string;
   cardCount: number;
   coverCardId: string | null;
   cardIds: string[];
   bought: boolean;
 }
 
-export type PackPayment = "points" | "currency";
+export type PackPayment = "points" | "currency" | "granted";
 
 export interface DeckPurchase {
   deckId: string;
@@ -2991,6 +3064,10 @@ export interface TestCollection {
   /** Foil copies, by card id then foil kind id. */
   foils?: Record<string, Record<string, number>>;
   packsOpened: number;
+  /** Pack id -> guarantee id -> packs since it last came true. */
+  guarantees?: Record<string, Record<string, number>>;
+  /** The crafting material. */
+  dust?: number;
 }
 
 // ------------------------------------------------------------ card generator

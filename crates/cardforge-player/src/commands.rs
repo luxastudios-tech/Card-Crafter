@@ -358,7 +358,12 @@ pub fn start_limited_match(
             .library
             .limited_match_setup(game, p, rival, level, &player_name)
     })?;
-    let reg = registry(&state)?;
+    start_table(&state, setup)
+}
+
+/// Deal a match an event or a tournament set up.
+pub(crate) fn start_table(state: &PlayerState, setup: BenchSetup) -> Cmd<BenchView> {
+    let reg = registry(state)?;
     let table = state.with_game(|_, p| {
         let t = Bench::start(p, &reg, setup)?;
         save_table(&t, p);
@@ -588,7 +593,7 @@ pub fn table_match_command(
             save_table(b, p);
             // Games that earn packs: a finished match pays out here, in the
             // core, whatever the screen does next.
-            if let Err(e) = state.library.reward_match(game, p, b.game()) {
+            if let Err(e) = state.library.match_ended(game, p, b.game()) {
                 tracing::warn!("could not give the match's packs: {e}");
             }
             keep_replay(&state, game, p, b);
@@ -611,6 +616,10 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
     with_table(&state, |b, p, game| {
         let v = b.ai_apply(decision, viewer)?;
         save_table(b, p);
+        // The computer's move can end the match too.
+        if let Err(e) = state.library.match_ended(game, p, b.game()) {
+            tracing::warn!("could not give the match's packs: {e}");
+        }
         keep_replay(&state, game, p, b);
         Ok(v)
     })
@@ -688,7 +697,7 @@ pub fn write_tester_report(
 #[tauri::command]
 pub fn table_match_reward(state: State<'_, PlayerState>) -> Cmd<Option<MatchReward>> {
     match with_table(&state, |b, p, game| {
-        state.library.reward_match(game, p, b.game())
+        state.library.match_ended(game, p, b.game())
     }) {
         Err(CoreError::NotFound(_)) => Ok(None),
         other => other,
