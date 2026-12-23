@@ -245,6 +245,21 @@ Not every game uses summoning. If yours does not, leave this tab empty.
 
 Click a section's title to open or close it. A closed section shows a one-line summary of its current settings, such as "2 players · 7-card hand · draw 1 a turn". **Expand all** opens every section, and Homebrew remembers which sections you left open. Each setting is described below.
 
+### Formats: more than one way to play
+
+A game can have several **formats**, for example a quick mode with small decks, a full mode and a leader mode. Click **Add format** at the top of the Rules tab, then name and describe it. The buttons there pick whose rules you see and change.
+
+Your game's own rules are the main format, called Standard until you type another name. Every other format follows them and can have its own version of four parts:
+
+- **Starting the match**: starting hand, who goes first, mulligans, the bonus for going second, opening deals;
+- **Drawing, turns and responding**;
+- **How the game is won**;
+- **Deck building**: size, copies, elements, custom rules, the leader and the second deck.
+
+Tick "has its own rules for..." on a part to give the format its own. It starts as a copy of the main rules. Parts left alone stay the same as the main format, also when you change that later. Zones, phases, combat, cards and packs are the same in every format.
+
+Once a game has formats, a **Format** choice appears in the Deck Builder (each deck is built for one format and checked by its rules), on the test bench, in Game Studio and in Homebrew Player. Picking a format for a match lists only the decks built for it. If you delete a format, its decks are kept and ask you to pick another one. Sealed and draft events use the main format.
+
 ### Players and turns
 
 The number of players, the starting hand size, the maximum hand size (a player over it must discard before ending their turn), and who goes first.
@@ -618,6 +633,8 @@ More detail: [mechanics.md](mechanics.md).
 4. A box shows the deck size, each custom rule's count and every problem, updated as you go. Cards involved in a problem are marked.
 5. **Save deck**.
 
+In a game with several [formats](#formats-more-than-one-way-to-play), pick the deck's **Format** under its description first.
+
 A deck that breaks the rules can still be saved, so you can keep unfinished decks. It just cannot be used in a normal match.
 
 ### Deck tools
@@ -717,7 +734,7 @@ More detail: [decks.md](decks.md).
 
 The **Test bench** is where you play both sides of a match yourself to try out your cards and rules. Everything works offline, with no second player.
 
-1. Pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
+1. In a game with several formats, pick the **Format** to play. Then pick a saved deck for Player 1 and one for Player 2. In leader games the bench shows each deck's leader.
 2. Optionally set a **seed** (the same seed gives the same shuffles, so you can replay a situation) and who goes first.
 3. Tick **Allow decks that break the rules (testing)** if you want to try an unfinished deck.
 4. Optionally let the **computer** play a side ("Player 2 is played by: Computer (Normal)"), or both sides to watch two computers play your game. See [ai.md](ai.md).
@@ -804,6 +821,8 @@ Positions are percentages of a 16:9 table, so the design looks the same on any s
 - **Two players, one device**: a normal match. Each player only ever receives their own view from the engine. When it is the other player's turn to act, the screen shows **Pass the device to Player N**, and nothing private is shown until that player presses **I'm Player N, show my cards**.
 - **Against the computer**: set **Player 2 is played by** to Computer (Easy or Normal), or to one of the game's own opponents from [AI Opponents](#computer-opponents-of-your-own). You keep the device, the computer takes its turns on its own, and it sees only what a player would. It plays your game by reading your rules: your win conditions become its goals, your state checks tell it which stat keeps a card alive, and card costs tell it what cards are worth. Easy plays loosely, and Normal plans its turn like a careful person and expects your blocks. (Saved choices of Medium or Hard from earlier versions are Normal now.) Details: [ai.md](ai.md).
 - **Developer testing**: the same table with every test bench tool (the computer can play Player 2 here too).
+
+In a game with several formats, pick the **Format** first: the decks offered are the ones built for it.
 
 Drag a card from your hand onto a zone to play it (with a mouse, a pen or a finger; press Escape to cancel), or click it for the full details panel. A card that has to go on top of another card, is paid by giving up cards, or gives up materials asks for those picks when you drop it, offering only the cards the match accepts. The turn bar shows the phases, **Next phase**, **End turn**, **Concede**, **Restart** and **New match**. A match is saved after every action, so you can close Homebrew and resume it later.
 

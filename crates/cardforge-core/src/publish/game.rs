@@ -143,6 +143,9 @@ pub struct PublishedDeck {
     /// Which copies are foils or other versions of their card.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub prints: DeckPrints,
+    /// The format the deck is built for; none: the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_id: Option<String>,
     /// The deck's id in the publisher's project, so the shop's deck list
     /// (which names decks by that id) can find it once installed.
     #[serde(default, skip_serializing_if = "Option::is_none")]

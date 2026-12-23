@@ -253,6 +253,7 @@ fn start(p: &Project, id: &str, seats: Vec<Seat>) -> Game {
     Game::new(
         def(p),
         MatchSetup {
+            format: None,
             seed: 11,
             decks: vec![vec![id.to_string(); 20]; 2],
             first_player: Some(0),
@@ -420,6 +421,7 @@ fn players_collect_versions_and_see_each_kind_they_own() {
     decks::save(
         &t.p,
         DeckInput {
+            format_id: None,
             id: Some(premade.id),
             name: "Showcase".into(),
             description: premade.description,

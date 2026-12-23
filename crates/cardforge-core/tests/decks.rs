@@ -56,6 +56,7 @@ fn entry(id: &str, count: u32) -> DeckEntry {
 
 fn input(name: &str, cards: Vec<DeckEntry>) -> DeckInput {
     DeckInput {
+        format_id: None,
         id: None,
         name: name.into(),
         description: String::new(),
@@ -466,6 +467,7 @@ fn deck_files_round_trip_and_match_by_name() {
 
     // Another project with other ids: cards are found by name.
     let file = DeckFile {
+        play_format: None,
         format: "cardforge-deck".into(),
         format_version: 1,
         exported_with: String::new(),

@@ -8,6 +8,8 @@ A deck has an id (UUID), a unique name (ignoring case, 1 to 60 characters), a de
 
 Decks can be created, renamed, duplicated ("Name (copy)", "Name (copy 2)", ...) and deleted. Deleting needs confirmation and writes the deck to the audit log.
 
+`formatId` is the format of the game the deck is built for (`GameRules.formats`, see [engine.md](engine.md#formats)); none is the main one. Duplicating, renaming, restoring a version and the paired secondary deck keep it.
+
 A deck may be saved while it breaks the game's rules, so unfinished decks can be kept. Checking reports the problems.
 
 ## Checking a deck
@@ -26,6 +28,7 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
 | `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |
 | `locked` | Games with card packs (Homebrew Player): a card the player has not unlocked, or more copies than they own |
+| `format` | The deck is built for a format the game no longer has (it is then checked by the main rules) |
 | `pool` | Sealed and draft: a card the player did not open or pick, or more copies than they have (see [limited.md](limited.md)) |
 
 ### Custom rules
@@ -137,6 +140,8 @@ Importing creates a new deck. Each entry, and the leader, is matched to a card:
 1. by id (the same project, or the same installed copy of a game),
 2. by key, when the file names a game this project published (or has installed as an addon), or the game open in the Player,
 3. by name, ignoring case. Cards in the trash are ignored.
+
+`playFormat` (`id` and `name`) is the format the deck is built for; left out for the main one. Importing looks for the format's id, then its name; when the game has neither, the deck goes to the main format.
 
 So a deck moves both ways between a project and its published game in Homebrew Player, whatever the ids. The result lists entries matched by name, entries with no matching card (left out), and `otherSource`, the name of the game or project the file was made for when it is not this one. A taken deck name gets "(copy)". Files over 2 MB, of another format, or from a newer format version are refused.
 

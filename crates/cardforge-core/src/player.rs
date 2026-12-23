@@ -107,6 +107,9 @@ struct StoredDeck {
     leader: Option<String>,
     #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
     kind: decks::DeckKind,
+    /// The game's format the deck is built for; none: the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    format_id: Option<String>,
     /// Which copies are foils or other versions, for the cards the player
     /// chose it for: card key -> print -> copies (see `setup::versions`).
     /// Cards not listed are chosen automatically.
@@ -1391,6 +1394,7 @@ impl Library {
                             kind: d.kind,
                             secondary_id: None,
                             prints,
+                            format_id: d.format_id,
                             created_at: d.created_at,
                             updated_at: d.updated_at,
                         },
@@ -1476,6 +1480,7 @@ impl Library {
                 prints.retain(|k, _| d.copies(k) > 0);
                 d.prints = prints;
                 d.kind = input.kind;
+                d.format_id = input.format_id.clone();
                 d.updated_at = now;
                 id.clone()
             }
@@ -1491,6 +1496,7 @@ impl Library {
                     cards,
                     leader,
                     kind: input.kind,
+                    format_id: input.format_id.clone(),
                     foils: Default::default(),
                     prints: input
                         .prints
@@ -1617,6 +1623,7 @@ impl Library {
             None,
             name_of,
             |id| key_of.get(id).cloned(),
+            &state.rules,
         ))
     }
 
@@ -1686,6 +1693,7 @@ impl Library {
                 kind: file.kind,
                 secondary_id: None,
                 prints: m.prints,
+                format_id: file.format_in(&state.rules),
             },
         )?;
         Ok(PlayerDeckImport {
@@ -1709,21 +1717,27 @@ impl Library {
             .find(|d| d.deck.id == deck_id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
         let state = State::load(&project.db().conn())?;
-        let mut report = decks::check_kind(
-            &state,
-            &deck.deck.cards,
-            deck.deck.leader_id.as_deref(),
-            deck.deck.kind,
-        );
+        // Unlocked cards are the same in every format.
+        let mut locked = vec![];
         if state.rules.packs.enabled {
             let pulled = self.pulled(game_id, project)?;
-            report.problems.extend(packs::deck_problems(
+            locked = packs::deck_problems(
                 &state,
                 &deck.deck.cards,
                 deck.deck.leader_id.as_deref(),
                 &pulled,
-            ));
-            report.valid = report.problems.is_empty();
+            );
+        }
+        let mut report = decks::check_in_format(
+            state,
+            &deck.deck.cards,
+            deck.deck.leader_id.as_deref(),
+            deck.deck.kind,
+            deck.deck.format_id.as_deref(),
+        );
+        if !locked.is_empty() {
+            report.problems.extend(locked);
+            report.valid = false;
         }
         Ok(report)
     }

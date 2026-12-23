@@ -11,11 +11,11 @@ use crate::db::Database;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{atomic_write, now_iso};
 use crate::project::Project;
-use crate::setup::versions::Prints;
 use crate::setup::cards::{keyword_ids, refs_of_kind, text_keywords};
 use crate::setup::model::*;
 use crate::setup::refs::State;
 use crate::setup::validate;
+use crate::setup::versions::Prints;
 use rusqlite::{params, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -78,6 +78,10 @@ pub struct Deck {
     /// print -> copies (the leader's too). The rest are plain.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub prints: Prints,
+    /// The format of the game the deck is built for (`GameRules::formats`);
+    /// none: the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_id: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -118,6 +122,9 @@ pub struct DeckInput {
     /// Which copies are foils or other versions of their card.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub prints: Prints,
+    /// The format the deck is built for; none: the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize, Default)]
@@ -132,6 +139,8 @@ struct DeckData {
     secondary: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     prints: Prints,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    format: Option<String>,
 }
 
 /// Copies of a card in a deck, the leader's included.
@@ -175,6 +184,7 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
         kind: d.kind,
         secondary_id: d.secondary,
         prints: d.prints,
+        format_id: d.format,
         created_at: r.get(5)?,
         updated_at: r.get(6)?,
     })
@@ -309,6 +319,12 @@ fn save_tx(tx: &Transaction<'_>, input: &DeckInput, demo: bool) -> CoreResult<De
         leader,
         kind: input.kind,
         secondary,
+        format: input
+            .format_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .map(|f| f.chars().take(MAX_NAME).collect()),
     })
     .unwrap_or_default();
     let before = existing.clone();
@@ -376,6 +392,7 @@ pub fn rename(project: &Project, id: &str, name: &str) -> CoreResult<Deck> {
                 kind: d.kind,
                 secondary_id: d.secondary_id,
                 prints: d.prints,
+                format_id: d.format_id,
             },
             false,
         )
@@ -396,6 +413,7 @@ pub fn save_pair(
             &DeckInput {
                 kind: DeckKind::Secondary,
                 leader_id: primary.leader_id.clone(),
+                format_id: primary.format_id.clone(),
                 secondary_id: None,
                 ..secondary.clone()
             },
@@ -459,6 +477,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                             kind: sd.kind,
                             secondary_id: None,
                             prints: sd.prints,
+                            format_id: sd.format_id,
                         },
                         false,
                     )?
@@ -479,6 +498,7 @@ pub fn duplicate(project: &Project, id: &str) -> CoreResult<Deck> {
                 kind: d.kind,
                 secondary_id,
                 prints: d.prints,
+                format_id: d.format_id,
             },
             false,
         )
@@ -560,6 +580,7 @@ pub fn remove_cards(project: &Project, ids: &[String]) -> CoreResult<usize> {
                     kind: d.kind,
                     secondary_id: d.secondary_id.clone(),
                     prints: d.prints.clone(),
+                    format_id: d.format_id.clone(),
                 },
                 d.is_demo,
             )?;
@@ -630,7 +651,7 @@ pub fn add_demo(project: &Project) -> CoreResult<usize> {
             };
             save_tx(
                 tx,
-                &DeckInput {
+                &DeckInput { format_id: None,
                     id: Some(d.id),
                     name: d.name,
                     description: d.description,
@@ -689,6 +710,8 @@ pub enum ProblemKind {
     /// Sealed and draft: a card the player did not open or pick, or more
     /// copies than they have.
     Pool,
+    /// The deck is built for a format the game no longer has.
+    Format,
 }
 
 /// The deck's leader, for games with a leader rule.
@@ -1493,12 +1516,40 @@ pub fn check_kind(
 pub fn check_deck(project: &Project, id: &str) -> CoreResult<DeckReport> {
     let deck = get(project.db(), id)?;
     let state = State::load(&project.db().conn())?;
-    Ok(check_kind(
-        &state,
+    Ok(check_in_format(
+        state,
         &deck.cards,
         deck.leader_id.as_deref(),
         deck.kind,
+        deck.format_id.as_deref(),
     ))
+}
+
+/// Check a deck against the rules of the format it is built for. When the
+/// game no longer has that format, the main rules are used and the report
+/// says so.
+pub fn check_in_format(
+    mut state: State,
+    deck_cards: &[DeckEntry],
+    leader_id: Option<&str>,
+    kind: DeckKind,
+    format_id: Option<&str>,
+) -> DeckReport {
+    let known = state.rules.use_format(format_id).is_ok();
+    let mut report = check_kind(&state, deck_cards, leader_id, kind);
+    if !known {
+        report.problems.insert(
+            0,
+            DeckProblem {
+                kind: ProblemKind::Format,
+                message: "this deck is built for a format the game no longer has; pick another"
+                    .into(),
+                card_ids: vec![],
+            },
+        );
+        report.valid = false;
+    }
+    report
 }
 
 // ------------------------------------------------------------------ files
@@ -1530,6 +1581,29 @@ pub struct DeckFile {
     /// Primary or secondary (older files are primary).
     #[serde(default, skip_serializing_if = "DeckKind::is_primary")]
     pub kind: DeckKind,
+    /// The game's format the deck is built for, by its key and name; none:
+    /// the main one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub play_format: Option<DeckFileSource>,
+}
+
+impl DeckFile {
+    /// The format of these rules the file's deck is for: the one with its
+    /// key, else the one with its name.
+    pub fn format_in(&self, rules: &GameRules) -> Option<String> {
+        let f = self.play_format.as_ref()?;
+        rules
+            .formats
+            .iter()
+            .find(|x| x.id == f.id)
+            .or_else(|| {
+                rules
+                    .formats
+                    .iter()
+                    .find(|x| x.name.trim().eq_ignore_ascii_case(f.name.trim()))
+            })
+            .map(|x| x.id.clone())
+    }
 }
 
 /// Where a deck file came from: an id and a name to show.
@@ -1564,6 +1638,7 @@ pub fn deck_file(
     project: Option<DeckFileSource>,
     name_of: impl Fn(&str) -> String,
     key_of: impl Fn(&str) -> Option<String>,
+    rules: &GameRules,
 ) -> DeckFile {
     let entry = |id: &str, count: u32| DeckFileEntry {
         card_id: Some(id.to_string()),
@@ -1587,6 +1662,12 @@ pub fn deck_file(
             .collect(),
         leader: deck.leader_id.as_deref().map(|id| entry(id, 1)),
         kind: deck.kind,
+        play_format: deck.format_id.as_deref().and_then(|id| {
+            Some(DeckFileSource {
+                id: id.to_string(),
+                name: rules.format_name(Some(id))?.to_string(),
+            })
+        }),
     }
 }
 
@@ -1641,9 +1722,14 @@ pub fn export(project: &Project, id: &str) -> CoreResult<DeckFile> {
         id: m.id.clone(),
         name: m.name.clone(),
     };
-    Ok(deck_file(&deck, game, Some(source), name_of, |cid| {
-        keys.get(cid).cloned()
-    }))
+    Ok(deck_file(
+        &deck,
+        game,
+        Some(source),
+        name_of,
+        |cid| keys.get(cid).cloned(),
+        &state.rules,
+    ))
 }
 
 /// What an import did. Unmatched entries are left out of the deck.
@@ -1740,13 +1826,19 @@ pub fn match_entries(
     let mut prints = Prints::new();
     for e in &file.cards {
         if let Some(id) = find(e) {
-            prints.entry(id.clone()).or_default().extend(e.prints.clone());
+            prints
+                .entry(id.clone())
+                .or_default()
+                .extend(e.prints.clone());
             found.push((id, e.count));
         }
     }
     let leader_id = file.leader.as_ref().and_then(&mut find);
     if let (Some(id), Some(l)) = (&leader_id, &file.leader) {
-        prints.entry(id.clone()).or_default().extend(l.prints.clone());
+        prints
+            .entry(id.clone())
+            .or_default()
+            .extend(l.prints.clone());
     }
     for (id, count) in found {
         if count == 0 {
@@ -1831,6 +1923,7 @@ pub fn import(project: &Project, file: &DeckFile) -> CoreResult<DeckImport> {
                 kind: file.kind,
                 secondary_id: None,
                 prints: m.prints,
+                format_id: file.format_in(&state.rules),
             },
             false,
         )

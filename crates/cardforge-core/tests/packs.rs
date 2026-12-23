@@ -375,6 +375,7 @@ fn copies_mode_counts_each_pull() {
                 &g.id,
                 &project,
                 DeckInput {
+                    format_id: None,
                     secondary_id: None,
                     kind: Default::default(),
                     id: None,
@@ -442,6 +443,7 @@ fn table(p: &Project, seed: u64) -> Bench {
         p,
         &registry(p),
         BenchSetup {
+            format: None,
             secondary: vec![],
             decks: vec![d.clone(), d],
             seed: Some(seed),

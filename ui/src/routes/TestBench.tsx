@@ -36,7 +36,7 @@ import { useApp } from "../state/AppContext";
 import { benchConnection } from "../table/connection";
 import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
-import type { OpponentData, SeatChoice } from "../opponents/model";
+import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
 import { DEFAULT_HOVER_ZOOM, ZoomPreview, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled, useHoverZoom } from "../table/battle";
 import { animationsEnabled, setAnimationsEnabled, shownInLog, useTableVisuals } from "../vfx/useTableVisuals";
@@ -45,6 +45,8 @@ import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { asksForX, clampX } from "../table/xValue";
 import { matchSides } from "../render/back";
 import { printLook } from "../render/versions";
+import { FormatSelect } from "../setup/FormatSelect";
+import { decksFor, formatName, liveFormat, snapFor } from "../setup/formats";
 
 interface SavedSetup {
   /** Saved deck ids for Player 1 and Player 2. */
@@ -59,6 +61,8 @@ interface SavedSetup {
   secondaryIds: [string, string];
   /** Decisions have the rules' time limit (off: no limit). */
   timer: boolean;
+  /** The format to play; empty or missing: the main one. */
+  format?: string;
 }
 
 const EMPTY_SETUP: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], seed: "", firstPlayer: "", allowInvalid: false, computer: ["", ""], timer: true };
@@ -72,7 +76,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.deckIds;
     const computer: [SeatChoice, SeatChoice] = Array.isArray(s.computer) ? [asSeatChoice(s.computer[0]), asSeatChoice(s.computer[1])] : ["", ""];
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY_SETUP.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false };
+    return { deckIds: ids, secondaryIds: second, seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer, timer: s.timer !== false, ...(typeof s.format === "string" && s.format ? { format: s.format } : {}) };
   } catch {
     return EMPTY_SETUP;
   }
@@ -82,6 +86,13 @@ function loadSetup(projectId: string): SavedSetup {
 export function expand(entries: DeckEntry[], cards: Card[]): string[] {
   const live = new Set(cards.map((c) => c.id));
   return entries.flatMap((e) => (live.has(e.cardId) ? Array<string>(Math.max(0, e.count)).fill(e.cardId) : []));
+}
+
+/** Whether a seat's computer opponent can play a format: not when it always plays a deck built for another. */
+export function opponentFits(choice: SeatChoice, format: string, snap: SetupSnapshot, decks: Deck[]): boolean {
+  const opp = (snap.aiOpponents as SetupItem<OpponentData>[]).find((o) => o.id === choiceOpponentId(choice));
+  const deck = opp?.data.deck?.type === "always" ? decks.find((d) => d.id === (opp.data.deck as { deckId: string }).deckId) : undefined;
+  return !deck || (deck.formatId ?? "") === format;
 }
 
 export const deckSize = (d: Deck) => d.cards.reduce((n, e) => n + e.count, 0);
@@ -946,9 +957,9 @@ function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySumm
 export function TestBench() {
   const { project } = useApp();
   const projectId = project?.summary.id ?? "";
-  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
-  const [decks, setDecks] = useState<Deck[]>([]);
+  const [allDecks, setDecks] = useState<Deck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [warnings, setWarnings] = useState<EffectWarning[]>([]);
   const [setup, setSetup] = useState<SavedSetup>(EMPTY_SETUP);
@@ -968,6 +979,11 @@ export function TestBench() {
   /** The name being typed for "Save replay", or null when the form is closed. */
   const [replayName, setReplayName] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+
+  // The game and the decks as the chosen format has them (a running match keeps its own).
+  const format = game ? liveFormat(game.rules, bench ? bench.format : setup.format) : "";
+  const snap = useMemo(() => game && snapFor(game, format), [game, format]);
+  const decks = useMemo(() => (game ? decksFor(game.rules, allDecks, format) : allDecks), [game, allDecks, format]);
 
   const viewer: Viewer = developerView ? { type: "developer" } : { type: "player", player: seat };
   // "Watch a match" from AI Opponents: start the saved setup at once, with the thinking panel open.
@@ -989,7 +1005,7 @@ export function TestBench() {
     setError(null);
     try {
       const [s, c, report, running, saved, rs] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport(), benchConnection.view({ type: "developer" }), api.listDecks(), api.listTestReplays().catch(() => [])]);
-      setSnap(s);
+      setGame(s);
       setReplays(rs);
       setDecks(saved);
       setReports(await checkAll(saved));
@@ -1081,26 +1097,30 @@ export function TestBench() {
   }, []);
 
   if (!project) return <Navigate to="/projects" replace />;
-  if (!loaded || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
+  if (!loaded || !game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
   const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
+  /** Another format: opponents that always play a deck of the old one step down. */
+  const pickFormat = (st: SavedSetup, id: string): SavedSetup => ({ ...st, format: id, computer: st.computer.map((c) => (opponentFits(c, id, snap, allDecks) ? c : "")) as [SeatChoice, SeatChoice] });
   const invalid = [...chosen, ...chosenSecond].some((d) => d && reports[d.id] && !reports[d.id].valid);
   const canStart = chosen.every((d) => d && deckSize(d) > 0) && secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds) && (!invalid || setup.allowInvalid);
   const start = () =>
     run(async () => {
       // Pick up edits made since the screen opened.
-      const [c, report, saved] = await Promise.all([api.listCards({}), api.customEffectReport(), api.listDecks()]);
+      const [c, report, all, rules] = await Promise.all([api.listCards({}), api.customEffectReport(), api.listDecks(), api.getSetup()]);
+      const f = liveFormat(rules.rules, setup.format);
+      const s = snapFor(rules, f);
+      const saved = decksFor(rules.rules, all, f);
       setCards(c);
       setWarnings(report.warnings);
-      setDecks(saved);
+      setDecks(all);
       const rs = await checkAll(saved);
       setReports(rs);
       const picked = setup.deckIds.map((id) => saved.find((d) => d.id === id));
       if (picked.some((d) => !d)) throw new Error("A chosen deck no longer exists. Pick the decks again.");
       const [a, b] = picked as [Deck, Deck];
-      const s = await api.getSetup();
-      setSnap(s);
+      setGame(rules);
       if (!secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
       const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
       const broken = [a, b, ...seconds].filter((d) => rs[d.id] && !rs[d.id].valid);
@@ -1111,13 +1131,13 @@ export function TestBench() {
       const who = seatsForStart(setup.computer, s.aiOpponents as SetupItem<OpponentData>[]);
       const seats = [a, b].map((d, i) => ({ ...(who.levels[i] ? { ai: who.levels[i]! } : {}), ...deckLooks(d, secondaryOf(setup.secondaryIds[i], saved, s)) }));
       const secondary = secondaryCards(setup.secondaryIds, saved, c, s);
-      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats: seats.some((x) => Object.keys(x).length > 0) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}) }, viewer);
+      return benchConnection.start({ decks: [expand(a.cards, c), expand(b.cards, c)], leaders: [leaderOf(a, c, s), leaderOf(b, c, s)], ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer: setup.firstPlayer === "" ? null : Number(setup.firstPlayer), seats: seats.some((x) => Object.keys(x).length > 0) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) }, viewer);
     });
   if (watch) autoStart.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to watch a match."));
   const restart = () =>
     run(async () => {
       const [s, c, report] = await Promise.all([api.getSetup(), api.listCards({}), api.customEffectReport()]);
-      setSnap(s);
+      setGame(s);
       setCards(c);
       setWarnings(report.warnings);
       return benchConnection.restart(viewer);
@@ -1215,25 +1235,35 @@ export function TestBench() {
         {warningBox}
         {cards.length === 0 ? (
           <Notice>This project has no cards yet. Make some in <a href="#/cards">Cards</a>.</Notice>
-        ) : decks.length === 0 ? (
+        ) : allDecks.length === 0 ? (
           <Notice>
             This project has no decks yet. Build two in the <a href="#/decks">Deck Builder</a> (it can also add the demo decks).
           </Notice>
         ) : (
-          <div className="grid-2">
-            {[0, 1].map((i) => (
-              <DeckChoice
-                key={i}
-                index={i}
-                decks={decks}
-                cards={cardMap}
-                reports={reports}
-                value={setup.deckIds[i]}
-                onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
-                secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
-              />
-            ))}
-          </div>
+          <>
+            <div className="row wrap">
+              <FormatSelect rules={game.rules} value={format} onChange={(id) => saveSetup(pickFormat(setup, id))} />
+            </div>
+            {decks.length === 0 && (
+              <Notice>
+                No deck is built for {formatName(game.rules, format)} yet. Build one in the <a href="#/decks">Deck Builder</a>, or pick another format.
+              </Notice>
+            )}
+            <div className="grid-2">
+              {[0, 1].map((i) => (
+                <DeckChoice
+                  key={i}
+                  index={i}
+                  decks={decks}
+                  cards={cardMap}
+                  reports={reports}
+                  value={setup.deckIds[i]}
+                  onChange={(id) => saveSetup(pickDeck(setup, i, id, decks))}
+                  secondary={snap.rules.deck.secondary ? { rule: snap.rules.deck.secondary, snap, value: setup.secondaryIds[i], onChange: (id) => saveSetup({ ...setup, secondaryIds: (i === 0 ? [id, setup.secondaryIds[1]] : [setup.secondaryIds[0], id]) as [string, string] }) } : undefined}
+                />
+              ))}
+            </div>
+          </>
         )}
         <Section title="Match">
           <div className="row wrap">
@@ -1267,12 +1297,14 @@ export function TestBench() {
                 opponents={snap.aiOpponents as SetupItem<OpponentData>[]}
                 showHidden
                 nameOf={(id) => snap.resources.find((r) => r.id === id)?.name ?? snap.elements.find((e) => e.id === id)?.name ?? id}
-                deckName={(id) => decks.find((d) => d.id === id)?.name}
+                deckName={(id) => allDecks.find((d) => d.id === id)?.name}
                 onChange={(v, o) => {
                   const computer = (i === 0 ? [v, setup.computer[1]] : [setup.computer[0], v]) as [SeatChoice, SeatChoice];
                   const deck = opponentDeck(o);
-                  const deckIds = deck && decks.some((d) => d.id === deck) ? ((i === 0 ? [deck, setup.deckIds[1]] : [setup.deckIds[0], deck]) as [string, string]) : setup.deckIds;
-                  saveSetup({ ...setup, computer, deckIds });
+                  const its = allDecks.find((d) => d.id === deck);
+                  const deckIds = its ? ((i === 0 ? [its.id, setup.deckIds[1]] : [setup.deckIds[0], its.id]) as [string, string]) : setup.deckIds;
+                  // An opponent with a deck of its own plays that deck's format.
+                  saveSetup({ ...setup, computer, deckIds, ...(its ? { format: its.formatId ?? "" } : {}) });
                 }}
               />
             ))}

@@ -122,3 +122,7 @@ kbd { font-family: inherit; font-size: 11px; opacity: 0.75; border: 1px solid cu
 .plan-slots tr.slot-full td { background: var(--accent-faint); }
 .slot-count { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .plan-extra { columns: 220px; margin-top: 8px; }
+
+/* Formats of a game */
+.formats-bar .segmented { flex-wrap: wrap; }
+.formats-bar .segmented button { margin-left: 0; }

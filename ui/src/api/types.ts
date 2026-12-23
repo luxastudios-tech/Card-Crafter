@@ -765,6 +765,22 @@ export interface GameRules {
   tags?: TagInfo[];
   /** Tokens cease to exist when they leave play. */
   tokensVanish?: boolean;
+  /** Other ways to play the game, each with its own version of some rules. */
+  formats?: GameFormat[];
+  /** What players call the rules above beside the formats. Missing: "Standard". */
+  mainFormat?: string;
+}
+
+/** A way to play the game with some rules of its own. A part left out follows the game's rules, also when those change. */
+export interface GameFormat {
+  /** Key that decks and matches name it by; it stays when renamed. */
+  id: string;
+  name: string;
+  description?: string;
+  deck?: GameRules["deck"];
+  setup?: GameRules["setup"];
+  turn?: GameRules["turn"];
+  winConditions?: GameRules["winConditions"];
 }
 
 /** Settings for one card tag ("Treasure", "Fish"). Every field but the name is optional. */
@@ -1808,6 +1824,8 @@ export interface BenchView {
   seed: number;
   decks: string[][];
   commands: number;
+  /** The format the match is played in; missing: the main one. */
+  format?: string;
   error?: string;
   /** Who must act now: the chooser, then the responder, else the active player. */
   toAct: number;
@@ -1905,6 +1923,8 @@ export interface BenchSetup {
   leaders?: (string | null)[];
   /** Each player's secondary deck (games with a secondary deck rule): card ids, one per copy. */
   secondary?: string[][];
+  /** The format to play (`GameRules.formats`); missing: the main one. */
+  format?: string | null;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =
@@ -2334,6 +2354,8 @@ export interface Deck {
   secondaryId?: string | null;
   /** Which copies are foils or other versions (the leader's too). */
   prints?: Prints;
+  /** The format the deck is built for (`GameRules.formats`); missing: the main one. */
+  formatId?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -2349,9 +2371,11 @@ export interface DeckInput {
   secondaryId?: string | null;
   /** Which copies are foils or other versions. */
   prints?: Prints;
+  /** The format the deck is built for; missing: the main one. */
+  formatId?: string | null;
 }
 
-export type DeckProblemKind = "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
+export type DeckProblemKind = "format" | "tooFew" | "tooMany" | "copies" | "missingCard" | "element" | "elementCount" | "rule" | "leader" | "leaderElement" | "locked" | "section" | "pool";
 
 export interface LeaderReport {
   label: string;

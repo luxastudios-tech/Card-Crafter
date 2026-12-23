@@ -6,6 +6,8 @@ use crate::error::{CoreError, CoreResult};
 use serde_json::Value;
 use std::collections::HashSet;
 
+/// Most formats beside the game's main one.
+const MAX_FORMATS: usize = 20;
 const MAX_NAME: usize = 60;
 const MAX_TEXT: usize = 200;
 const MAX_LONG_TEXT: usize = 5000;
@@ -1067,6 +1069,49 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
     Ok(())
 }
 
+/// The game's formats: names, keys, and each one's rules as a whole.
+fn formats(r: &GameRules) -> CoreResult<()> {
+    if r.formats.len() > MAX_FORMATS {
+        return Err(bad(format!(
+            "a game can have at most {MAX_FORMATS} formats"
+        )));
+    }
+    if r.main_format.chars().count() > MAX_NAME {
+        return Err(bad(format!(
+            "the main format's name can be at most {MAX_NAME} characters"
+        )));
+    }
+    let (mut ids, mut names) = (HashSet::new(), HashSet::new());
+    names.insert(r.main_format_name().to_lowercase());
+    for f in &r.formats {
+        if !is_slug(&f.id) || !ids.insert(f.id.as_str()) {
+            return Err(bad(format!("format \"{}\" needs a key of its own", f.name)));
+        }
+        let name = f.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_NAME {
+            return Err(bad(format!(
+                "every format needs a name of 1 to {MAX_NAME} characters"
+            )));
+        }
+        if !names.insert(name.to_lowercase()) {
+            return Err(bad(format!("two formats are called \"{name}\"")));
+        }
+        text(&f.description, MAX_TEXT, "a format description")?;
+        // The whole game as this format plays it must make sense.
+        let mut own = GameRules {
+            formats: vec![f.clone()],
+            ..r.clone()
+        };
+        own.use_format(Some(&f.id))?;
+        own.formats.clear();
+        rules(&own).map_err(|e| match e {
+            CoreError::Validation(m) => bad(format!("format \"{name}\": {m}")),
+            e => e,
+        })?;
+    }
+    Ok(())
+}
+
 pub fn rules(r: &GameRules) -> CoreResult<()> {
     table_theme(&r.table.theme)?;
     table(&r.table, r)?;
@@ -1346,7 +1391,9 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
             return Err(bad("an element damage amount must be between 0 and 1000"));
         }
     }
-    tags(&r.tags)
+    tags(&r.tags)?;
+    // Last, so a problem of the game's own rules is not blamed on a format.
+    formats(r)
 }
 
 /// Most tags a game can keep settings for, and the longest tag name.

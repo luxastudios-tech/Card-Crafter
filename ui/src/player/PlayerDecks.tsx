@@ -8,6 +8,8 @@ import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters } from "../cards/CardHover";
 import { elementIds } from "../render/resolve";
+import { FormatSelect } from "../setup/FormatSelect";
+import { formatName, hasFormats, rulesFor, snapFor } from "../setup/formats";
 import { CardFace } from "../render/CardFace";
 import { PrintPicker } from "../cards/PrintPicker";
 import { allPrints, livePrints, printLook, printName } from "../render/versions";
@@ -25,6 +27,8 @@ interface Draft {
   kind?: DeckKind;
   /** A copied deck's chosen foils and versions. */
   prints?: Prints;
+  /** The format it is built for (missing: the main one). */
+  formatId?: string | null;
 }
 
 /** The looks to give a copy of a deck: the player's choices, or a premade deck's own. */
@@ -36,12 +40,15 @@ const chosenOnly = (d: PlayerDeck): { prints?: Prints } => {
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
 export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps the card search for this game between visits. */ gameId?: string }) {
-  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [decks, setDecks] = useState<PlayerDeck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  // The game as the open deck's format plays it.
+  const openFormat = draft ? draft.formatId : decks.find((d) => d.id === viewing)?.formatId;
+  const snap = useMemo(() => game && snapFor(game, openFormat), [game, openFormat]);
   const [filters, setFilters, clearFilters] = useStoredFilters(gameId ? `player-deck-filters:${gameId}` : null, { search: "", typeId: "", elementId: "" });
   const { search, typeId, elementId } = filters;
   const [preview, setPreview] = useState<string | null>(null);
@@ -58,7 +65,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     try {
       const [s, c, d] = await Promise.all([api.getSetup(), api.listCards({}), playerApi.decks()]);
       setOwned(s.rules.packs?.enabled ? await playerApi.packStatus() : null);
-      setSnap(s);
+      setGame(s);
       setCards(c);
       setDecks(d);
       const rs = await Promise.all(d.map((x) => api.checkDeck(x.id).catch(() => undefined)));
@@ -96,7 +103,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   }, [cards, search, typeId, elementId, snap, allowedOf]);
   const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0).length : 0;
 
-  if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
+  if (!game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const setCount = (cardId: string, count: number) => {
     if (!draft) return;
@@ -113,7 +120,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     setBusy(true);
     setError(null);
     try {
-      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.prints ? { prints: draft.prints } : {}), ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}) });
+      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.prints ? { prints: draft.prints } : {}), ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}), ...(draft.formatId ? { formatId: draft.formatId } : {}) });
       setDraft(null);
       await load();
     } catch (e) {
@@ -213,7 +220,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   );
 
   const secondaryRule = snap.rules.deck.secondary;
-  const kindLabel = (k: DeckKind | undefined) => (k === "secondary" ? secondaryRule?.label || "Secondary" : secondaryRule?.primaryLabel || "Primary");
+  const kindLabel = (k: DeckKind | undefined, rule = secondaryRule) => (k === "secondary" ? rule?.label || "Secondary" : rule?.primaryLabel || "Primary");
   const leaderRule = snap.rules.deck.leader;
   const leaderLabel = leaderRule?.label || "Leader";
 
@@ -227,6 +234,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
             Deck name
             <input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
+          <FormatSelect rules={game.rules} value={draft.formatId ?? ""} onChange={(id) => setDraft({ ...draft, formatId: id || null })} />
           {secondaryRule && (
             <label>
               Deck kind
@@ -355,19 +363,21 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   {d.name}
                 </button>
                 <span className="muted small">
-                  {size(d.cards)} cards{secondaryRule ? ` · ${kindLabel(d.kind)}` : ""}{d.premade ? " · premade" : ""}
+                  {size(d.cards)} cards{hasFormats(game.rules) || d.formatId ? ` · ${formatName(game.rules, d.formatId)}` : ""}
+                  {rulesFor(game.rules, d.formatId).deck.secondary ? ` · ${kindLabel(d.kind, rulesFor(game.rules, d.formatId).deck.secondary)}` : ""}
+                  {d.premade ? " · premade" : ""}
                   {d.missingCards > 0 ? ` · ${d.missingCards} cards no longer in the game` : ""}
                 </span>
                 <DeckBadge report={reports[d.id]} />
                 <span className="spacer" />
                 {canBuild && (
-                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, ...chosenOnly(d) })}>
+                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId, ...chosenOnly(d) })}>
                     Copy
                   </button>
                 )}
                 {canBuild && !d.premade && (
                   <>
-                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind })}>
+                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId })}>
                       Edit
                     </button>
                     <button type="button" className="danger" onClick={() => setConfirmDelete(d)}>

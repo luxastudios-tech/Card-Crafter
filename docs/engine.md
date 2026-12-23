@@ -23,6 +23,10 @@ Game::new(def, MatchSetup { seed, decks, first_player, developer_mode })
 - **Determinism.** Every shuffle and random choice uses the match's seeded generator, stored in the state. The same game definition, setup and commands always produce the same state; `state_hash()` (SHA-256 of the state) proves it in tests.
 - **Atomic commands.** A command runs on a copy of the state. If anything fails, nothing changes and the command is not recorded.
 
+### Formats
+
+`GameRules.formats` lists other ways to play the game. A format has an id (which decks and matches name it by), a name, a description, and its own version of any of four parts of the rules: `deck`, `setup`, `turn` and `winConditions`. A part left out follows the game's rules. `GameRules::use_format(id)` turns the rules into a format's, before the `GameDef` is built, so the engine itself knows nothing about formats. `MatchSetup.format` records which one was played, so a restart, a replay and a saved match use the same rules. Every format is validated as a whole set of rules, and what its parts name (a resource, an element, a zone) counts as used by the rules.
+
 ## Turn flow
 
 1. **Start of match:** each deck is shuffled, instances are numbered after shuffling (so numbers reveal nothing), starting resources are set, the first player is chosen (the setup's choice, else random, else player 1 when the rules say the players choose), and every player draws their starting hand (plus `setup.laterPlayerCards` for every player who does not go first).

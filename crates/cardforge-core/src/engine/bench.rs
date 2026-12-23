@@ -48,6 +48,10 @@ pub struct BenchSetup {
     /// seat, with its handicap, and its deck when it always uses one.
     #[serde(default)]
     pub opponents: Vec<Option<String>>,
+    /// The format of the game to play (`GameRules::formats`); none: the
+    /// main one.
+    #[serde(default)]
+    pub format: Option<String>,
 }
 
 /// Put the chosen computer opponents into the seats: a copy of each, its
@@ -80,6 +84,13 @@ fn seat_opponents(project: &Project, setup: &mut BenchSetup) -> CoreResult<()> {
                     item.name
                 ))
             })?;
+            // In a real match the opponent keeps to the format's decks too.
+            if deck.format_id != setup.format && !setup.developer {
+                return Err(CoreError::Validation(format!(
+                    "computer opponent \"{}\" always plays a deck built for another format; pick another opponent or format",
+                    item.name
+                )));
+            }
             setup.decks[p] = deck.card_ids();
             prints = Some(deck.prints.clone());
             if setup.leaders.len() <= p {
@@ -271,6 +282,9 @@ pub struct BenchView {
     pub seed: u64,
     pub decks: Vec<Vec<String>>,
     pub commands: usize,
+    /// The format the match is played in; none: the main one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// The player who must act now: the one choosing, then the one who may
@@ -307,9 +321,15 @@ fn engine(e: EngineError) -> CoreError {
     CoreError::Validation(e.to_string())
 }
 
-/// The game definition for the open project, with its Lua effects.
-pub fn game_def(project: &Project, registry: &Registry) -> CoreResult<Arc<GameDef>> {
-    let state = State::load(&project.db().conn())?;
+/// The game definition for the open project as one of its formats plays
+/// it, with its Lua effects.
+pub fn game_def(
+    project: &Project,
+    registry: &Registry,
+    format: Option<&str>,
+) -> CoreResult<Arc<GameDef>> {
+    let mut state = State::load(&project.db().conn())?;
+    state.rules.use_format(format)?;
     Ok(Arc::new(
         GameDef::from_state(&state)
             .map_err(engine)?
@@ -319,7 +339,7 @@ pub fn game_def(project: &Project, registry: &Registry) -> CoreResult<Arc<GameDe
 
 impl Bench {
     pub fn start(project: &Project, registry: &Registry, setup: BenchSetup) -> CoreResult<Bench> {
-        let def = game_def(project, registry)?;
+        let def = game_def(project, registry, setup.format.as_deref())?;
         let game = Game::new(def, match_setup(project, setup)?).map_err(engine)?;
         Ok(Bench::with_game(project, game))
     }
@@ -369,6 +389,7 @@ pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResul
             always_ask: setup.always_ask,
             leaders: setup.leaders,
             secondary: setup.secondary,
+            format: setup.format,
         })
     }
 }
@@ -618,7 +639,11 @@ impl Bench {
     /// Start again with the same decks and seed, on the project as it is now
     /// (so edited cards and effects are picked up).
     pub fn restart(&mut self, project: &Project, registry: &Registry) -> CoreResult<()> {
-        let def = game_def(project, registry)?;
+        let def = game_def(
+            project,
+            registry,
+            self.game.record().setup.format.as_deref(),
+        )?;
         self.game = Game::new(def, self.game.record().setup.clone()).map_err(engine)?;
         self.marks = vec![self.log_len()];
         self.study();
@@ -635,6 +660,7 @@ impl Bench {
             seed: record.setup.seed,
             decks: record.setup.decks.clone(),
             commands: record.commands.len(),
+            format: record.setup.format.clone(),
             error,
             to_act: self.to_act(),
             ai: self
@@ -770,6 +796,7 @@ impl Bench {
             view,
             seed: record.setup.seed,
             decks: record.setup.decks.clone(),
+            format: record.setup.format.clone(),
             commands: step,
             error: None,
             to_act,
@@ -848,7 +875,7 @@ impl Bench {
         file: &str,
     ) -> CoreResult<(Bench, Option<String>)> {
         let replay: ReplayFile = crate::fsutil::read_json(&replay_path(project, file)?)?;
-        let def = game_def(project, registry)?;
+        let def = game_def(project, registry, replay.record.setup.format.as_deref())?;
         let mut game = Game::new(def, replay.record.setup.clone()).map_err(|e| {
             CoreError::Other(format!(
                 "the replay cannot start because the game changed since it was saved ({e})"
@@ -946,7 +973,7 @@ impl Bench {
     /// cards or rules changed so that the match plays out differently.
     pub fn resume(project: &Project, registry: &Registry) -> CoreResult<Bench> {
         let record: super::MatchRecord = crate::fsutil::read_json(&Self::saved_path(project))?;
-        let def = game_def(project, registry)?;
+        let def = game_def(project, registry, record.setup.format.as_deref())?;
         let game = Game::replay(def, &record).map_err(|e| {
             CoreError::Other(format!(
                 "the saved match cannot be resumed because the game changed since it was played ({e})"

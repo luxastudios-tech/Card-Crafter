@@ -528,6 +528,7 @@ pub fn publish(
             cards,
             leader,
             kind: deck.kind,
+            format_id: deck.format_id,
             id: Some(deck.id),
         });
     }
@@ -706,6 +707,7 @@ pub fn install_game(
                     leader_id: d.leader.as_deref().map(card_id).transpose()?,
                     kind: d.kind,
                     secondary_id: None,
+                    format_id: d.format_id.clone(),
                 },
             )?;
             if let Some(old) = &d.id {
