@@ -120,6 +120,8 @@ const CHANGES_CARDS = new Set([
   "import_cards",
   "apply_artwork",
   "set_card_images",
+  "find_replace_cards",
+  "import_card_sheet",
   "apply_template_version",
   "create_project",
   "create_project_from_addon",
