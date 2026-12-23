@@ -10,7 +10,7 @@ use std::collections::HashSet;
 const MAX_FORMATS: usize = 20;
 const MAX_NAME: usize = 60;
 const MAX_TEXT: usize = 200;
-const MAX_LONG_TEXT: usize = 5000;
+pub(crate) const MAX_LONG_TEXT: usize = 5000;
 const MAX_FIELDS: usize = 100;
 
 fn bad(msg: impl Into<String>) -> CoreError {
@@ -1287,6 +1287,8 @@ pub fn rules(r: &GameRules) -> CoreResult<()> {
     super::states::validate(&r.states).map_err(bad)?;
     super::markets::validate(&r.markets, &r.zones).map_err(bad)?;
     super::board::validate(r.board.as_ref(), &r.zones).map_err(bad)?;
+    super::secret::validate(&r.phases).map_err(bad)?;
+    super::teams::validate(r.teams.as_ref(), r.players).map_err(bad)?;
     super::combat::validate(r.combat.system.as_ref(), r.board.as_ref()).map_err(bad)?;
     if r.resource_modes.len() > 200 {
         return Err(bad("the rules can set at most 200 resources' modes"));

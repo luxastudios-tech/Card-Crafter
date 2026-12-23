@@ -98,7 +98,12 @@ impl Bench {
             } => {
                 cards.push(*instance);
                 cards.extend(onto.iter().chain(payment).chain(materials));
-                let mut t = format!("Play {}", name(*instance));
+                let placing = secret::picks(s, player);
+                let mut t = if placing {
+                    format!("Place {} face down", name(*instance))
+                } else {
+                    format!("Play {}", name(*instance))
+                };
                 if let Some(x) = x {
                     t += &format!(" with X = {x}");
                 }
@@ -108,7 +113,7 @@ impl Bench {
                 if let Some(to) = space {
                     t += &format!(" on {}", spaces::space_words(def, *to));
                 }
-                if *face_down {
+                if *face_down && !placing {
                     t += " face down";
                 }
                 if !payment.is_empty() {
@@ -213,6 +218,12 @@ impl Bench {
                 Some(FightStep::Blockers) => "Go on without more blocks".into(),
                 _ => "Go on with the attack".into(),
             },
+            Command::TakeBack { instance } => {
+                cards.push(*instance);
+                format!("Take {} back", name(*instance))
+            }
+            Command::HandOver { player: p } => format!("Let {} act", self.seat_name(*p)),
+            Command::Pass if secret::picks(s, player) => "Place no more cards".into(),
             Command::Pass => "Pass".into(),
             Command::NextPhase => "Go to the next phase".into(),
             Command::EndTurn => "End your turn".into(),
@@ -222,9 +233,16 @@ impl Bench {
         Ok(CoachTip {
             player,
             version,
-            command,
             text,
-            reason: for_player(&reason),
+            // The computer keeps quiet about what it places in secret.
+            reason: if !secret::picks(s, player) {
+                for_player(&reason)
+            } else if command == Command::Pass {
+                "nothing else is worth placing".into()
+            } else {
+                "it looks best once all cards are shown".into()
+            },
+            command,
             cards,
         })
     }

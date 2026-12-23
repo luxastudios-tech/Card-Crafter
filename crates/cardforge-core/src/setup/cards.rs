@@ -2,6 +2,7 @@
 //! changes), duplicate, bulk edit, trash and restore, and the library query
 //! (full-text search, filters, sorting, paging).
 
+use super::auto_text::CARD_AUTO_TEXT_KEY;
 use super::back::{BackMode, CARD_BACK_KEY};
 use super::leader::CARD_LEADER_KEY;
 use super::model::*;
@@ -638,6 +639,7 @@ fn check_values_opts(
             && key != CARD_LEADER_KEY
             && key != CARD_BACK_KEY
             && key != CARD_VERSIONS_KEY
+            && key != CARD_AUTO_TEXT_KEY
             && !ty.fields.iter().any(|f| &f.id == key)
         {
             problems.push(format!("\"{key}\" is not a field of this card type"));
@@ -664,6 +666,15 @@ fn check_values_opts(
                     );
                 }
             }
+            Err(e) => problems.push(e),
+        }
+    }
+    if let Some(v) = input.get(CARD_AUTO_TEXT_KEY).filter(|v| !v.is_null()) {
+        match super::auto_text::check(ty, v) {
+            Ok(Some(a)) => {
+                values.insert(CARD_AUTO_TEXT_KEY.into(), a);
+            }
+            Ok(None) => {}
             Err(e) => problems.push(e),
         }
     }
@@ -801,7 +812,7 @@ fn check_back(state: &State, front: &CardTypeData, v: &Value) -> Result<Value, V
     // Values for fields the back's type does not have (after the front's
     // type changed) are dropped rather than blocking the save.
     b.values
-        .retain(|k, _| back_ty.fields.iter().any(|f| &f.id == k));
+        .retain(|k, _| k == CARD_AUTO_TEXT_KEY || back_ty.fields.iter().any(|f| &f.id == k));
     let require = b.mode == BackMode::Face;
     match check_values_opts(state, back_ty, &b.values, false, require) {
         Ok(vals) => b.values = vals,
@@ -1079,6 +1090,7 @@ fn save_inner(
                 || k == CARD_LEADER_KEY
                 || k == CARD_BACK_KEY
                 || k == CARD_VERSIONS_KEY
+                || k == CARD_AUTO_TEXT_KEY
                 || is_empty_value(Some(v))
             {
                 continue;

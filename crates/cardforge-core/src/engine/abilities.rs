@@ -16,8 +16,39 @@ use super::states::{is_stand_in, no_card};
 use super::types::*;
 use super::values::{self, HeldAbility};
 use super::{rng, Runner};
+use crate::effects::catalog;
 use crate::setup::model::*;
 use std::collections::BTreeMap;
+
+/// Whether an ability does something for or asks something of its "you", so
+/// that it means another thing for each player. "The Doom counter goes up"
+/// and "every player loses 1 Health" don't.
+fn is_about_you(a: &Ability) -> bool {
+    fn steps(list: &[Step]) -> bool {
+        list.iter().any(|s| {
+            let own = match s {
+                Step::Effect { effect, target, .. } => {
+                    let to = target.as_deref().unwrap_or_else(|| {
+                        catalog::builtin(effect).map_or(REF_THIS, |e| e.default_target())
+                    });
+                    to == REF_CONTROLLER || to == REF_TRIGGER_PLAYER
+                }
+                Step::May { .. } => true,
+                Step::ChooseOne { chooser, .. } => *chooser == Chooser::Controller,
+                _ => false,
+            };
+            own || s.inner().into_iter().any(steps)
+        })
+    }
+    let target = |t: &TargetSpec| {
+        let whose = match t.kind {
+            TargetKind::Card => t.filter.owner,
+            _ => t.player,
+        };
+        t.chooser == Chooser::Controller || matches!(whose, FilterOwner::Mine | FilterOwner::Ally)
+    };
+    a.targets.iter().any(target) || steps(&a.steps)
+}
 
 /// Resources to spend and how element costs are paid.
 type CostPlan = (BTreeMap<String, i64>, Option<super::payment::ElementPlan>);
@@ -41,7 +72,7 @@ fn asks_while_resolving(steps: &[Step], nested: bool) -> bool {
             Step::Later { .. } => return false,
             Step::Remember { what, .. } => (what.is_picked(), true),
             Step::MoveOnBoard { chooser, .. } => (*chooser != Chooser::Random, true),
-            Step::Bid { .. } | Step::Vote { .. } => (true, true),
+            Step::Bid { .. } | Step::Vote { .. } | Step::SecretPick { .. } => (true, true),
             _ => (false, true),
         };
         asks || s
@@ -214,7 +245,13 @@ impl Runner<'_> {
                 self.start_turn(p);
                 continue;
             }
-            if self.run_resume() {
+            if self.go_on_secretly() {
+                continue;
+            }
+            if self.s.secret.is_some() {
+                return;
+            }
+            if self.run_resume() || self.pass_lost_turn() {
                 continue;
             }
             return;
@@ -232,18 +269,32 @@ impl Runner<'_> {
         }
     }
 
-    fn source_matches(&self, holder: &CardInstance, f: &SourceFilter, card: InstanceId) -> bool {
+    pub(crate) fn source_matches(
+        &self,
+        holder: &CardInstance,
+        f: &SourceFilter,
+        card: InstanceId,
+    ) -> bool {
         let Some(x) = self.s.instances.get(&card) else {
             return false;
         };
         let who = match f.who {
             // It belongs to nobody yet.
-            SourceWho::Mine | SourceWho::Opponents if x.common => false,
+            SourceWho::Mine | SourceWho::Opponents | SourceWho::Allies | SourceWho::Team
+                if x.common =>
+            {
+                false
+            }
             // For a state, "you" is the player the event is about.
             _ if is_stand_in(holder) => x.controller == holder.controller,
             SourceWho::This => x.id == holder.id,
             SourceWho::Mine => x.controller == holder.controller,
-            SourceWho::Opponents => x.controller != holder.controller,
+            SourceWho::Opponents => !self.def.allied(x.controller, holder.controller),
+            SourceWho::Allies => {
+                x.controller != holder.controller
+                    && self.def.allied(x.controller, holder.controller)
+            }
+            SourceWho::Team => self.def.allied(x.controller, holder.controller),
             SourceWho::Any => true,
         };
         let Some(c) = self.def.cards.get(&x.card_id) else {
@@ -267,10 +318,15 @@ impl Runner<'_> {
     fn whose(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
         match w {
             _ if is_stand_in(holder) => player == holder.controller,
-            Owner::Mine => player == holder.controller,
-            Owner::Opponent => player != holder.controller,
-            Owner::Any => true,
+            w => self.def.is_who(w, holder.controller, player),
         }
+    }
+
+    /// Like `whose`, for a turn: a turn a team has together is each
+    /// member's.
+    fn whose_turn(&self, holder: &CardInstance, w: Owner, player: usize) -> bool {
+        let player = super::teams::turn_seen_by(self.def, player, holder.controller);
+        self.whose(holder, w, player)
     }
 
     /// Which triggered abilities an event sets off: (holder, ability, card
@@ -297,17 +353,31 @@ impl Runner<'_> {
         if self.has_states() {
             let n = self.s.players.len();
             for (mut holder, h) in self.state_abilities() {
-                // "You" is the one player the event is about.
+                // "You" is the one player the event is about. A turn that a
+                // team has together is about each member, for an ability that
+                // is about "you" at all.
+                let turn = matches!(
+                    e,
+                    Event::TurnStarted { .. }
+                        | Event::TurnEnded { .. }
+                        | Event::PhaseStarted { .. }
+                );
+                let most = if turn && is_about_you(&h.ability) {
+                    n
+                } else {
+                    1
+                };
                 let about = (0..n)
                     .map(|k| (self.s.active_player + k) % n)
                     .filter(|p| self.s.players[*p].outcome.is_none())
-                    .find_map(|p| {
+                    .filter_map(|p| {
                         holder.controller = p;
-                        self.trigger_about(&holder, &h.ability, e)
-                    });
-                if let Some((card, player)) = about {
-                    out.push((holder, h, card, player));
-                }
+                        let (card, player) = self.trigger_about(&holder, &h.ability, e)?;
+                        let player = if turn { Some(p) } else { player };
+                        Some((holder.clone(), h.clone(), card, player))
+                    })
+                    .take(most);
+                out.extend(about);
             }
         }
         for (holder, h) in self.boss_abilities() {
@@ -483,12 +553,12 @@ impl Runner<'_> {
             }
             (Trigger::TurnStarts { whose }, Event::TurnStarted { player, .. })
             | (Trigger::TurnEnds { whose }, Event::TurnEnded { player, .. }) => {
-                if self.whose(holder, *whose, *player) {
+                if self.whose_turn(holder, *whose, *player) {
                     about = Some((None, Some(*player)));
                 }
             }
             (Trigger::PhaseStarts { phase, whose }, Event::PhaseStarted { player, phase: p }) => {
-                if phase == p && self.whose(holder, *whose, *player) {
+                if phase == p && self.whose_turn(holder, *whose, *player) {
                     about = Some((None, Some(*player)));
                 }
             }
@@ -776,7 +846,7 @@ impl Runner<'_> {
         let n = self.s.players.len();
         (1..n)
             .map(|k| (p + k) % n)
-            .find(|q| self.s.players[*q].outcome.is_none())
+            .find(|q| self.s.players[*q].outcome.is_none() && !self.def.allied(p, *q))
             .unwrap_or(p)
     }
 
@@ -829,7 +899,12 @@ impl Runner<'_> {
                 .filter(|i| {
                     spec.chooser == Chooser::All
                         || combat_choice
-                        || !values::protected(i, Protection::Untargetable, Some(e.controller))
+                        || !values::protected(
+                            self.def,
+                            i,
+                            Protection::Untargetable,
+                            Some(e.controller),
+                        )
                 })
                 .map(|i| TargetValue::Card { instance: i.id })
                 .collect(),

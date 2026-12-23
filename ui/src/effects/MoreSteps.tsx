@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { LaterMoment, LibraryParam, RememberWhat, Step } from "../api/types";
 import { ConditionEditor, defaultCondition } from "../setup/ConditionEditor";
-import { cardTypeOptions, elementOptions, Num, OWNER_OPTIONS, ParamInput, phaseOptions, Pick, type Option, type ParamScope } from "./controls";
+import { cardTypeOptions, elementOptions, Num, ownerOptions, ParamInput, phaseOptions, Pick, type Option, type ParamScope } from "./controls";
 import { toKey } from "./stepKinds";
 
 type Of<K extends Step["do"]> = Extract<Step, { do: K }>;
@@ -150,7 +150,7 @@ export function LaterStep({ step, onChange, scope, disabled, inner }: Common & {
           onChange={(e) => set({ event: e as LaterMoment["event"], phase: e === "phaseStarts" ? (scope.snap.rules.phases[0]?.id ?? "") : undefined })}
         />
         {w.event === "phaseStarts" && <Pick label="Phase" value={w.phase ?? ""} options={phaseOptions(scope.snap)} disabled={disabled} onChange={(phase) => set({ phase })} />}
-        <Pick label="Whose turn" value={w.whose ?? "any"} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => set({ whose: o as LaterMoment["whose"] })} />
+        <Pick label="Whose turn" value={w.whose ?? "any"} options={ownerOptions(scope.snap, w.whose)} disabled={disabled} onChange={(o) => set({ whose: o as LaterMoment["whose"] })} />
         <Pick label="Which one" value={String(w.skip ?? 0)} options={["The next one", "The one after that", "The third one", "The fourth one", "The fifth one"].map((label, i) => ({ value: String(i), label }))} disabled={disabled} onChange={(n) => set({ skip: Number(n) })} />
         <Num label="How many times" value={w.times ?? 1} min={1} max={20} disabled={disabled} onChange={(n) => set({ times: Math.max(1, Math.min(20, Math.round(n))) })} />
       </div>

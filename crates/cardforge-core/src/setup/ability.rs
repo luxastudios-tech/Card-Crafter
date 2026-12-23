@@ -123,6 +123,10 @@ pub enum SourceWho {
     /// Any card an opponent controls.
     Opponents,
     Any,
+    /// Any card a teammate controls.
+    Allies,
+    /// Any card the controller or a teammate controls.
+    Team,
 }
 
 /// What "deals damage" counts: damage to cards, to players, or either.
@@ -427,6 +431,34 @@ pub enum FilterOwner {
     Opponent,
     #[default]
     Any,
+    /// Teammates, without the player themselves.
+    Ally,
+    /// The player and their teammates.
+    Team,
+}
+
+impl From<FilterOwner> for Owner {
+    fn from(o: FilterOwner) -> Owner {
+        match o {
+            FilterOwner::Mine => Owner::Mine,
+            FilterOwner::Opponent => Owner::Opponent,
+            FilterOwner::Any => Owner::Any,
+            FilterOwner::Ally => Owner::Ally,
+            FilterOwner::Team => Owner::Team,
+        }
+    }
+}
+
+impl From<Owner> for FilterOwner {
+    fn from(o: Owner) -> FilterOwner {
+        match o {
+            Owner::Mine => FilterOwner::Mine,
+            Owner::Opponent => FilterOwner::Opponent,
+            Owner::Any => FilterOwner::Any,
+            Owner::Ally => FilterOwner::Ally,
+            Owner::Team => FilterOwner::Team,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -520,15 +552,22 @@ pub const COUNTERS_REF: &str = "$counters";
 pub const REF_THIS: &str = "this";
 pub const REF_CONTROLLER: &str = "controller";
 pub const REF_OPPONENT: &str = "opponent";
+/// The controller's teammates, and the whole team. No target key can be
+/// spelled like these (keys have no capitals), so older abilities keep
+/// their own "allies" and "team" groups.
+pub const REF_ALLIES: &str = "yourAllies";
+pub const REF_TEAM: &str = "yourTeam";
 pub const REF_TRIGGER: &str = "trigger";
 pub const REF_TRIGGER_PLAYER: &str = "triggerPlayer";
 pub const REF_EACH: &str = "each";
 /// Inside a card filter's condition: the card the filter is looking at.
 pub const REF_CANDIDATE: &str = "candidate";
-pub const RESERVED_REFS: [&str; 7] = [
+pub const RESERVED_REFS: [&str; 9] = [
     REF_THIS,
     REF_CONTROLLER,
     REF_OPPONENT,
+    REF_ALLIES,
+    REF_TEAM,
     REF_TRIGGER,
     REF_TRIGGER_PLAYER,
     REF_EACH,
@@ -716,6 +755,58 @@ pub enum Step {
         #[serde(default, skip_serializing_if = "TieBreak::is_random")]
         tie: TieBreak,
         options: Vec<StepOption>,
+    },
+    /// Players each secretly pick an option, a number or a card; all picks
+    /// are shown together. With options, the steps of an option run once
+    /// for every player who picked it, with that player as "each". With
+    /// numbers and cards, `each` runs once per pick ("each" is the player,
+    /// or the card they picked). `then` runs once afterwards. The number
+    /// `{"$result": "<key>"}` and the target `<key>` are what
+    /// [`SecretKind`] says.
+    SecretPick {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        who: Owner,
+        pick: SecretKind,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        each: Vec<Step>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        then: Vec<Step>,
+    },
+}
+
+/// What players pick in secret.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum SecretKind {
+    /// One of these. The result is how many different options were picked
+    /// (1: everyone picked the same).
+    Option { options: Vec<StepOption> },
+    /// A number. Inside `each` the result is that player's number, in
+    /// `then` all of them added up. The target is whoever picked the
+    /// highest, `<key>_others` everybody else.
+    Number {
+        min: i64,
+        max: i64,
+        /// The target is whoever picked the lowest instead.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        lowest: bool,
+    },
+    /// One of their own cards (from their hand, unless the filter names a
+    /// zone). The target is every card picked, the result how many.
+    Card {
+        #[serde(default)]
+        filter: Box<CardFilter>,
+        /// They may pick no card.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        optional: bool,
     },
 }
 
@@ -926,6 +1017,18 @@ impl Step {
                 then, otherwise, ..
             } => vec![then, otherwise],
             Step::Vote { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
+            Step::SecretPick {
+                pick, each, then, ..
+            } => {
+                let mut out: Vec<&[Step]> = match pick {
+                    SecretKind::Option { options } => {
+                        options.iter().map(|o| o.steps.as_slice()).collect()
+                    }
+                    _ => vec![],
+                };
+                out.extend([each.as_slice(), then.as_slice()]);
+                out
+            }
         }
     }
 
@@ -962,7 +1065,8 @@ pub fn result_keys(list: &[Step]) -> Vec<String> {
         | Step::RandomTable { key, .. }
         | Step::Repeat { key, .. }
         | Step::Bid { key, .. }
-        | Step::Vote { key, .. } = s
+        | Step::Vote { key, .. }
+        | Step::SecretPick { key, .. } = s
         {
             if !key.is_empty() && !out.contains(key) {
                 out.push(key.clone());

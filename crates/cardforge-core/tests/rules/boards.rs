@@ -14,14 +14,16 @@ use cardforge_core::setup;
 use cardforge_core::setup::scenario::{ScenarioData, ScenarioSnapshot};
 use serde_json::{json, Value};
 
-fn from_board(w: &World, data: ScenarioData) -> Game {
+pub fn from_board(w: &World, data: ScenarioData) -> Game {
+    let def = w.def();
+    let players = def.rules.players as usize;
     Game::new(
-        w.def(),
+        def,
         MatchSetup {
             format: None,
             secondary: vec![],
             seed: 3,
-            decks: vec![vec![]; 2],
+            decks: vec![vec![]; players],
             first_player: None,
             developer_mode: true,
             seats: vec![],
@@ -37,7 +39,7 @@ fn from_board(w: &World, data: ScenarioData) -> Game {
     .unwrap()
 }
 
-fn read(data: Value) -> ScenarioData {
+pub fn read(data: Value) -> ScenarioData {
     serde_json::from_value(data).unwrap()
 }
 

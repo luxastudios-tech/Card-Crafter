@@ -11,7 +11,7 @@ import {
   poolOptions,
   keywordOptions,
   numberFieldOptions,
-  OWNER_OPTIONS,
+  ownerOptions,
   ParamForm,
   phaseOptions,
   Pick,
@@ -279,7 +279,7 @@ export function ConditionEditor({
       );
       break;
     case "turnOf":
-      body = <Pick label="Whose turn" value={value.owner} options={OWNER_OPTIONS} disabled={disabled} onChange={(o) => onChange({ ...value, owner: o as Owner })} />;
+      body = <Pick label="Whose turn" value={value.owner} options={ownerOptions(snap, value.owner)} disabled={disabled} onChange={(o) => onChange({ ...value, owner: o as Owner })} />;
       break;
     case "cardState":
       body = (

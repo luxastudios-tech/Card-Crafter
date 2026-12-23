@@ -183,11 +183,16 @@ export function onGameChanged(fn: () => void): () => void {
   };
 }
 
+/** Tells everything that follows the game to look again. */
+export function gameChanged(): void {
+  for (const fn of [...gameListeners]) fn();
+}
+
 /** Runs one command of the Rust side. Feature modules (such as `looks.ts`) build their own calls on it. */
 export const call = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
   const result = await invoke<T>(cmd, args);
   if (CHANGES_CARDS.has(cmd)) cardsChanged();
-  if (CHANGES_CARDS.has(cmd) || CHANGES_RULES.has(cmd)) for (const fn of [...gameListeners]) fn();
+  if (CHANGES_CARDS.has(cmd) || CHANGES_RULES.has(cmd)) gameChanged();
   tellOthers(cmd, args);
   return result;
 };

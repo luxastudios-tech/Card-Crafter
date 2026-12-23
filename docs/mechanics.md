@@ -183,6 +183,22 @@ Five more steps. All need a normal (not ongoing) ability, all are decided by the
 - **`vote`**: the option with most votes runs. In its steps, the target `<key>` is the players who voted for it and `{"$result": "<key>"}` how many.
 - **Secret answers** are never in another player's view, the log or the computer opponent's knowledge until all are in. The engine marks them in `StackEntry.secrets`, and the AI plans with random guesses in their place.
 
+### Secret picks
+
+`secretPick` asks every player in `who` for an answer nobody else learns until all have answered. `pick.kind` is:
+
+- `option` with `options`: the steps of an option run once for every player who picked it, with that player as `each`. `{"$result": "<key>"}` is how many different options were picked.
+- `number` with `min`, `max` (at most 50 apart) and `lowest`: `each` runs once per player with that player as `each` and their number as the result. In `then` the result is the sum, `<key>` is whoever picked the highest (or lowest, with `lowest`) and `<key>_others` the rest.
+- `card` with `filter` and `optional`: the player's own cards in the filter's zone, or their hand. `each` runs once per card with the card as `each`. In `then`, `<key>` is every picked card and the result how many.
+
+## Secret phase
+
+A phase with `secret: {cards, order, lowest}` lets every player place cards at the same time (`MatchState.secret`). While players are picking, `playCard` places a card instead of playing it, `takeBack` takes one back and `pass` means the player is ready. A card can only be placed when it could be played after the player's other placed cards. The cards stay in their owner's hand, and other players' views only carry how many there are. When nobody is picking, the cards are played one at a time through the normal play command, each after everything the last one set off has resolved. The order is one card per player in turn order, or by the number field `order`, highest first unless `lowest` is set. A card that can no longer be played stays where it is.
+
+## Teams
+
+`rules.teams` holds `seats` (the team of each player), `names`, `turns` (`alternate` or `together`), `shared` (resources a team has one amount of) and `seeHands`. The owners `ally` and `team` and the step targets `yourAllies` and `yourTeam` name teammates, and `opponent` is everyone on another team. In a shared turn `activePlayer` is the teammate acting now, and the command `handOver` lets another one act. The turn moves on when every teammate has ended the phase or the turn.
+
 ## Match-wide states
 
 `rules.states` lists them. Each has values or is a number (`min`, `max`), a `start`, an optional `advance` (`every` turn or round, `by`), `abilities` that always work, and abilities for each value that work only while the state has it. These abilities have no card of their own; "you" is the player an event is about, or else the active player.

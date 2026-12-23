@@ -759,13 +759,13 @@ impl Bench {
             .map(|(c, v)| {
                 format!(
                     "{} ({:+.1})",
-                    describe_command(self.game.def(), self.game.state(), c),
+                    describe_command(self.game.def(), self.game.state(), d.player, c),
                     v
                 )
             })
             .collect();
         for (cmd, why) in tries {
-            let what = describe_command(self.game.def(), self.game.state(), &cmd);
+            let what = describe_command(self.game.def(), self.game.state(), d.player, &cmd);
             let mana = matches!(&cmd, Command::Activate { ability, .. }
                 if self.ai.iter().any(|a| a.is_mana_ability(ability)));
             if self.send(d.player, cmd.clone(), None).is_ok() {
@@ -1444,13 +1444,20 @@ impl Bench {
 }
 
 /// A command in a few words, for the computer's note.
-fn describe_command(def: &GameDef, s: &super::MatchState, c: &Command) -> String {
+fn describe_command(def: &GameDef, s: &super::MatchState, player: usize, c: &Command) -> String {
     let name = |id: &u32| {
         s.instances
             .get(id)
             .map(|i| def.card_name(&i.card_id))
             .unwrap_or_else(|| format!("card #{id}"))
     };
+    if super::secret::picks(s, player) {
+        // What it is stays a secret until everyone is ready.
+        return match c {
+            Command::Pass => "ready".into(),
+            _ => "placed a card face down".into(),
+        };
+    }
     match c {
         Command::NextPhase => "next phase".into(),
         Command::EndTurn => "end turn".into(),
@@ -1583,5 +1590,6 @@ pub(crate) fn to_act(game: &Game) -> usize {
         .map(|c| c.player)
         .or(s.priority.as_ref().map(|p| p.player))
         .or(super::fight::waits_for(s))
+        .or(super::secret::waits_for(s))
         .unwrap_or(s.active_player)
 }

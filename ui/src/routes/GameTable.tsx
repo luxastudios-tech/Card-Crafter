@@ -25,6 +25,7 @@ import type {
 import { Notice, PageHeader, Section } from "../components/ui";
 import { checkAll } from "./DeckBuilder";
 import { FightPanel } from "../table/fight";
+import { SecretPanel } from "../table/secret";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
@@ -47,8 +48,8 @@ const conn: MatchConnection = tableConnection;
  * with a button for the next player. Online (Phase 8): "waiting for" with no
  * button. One state, so both modes behave the same.
  */
-export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "handover" | "waiting"; player: string; reason: "turn" | "choice" | "respond" | "block"; away: string | null; onReady?: () => void }) {
-  const why = reason === "choice" ? `${player} has a choice to make.` : reason === "respond" ? `${player} may respond.` : reason === "block" ? `${player} is attacked and may block.` : `It is ${player}'s turn.`;
+export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "handover" | "waiting"; player: string; reason: "turn" | "choice" | "respond" | "block" | "place"; away: string | null; onReady?: () => void }) {
+  const why = reason === "choice" ? `${player} has a choice to make.` : reason === "respond" ? `${player} may respond.` : reason === "block" ? `${player} is attacked and may block.` : reason === "place" ? `${player} places cards face down.` : `It is ${player}'s turn.`;
   return (
     <div className="table-handover" role="dialog" aria-modal="true" aria-label={mode === "handover" ? "Pass the device" : "Waiting"}>
       <h2>{mode === "handover" ? `Pass the device to ${player}` : `Waiting for ${player}`}</h2>
@@ -68,6 +69,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
+import { brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { TableArrows } from "../table/Arrows";
@@ -91,6 +93,8 @@ interface SavedSetup {
   computer: SeatChoice;
   /** Secondary deck ids (games with a secondary deck rule); empty: none. */
   secondaryIds: [string, string];
+  /** The third player and on, in games for more than two. */
+  more?: MoreSeat[];
   /** Decisions have the rules' time limit (off: no limit this match). */
   timer: boolean;
   /** Start from this scenario's board (not in the published game); empty: a fresh deal. */
@@ -101,8 +105,13 @@ interface SavedSetup {
 
 const EMPTY: SavedSetup = { deckIds: ["", ""], secondaryIds: ["", ""], names: ["", ""], alwaysAsk: false, mode: "hotseat", seed: "", firstPlayer: "", allowInvalid: false, computer: "", timer: true, scenario: "" };
 
-/** The seat a person plays in a match against the computer (else null). */
-const humanSeat = (v: BenchView) => (v.ai && v.ai.length > 0 ? (v.view.players.find((p) => !v.ai!.some((a) => a.player === p.index))?.index ?? 0) : null);
+/** The seat of the only person in a match against the computer (else null). */
+const humanSeat = (v: BenchView) => {
+  if (!v.ai?.length) return null;
+  const people = v.view.players.filter((p) => !v.ai!.some((a) => a.player === p.index));
+  // Several people share the device: it changes hands between them.
+  return people.length > 1 ? null : (people[0]?.index ?? 0);
+};
 const storageKey = (projectId: string) => `table-setup:${projectId}`;
 
 function loadSetup(projectId: string): SavedSetup {
@@ -113,7 +122,7 @@ function loadSetup(projectId: string): SavedSetup {
     const ids = Array.isArray(s.deckIds) && s.deckIds.length === 2 ? (s.deckIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.deckIds;
     const names = Array.isArray(s.names) && s.names.length === 2 ? (s.names.map((x) => (typeof x === "string" ? x.slice(0, 40) : "")) as [string, string]) : EMPTY.names;
     const second = Array.isArray(s.secondaryIds) && s.secondaryIds.length === 2 ? (s.secondaryIds.map((x) => (typeof x === "string" ? x : "")) as [string, string]) : EMPTY.secondaryIds;
-    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}) };
+    return { deckIds: ids, secondaryIds: second, names, alwaysAsk: s.alwaysAsk === true, mode: s.mode === "test" ? "test" : "hotseat", seed: s.seed ?? "", firstPlayer: s.firstPlayer ?? "", allowInvalid: s.allowInvalid === true, computer: asSeatChoice(s.computer), timer: s.timer !== false, scenario: typeof s.scenario === "string" ? s.scenario : "", ...(typeof s.format === "string" && s.format ? { format: s.format } : {}), ...(Array.isArray(s.more) ? { more: s.more } : {}) };
   } catch {
     return EMPTY;
   }
@@ -297,7 +306,7 @@ export function PlayTable({
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, table?.view.version));
   // Hotseat: the device must change hands before anything private is shown.
   // Against the computer the person keeps the device: no hand-over.
-  const handOver = !!table && !developer && !isOver && humanSeat(table) === null && (table.toAct !== seat || !revealed);
+  const handOver = !!table && !developer && !isOver && humanSeat(table) === null && !table.ai?.some((a) => a.player === table.toAct) && (table.toAct !== seat || !revealed);
   const tools = useMatchTools({
     place: "table",
     table,
@@ -347,12 +356,14 @@ export function PlayTable({
   if (!table) {
     const scenario = player ? undefined : (snap.scenarios as Scenario[]).find((x) => x.id === setup.scenario);
     // Players whose deck the scenario brings pick none here.
-    const brings = [0, 1].map((p) => !!scenario && bringsDeck(scenario.data, p, snap));
+    const scenarioDecks = (p: number) => !!scenario && bringsDeck(scenario.data, p, snap);
+    const brings = [0, 1].map(scenarioDecks);
     const chosen = setup.deckIds.map((id) => decks.find((d) => d.id === id));
     const chosenSecond = setup.secondaryIds.map((id) => secondaryOf(id, decks, snap));
-    const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid);
+    const more = moreSeats(setup.more, snap.rules.players, scenarioDecks);
+    const invalid = [...chosen, ...chosenSecond].some((d, i) => d && !brings[i % 2] && reports[d.id] && !reports[d.id].valid) || brokenDecks(more, decks, reports, snap).length > 0;
     const testing = !player && setup.mode === "test";
-    const canStart = chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || (testing && setup.allowInvalid));
+    const canStart = moreSeatsReady(more, decks, snap, !!scenario) && chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
         const [rules, c, all] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
@@ -369,7 +380,8 @@ export function PlayTable({
         const [a, b] = ds;
         if (!scenario && !secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
         const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
-        const broken = [a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid);
+        const others = moreSeats(setup.more, s.rules.players, scenarioDecks);
+        const broken = [...[a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid), ...brokenDecks(others, saved, rs, s)];
         if (broken.length > 0 && !(testing && setup.allowInvalid)) {
           throw new Error(`${broken.map((d) => `"${d.name}"`).join(" and ")} ${broken.length === 1 ? "breaks" : "break"} the deck rules. ${player ? "Pick another deck" : "Fix it in the Deck Builder"}${testing ? ', or tick "Allow decks that break the rules"' : ""}.`);
         }
@@ -385,7 +397,7 @@ export function PlayTable({
         const level = who.levels[1];
         const seats: NonNullable<BenchSetup["seats"]> = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}), ...deckStyleOf(ds[i], s.rules), ...deckLooks([a, b][i], secondaryOf(setup.secondaryIds[i], saved, s)) }));
         return conn.start(
-          { decks: decksIds, leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.style || x.prints || x.secondaryPrints) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) },
+          withMoreSeats({ decks: decksIds, leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.style || x.prints || x.secondaryPrints) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) }, others, saved, c, s),
           { type: "player", player: 0 },
         );
       });
@@ -434,6 +446,7 @@ export function PlayTable({
             </div>
           </>
         )}
+        {decks.length > 0 && <MoreSeats snap={snap} decks={decks} cards={cardMap} reports={reports} seats={more} names editLink={!player} onChange={(m) => saveSetup({ ...setup, more: m })} />}
         {saved !== null && (
           <Notice kind="info">
             A match in progress was saved ({saved} {saved === 1 ? "action" : "actions"}).{" "}
@@ -460,7 +473,7 @@ export function PlayTable({
           {!player && (
           <div className="segmented" role="group" aria-label="How to play">
             <button type="button" aria-pressed={!testing} onClick={() => saveSetup({ ...setup, mode: "hotseat" })}>
-              Two players, one device
+              {more.length > 0 ? `${more.length + 2} players, one device` : "Two players, one device"}
             </button>
             <button type="button" aria-pressed={testing} onClick={() => saveSetup({ ...setup, mode: "test" })}>
               Developer testing
@@ -476,6 +489,7 @@ export function PlayTable({
                 ? "You play Player 1 against the computer. It sees only what a player would: never your hand or the order of a deck."
                 : "Players take turns at the device. Each sees only their own hand; the table asks to pass the device when the other player must act."}
           </p>
+          <TeamsLine snap={snap} />
           <div className="row wrap">
             {[0, 1].map((i) => (
               <label key={i}>
@@ -519,8 +533,11 @@ export function PlayTable({
               Goes first
               <select aria-label="Goes first" disabled={!!scenario} title={scenario ? "The scenario says whose turn it is" : undefined} value={scenario ? "" : setup.firstPlayer} onChange={(e) => saveSetup({ ...setup, firstPlayer: e.target.value })}>
                 <option value="">As the rules say</option>
-                <option value="0">Player 1</option>
-                <option value="1">Player 2</option>
+                {Array.from({ length: more.length + 2 }, (_, i) => (
+                  <option key={i} value={i}>
+                    {playerName(i)}
+                  </option>
+                ))}
               </select>
             </label>
             {testing && (
@@ -593,8 +610,8 @@ export function PlayTable({
   const selectedCard = view.zones.flatMap((z) => z.cards ?? []).find((c) => c.instance === selected) ?? null;
   // Hotseat: buttons follow the engine's list of what this player may do now.
   const can = view.actions;
-  const canNext = developer ? !view.priority && !view.choice && !view.fight : !!can?.nextPhase;
-  const canEnd = developer ? !view.priority && !view.choice && !view.fight : !!can?.endTurn;
+  const canNext = developer ? !view.priority && !view.choice && !view.fight && !view.secret?.picking.length : !!can?.nextPhase;
+  const canEnd = developer ? !view.priority && !view.choice && !view.fight && !view.secret?.picking.length : !!can?.endTurn;
   const nameOf = (p: number) => view.players[p]?.name || playerName(p);
   // The game's "pop-ups in the middle of the screen" setting: choices,
   // responding and the result show over the table instead of in the side panel.
@@ -621,6 +638,7 @@ export function PlayTable({
         </div>
       )}
       <FightPanel view={view} act={act} busy={busy} />
+      <SecretPanel view={view} seat={seat} act={act} nameOf={nameOf} busy={busy} />
     </>
   );
   const restart = () =>
@@ -676,7 +694,7 @@ export function PlayTable({
         ) : (
           <>
             <strong>Turn {view.turn}</strong>
-            <span>{nameOf(view.activePlayer)}'s turn</span>
+            <span>{turnWords(view, nameOf, snap.rules.teams?.turns === "together")}</span>
           </>
         )}
         <ol className="table-phases" aria-label="Phases">
@@ -698,6 +716,7 @@ export function PlayTable({
         <button type="button" data-tutorial-button="endTurn" disabled={busy || !!finished || !canEnd} onClick={() => act({ type: "endTurn" }, developer ? view.activePlayer : seat)}>
           End turn
         </button>
+        <HandOverButtons view={view} disabled={busy || !!finished || (!developer && seat !== view.activePlayer)} nameOf={nameOf} onHandOver={(p) => act({ type: "handOver", player: p }, view.activePlayer)} />
         {!puzzle && !tutorial && (
           <>
             <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
@@ -756,14 +775,14 @@ export function PlayTable({
           </label>
           <label className="check">
             <input type="checkbox" checked={seeAll} onChange={(e) => setSeeAll(e.target.checked)} />
-            See both hands
+            {view.players.length > 2 ? "See every hand" : "See both hands"}
           </label>
           <span className="muted small">seed {table.seed}</span>
         </div>
       )}
       {finished && !puzzle && (
         <Notice kind="success">
-          Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
+          Match over: {winnersWords(view, finished.winners, nameOf)} ({finished.reason}).
           {afterText && afterText.seed === table.seed && (
             <>
               <br />
@@ -786,7 +805,7 @@ export function PlayTable({
         <WaitingScreen
           mode="handover"
           player={nameOf(table.toAct)}
-          reason={view.choice ? "choice" : view.priority ? "respond" : view.fight?.step === "blockers" ? "block" : "turn"}
+          reason={view.choice ? "choice" : view.priority ? "respond" : view.fight?.step === "blockers" ? "block" : view.secret?.picking.length ? "place" : "turn"}
           away={table.toAct !== seat ? nameOf(seat) : null}
           onReady={() => {
             setSeat(table.toAct);
@@ -808,7 +827,7 @@ export function PlayTable({
             <div className="table-popup" role="dialog" aria-label={finished ? "Match over" : "Respond"}>
               {finished ? (
                 <div className="panel stack">
-                  <h2>{finished.winners.length ? `${finished.winners.map(nameOf).join(" and ")} won` : "No winner"}</h2>
+                  <h2>{finished.winners.length ? winnersWords(view, finished.winners, nameOf) : "No winner"}</h2>
                   <p className="muted">{finished.reason}</p>
                   <RecapButton place="table" />
                 </div>

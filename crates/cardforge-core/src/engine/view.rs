@@ -32,6 +32,15 @@ pub struct MatchView {
     pub status: Status,
     pub developer_mode: bool,
     pub players: Vec<PlayerView>,
+    /// The teams, in games that have them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub teams: Vec<TeamView>,
+    /// In a turn a whole team has together: who else could act now.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hand_over: Vec<usize>,
+    /// The secret phase going on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<super::secret::SecretView>,
     pub zones: Vec<ZoneView>,
     /// Abilities waiting to resolve; the last one resolves first.
     pub stack: Vec<StackView>,
@@ -266,11 +275,21 @@ pub struct Amount {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TeamView {
+    pub name: String,
+    pub players: Vec<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlayerView {
     pub index: usize,
     pub resources: Vec<Amount>,
     pub pools: Vec<Amount>,
     pub outcome: Option<Outcome>,
+    /// Its team, an index into `teams` (games with teams).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub team: Option<usize>,
     /// The seat's name from the match setup, if one was given.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -391,7 +410,10 @@ pub fn can_see(def: &GameDef, zone: &ZoneState, viewer: Viewer, controller: Opti
         .unwrap_or(Visibility::Hidden)
     {
         Visibility::Public => true,
-        Visibility::Owner => zone.owner.or(controller) == Some(p),
+        Visibility::Owner => zone
+            .owner
+            .or(controller)
+            .is_some_and(|o| def.sees_cards_of(p, o)),
         Visibility::Hidden => false,
     }
 }
@@ -450,6 +472,27 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
         },
         status: s.status.clone(),
         developer_mode: s.developer_mode,
+        teams: def
+            .rules
+            .teams
+            .iter()
+            .flat_map(|t| t.teams().into_iter().map(move |n| (t, n)))
+            .map(|(t, n)| TeamView {
+                name: t.name(n),
+                players: (0..s.players.len())
+                    .filter(|p| t.seats.get(*p) == Some(&n))
+                    .collect(),
+            })
+            .collect(),
+        hand_over: if s.status == Status::Playing
+            && s.turn > 0
+            && super::secret::waits_for(s).is_none()
+        {
+            super::teams::can_take_over(def, s)
+        } else {
+            vec![]
+        },
+        secret: super::secret::view(def, s, viewer),
         players: s
             .players
             .iter()
@@ -458,6 +501,10 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                 resources: named(&p.resources, resource_names.clone()),
                 pools: named(&p.pools, def.pools()),
                 outcome: p.outcome.clone(),
+                team: def.rules.teams.as_ref().and_then(|t| {
+                    let mine = t.seats.get(p.index)?;
+                    t.teams().iter().position(|x| x == mine)
+                }),
                 name: None,
                 style: None,
             })
@@ -473,7 +520,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                     .filter_map(|id| s.instances.get(id))
                     .filter(|i| can_see(def, z, viewer, Some(i.controller)))
                     .map(|i| {
-                        if i.face_down && !knows_face_down(viewer, Some(i.controller)) {
+                        if i.face_down && !knows_face_down(def, viewer, Some(i.controller)) {
                             hidden_view(i)
                         } else {
                             let mut v = card_view(def, i);
@@ -687,14 +734,14 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
 pub(crate) fn visible(def: &GameDef, s: &MatchState, id: InstanceId, viewer: Viewer) -> bool {
     s.instances.get(&id).is_none_or(|i| {
         can_see(def, &s.zones[i.zone], viewer, Some(i.controller))
-            && (!i.face_down || knows_face_down(viewer, Some(i.controller)))
+            && (!i.face_down || knows_face_down(def, viewer, Some(i.controller)))
     })
 }
 
-fn knows_face_down(viewer: Viewer, controller: Option<usize>) -> bool {
+fn knows_face_down(def: &GameDef, viewer: Viewer, controller: Option<usize>) -> bool {
     match viewer {
         Viewer::Developer => true,
-        Viewer::Player(p) => controller == Some(p),
+        Viewer::Player(p) => controller.is_some_and(|c| def.sees_cards_of(p, c)),
         Viewer::Spectator => false,
     }
 }
@@ -714,7 +761,8 @@ fn option_view(
                 .get(instance)
                 .filter(|i| {
                     visible(def, s, *instance, viewer)
-                        || (see && (!i.face_down || knows_face_down(viewer, Some(i.controller))))
+                        || (see
+                            && (!i.face_down || knows_face_down(def, viewer, Some(i.controller))))
                 })
                 .map(|i| i.card_id.clone());
             OptionView::Card {
@@ -867,8 +915,8 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
             face_down,
         } => {
             let c = controller(instance);
-            let to_seen =
-                can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c));
+            let to_seen = can_see_ref(def, s, to, viewer, c)
+                && (!face_down || knows_face_down(def, viewer, c));
             if can_see_ref(def, s, from, viewer, c) || to_seen {
                 e.clone()
             } else {
@@ -896,7 +944,8 @@ pub(crate) fn redact(def: &GameDef, s: &MatchState, e: &Event, viewer: Viewer) -
             ..
         } => {
             let c = controller(instance);
-            if can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(viewer, c)) {
+            if can_see_ref(def, s, to, viewer, c) && (!face_down || knows_face_down(def, viewer, c))
+            {
                 e.clone()
             } else {
                 let keep = if *face_down && can_see_ref(def, s, to, viewer, c) {

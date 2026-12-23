@@ -18,6 +18,7 @@ import { Addons } from "./routes/Addons";
 import { AiOpponents } from "./routes/AiOpponents";
 import { AiOpponentEditor } from "./routes/AiOpponentEditor";
 import { CardTests } from "./routes/CardTests";
+import { AutoTextKeeper } from "./cards/AutoTextFields";
 import { CardTestCount, CardTestWatcher } from "./cardtests/CardTestWatcher";
 import { TesterReports } from "./routes/TesterReports";
 import { ScenarioEditor } from "./routes/ScenarioEditor";
@@ -242,6 +243,7 @@ function Shell() {
       {!loading && !startupError && (
         <ErrorBoundary>
           <CardTestWatcher />
+          <AutoTextKeeper />
           <GuidePanel />
         </ErrorBoundary>
       )}

@@ -713,7 +713,12 @@ fn steps(
                 if !scope.keys.contains(target.as_str())
                     && !matches!(
                         target.as_str(),
-                        REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT
+                        REF_THIS
+                            | REF_TRIGGER
+                            | REF_CONTROLLER
+                            | REF_OPPONENT
+                            | REF_ALLIES
+                            | REF_TEAM
                     )
                     && !remembered_ref(target)
                 {
@@ -945,28 +950,71 @@ fn steps(
                 ..
             } => {
                 contest_name(key, prompt, scope, seen)?;
-                if options.len() < 2 || options.len() > MAX_OPTIONS {
-                    return Err(format!("a vote needs 2 to {MAX_OPTIONS} options"));
-                }
+                pick_options("a vote", options)?;
                 let mut keys = scope.keys.clone();
                 keys.insert(key);
                 let won = Scope {
                     keys: &keys,
                     ..*scope
                 };
-                let mut labels = HashSet::new();
                 for o in options {
-                    let label = o.label.trim();
-                    if label.is_empty() || label.chars().count() > MAX_LABEL {
-                        return Err(format!(
-                            "each option of a vote needs a name of 1 to {MAX_LABEL} characters"
-                        ));
-                    }
-                    if !labels.insert(label.to_lowercase()) {
-                        return Err(format!("two options of a vote are called \"{label}\""));
-                    }
                     steps(&o.steps, &won, nested, depth + 1, count, seen)?;
                 }
+            }
+            Step::SecretPick {
+                key,
+                prompt,
+                pick,
+                each,
+                then,
+                ..
+            } => {
+                contest_name(key, prompt, scope, seen)?;
+                let others = format!("{key}{OTHERS_SUFFIX}");
+                let mut keys = scope.keys.clone();
+                match pick {
+                    SecretKind::Option { options } => {
+                        pick_options("a secret pick", options)?;
+                        if !each.is_empty() {
+                            return Err(
+                                "a secret pick between options has steps for each option".into()
+                            );
+                        }
+                    }
+                    SecretKind::Number { min, max, .. } => {
+                        if min > max || max.saturating_sub(*min) > MAX_SECRET_RANGE {
+                            return Err(format!(
+                                "a secret number needs a smallest and a largest number at most {MAX_SECRET_RANGE} apart"
+                            ));
+                        }
+                        keys.insert(key);
+                        keys.insert(&others);
+                    }
+                    SecretKind::Card { filter: f, .. } => {
+                        filter(f)?;
+                        if let Some(c) = &f.condition {
+                            let mut nodes = 0;
+                            validate_condition(c, &Ctx::Filter(scope), 1, &mut nodes)
+                                .map_err(|e| format!("a secret card pick, \"only if\": {e}"))?;
+                        }
+                        keys.insert(key);
+                    }
+                }
+                let after = Scope {
+                    keys: &keys,
+                    ..*scope
+                };
+                let per_pick = Place {
+                    in_each: true,
+                    decide: false,
+                };
+                if let SecretKind::Option { options } = pick {
+                    for o in options {
+                        steps(&o.steps, &after, per_pick, depth + 1, count, seen)?;
+                    }
+                }
+                steps(each, &after, per_pick, depth + 1, count, seen)?;
+                steps(then, &after, nested, depth + 1, count, seen)?;
             }
             Step::MoveOnBoard {
                 target,
@@ -1006,6 +1054,29 @@ fn steps(
 }
 
 /// The name of a bid or a vote: a decision, a result and a target group.
+/// Furthest apart the numbers of a secret pick may be.
+const MAX_SECRET_RANGE: i64 = 50;
+
+/// The options players of a contest pick from: enough, and told apart.
+fn pick_options(what: &str, options: &[StepOption]) -> Result<(), String> {
+    if options.len() < 2 || options.len() > MAX_OPTIONS {
+        return Err(format!("{what} needs 2 to {MAX_OPTIONS} options"));
+    }
+    let mut labels = HashSet::new();
+    for o in options {
+        let label = o.label.trim();
+        if label.is_empty() || label.chars().count() > MAX_LABEL {
+            return Err(format!(
+                "each option of {what} needs a name of 1 to {MAX_LABEL} characters"
+            ));
+        }
+        if !labels.insert(label.to_lowercase()) {
+            return Err(format!("two options of {what} are called \"{label}\""));
+        }
+    }
+    Ok(())
+}
+
 fn contest_name(
     key: &str,
     prompt: &str,
@@ -1101,7 +1172,7 @@ fn remember_what(what: &RememberWhat, scope: &Scope<'_>, in_each: bool) -> Resul
             let ok = scope.subject_ok(of, in_each)
                 || matches!(
                     of.as_str(),
-                    REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER
+                    REF_CONTROLLER | REF_OPPONENT | REF_ALLIES | REF_TEAM | REF_TRIGGER_PLAYER
                 );
             if ok {
                 Ok(())
@@ -1170,14 +1241,23 @@ fn effect_step(
         let known = scope.keys.contains(t)
             || matches!(
                 t,
-                REF_THIS | REF_TRIGGER | REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER
+                REF_THIS
+                    | REF_TRIGGER
+                    | REF_CONTROLLER
+                    | REF_OPPONENT
+                    | REF_ALLIES
+                    | REF_TEAM
+                    | REF_TRIGGER_PLAYER
             )
             || (t == REF_EACH && in_each)
             || remembered_ref(t);
         if !known {
             return Err(format!("{}: \"{t}\" is not a target group", info.name));
         }
-        let player_ref = matches!(t, REF_CONTROLLER | REF_OPPONENT | REF_TRIGGER_PLAYER);
+        let player_ref = matches!(
+            t,
+            REF_CONTROLLER | REF_OPPONENT | REF_ALLIES | REF_TEAM | REF_TRIGGER_PLAYER
+        );
         let card_ref = matches!(t, REF_THIS | REF_TRIGGER);
         if (player_ref && info.targets == Targets::Cards)
             || (card_ref && info.targets == Targets::Players)
@@ -1702,6 +1782,10 @@ fn step_refs(list: &[Step], out: &mut Vec<AbilityRef>) {
                 "resource to bid",
                 Target::Item(SetupKind::Resource, resource.clone()),
             ),
+            Step::SecretPick {
+                pick: SecretKind::Card { filter, .. },
+                ..
+            } => filter_refs(filter, "secret card pick", out),
             Step::Later { when, .. } => {
                 if let Some(p) = &when.phase {
                     push(out, "later phase", Target::Phase(p.clone()));

@@ -51,6 +51,11 @@ impl Runner<'_> {
             }
             return Ok(());
         }
+        if let Some(x) = &self.s.secret {
+            if x.playing == Some(player) || x.picking.contains(&player) {
+                return Ok(());
+            }
+        }
         if player != self.s.active_player && !self.s.developer_mode {
             return Err(EngineError::NotYourTurn);
         }
@@ -203,7 +208,7 @@ impl Runner<'_> {
         }
         self.next_phase(self.s.active_player)?;
         if let Resume::EndTurn { turn: t } = then {
-            if self.s.turn == t && self.s.next_turn.is_none() {
+            if self.s.turn == t && self.s.next_turn.is_none() && !self.team_waits() {
                 self.s.resume = Some(then);
             }
         }

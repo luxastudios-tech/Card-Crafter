@@ -175,7 +175,7 @@ impl Runner<'_> {
     }
 
     /// States that move on by themselves, when a turn starts.
-    pub(crate) fn advance_states(&mut self, before: usize) {
+    pub(crate) fn advance_states(&mut self, before: usize, team_round: bool) {
         if !self.has_states() || self.s.turn <= 1 {
             return;
         }
@@ -189,7 +189,11 @@ impl Runner<'_> {
             .filter(|p| p.outcome.is_none())
             .count()
             < 2;
-        let round = alone || seat(self.s.active_player) < seat(before);
+        let round = if self.def.rules.teams.is_some() {
+            team_round
+        } else {
+            alone || seat(self.s.active_player) < seat(before)
+        };
         let moves: Vec<(String, i64)> = now(self.def, &self.s)
             .filter_map(|(d, n)| {
                 let a = d.advance?;

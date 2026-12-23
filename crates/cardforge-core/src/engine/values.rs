@@ -479,9 +479,12 @@ pub(crate) fn player_changes(def: &GameDef, s: &MatchState, inst: &CardInstance)
 /// matches what the deck builder treats as tags. Trimmed; compare them
 /// case-insensitively.
 pub fn tags(def: &GameDef, inst: &CardInstance) -> Vec<String> {
-    let Some(card) = def.cards.get(&inst.card_id) else {
-        return vec![];
-    };
+    let card = def.cards.get(&inst.card_id);
+    card.map(|c| tags_of(def, c)).unwrap_or_default()
+}
+
+/// The same for a card outside a match.
+pub(crate) fn tags_of(def: &GameDef, card: &Card) -> Vec<String> {
     let mut out: Vec<String> = def
         .fields_of(card, FieldKind::Tags)
         .chain(def.fields_of(card, FieldKind::Choice))
@@ -558,13 +561,20 @@ pub fn printed_traits(
 
 /// Whether `inst` has a protection of this kind that applies against
 /// `player` (`None`: against everyone, such as a state check).
-pub fn protected(inst: &CardInstance, protection: Protection, player: Option<usize>) -> bool {
+pub fn protected(
+    def: &GameDef,
+    inst: &CardInstance,
+    protection: Protection,
+    player: Option<usize>,
+) -> bool {
     inst.modifiers.iter().any(|m| match &m.kind {
         ModKind::Protect {
             protection: p,
             from_opponents,
             ..
-        } if *p == protection => !*from_opponents || player.is_some_and(|pl| pl != inst.controller),
+        } if *p == protection => {
+            !*from_opponents || player.is_some_and(|pl| !def.allied(pl, inst.controller))
+        }
         _ => false,
     })
 }

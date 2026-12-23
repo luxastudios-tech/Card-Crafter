@@ -25,9 +25,9 @@ const MAX_SCHEDULED: usize = 100;
 const LUCK_SHOWN: usize = 8;
 
 impl Runner<'_> {
-    /// Whether a condition holds for a step.
-    pub(crate) fn holds(&self, condition: &Condition, ex: &Exec) -> bool {
-        let eval = Eval {
+    /// Conditions and filters as a step sees them.
+    pub(crate) fn eval_for<'a>(&'a self, ex: &'a Exec) -> Eval<'a> {
+        Eval {
             def: self.def,
             s: &self.s,
             ctx: Ctx {
@@ -40,9 +40,13 @@ impl Runner<'_> {
                 ..Default::default()
             },
             lua: Some(&self.lua),
-        };
+        }
+    }
+
+    /// Whether a condition holds for a step.
+    pub(crate) fn holds(&self, condition: &Condition, ex: &Exec) -> bool {
         let (mut p, mut f, mut n) = (BTreeMap::new(), vec![], vec![]);
-        eval.eval(condition, &mut p, &mut f, &mut n)
+        self.eval_for(ex).eval(condition, &mut p, &mut f, &mut n)
     }
 
     /// A number setting of a step: a number, or a reference to one.
@@ -287,11 +291,11 @@ impl Runner<'_> {
             }
             let fits = w.when.event == now
                 && (now != LaterEvent::PhaseStarts || w.when.phase.as_ref() == now_phase)
-                && match w.when.whose {
-                    Owner::Mine => who == mine,
-                    Owner::Opponent => who != mine,
-                    Owner::Any => true,
-                };
+                && self.def.is_who(
+                    w.when.whose,
+                    mine,
+                    super::teams::turn_seen_by(self.def, who, mine),
+                );
             if !fits {
                 return true;
             }
@@ -491,6 +495,8 @@ pub(crate) fn later_words(def: &super::GameDef, when: &LaterMoment, controller: 
     let whose = match when.whose {
         Owner::Mine => format!("Player {}'s ", controller + 1),
         Owner::Opponent => "another player's ".to_string(),
+        Owner::Ally => format!("a teammate of Player {}'s ", controller + 1),
+        Owner::Team => format!("the team of Player {}'s ", controller + 1),
         Owner::Any => String::new(),
     };
     let nth = match when.skip {
