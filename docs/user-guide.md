@@ -67,10 +67,23 @@ Each game is a **project**: a folder of its own with a database, its artwork and
 
 1. Open **Projects** and click **New project**.
 2. Give it a name and an optional description.
-3. Tick **Include demo content** if you want the example game to learn from, or leave it unticked to start empty.
+3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty.
 4. Click **Create project**.
 
 You can also start from a game someone shared as an addon: **New project**, then **Start from an addon…** (see [Addons](#17-addons-sharing-parts-of-a-game)).
+
+### Starter kits
+
+A starter kit is a small finished game you can play right away and then make your own. Choosing one shows how it is played. Each brings its rules, cards, ready decks and computer opponents:
+
+- **Duel**: two players with 20 Life send Units at each other and block. Mana grows by one each round.
+- **Lane battler**: three lanes, and every Unit fights straight ahead, so where you play a card matters.
+- **Deck-building race**: everyone starts with the same ten cards and buys better ones from a shared market. The first to 15 Points wins.
+- **Boss battle**: you against the Stone Giant, a computer boss with its own deck and two phases.
+
+To play, open the **Game Table**, pick two of the decks and give the second player a computer opponent. In the boss battle, choose The Stone Giant; it always brings its own deck.
+
+Everything a kit adds is an ordinary part of your project. Nothing in it is locked or marked as an example, and later versions of Homebrew never change it.
 
 ### Working with projects
 

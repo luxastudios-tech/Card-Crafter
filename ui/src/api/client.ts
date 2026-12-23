@@ -129,6 +129,7 @@ const CHANGES_CARDS = new Set([
   "apply_template_version",
   "create_project",
   "create_project_from_addon",
+  "create_project_from_kit",
   "open_project",
   "close_project",
   "restore_backup",

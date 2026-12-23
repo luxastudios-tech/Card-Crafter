@@ -153,6 +153,8 @@ pub fn run() {
             match_commands::start_puzzle,
             match_commands::keep_puzzle_solution,
             match_commands::open_puzzle_solution,
+            match_commands::starter_kits,
+            match_commands::create_project_from_kit,
             match_commands::start_tutorial,
             match_commands::tutorial_next,
             match_commands::check_tutorial,

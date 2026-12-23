@@ -2,7 +2,8 @@
 //! the test bench's or the game table's.
 
 use crate::commands::{
-    bench_guard, registry, save_table, table_guard, with_bench, with_table, Cmd,
+    bench_guard, install_project, registry, save_table, table_guard, with_bench, with_table, Cmd,
+    ProjectView,
 };
 use crate::state::AppState;
 use cardforge_core::engine::bench::{Bench, BenchView};
@@ -15,6 +16,7 @@ use cardforge_core::engine::tutorial::{self, TutorialCheck};
 use cardforge_core::engine::{Status, Viewer};
 use cardforge_core::feedback::{self, ReportSummary};
 use cardforge_core::project::Project;
+use cardforge_core::setup::kits::{self, KitInfo};
 use cardforge_core::setup::model::{SetupItem, SetupKind};
 use cardforge_core::setup::opponent_copy::{self, CopiedOpponent, OtherOpponent};
 use cardforge_core::setup::{self, ItemInput};
@@ -410,4 +412,33 @@ pub fn theater_view(state: State<'_, AppState>, step: usize, viewer: Viewer) -> 
 #[tauri::command]
 pub fn close_theater(state: State<'_, AppState>) {
     *state.theater.lock().unwrap_or_else(|p| p.into_inner()) = None;
+}
+
+/// The small working games a new project can begin from.
+#[tauri::command]
+pub fn starter_kits() -> Cmd<Vec<KitInfo>> {
+    kits::list()
+}
+
+#[tauri::command]
+pub fn create_project_from_kit(
+    state: State<'_, AppState>,
+    name: String,
+    description: String,
+    kit: String,
+) -> Cmd<ProjectView> {
+    if !kits::list()?.iter().any(|k| k.id == kit) {
+        return Err(CoreError::NotFound(format!("starter kit \"{kit}\"")));
+    }
+    let dir = state.config().projects_directory.clone();
+    *state.project() = None;
+    let mut p = Project::create(&dir, &name, &description)?;
+    if let Err(e) = kits::add(&p, &kit) {
+        // The project itself is fine; it opens empty and says why.
+        tracing::warn!(error = %e, "could not add the starter kit");
+        p.open_report
+            .warnings
+            .push(format!("the starter kit could not be added: {e}"));
+    }
+    install_project(&state, p)
 }

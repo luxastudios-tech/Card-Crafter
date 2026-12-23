@@ -28,6 +28,7 @@ pub mod generator;
 pub mod grid;
 pub mod health;
 pub mod history;
+pub mod kits;
 pub mod leader;
 pub mod linked;
 pub mod markets;

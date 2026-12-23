@@ -262,3 +262,6 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-23 | Homebrew Player remembers per game that the tutorial was offered in `tutorials/<game id>.json` | Offered once, also after an update of the game |
 | 2026-12-23 | A boss is an optional part of a computer opponent (`boss`), not a new kind of item | It uses the opponent's deck, handicaps, talk lines and play style, and works wherever an opponent can be picked |
 | 2026-12-23 | A boss's phases begin once, in order, after win conditions are checked; what they give stays | Healing cannot repeat a phase, and a hit that ends the match does not summon cards into a finished game |
+| 2026-12-23 | Starter kits are data files in the core (`crates/cardforge-core/kits`), written with readable keys that become new ids in each project | A kit is only content, made with what any creator can use, and two games begun from one kit never share an id |
+| 2026-12-23 | The deck-building kit draws its new hand and reshuffles with a match state's end-of-turn ability | No rule for one kind of game was added to the engine; the creator can change or remove it like any ability |
+| 2026-12-23 | A project whose kit could not be added opens empty with a warning | As with the demo: the new project itself is fine |

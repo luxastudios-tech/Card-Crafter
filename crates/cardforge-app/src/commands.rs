@@ -170,7 +170,7 @@ fn view(p: &Project) -> CoreResult<ProjectView> {
     })
 }
 
-fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
+pub(crate) fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
     let v = view(&p)?;
     let (id, root, name) = (
         p.id().to_string(),

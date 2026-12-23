@@ -772,7 +772,7 @@ impl Run {
             a.targets.retain(|t| {
                 fits(Command::Attack {
                     instance: a.instance,
-                    target: Some(t.clone()),
+                    target: Some(*t),
                 })
             });
             !a.targets.is_empty()

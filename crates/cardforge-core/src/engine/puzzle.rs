@@ -748,7 +748,7 @@ impl Solver<'_> {
         for a in c.attack.iter().filter(|a| Some(a.instance) > last) {
             out.extend(a.targets.iter().map(|t| Command::Attack {
                 instance: a.instance,
-                target: Some(t.clone()),
+                target: Some(*t),
             }));
         }
         let own = |id: &InstanceId| s.instances.get(id).is_some_and(|i| i.controller == player);
