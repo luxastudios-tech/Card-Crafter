@@ -2147,6 +2147,8 @@ export interface MatchView {
   players: MatchPlayerView[];
   /** The teams, in games that have them. */
   teams?: { name: string; players: number[] }[];
+  /** A whole team has its turn together. */
+  teamTurns?: boolean;
   /** In a turn a whole team has together: teammates who could act now instead. */
   handOver?: number[];
   /** A secret phase going on: who still places cards, how many each placed, and the placed cards the viewer knows. */

@@ -7,7 +7,7 @@ use cardforge_core::engine::ai::{AiLevel, AiPlayer};
 use cardforge_core::engine::*;
 use cardforge_core::project::Project;
 use cardforge_core::setup::model::SetupKind;
-use cardforge_core::setup::opponents::{AiOpponentData, OpponentSnapshot};
+use cardforge_core::setup::opponents::{AiOpponentData, DeckChoice, OpponentSnapshot};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, health, kits};
 use std::collections::HashSet;
@@ -44,21 +44,45 @@ impl Kit {
 
     fn game(&self, seed: u64, developer: bool) -> (Arc<GameDef>, Vec<Vec<String>>, Game) {
         let def = Arc::new(GameDef::from_state(&self.state()).unwrap());
-        let decks: Vec<Vec<String>> = decks::list(self.p.db())
+        let players = def.rules.players as usize;
+        self.game_for(def, players, seed, developer)
+    }
+
+    /// A boss plays in the second seat with its own deck; the other seats
+    /// take turns with the other decks.
+    fn game_for(
+        &self,
+        def: Arc<GameDef>,
+        players: usize,
+        seed: u64,
+        developer: bool,
+    ) -> (Arc<GameDef>, Vec<Vec<String>>, Game) {
+        let boss = self.boss();
+        let its = boss.as_ref().and_then(|b| match &b.data.deck {
+            DeckChoice::Always { deck_id } => Some(deck_id.clone()),
+            _ => None,
+        });
+        let (bosses, others): (Vec<_>, Vec<_>) = decks::list(self.p.db())
             .unwrap()
-            .iter()
-            .take(2)
-            .map(|d| decks::get(self.p.db(), &d.id).unwrap().card_ids())
+            .into_iter()
+            .partition(|d| Some(&d.id) == its.as_ref());
+        let mut left = others.iter().cycle();
+        let decks: Vec<Vec<String>> = (0..players)
+            .map(|p| {
+                let d = bosses.first().filter(|_| p == 1);
+                let id = &d.unwrap_or_else(|| left.next().unwrap()).id;
+                decks::get(self.p.db(), id).unwrap().card_ids()
+            })
             .collect();
-        let mut seats = vec![Seat::default(); 2];
-        seats[1].opponent = self.boss();
+        let mut seats = vec![Seat::default(); players];
+        seats[1].opponent = boss;
         let setup = MatchSetup {
             board: None,
             format: None,
             secondary: vec![],
             seed,
             decks: decks.clone(),
-            first_player: Some((seed % 2) as usize),
+            first_player: Some(seed as usize % players),
             developer_mode: developer,
             seats,
             always_ask: false,
@@ -78,13 +102,17 @@ impl Kit {
 /// Two computers play a match, the second as the kit's boss if it has one;
 /// it must end by itself.
 fn play_out(kit: &Kit, seed: u64) -> Game {
-    let (def, decks, mut g) = kit.game(seed, false);
-    let mut ais = [
-        AiPlayer::new(&def, 0, AiLevel::Easy, &decks),
-        AiPlayer::new(&def, 1, AiLevel::Easy, &decks),
-    ];
+    let (_, decks, g) = kit.game(seed, false);
+    play_on(kit, &decks, g)
+}
+
+fn play_on(kit: &Kit, decks: &[Vec<String>], mut g: Game) -> Game {
+    let def = g.shared_def();
+    let mut ais: Vec<AiPlayer> = (0..decks.len())
+        .map(|p| AiPlayer::new(&def, p, AiLevel::Easy, decks))
+        .collect();
     if let Some(boss) = kit.boss() {
-        ais[1] = AiPlayer::with_opponent(&def, 1, &boss, &decks);
+        ais[1] = AiPlayer::with_opponent(&def, 1, &boss, decks);
     }
     for _ in 0..4000 {
         if g.state().status != Status::Playing {
@@ -150,7 +178,8 @@ fn matches_of_every_kit_come_to_an_end() {
             let Status::Finished { winners, reason } = &g.state().status else {
                 panic!("{} is not finished", info.id);
             };
-            assert!(winners.len() <= 1, "{} {seed}: {reason}", info.id);
+            let team = g.def().rules.teams.is_some() && winners == &[0, 2];
+            assert!(winners.len() <= 1 || team, "{} {seed}: {reason}", info.id);
         }
     }
 }

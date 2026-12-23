@@ -31,6 +31,7 @@ use crate::setup::opponents::{
     IfMissed, MulliganStyle, OpeningHand, OpponentSnapshot, Pace, ReplyThinking, ResponseUse,
     RoundCount, StagedGoal, WinIntent,
 };
+use crate::setup::teams::TeamTurns;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -4216,6 +4217,15 @@ fn boss_words(def: &GameDef, b: &BossData, out: &mut Vec<String>) {
         line += &format!("; for each player beyond the first, {}", more.join(", "));
     }
     out.push(line + ".");
+    match b.turns {
+        Some(TeamTurns::Together) => {
+            out.push("Players who fight it together have one turn together.".into())
+        }
+        Some(TeamTurns::Alternate) => out.push(
+            "Players who fight it together have turns of their own, with a turn of the boss after each.".into(),
+        ),
+        None => {}
+    }
     for p in &b.phases {
         let mut does = vec![];
         if p.draw > 0 {

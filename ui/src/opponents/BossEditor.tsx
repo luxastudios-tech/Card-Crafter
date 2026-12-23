@@ -77,6 +77,15 @@ export function BossEditor({ value, onChange, snap, cards, disabled }: { value: 
             <Amount label={`Boss starting ${rn}`} value={value.amount} min={1} disabled={disabled} placeholder="Same as a player" onChange={(amount) => set({ amount })} />
           </label>
         </div>
+        <label>
+          Players who fight it together
+          <select aria-label="Turns of the players who fight it" value={value.turns ?? ""} disabled={disabled} onChange={(e) => set({ turns: (e.target.value || undefined) as BossData["turns"] })}>
+            <option value="">{snap.rules.teams ? "take turns as the game's teams do" : "have one turn together, then the boss has its turn"}</option>
+            {snap.rules.teams && <option value="together">have one turn together, then the boss has its turn</option>}
+            <option value="alternate">have turns of their own, with a turn of the boss after each</option>
+          </select>
+          <small className="muted">One to three players can fight a boss on one device. They win together when it falls, and lose when all of them are out.</small>
+        </label>
         <fieldset>
           <legend>For each player beyond the first</legend>
           <div className="row wrap">

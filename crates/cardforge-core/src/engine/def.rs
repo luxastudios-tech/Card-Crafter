@@ -7,6 +7,7 @@ use super::EngineError;
 use crate::extensions::Registry;
 use crate::setup::model::*;
 use crate::setup::refs::State;
+use crate::setup::teams::TeamRules;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -45,6 +46,9 @@ pub struct GameDef {
     pub stays_flipped: std::collections::HashSet<String>,
     /// The bosses of the match being played, by seat (set by `Game::new`).
     pub bosses: BTreeMap<usize, Arc<crate::setup::boss::BossData>>,
+    /// The game's own number of players and teams, while `rules` has those
+    /// of a match against a boss.
+    pub own_seats: Option<(u32, Option<TeamRules>)>,
 }
 
 impl GameDef {
@@ -143,6 +147,7 @@ impl GameDef {
             cards: all_cards.into_iter().map(|c| (c.id.clone(), c)).collect(),
             stays_flipped,
             bosses: BTreeMap::new(),
+            own_seats: None,
             resources: s
                 .resources
                 .iter()

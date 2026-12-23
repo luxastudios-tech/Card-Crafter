@@ -9,6 +9,7 @@ use super::{GameDef, MatchSetup, Runner};
 use crate::setup::boss::{BossData, BossState};
 use crate::setup::opponents::Handicap;
 use crate::setup::scenario::ScenarioData;
+use crate::setup::teams::{TeamRules, TeamTurns, MAX_TEAM_PLAYERS};
 use serde::Serialize;
 use serde_json::Map;
 use std::collections::BTreeMap;
@@ -25,15 +26,59 @@ pub(crate) fn of_setup(setup: &MatchSetup) -> BTreeMap<usize, Arc<BossData>> {
         .collect()
 }
 
-/// The definition with this match's bosses in it.
+/// Most players who fight a boss together.
+pub const MAX_FIGHTERS: usize = 3;
+
+/// The definition with this match's bosses in it. A match against a boss has
+/// as many seats as decks were given, whatever the game's rules say, and the
+/// players who fight it are one team.
 pub(crate) fn with_bosses(def: Arc<GameDef>, setup: &MatchSetup) -> Arc<GameDef> {
     let bosses = of_setup(setup);
-    if bosses == def.bosses {
+    if bosses.is_empty() && def.bosses.is_empty() {
         return def;
     }
-    Arc::new(GameDef {
-        bosses,
-        ..(*def).clone()
+    let mut out = (*def).clone();
+    let (own_players, own_teams) = out
+        .own_seats
+        .take()
+        .unwrap_or_else(|| (def.rules.players, def.rules.teams.clone()));
+    out.rules.players = own_players;
+    out.rules.teams = own_teams;
+    let seats = setup.decks.len();
+    let fighters = seats.saturating_sub(bosses.len());
+    if !bosses.is_empty() && (1..=MAX_FIGHTERS).contains(&fighters) && seats <= MAX_TEAM_PLAYERS {
+        out.own_seats = Some((out.rules.players, out.rules.teams.clone()));
+        out.rules.players = seats as u32;
+        out.rules.teams = teams(out.rules.teams.take(), &bosses, setup);
+    }
+    out.bosses = bosses;
+    Arc::new(out)
+}
+
+/// The teams of a match against bosses: everyone else on one, keeping what
+/// the game's own teams share. One player against one boss needs none.
+fn teams(
+    own: Option<TeamRules>,
+    bosses: &BTreeMap<usize, Arc<BossData>>,
+    setup: &MatchSetup,
+) -> Option<TeamRules> {
+    let seats = setup.decks.len();
+    if own.is_none() && seats == 2 {
+        return None;
+    }
+    let (first, boss) = bosses.iter().next()?;
+    let own_turns = own.as_ref().map(|t| t.turns);
+    let name = setup
+        .seats
+        .get(*first)
+        .and_then(|s| s.opponent.as_ref())
+        .map(|o| o.name.clone())
+        .unwrap_or_default();
+    Some(TeamRules {
+        seats: (0..seats).map(|p| bosses.contains_key(&p).into()).collect(),
+        names: vec!["The team".into(), name],
+        turns: boss.turns.or(own_turns).unwrap_or(TeamTurns::Together),
+        ..own.unwrap_or_default()
     })
 }
 

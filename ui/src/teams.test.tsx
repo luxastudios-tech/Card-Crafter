@@ -109,8 +109,8 @@ describe("matches for more than two", () => {
   const nameOf = (p: number) => `P${p + 1}`;
 
   it("says whose turn it is and who won", async () => {
-    expect(turnWords(view, nameOf, true)).toBe("Blue's turn, P3 acts");
-    expect(turnWords(view, nameOf, false)).toBe("P3's turn");
+    expect(turnWords({ ...view, teamTurns: true }, nameOf)).toBe("Blue's turn, P3 acts");
+    expect(turnWords(view, nameOf)).toBe("P3's turn");
     expect(winnersWords(view, [1, 3], nameOf)).toBe("Red won");
     expect(winnersWords({ ...view, teams: undefined }, [1], nameOf)).toBe("P2 won");
     const give = vi.fn();
