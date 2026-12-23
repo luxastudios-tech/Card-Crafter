@@ -71,6 +71,15 @@ impl GameDef {
             .is_some_and(|t| t.shared.iter().any(|r| r == resource))
     }
 
+    /// Everyone whose amount a change of `player`'s resource is: the whole
+    /// team for one it shares, `player` first. The match tells such a change
+    /// once.
+    pub fn owners_of(&self, resource: &str, player: usize, players: usize) -> Vec<usize> {
+        let mates = (0..players)
+            .filter(|q| *q != player && self.is_shared(resource) && self.allied(*q, player));
+        std::iter::once(player).chain(mates).collect()
+    }
+
     /// Whether players see their teammates' hidden cards.
     pub fn sees_cards_of(&self, viewer: usize, of: usize) -> bool {
         viewer == of

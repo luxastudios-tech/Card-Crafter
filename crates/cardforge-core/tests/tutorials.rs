@@ -599,3 +599,72 @@ fn a_step_can_ask_the_player_to_buy_a_card() {
     let a = b.view(ME, None).unwrap().view.actions.unwrap();
     assert!(a.buy.is_empty() && a.end_turn);
 }
+
+#[test]
+fn a_secret_phase_can_be_recorded_and_never_traps_the_player() {
+    let f = fixture();
+    let mut rules = setup::snapshot(f.project.db()).unwrap().rules;
+    let main = rules.phases.iter_mut().find(|p| p.id == "main").unwrap();
+    main.secret = Some(serde_json::from_value(serde_json::json!({"cards": 1})).unwrap());
+    setup::save_rules(&f.project, &rules).unwrap();
+    let id = f.save(None, "Face down", &f.board());
+
+    // Placing a card and taking it back again is no step of its own.
+    let s = tutorial::recording(&f.project, &id, false).unwrap();
+    let mut b = Bench::start(&f.project, &f.registry, s).unwrap();
+    let land = in_hand(&b, &f, 0, "Ember Crag");
+    let theirs = in_hand(&b, &f, 1, "Mossy Hollow");
+    go(&mut b, 0, put(land));
+    go(&mut b, 0, Command::TakeBack { instance: land });
+    go(&mut b, 0, put(land));
+    go(&mut b, 0, Command::Pass);
+    go(&mut b, 1, put(theirs));
+    go(&mut b, 1, Command::Pass);
+    assert_eq!(tutorial::keep_recording(&f.project, &b).unwrap(), 2);
+    let t = f.tutorial(&id);
+    assert_eq!(t.steps[1].wait, Some(TutorialMove::Pass));
+    assert_eq!(t.script.len(), 2);
+    let c = f.check(&id);
+    assert!(c.problem.is_none(), "{c:?}");
+
+    // A step for later: placing cards until then is up to the player.
+    let mut d = f.read(&id);
+    d.tutorial = Some(TutorialData {
+        steps: vec![step("End your turn.", Some(TutorialMove::EndTurn))],
+        ..Default::default()
+    });
+    f.save(Some(&id), "Face down", &d);
+    let b = f.play(&id);
+    assert_eq!(shown(&b).state, TutorialState::Aside);
+    let c = f.check(&id);
+    assert!(c.problem.is_none() && c.asides == vec![0], "{c:?}");
+}
+
+#[test]
+fn letting_a_teammate_act_can_be_recorded() {
+    let f = fixture();
+    let mut rules = setup::snapshot(f.project.db()).unwrap().rules;
+    rules.players = 4;
+    rules.teams =
+        serde_json::from_value(serde_json::json!({"seats": [0, 1, 0, 1], "turns": "together"}))
+            .unwrap();
+    setup::save_rules(&f.project, &rules).unwrap();
+    let mut d = f.board();
+    d.players = vec![ScenarioPlayer::default(); 4];
+    let id = f.save(None, "Side by side", &d);
+
+    let s = tutorial::recording(&f.project, &id, false).unwrap();
+    let mut b = Bench::start(&f.project, &f.registry, s).unwrap();
+    let land = in_hand(&b, &f, 0, "Ember Crag");
+    go(&mut b, 0, put(land));
+    go(&mut b, 0, Command::HandOver { player: 2 });
+    go(&mut b, 2, Command::EndTurn);
+    go(&mut b, 0, Command::EndTurn);
+    assert_eq!(tutorial::keep_recording(&f.project, &b).unwrap(), 3);
+    assert_eq!(
+        f.tutorial(&id).steps[1].wait,
+        Some(TutorialMove::HandOver { player: 2 })
+    );
+    let c = f.check(&id);
+    assert!(c.problem.is_none(), "{c:?}");
+}

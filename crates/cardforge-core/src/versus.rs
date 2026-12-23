@@ -1,7 +1,7 @@
 //! A match between one of the player's decks and a computer rival with a
 //! saved deck: tournaments and campaigns.
 
-use crate::decks::Deck;
+use crate::decks::{Deck, DeckKind};
 use crate::engine::ai::AiLevel;
 use crate::engine::bench::BenchSetup;
 use crate::engine::Seat;
@@ -192,6 +192,15 @@ pub(crate) fn against(
 }
 
 impl Library {
+    /// Refuse a deck with problems, naming the first.
+    fn playable(&self, game: &str, project: &Project, deck: &Deck) -> CoreResult<()> {
+        let report = self.check_deck(game, project, &deck.id)?;
+        match report.problems.first() {
+            Some(p) => Err(refuse(format!("\"{}\": {}", deck.name, p.message))),
+            None => Ok(()),
+        }
+    }
+
     /// One of the player's decks, checked for a match. `secondary`: another
     /// secondary deck than the one it was built with.
     pub(crate) fn own_side(
@@ -206,13 +215,26 @@ impl Library {
         let own = (mine.iter())
             .find(|d| d.deck.id == deck)
             .ok_or_else(|| refuse("that deck is no longer there"))?;
-        let report = self.check_deck(game, project, deck)?;
-        if let Some(p) = report.problems.first() {
-            return Err(refuse(format!("\"{}\": {}", own.deck.name, p.message)));
-        }
+        self.playable(game, project, &own.deck)?;
         let all: Vec<&Deck> = mine.iter().map(|d| &d.deck).collect();
         let mut chosen = own.deck.clone();
         if let Some(s) = secondary {
+            let second = (all.iter())
+                .find(|d| d.id == s && d.kind == DeckKind::Secondary)
+                .ok_or_else(|| refuse("that second deck is no longer there"))?;
+            if second.format_id != own.deck.format_id {
+                return Err(refuse(format!(
+                    "\"{}\" is built for another format",
+                    second.name
+                )));
+            }
+            if second.leader_id.is_some() && second.leader_id != own.deck.leader_id {
+                return Err(refuse(format!(
+                    "\"{}\" is built for another leader",
+                    second.name
+                )));
+            }
+            self.playable(game, project, second)?;
             chosen.secondary_id = Some(s.to_string());
         }
         let side = Side::of(&chosen, &all, own.style.clone());

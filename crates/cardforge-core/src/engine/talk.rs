@@ -184,7 +184,7 @@ impl Talker {
         let who = |w: TalkWho, q: Option<usize>| match w {
             TalkWho::Anyone => true,
             TalkWho::Me => q == Some(me),
-            TalkWho::Opponent => q.is_some_and(|q| q != me),
+            TalkWho::Opponent => q.is_some_and(|q| !def.allied(q, me)),
         };
         let card_ok = |card: &Option<String>| match &self.cards[i] {
             None => true,
@@ -252,7 +252,10 @@ impl Talker {
                 },
             ) => {
                 resource == resource_id
-                    && who(*whose, Some(*player))
+                    && def
+                        .owners_of(resource, *player, s.players.len())
+                        .into_iter()
+                        .any(|p| who(*whose, Some(p)))
                     && if *below {
                         *from > *value && *to <= *value
                     } else {

@@ -4,13 +4,29 @@ use cardforge_core::engine::bench::{Bench, BenchSetup};
 use cardforge_core::engine::*;
 use cardforge_core::extensions::Registry;
 use cardforge_core::project::Project;
-use cardforge_core::setup::demo;
+use cardforge_core::setup::model::GameRules;
+use cardforge_core::setup::{self, demo};
+use serde_json::json;
 
 fn play(seed: u64) -> (tempfile::TempDir, Bench) {
+    play_as(seed, &["Ana", "Ben"], |_| {})
+}
+
+fn play_as(
+    seed: u64,
+    names: &[&str],
+    change: impl Fn(&mut GameRules),
+) -> (tempfile::TempDir, Bench) {
     let dir = tempfile::tempdir().unwrap();
     let project = Project::create(dir.path(), "Recap", "").unwrap();
     demo::add(&project).unwrap();
-    let decks: Vec<Vec<String>> = demo::decks().iter().take(2).map(|d| d.card_ids()).collect();
+    let mut rules = setup::get_rules(project.db()).unwrap();
+    change(&mut rules);
+    setup::save_rules(&project, &rules).unwrap();
+    let decks: Vec<Vec<String>> = (demo::decks().iter().cycle())
+        .take(names.len())
+        .map(|d| d.card_ids())
+        .collect();
     let mut b = Bench::start(
         &project,
         &Registry {
@@ -26,13 +42,13 @@ fn play(seed: u64) -> (tempfile::TempDir, Bench) {
             seed: Some(seed),
             first_player: Some(0),
             developer: false,
-            seats: ["Ana", "Ben"]
+            seats: (names.iter())
                 .map(|n| Seat {
-                    name: n.into(),
+                    name: n.to_string(),
                     ai: Some(ai::AiLevel::Easy),
                     ..Default::default()
                 })
-                .to_vec(),
+                .collect(),
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
@@ -117,4 +133,46 @@ fn a_recap_tells_the_match_as_it_was() {
     if let Some(t) = &r.turning {
         assert!(t.from_turn <= t.to_turn && t.to_turn <= s.turn);
     }
+}
+
+#[test]
+fn a_team_match_is_told_for_the_whole_team() {
+    let (_dir, b) = play_as(5, &["Ana", "Ben", "Cleo", "Dan"], |r| {
+        r.players = 4;
+        let health = (r.win_conditions.iter())
+            .find_map(|w| {
+                serde_json::to_value(w).unwrap()["resourceId"]
+                    .as_str()
+                    .map(String::from)
+            })
+            .unwrap();
+        r.teams = serde_json::from_value(
+            json!({"seats": [0, 1, 0, 1], "shared": [health], "turns": "together"}),
+        )
+        .unwrap();
+    });
+    let s = b.game().state();
+    let Status::Finished { winners, .. } = &s.status else {
+        panic!("the match should end");
+    };
+    assert_eq!(winners.len(), 2);
+    let r = b.recap_job().unwrap().run().unwrap();
+    // The team's amount goes the same way for each member, to its end.
+    let c = &r.charts[0];
+    assert!(c.decides);
+    assert_eq!(
+        (&c.players[0], &c.players[1]),
+        (&c.players[2], &c.players[3])
+    );
+    for p in 0..4 {
+        assert_eq!(*c.players[p].last().unwrap(), s.players[p].resources[&c.id]);
+    }
+    let lines = || r.timeline.iter().flat_map(|t| &t.lines);
+    assert!(lines().any(|l| l.contains("Ana and Cleo's Health went from")));
+    assert!(!lines().any(|l| l.starts_with("Cleo's Health")));
+    // Both teams' turns make a round.
+    let t = r.turning.expect("a team's match turns too");
+    assert!(t.to_turn - t.from_turn <= 1, "{t:?}");
+    let names: Vec<&str> = winners.iter().map(|w| r.players[*w].as_str()).collect();
+    assert!(t.text.starts_with(&names.join(" and ")), "{}", t.text);
 }

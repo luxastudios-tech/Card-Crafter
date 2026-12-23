@@ -187,6 +187,37 @@ fn a_puzzle_with_a_win_is_solved_and_one_without_is_not() {
     assert_eq!(r.verdict, Verdict::NoSolution);
 }
 
+/// Make the main phase one where everyone places cards face down.
+fn place_secretly(f: &Fixture, cards: u32) {
+    let mut rules = setup::snapshot(f.project.db()).unwrap().rules;
+    let main = rules.phases.iter_mut().find(|p| p.id == "main").unwrap();
+    main.secret = Some(serde_json::from_value(serde_json::json!({"cards": cards})).unwrap());
+    setup::save_rules(&f.project, &rules).unwrap();
+}
+
+#[test]
+fn a_puzzle_in_a_secret_phase_waits_for_everyone() {
+    let f = fixture();
+    place_secretly(&f, 2);
+    let id = f.save(
+        None,
+        "Placed bolts",
+        &f.board(
+            4,
+            vec![
+                f.place("Ember Crag", 0, "lands", 4),
+                f.place("Searing Bolt", 0, "hand", 2),
+                f.place("Ember Crag", 0, "deck", 5),
+                // The opponent has a card to place too, so they pick as well.
+                f.place("Mossy Hollow", 1, "hand", 1),
+                f.place("Mossy Hollow", 1, "deck", 5),
+            ],
+        ),
+    );
+    let r = f.check(&id);
+    assert_eq!(r.verdict, Verdict::Solved, "{r:?}");
+}
+
 #[test]
 fn an_attempt_ends_with_the_turn_and_a_win_can_be_kept() {
     let f = fixture();

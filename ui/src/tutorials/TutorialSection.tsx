@@ -34,6 +34,7 @@ function CardSelect({ label, value, any, game, onChange }: { label: string; valu
 function MoveDetails({ m, label, game, onChange }: { m: TutorialMove; label: string; game: Game; onChange: (m: TutorialMove) => void }) {
   const { snap, cards } = game;
   const nameOf = (id: string) => cards.find((c) => c.id === id)?.name ?? "a missing card";
+  if (m.type === "handOver") return <span className="small">Player {m.player + 1}</span>;
   if (m.type === "choose")
     return m.picks ? (
       <span className="row">

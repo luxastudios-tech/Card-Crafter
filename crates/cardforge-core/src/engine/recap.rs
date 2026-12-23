@@ -132,14 +132,15 @@ fn recap(def: Arc<GameDef>, record: &MatchRecord) -> Option<Recap> {
     let judges: Vec<AiPlayer> = (0..count)
         .map(|p| AiPlayer::new(&def, p, AiLevel::Normal, &decks))
         .collect();
-    // Each player's standing at the end of every turn.
-    let mut standing: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
+    // The round of every turn, and each player's standing at its end.
+    let mut standing: BTreeMap<u32, (u32, Vec<f64>)> = BTreeMap::new();
     // Commands played when each turn was over.
     let mut steps: BTreeMap<u32, usize> = BTreeMap::new();
     let mut note = |s: &MatchState, step: usize| {
         steps.insert(s.turn, step);
         if s.status == Status::Playing {
-            standing.insert(s.turn, judges.iter().map(|j| j.assess(&def, s)).collect());
+            let of = judges.iter().map(|j| j.assess(&def, s)).collect();
+            standing.insert(s.turn, (super::teams::round(s), of));
         }
     };
     for (i, c) in record.commands.iter().enumerate() {
@@ -176,7 +177,7 @@ fn recap(def: Arc<GameDef>, record: &MatchRecord) -> Option<Recap> {
         reason: reason.clone(),
         turns: s.turn,
         charts: charts(&def, &s.log, &finals, &main, s.turn),
-        turning: turning_point(winners, &players, &standing, s.turn),
+        turning: turning_point(&def, winners, &players, &standing, s),
         cards: top_cards(&def, &g, &main),
         timeline,
         players,
@@ -207,7 +208,12 @@ fn charts(
                             resource,
                             from,
                             to,
-                        } if *player == p && resource == id => Some((e.turn, *from, *to)),
+                        } if resource == id
+                            // What a team shares changes for all of it at once.
+                            && (*player == p || def.is_shared(id) && def.allied(*player, p)) =>
+                        {
+                            Some((e.turn, *from, *to))
+                        }
                         _ => None,
                     })
                     .collect();
@@ -239,36 +245,46 @@ fn charts(
     out
 }
 
-/// The round (every player's turn once) that decided the match: where the
-/// winner took the lead for good, else their biggest step forward.
+/// The round (every player's or team's turn once) that decided the match:
+/// where the winner took the lead for good, else their biggest step forward.
 fn turning_point(
+    def: &GameDef,
     winners: &[usize],
     players: &[String],
-    standing: &BTreeMap<u32, Vec<f64>>,
-    last: u32,
+    standing: &BTreeMap<u32, (u32, Vec<f64>)>,
+    s: &MatchState,
 ) -> Option<TurningPoint> {
-    let &[winner] = winners else {
+    // One player, or one team.
+    let &winner = winners.first()?;
+    if !winners.iter().all(|p| def.allied(winner, *p)) {
         return None;
-    };
-    let n = players.len().max(1) as u32;
-    let name = &players[winner];
+    }
+    let names: Vec<String> = winners.iter().map(|p| players[*p].clone()).collect();
+    let name = listed(&names);
+    let was = if names.len() > 1 { "were" } else { "was" };
     // Whole rounds do not swing between a player's own turn and the next.
     let mut rounds: BTreeMap<u32, f64> = BTreeMap::new();
-    for (turn, v) in standing.range(1..) {
-        rounds.insert(turn.div_ceil(n), v[winner]);
+    let mut turns: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
+    for (turn, (round, v)) in standing.range(1..) {
+        rounds.insert(*round, v[winner]);
+        turns.entry(*round).or_insert((*turn, *turn)).1 = *turn;
     }
-    let end = last.div_ceil(n).max(1);
-    let at = |round: u32, text: String| TurningPoint {
-        from_turn: (round - 1) * n + 1,
-        to_turn: (round * n).min(last),
-        text,
+    let end = super::teams::round(s).max(1);
+    turns.entry(end).or_insert((s.turn, s.turn)).1 = s.turn;
+    let at = |round: u32, text: String| {
+        let (from_turn, to_turn) = turns.get(&round).copied().unwrap_or((s.turn, s.turn));
+        TurningPoint {
+            from_turn,
+            to_turn,
+            text,
+        }
     };
     let list: Vec<(u32, f64)> = rounds.into_iter().collect();
     match list.iter().rev().find(|x| x.0 < end) {
         Some(x) if x.1 <= -SWING => {
             return Some(at(
                 end,
-                format!("{name} was behind until the last round, and won it there."),
+                format!("{name} {was} behind until the last round, and won it there."),
             ))
         }
         Some(_) => {}
@@ -391,7 +407,11 @@ fn timeline(
                     to,
                 } => {
                     if let Some(r) = main.iter().position(|m| m == resource) {
-                        amounts.entry((*player, r)).or_insert((*from, *to)).1 = *to;
+                        // A team's amount is told once, for all of it.
+                        let whose = (0..*player)
+                            .find(|p| def.is_shared(resource) && def.allied(*p, *player))
+                            .unwrap_or(*player);
+                        amounts.entry((whose, r)).or_insert((*from, *to)).1 = *to;
                     }
                 }
                 Event::PlayerLost { player, reason } => {
@@ -418,9 +438,13 @@ fn timeline(
             }
         }
         for ((p, r), (from, to)) in amounts.into_iter().filter(|(_, (a, b))| a != b) {
+            let whose: Vec<String> = (0..players.len())
+                .filter(|q| *q == p || def.is_shared(&main[r]) && def.allied(*q, p))
+                .map(|q| players[q].clone())
+                .collect();
             lines.push(format!(
                 "{}'s {} went from {from} to {to}.",
-                players[p],
+                listed(&whose),
                 def.resource_name(&main[r])
             ));
         }
@@ -494,7 +518,7 @@ fn top_cards(def: &GameDef, g: &Game, main: &[String]) -> Vec<RecapCard> {
                 let d = deeds.entry(k.clone()).or_default();
                 if *player == k.0 && to > from {
                     *d.gave.entry(resource.clone()).or_default() += to - from;
-                } else if *player != k.0 && to < from {
+                } else if !def.allied(*player, k.0) && to < from {
                     *d.took.entry(resource.clone()).or_default() += from - to;
                     last_loss = Some((*player, resource.clone(), from - to, k.clone()));
                 }
@@ -516,7 +540,7 @@ fn top_cards(def: &GameDef, g: &Game, main: &[String]) -> Vec<RecapCard> {
                 if let Some(i) = instance {
                     hit.insert(*i, k.clone());
                 }
-                if let Some(p) = player.filter(|p| *p != by) {
+                if let Some(p) = player.filter(|p| !def.allied(*p, by)) {
                     if let Some((_, r, n, by)) = last_loss.take().filter(|l| l.0 == p) {
                         if let Some(t) = deeds.get_mut(&by).and_then(|d| d.took.get_mut(&r)) {
                             *t -= n;
@@ -545,7 +569,7 @@ fn top_cards(def: &GameDef, g: &Game, main: &[String]) -> Vec<RecapCard> {
                     } else {
                         instance.and_then(|i| hit.remove(&i))
                     };
-                    if let Some(k) = k.filter(|k| from.owner.is_some_and(|o| o != k.0)) {
+                    if let Some(k) = k.filter(|k| from.owner.is_some_and(|o| !def.allied(o, k.0))) {
                         deeds.entry(k).or_default().defeated += 1;
                     }
                 }

@@ -284,7 +284,7 @@ pub(crate) fn player_resource(
 
 /// Bumped whenever a rules change makes old match records replay
 /// differently. Saved in every record.
-pub const ENGINE_RULES_VERSION: u32 = 5;
+pub const ENGINE_RULES_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

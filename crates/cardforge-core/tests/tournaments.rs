@@ -263,3 +263,37 @@ fn a_tournament_the_rules_cannot_run_is_refused() {
         assert!(e.contains(says), "{bad}: {e}");
     }
 }
+
+#[test]
+fn a_second_deck_has_to_fit_the_rules_too() {
+    let mut w = world(json!([{ "id": "cup", "name": "Cup", "players": 4 }]));
+    let mut rules = setup::get_rules(w.author.db()).unwrap();
+    rules.zones.push(
+        serde_json::from_value(json!({"id": "extra", "name": "Extra", "visibility": "owner"}))
+            .unwrap(),
+    );
+    rules.deck.secondary = Some(
+        serde_json::from_value(json!({"label": "Extra", "zone": "extra", "minSize": 2})).unwrap(),
+    );
+    setup::save_rules(&w.author, &rules).unwrap();
+    let file = w.publish("1.0.0");
+    let lib = Library::new(w.data.path());
+    let id = lib.install(&file, &sandbox()).unwrap().id;
+    let p = lib.open(&id).unwrap();
+    lib.tournament_start_seeded(&id, &p, "cup", 3).unwrap();
+    let main = lib.decks(&id, &p).unwrap()[0].deck.clone();
+    let extra = |name: &str, count: u32| {
+        let input = serde_json::from_value(json!({
+            "name": name, "kind": "secondary",
+            "cards": [{"cardId": main.cards[0].card_id, "count": count}],
+        }));
+        lib.save_deck(&id, &p, input.unwrap()).unwrap().deck.id
+    };
+    let (small, right) = (extra("Too small", 1), extra("Just right", 2));
+    let start =
+        |second: &str| lib.tournament_match_setup(&id, &p, Some(&main.id), Some(second), "");
+    let e = start(&small).unwrap_err().to_string();
+    assert!(e.contains("Too small"), "{e}");
+    assert!(start(&main.id).is_err(), "a main deck is no second one");
+    assert_eq!(start(&right).unwrap().secondary[0].len(), 2);
+}

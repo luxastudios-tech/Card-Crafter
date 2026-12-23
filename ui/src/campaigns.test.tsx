@@ -220,6 +220,31 @@ describe("campaigns in Homebrew Player", () => {
     expect(mockPlayer.campaignStep).toHaveBeenLastCalledWith("tide", { type: "buy", stop: "Stall", item: "one" });
   });
 
+  it("brings a second deck only to a battle it fits", async () => {
+    mockPlayer.startCampaignMatch.mockResolvedValue({});
+    const deck = { ...stored.rules.deck, secondary: { label: "Side deck" } as never };
+    stored = { ...stored, rules: { ...stored.rules, deck, formats: [{ id: "small", name: "Small", deck } as never] } };
+    mockPlayer.decks.mockResolvedValue([
+      { id: "p1", name: "My deck", cards: [], premade: false, missingCards: 0 },
+      { id: "p2", name: "Small deck", cards: [], premade: false, missingCards: 0, formatId: "small" },
+      { id: "s1", name: "Extra", cards: [], premade: false, missingCards: 0, kind: "secondary" },
+    ]);
+    const v = view({ Pirates: "open", Sailor: "open" });
+    v.stops[0].format = "small";
+    v.stops[2].payAgain = true;
+    const battle = stored.rules.campaigns!.list![0].stops!;
+    battle[0].does = { type: "battle", deck: "d1" };
+    const user = await show(v);
+    await user.click(screen.getByRole("button", { name: "Pirates: battle, open" }));
+    await user.selectOptions(screen.getByLabelText("Side deck"), "Extra");
+    await user.click(screen.getByRole("button", { name: /map/i }));
+    await user.click(screen.getByRole("button", { name: "Sailor: battle, open" }));
+    expect(screen.getByLabelText("Side deck")).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: "Fight" }));
+    expect(await screen.findByText("The table")).toBeInTheDocument();
+    expect(mockPlayer.startCampaignMatch).toHaveBeenCalledWith("tide", "Sailor", "p2", null, "");
+  });
+
   it("says what another try costs and opens the table", async () => {
     mockPlayer.startCampaignMatch.mockResolvedValue({});
     const v = view({ Pirates: "open" });

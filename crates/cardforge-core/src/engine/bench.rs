@@ -1598,7 +1598,11 @@ fn replay_path(project: &Project, file: &str) -> CoreResult<std::path::PathBuf> 
 
 /// The player who must act now in `game`.
 pub(crate) fn to_act(game: &Game) -> usize {
-    let s = game.state();
+    must_act(game.state())
+}
+
+/// The player the match waits for.
+pub(crate) fn must_act(s: &super::MatchState) -> usize {
     s.choice
         .as_ref()
         .map(|c| c.player)

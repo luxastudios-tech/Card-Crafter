@@ -295,3 +295,4 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-23 | A match state's turn and phase abilities go off for each member of a shared turn | "Your Mana fills up" has to reach every teammate |
 | 2026-12-23 | Binders are a way to look at the collection, worked out in the interface from the sets and what the player owns; nothing is stored | They can never disagree with the collection, and a game that turns them on needs no change to its cards |
 | 2026-12-23 | A battle that starts from a scenario keeps its own decks, whatever decks the scenario names | The published game and the studio play the same match, and a run or campaign keeps the deck the player built |
+| 2026-12-23 | A change of an amount a team shares sets off the "resource changes" abilities of every member; `ENGINE_RULES_VERSION` 6 | Only the member who was hit noticed before, so "when your Health changes" missed hits on a teammate |

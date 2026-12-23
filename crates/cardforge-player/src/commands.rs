@@ -526,7 +526,8 @@ pub fn start_table_match(
     state.with_game(|game, p| {
         state
             .library
-            .check_match_decks(game, p, &setup.decks, &setup.leaders)
+            .check_match_decks(game, p, &setup.decks, &setup.leaders)?;
+        (state.library).check_match_decks(game, p, &setup.secondary, &[])
     })?;
     let reg = registry(&state)?;
     let table = state.with_game(|_, p| {
