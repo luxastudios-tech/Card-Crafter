@@ -45,7 +45,7 @@ describe("what the rulebook says by itself", () => {
   });
 
   it("writes every section of the demo game without a gap in its words", () => {
-    for (const p of RULEBOOK_PARTS.filter((x) => x !== "markets" && x !== "states")) {
+    for (const p of RULEBOOK_PARTS.filter((x) => !["markets", "states", "board"].includes(x))) {
       const t = generatePart(p, d());
       expect(t.trim(), p).not.toBe("");
       expect(t, p).not.toMatch(/undefined|null|\(missing\)|NaN|\[object|Example/);
@@ -129,4 +129,22 @@ describe("the printed page", () => {
     expect(labels).not.toContain("Inner panel");
     expect(parts.every((p) => p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1)).toBe(true);
   });
+});
+
+it("explains the board and the combat system", () => {
+  const x = d((s) => {
+    const health = s.resources.find((r) => r.name === "Health")!.id;
+    s.rules.board = { layout: "lanes", zone: "field", columns: 3, rows: 1, names: ["Forest"], placement: { kind: "nextToOwn" } };
+    s.rules.combat = { ...s.rules.combat!, system: { phase: "main", attack: "attack", health: "health", resource: health, taps: true, fightBack: true, maxBlockers: 2, reach: { kind: "lane" } } };
+  });
+  const board = generatePart("board", x);
+  expect(board).toContain("stand in 3 lanes. Each player has 1 space of their own in every lane");
+  expect(board).toContain("The lanes are Forest, lane 2 and lane 3.");
+  const combat = generatePart("combat", x);
+  expect(combat).toContain("1. Pick any number of your cards and what each of them attacks: your opponent or an enemy card. An attacking card becomes tapped.");
+  expect(combat).toContain("at most 2 cards can block the same attacker");
+  expect(combat).toContain("A card can only attack in its own lane.");
+  expect(combat).not.toMatch(/undefined|\(missing\)/);
+  x.snap.rules.board = { layout: "grid", zone: "field", columns: 4, rows: 5, placement: { kind: "ownRows", rows: 1 } };
+  expect(generatePart("board", x)).toContain("a grid of 4 columns and 5 rows");
 });
