@@ -7,7 +7,7 @@
 //! specific to one game, so zones, resources and card values are the
 //! project's own.
 
-use crate::engine::{Modifier, PlayerCostChange, PlayerReplacement};
+use crate::engine::{Modifier, PlayerCostChange, PlayerReplacement, Remembered, Scheduled};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -43,6 +43,13 @@ pub struct ScenarioData {
     /// Values custom effects kept (`cardforge.state`), from a saved board.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub scratch: BTreeMap<String, Value>,
+    /// Match-wide states by id, as the engine keeps them; the others start
+    /// as the rules say.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub states: BTreeMap<String, i64>,
+    /// With `numbers` only: steps waiting for a later moment.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub scheduled: Vec<Scheduled>,
     /// Set for a board taken from the middle of a match whose later moves
     /// are played on it (card tests): every card keeps its number, its `key`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -67,6 +74,8 @@ impl Default for ScenarioData {
             players: vec![],
             cards: vec![],
             scratch: BTreeMap::new(),
+            states: BTreeMap::new(),
+            scheduled: vec![],
             numbers: None,
         }
     }
@@ -173,6 +182,13 @@ pub struct ScenarioCard {
     pub control_base: Option<usize>,
     #[serde(default, skip_serializing_if = "no")]
     pub from_secondary: bool,
+    /// A market's card that belongs to nobody. Cards placed in a market's
+    /// zones always do.
+    #[serde(default, skip_serializing_if = "no")]
+    pub common: bool,
+    /// From a saved board: what it remembers. Cards named inside are `key`s.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub memory: BTreeMap<String, Remembered>,
 }
 
 impl ScenarioCard {
@@ -198,6 +214,8 @@ impl ScenarioCard {
             copied_from: None,
             control_base: None,
             from_secondary: false,
+            common: false,
+            memory: BTreeMap::new(),
         }
     }
 

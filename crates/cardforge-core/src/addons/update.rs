@@ -1409,10 +1409,12 @@ fn update_tx(
         };
         match (r.status, choice(r)) {
             (RowStatus::Updated, _) | (RowStatus::Conflict, Some(Choice::TakeTheirs)) => {
+                let mut stored = new_rules.clone();
+                crate::setup::linked::keep(tx, &mut stored)?;
                 tx.execute(
                     "UPDATE game_rules SET data = ?1, is_demo = ?3, updated_at = ?2 WHERE id = 1",
                     params![
-                        serde_json::to_string(&new_rules).unwrap_or_default(),
+                        serde_json::to_string(&stored).unwrap_or_default(),
                         now,
                         demo as i64
                     ],
@@ -1570,9 +1572,7 @@ fn update_tx(
         .into_iter()
         .filter(|r| {
             touched.contains(&r.from.source_id)
-                || (rules_written
-                    && (r.from.source_kind == "rules"
-                        || matches!(r.target, Target::Zone(_) | Target::Phase(_))))
+                || (rules_written && (r.from.source_kind == "rules" || r.target.in_rules()))
         })
         .filter(|r| !state.resolves(&r.target))
         .map(|r| {
@@ -2113,10 +2113,9 @@ fn remove_attempt(
                 report.kept.push("the game rules: you changed them".into());
             } else {
                 let state = State::load(tx)?;
-                let needed = refs::collect(&state).into_iter().any(|r| {
-                    r.from.source_kind != "rules"
-                        && matches!(r.target, Target::Zone(_) | Target::Phase(_))
-                });
+                let needed = refs::collect(&state)
+                    .into_iter()
+                    .any(|r| r.from.source_kind != "rules" && r.target.in_rules());
                 if needed {
                     report.kept.push(
                         "the game rules: items you kept still use their zones or phases".into(),

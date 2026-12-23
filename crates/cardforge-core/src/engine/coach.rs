@@ -173,6 +173,10 @@ impl Bench {
                 cards.push(*instance);
                 format!("Reveal {}", name(*instance))
             }
+            Command::Buy { instance } => {
+                cards.push(*instance);
+                format!("Buy {}", name(*instance))
+            }
             Command::Pass => "Pass".into(),
             Command::NextPhase => "Go to the next phase".into(),
             Command::EndTurn => "End your turn".into(),

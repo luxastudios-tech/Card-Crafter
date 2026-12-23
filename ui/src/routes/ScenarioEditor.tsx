@@ -524,6 +524,27 @@ export function ScenarioEditor() {
             </select>
           </label>
         </div>
+        {(rules.states ?? []).length > 0 && (
+          <div className="row wrap" role="group" aria-label="Match states">
+            {rules.states!.map((s) =>
+              s.values?.length ? (
+                <label key={s.id}>
+                  {s.name}
+                  <select aria-label={s.name} value={data.states?.[s.id] ?? ""} disabled={readOnly} onChange={(e) => set({ states: withEntry(data.states, s.id, e.target.value === "" ? undefined : Number(e.target.value)) })}>
+                    <option value="">As usual ({s.values[s.start ?? 0]?.name ?? s.values[0].name})</option>
+                    {s.values.map((v, i) => (
+                      <option key={v.id} value={i}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <NumberBox key={s.id} label={s.name} value={data.states?.[s.id]} placeholder={String(s.start ?? 0)} disabled={readOnly} onChange={(n) => set({ states: withEntry(data.states, s.id, n) })} />
+              ),
+            )}
+          </div>
+        )}
         <p className="muted small">{data.phase ? "The match starts inside this phase. What happens at its start, such as drawing or gaining resources, has already happened." : "The turn begins as usual: the player draws, gains resources, and abilities that trigger at the start of a turn go off."}</p>
         <label>
           Notes

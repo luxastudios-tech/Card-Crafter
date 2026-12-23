@@ -734,6 +734,10 @@ fn build(
                 Target::Phase(p) if !req.include_rules => {
                     phases.insert(p.clone());
                 }
+                Target::State(id, _) if !req.include_rules => plan.errors.push(format!(
+                    "{} uses the match state \"{id}\", which is part of the game rules: include them, or leave it out",
+                    r.from.describe()
+                )),
                 _ => {}
             }
         }

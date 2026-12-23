@@ -692,7 +692,12 @@ fn check_values_opts(
             v = f.default.clone();
         }
         v = v
-            .map(|v| normalize_multiple(f, v))
+            .map(|mut v| {
+                if f.kind == FieldKind::Abilities {
+                    super::linked::refresh(&state.rules, &mut v);
+                }
+                normalize_multiple(f, v)
+            })
             .filter(|v| !matches!(v, Value::Array(a) if a.is_empty() && f.multiple));
         match v {
             Some(v) => {

@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import "../fonts";
 import "../styles.css";
 import "../styles/matches.css";
+import "../styles/rules.css";
 import "../styles/looks.css";
 import { PlayerApp } from "./PlayerApp";
 

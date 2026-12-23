@@ -58,6 +58,9 @@ pub struct Outcomes {
     pub resources: Vec<BTreeMap<String, i64>>,
     pub pools: Vec<BTreeMap<String, i64>>,
     pub cards: BTreeMap<InstanceId, CardFact>,
+    /// Match-wide states by id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub states: BTreeMap<String, i64>,
 }
 
 /// The stored file of a card test.
@@ -118,6 +121,7 @@ pub fn outcomes(game: &Game) -> Outcomes {
             .values()
             .map(|i| (i.id, card_fact(def, s, i)))
             .collect(),
+        states: s.states.clone(),
     }
 }
 
@@ -252,6 +256,19 @@ pub fn differences(def: &GameDef, expected: &Outcomes, got: &Outcomes) -> Vec<St
         let e = def.elements.iter().find(|(id, _)| id == k);
         format!("{} pool", e.map_or("any element", |(_, n)| n.as_str()))
     });
+
+    for (id, want) in &expected.states {
+        // A state taken out of the game since is no change of result.
+        let Some(have) = got.states.get(id).filter(|n| *n != want) else {
+            continue;
+        };
+        out.push(format!(
+            "{} is {}, not {}.",
+            states::name(def, id),
+            states::value_name(def, id, *have),
+            states::value_name(def, id, *want)
+        ));
+    }
 
     let place = |z: &ZoneRef| match z.owner {
         Some(o) => format!("{}'s {}", player(o), def.zone_name(&z.zone)),

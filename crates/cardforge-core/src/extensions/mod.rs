@@ -8,8 +8,10 @@
 //! The registry built here is what the editor offers and what matches
 //! load their custom effects from (`engine::GameDef::with_scripts`).
 
+pub mod authoring;
 pub mod deps;
 pub mod manifest;
+pub mod starters;
 
 use crate::scripting::Sandbox;
 pub use manifest::{EffectKind, EffectManifest, ParamType, ParameterSpec, TargetingSpec};
@@ -190,15 +192,7 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
                         Err(_) => d
                             .errors
                             .push("entry file is not UTF-8 text (bytecode is not allowed)".into()),
-                        Ok(src) => {
-                            let chunk = format!("{}/{}", m.id, m.entry);
-                            if let Err(e) = sandbox.check_syntax(&chunk, &src) {
-                                d.errors.push(e.to_string());
-                            } else if let Some(e) = missing_functions(sandbox, &chunk, &src, m.kind)
-                            {
-                                d.errors.push(e);
-                            }
-                        }
+                        Ok(src) => d.errors.extend(check_code(sandbox, &m, &src)),
                     },
                 },
             },
@@ -215,6 +209,15 @@ pub fn inspect_folder(source: EffectSource, folder: &Path, sandbox: &Sandbox) ->
     };
     d.manifest = Some(m);
     d
+}
+
+/// What stops this source from working as the manifest's effect.
+pub(crate) fn check_code(sandbox: &Sandbox, m: &EffectManifest, src: &str) -> Option<String> {
+    let chunk = format!("{}/{}", m.id, m.entry);
+    if let Err(e) = sandbox.check_syntax(&chunk, src) {
+        return Some(e.to_string());
+    }
+    missing_functions(sandbox, &chunk, src, m.kind)
 }
 
 /// Run the script's top level once, with an API table that only holds the

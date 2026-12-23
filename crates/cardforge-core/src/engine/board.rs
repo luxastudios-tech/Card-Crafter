@@ -92,6 +92,24 @@ fn remap(
     Some((until, origin))
 }
 
+/// What a card remembers, with the cards it names found on this board.
+/// Cards that are not there are forgotten.
+fn recall(m: &Remembered, card: &dyn Fn(InstanceId) -> Option<(InstanceId, usize)>) -> Remembered {
+    let Remembered::Targets { list, cards } = m else {
+        return m.clone();
+    };
+    let list = list.iter().filter_map(|t| match t {
+        TargetValue::Card { instance } => Some(TargetValue::Card {
+            instance: card(*instance)?.0,
+        }),
+        t => Some(t.clone()),
+    });
+    Remembered::Targets {
+        list: list.collect(),
+        cards: cards.clone(),
+    }
+}
+
 impl Runner<'_> {
     /// Put the board in place and start in its turn and phase. The decks
     /// are already in their zones, shuffled.
@@ -120,7 +138,12 @@ impl Runner<'_> {
                     _ => self.s.next_instance,
                 };
                 self.s.next_instance = self.s.next_instance.max(id.saturating_add(1));
-                self.s.instances.insert(id, placed_card(c, id, zone));
+                let mut card = placed_card(c, id, zone);
+                if card.common || markets::is_market_zone(self.def, &c.zone) {
+                    card.common = true;
+                    (card.owner, card.controller) = (0, 0);
+                }
+                self.s.instances.insert(id, card);
                 let at = next.entry(zone).or_default();
                 self.s.zones[zone].cards.insert(*at, id);
                 *at += 1;
@@ -136,6 +159,20 @@ impl Runner<'_> {
         if let Some(n) = d.numbers {
             self.s.next_instance = self.s.next_instance.max(n.instance);
             self.s.next_id = self.s.next_id.max(n.id);
+        }
+        // A market nothing was placed in opens as usual. A board kept to
+        // go on from has its markets as they were, sold out or not.
+        if d.numbers.is_none() {
+            let used = |zone: &str| d.cards.iter().any(|c| c.zone == zone);
+            self.open_markets(|m| !used(&m.row) && !used(&m.deck));
+        }
+        for (state, value) in &d.states {
+            if let Some(def) = states::find(self.def, state) {
+                self.s.states.insert(state.clone(), def.fit(*value));
+            }
+        }
+        if d.numbers.is_some() {
+            self.s.scheduled = d.scheduled.clone();
         }
         // Attached cards sit in their host's zone, whatever theirs says.
         for (n, id) in &placed {
@@ -182,6 +219,13 @@ impl Runner<'_> {
                 (*id, list.collect())
             })
             .collect();
+        let memories: Vec<(InstanceId, BTreeMap<String, Remembered>)> = placed
+            .iter()
+            .map(|(n, id)| {
+                let of = d.cards[*n].memory.iter();
+                (*id, of.map(|(k, m)| (k.clone(), recall(m, &at))).collect())
+            })
+            .collect();
         let of_players: Vec<_> = d
             .players
             .iter()
@@ -226,6 +270,11 @@ impl Runner<'_> {
             .max();
         if let Some(h) = highest {
             self.s.next_id = self.s.next_id.max(h.saturating_add(1));
+        }
+        for (id, memory) in memories {
+            if let Some(i) = self.s.instances.get_mut(&id) {
+                i.memory = memory;
+            }
         }
         for (id, list) in changes {
             if let Some(i) = self.s.instances.get_mut(&id) {
@@ -325,6 +374,8 @@ fn placed_card(c: &ScenarioCard, id: InstanceId, zone: usize) -> CardInstance {
         replace_pick: None,
         left_play: false,
         from_secondary: c.from_secondary,
+        common: c.common,
+        memory: Default::default(),
     }
 }
 
@@ -332,6 +383,12 @@ fn placed_card(c: &ScenarioCard, id: InstanceId, zone: usize) -> CardInstance {
 /// something is waiting (a choice, a response, an ability), because a
 /// scenario starts at a quiet moment.
 pub fn capture(def: &GameDef, s: &MatchState) -> Result<ScenarioData, String> {
+    if !s.scheduled.is_empty() {
+        return Err(
+            "an ability still has something to do later; save the board once that has happened"
+                .into(),
+        );
+    }
     let mut d = capture_numbered(def, s)?;
     d.numbers = None;
     tidy_keys(&mut d.cards, s);
@@ -394,6 +451,8 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
             c.copied_from = i.copied_from.clone();
             c.control_base = i.control_base;
             c.from_secondary = i.from_secondary;
+            c.common = i.common;
+            c.memory = i.memory.clone();
             cards.push(c);
         }
     }
@@ -433,6 +492,8 @@ pub(super) fn capture_numbered(def: &GameDef, s: &MatchState) -> Result<Scenario
             .collect(),
         cards,
         scratch: s.scratch.clone(),
+        states: s.states.clone(),
+        scheduled: s.scheduled.clone(),
         numbers: Some(crate::setup::scenario::Numbers {
             instance: s.next_instance,
             id: s.next_id,
@@ -465,6 +526,14 @@ fn tidy_keys(cards: &mut Vec<ScenarioCard>, s: &MatchState) {
         p.replacements
             .iter()
             .for_each(|m| note(&m.until, &m.origin));
+    }
+    for m in cards.iter().flat_map(|c| c.memory.values()) {
+        if let Remembered::Targets { list, .. } = m {
+            named.extend(list.iter().filter_map(|t| match t {
+                TargetValue::Card { instance } => Some(*instance),
+                TargetValue::Player { .. } => None,
+            }));
+        }
     }
     let mut out: Vec<ScenarioCard> = vec![];
     for mut c in cards.drain(..) {

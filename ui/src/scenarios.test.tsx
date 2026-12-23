@@ -144,6 +144,21 @@ describe("Scenarios screens", () => {
     expect(saved().players).toEqual([{}, { resources: { [health.id]: 3 } }]);
   });
 
+  it("sets match states, and leaves the others to the rules", async () => {
+    const user = userEvent.setup();
+    const states = [
+      { id: "weather", name: "Weather", values: [{ id: "sun", name: "Sun" }, { id: "rain", name: "Rain" }] },
+      { id: "threat", name: "Threat", start: 2 },
+    ];
+    snap = { ...snap, rules: { ...snap.rules, states }, scenarios: [scenario(blank)] };
+    open("#/scenarios/sc-1");
+    await user.selectOptions(await screen.findByLabelText("Weather"), "Rain");
+    expect(screen.getByLabelText("Threat")).toHaveAttribute("placeholder", "2");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Saved.");
+    expect(saved().states).toEqual({ weather: 1 });
+  });
+
   it("asks before leaving with changes, and cleans up cards that are gone", async () => {
     const user = userEvent.setup();
     snap = { ...snap, scenarios: [scenario({ ...blank, cards: [{ cardId: "gone", zone: field.id }, { cardId: first.id, zone: field.id }] })] };

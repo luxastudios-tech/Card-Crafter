@@ -59,6 +59,9 @@ pub struct Ability {
     /// itself work wherever it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub works_in: Option<String>,
+    /// A copy of this shared ability (see `setup::linked`), kept equal to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 
 /// "Once per turn", "twice per game", "once per turn for all copies".
@@ -103,6 +106,10 @@ pub struct SourceFilter {
     /// (case-insensitive).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tag: Option<String>,
+    /// Only cards matching what the ability's card remembers ("a creature
+    /// of the chosen element").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryTest>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,6 +162,11 @@ pub enum Trigger {
         source: SourceFilter,
     },
     Drawn {
+        #[serde(default)]
+        source: SourceFilter,
+    },
+    /// A player buys a card from a market.
+    Bought {
         #[serde(default)]
         source: SourceFilter,
     },
@@ -242,6 +254,15 @@ pub enum Trigger {
         #[serde(default)]
         source: SourceFilter,
     },
+    /// A match-wide state changes: to any value, to one value, or (a
+    /// number) up to `reaches` or past it.
+    StateChanged {
+        state: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reaches: Option<i64>,
+    },
     /// A player uses it. Works while the card is in `zone` (default: any Play zone).
     #[serde(rename_all = "camelCase")]
     Activated {
@@ -272,6 +293,7 @@ impl Trigger {
             | Trigger::EntersZone { source, .. }
             | Trigger::LeavesZone { source, .. }
             | Trigger::Drawn { source }
+            | Trigger::Bought { source }
             | Trigger::Destroyed { source }
             | Trigger::TurnedFaceUp { source }
             | Trigger::Flipped { source, .. }
@@ -375,6 +397,9 @@ pub struct CardFilter {
     /// Leave out cards chosen for these earlier target groups ("the rest").
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub exclude: Vec<String>,
+    /// Only cards matching what the ability's card remembers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory: Option<MemoryTest>,
 }
 
 fn is_any(o: &FilterOwner) -> bool {
@@ -552,6 +577,385 @@ pub enum Step {
         chooser: Chooser,
         options: Vec<StepOption>,
     },
+    /// Roll dice when the ability resolves (seeded, so replays match). The
+    /// total can be used by later steps as `{"$result": "<key>"}` and in
+    /// "result" conditions.
+    RollDice {
+        key: String,
+        /// How many dice (a number or a number reference).
+        #[serde(default = "value_one")]
+        count: Value,
+        /// Sides of each die.
+        #[serde(default = "value_six")]
+        sides: Value,
+        /// Added to the total.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        plus: Option<Value>,
+        #[serde(default, skip_serializing_if = "DiceKeep::is_all")]
+        keep: DiceKeep,
+    },
+    /// Draw one row from a weighted table when the ability resolves, and run
+    /// its steps. With a key, later steps can use the row's number (from 1).
+    RandomTable {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        key: String,
+        rows: Vec<TableRow>,
+    },
+    /// Run the steps several times: a number of times, until a condition
+    /// holds (checked after each time), or for as long as the controller
+    /// says yes. With several of these, the first one reached stops it.
+    #[serde(rename_all = "camelCase")]
+    Repeat {
+        /// Name for the number of the current time (from 1).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        times: Option<Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<Condition>,
+        /// Also check `until` before the first time.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        check_first: bool,
+        /// After each time, the controller may stop.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ask: bool,
+        /// The most times it runs, whatever happens.
+        #[serde(
+            default = "default_repeats",
+            skip_serializing_if = "is_default_repeats"
+        )]
+        max: u32,
+        steps: Vec<Step>,
+    },
+    /// Do the steps later: they wait, and go on the stack as an ability of
+    /// their own when the moment comes. They remember the targets, results
+    /// and trigger of this ability.
+    Later { when: LaterMoment, steps: Vec<Step> },
+    /// The ability's card remembers something under a name, for its later
+    /// abilities, until it comes into play again.
+    Remember { key: String, what: RememberWhat },
+    /// Change a match-wide state.
+    SetState { state: String, change: StateChange },
+    /// Players bid a resource while the ability resolves; the highest bid
+    /// wins and is paid. `then` runs when somebody wins, and may name the
+    /// winner as the target `<key>` and the other bidders as
+    /// `<key>_others`; `else` runs when nobody does. The winning bid is the
+    /// number `{"$result": "<key>"}`.
+    #[serde(rename_all = "camelCase")]
+    Bid {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        resource: String,
+        /// Who may bid, relative to the ability's controller.
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        who: Owner,
+        /// Everyone bids once without seeing the others' bids. Otherwise
+        /// they raise or pass in turn until one is left.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
+        /// The smallest bid that counts.
+        #[serde(default = "value_one")]
+        min: Value,
+        /// Everyone pays their highest bid, not only the winner.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        all_pay: bool,
+        #[serde(default, skip_serializing_if = "TieBreak::is_random")]
+        tie: TieBreak,
+        #[serde(default)]
+        then: Vec<Step>,
+        #[serde(default, rename = "else", skip_serializing_if = "Vec::is_empty")]
+        otherwise: Vec<Step>,
+    },
+    /// Players each vote for an option while the ability resolves, and the
+    /// steps of the one with most votes run. They may name the players who
+    /// voted for it as the target `<key>`, and the number of votes it got
+    /// is `{"$result": "<key>"}`.
+    Vote {
+        key: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        prompt: String,
+        #[serde(default = "anyone", skip_serializing_if = "is_anyone")]
+        who: Owner,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        secret: bool,
+        /// Nobody: no option wins.
+        #[serde(default, skip_serializing_if = "TieBreak::is_random")]
+        tie: TieBreak,
+        options: Vec<StepOption>,
+    },
+}
+
+/// Who wins when the highest bids or the most votes are equal.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TieBreak {
+    /// One of them, at random.
+    #[default]
+    Random,
+    /// Bids: the ability's controller, or else the bidder next in turn
+    /// order after them. Votes: the controller decides.
+    Controller,
+    Nobody,
+}
+
+impl TieBreak {
+    pub fn is_random(&self) -> bool {
+        *self == TieBreak::Random
+    }
+}
+
+/// Added to a bid's name for the bidders who did not win.
+pub const OTHERS_SUFFIX: &str = "_others";
+
+fn anyone() -> Owner {
+    Owner::Any
+}
+
+fn is_anyone(o: &Owner) -> bool {
+    *o == Owner::Any
+}
+
+/// How a step changes a match-wide state.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum StateChange {
+    /// To this value.
+    Value { value: String },
+    /// To the next value in the list (after the last comes the first).
+    Next,
+    /// To a random value.
+    Random,
+    /// To this number.
+    Number { value: Value },
+    /// Add to (or take from) the number.
+    Add { amount: Value },
+}
+
+fn value_one() -> Value {
+    Value::from(1)
+}
+
+fn value_six() -> Value {
+    Value::from(6)
+}
+
+/// Most times a "repeat" step may run its steps.
+pub const MAX_REPEATS: u32 = 100;
+
+fn default_repeats() -> u32 {
+    20
+}
+
+fn is_default_repeats(n: &u32) -> bool {
+    *n == default_repeats()
+}
+
+/// Which dice of a roll count.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiceKeep {
+    #[default]
+    All,
+    Highest,
+    Lowest,
+}
+
+impl DiceKeep {
+    pub fn is_all(&self) -> bool {
+        *self == DiceKeep::All
+    }
+}
+
+/// One row of a random table.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TableRow {
+    pub label: String,
+    /// How likely it is, compared with the other rows.
+    #[serde(default = "one")]
+    pub weight: u32,
+    #[serde(default)]
+    pub steps: Vec<Step>,
+}
+
+/// When a "later" step's steps happen.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LaterMoment {
+    pub event: LaterEvent,
+    /// Phase starts: which phase.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
+    /// Whose turn, relative to the ability's controller.
+    #[serde(default)]
+    pub whose: Owner,
+    /// Let this many such moments go by first (0: the next one).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skip: u32,
+    /// How many such moments in a row it happens on.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub times: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LaterEvent {
+    TurnStarts,
+    TurnEnds,
+    PhaseStarts,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
+fn is_one(n: &u32) -> bool {
+    *n == 1
+}
+
+/// What a "remember" step makes the ability's card remember.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub enum RememberWhat {
+    /// Cards or players a name in the ability stands for (a target group,
+    /// "trigger", "each"...).
+    Targets { of: String },
+    /// An element a player picks (no options: any element of the game).
+    Element {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        options: Vec<String>,
+        #[serde(default, skip_serializing_if = "is_controller")]
+        chooser: Chooser,
+    },
+    /// A card type a player picks (no options: any card type).
+    CardType {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        options: Vec<String>,
+        #[serde(default, skip_serializing_if = "is_controller")]
+        chooser: Chooser,
+    },
+    /// A number a player picks.
+    Number {
+        min: i64,
+        max: i64,
+        #[serde(default, skip_serializing_if = "is_controller")]
+        chooser: Chooser,
+    },
+    /// A number worked out now.
+    Value { value: Value },
+    /// Forget what was remembered under this name.
+    Nothing,
+}
+
+impl RememberWhat {
+    /// Whether a player picks it while the ability resolves.
+    pub fn is_picked(&self) -> bool {
+        matches!(
+            self,
+            RememberWhat::Element { chooser, .. }
+                | RememberWhat::CardType { chooser, .. }
+                | RememberWhat::Number { chooser, .. } if *chooser != Chooser::Random
+        )
+    }
+}
+
+impl Step {
+    /// The lists of steps inside this step, in order.
+    pub fn inner(&self) -> Vec<&[Step]> {
+        match self {
+            Step::Effect { .. }
+            | Step::RollDice { .. }
+            | Step::Remember { .. }
+            | Step::SetState { .. } => vec![],
+            Step::If {
+                then, otherwise, ..
+            } => vec![then, otherwise],
+            Step::May {
+                steps, otherwise, ..
+            } => vec![steps, otherwise],
+            Step::CoinFlip { heads, tails } => vec![heads, tails],
+            Step::ForEach { steps, .. }
+            | Step::Repeat { steps, .. }
+            | Step::Later { steps, .. } => vec![steps],
+            Step::ChooseOne { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
+            Step::RandomTable { rows, .. } => rows.iter().map(|r| r.steps.as_slice()).collect(),
+            Step::Bid {
+                then, otherwise, ..
+            } => vec![then, otherwise],
+            Step::Vote { options, .. } => options.iter().map(|o| o.steps.as_slice()).collect(),
+        }
+    }
+
+    /// Settings of this step itself (not of the steps inside it) that may
+    /// hold a reference such as `{"$field": ...}`.
+    pub fn values(&self) -> Vec<&Value> {
+        match self {
+            Step::Effect { params, .. } => params.values().collect(),
+            Step::RollDice {
+                count, sides, plus, ..
+            } => [count, sides].into_iter().chain(plus).collect(),
+            Step::Repeat { times, .. } => times.iter().collect(),
+            Step::Bid { min, .. } => vec![min],
+            Step::Remember {
+                what: RememberWhat::Value { value },
+                ..
+            }
+            | Step::SetState {
+                change: StateChange::Number { value } | StateChange::Add { amount: value },
+                ..
+            } => vec![value],
+            _ => vec![],
+        }
+    }
+}
+
+/// Names of the numbers an ability's steps make (dice, tables, counters of
+/// "repeat"), which `$result` and "result" conditions can use.
+pub fn result_keys(list: &[Step]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for s in list {
+        if let Step::RollDice { key, .. }
+        | Step::RandomTable { key, .. }
+        | Step::Repeat { key, .. }
+        | Step::Bid { key, .. }
+        | Step::Vote { key, .. } = s
+        {
+            if !key.is_empty() && !out.contains(key) {
+                out.push(key.clone());
+            }
+        }
+        for l in s.inner() {
+            for k in result_keys(l) {
+                if !out.contains(&k) {
+                    out.push(k);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A number made earlier in the same ability: `{"$result": "<key>"}`.
+pub const RESULT_REF: &str = "$result";
+/// Something the ability's card remembers: `{"$memory": "<key>"}` (a
+/// number, an element or a card type).
+pub const MEMORY_REF: &str = "$memory";
+/// The number of a match-wide state (or the position of its value, from 1):
+/// `{"$state": "<id>"}`.
+pub const STATE_REF: &str = "$state";
+/// Prefix of a step target naming remembered cards or players:
+/// `memory:<key>`.
+pub const MEMORY_TARGET: &str = "memory:";
+
+/// A test against what the ability's card remembers.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MemoryTest {
+    pub key: String,
+    /// Remembered cards: any copy of them matches, not only those cards.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub same_name: bool,
 }
 
 fn is_controller(c: &Chooser) -> bool {
@@ -675,30 +1079,8 @@ pub fn element_choice_key(list: &[String]) -> String {
 /// Every effect setting anywhere in the steps, in order.
 fn walk_params<'a>(list: &'a [Step], f: &mut impl FnMut(&'a Value)) {
     for s in list {
-        match s {
-            Step::Effect { params, .. } => params.values().for_each(&mut *f),
-            Step::If {
-                then, otherwise, ..
-            }
-            | Step::May {
-                steps: then,
-                otherwise,
-                ..
-            } => {
-                walk_params(then, f);
-                walk_params(otherwise, f);
-            }
-            Step::ForEach { steps, .. } => walk_params(steps, f),
-            Step::CoinFlip { heads, tails } => {
-                walk_params(heads, f);
-                walk_params(tails, f);
-            }
-            Step::ChooseOne { options, .. } => {
-                for o in options {
-                    walk_params(&o.steps, f);
-                }
-            }
-        }
+        s.values().into_iter().for_each(&mut *f);
+        s.inner().into_iter().for_each(|l| walk_params(l, f));
     }
 }
 

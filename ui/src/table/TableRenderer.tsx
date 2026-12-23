@@ -9,8 +9,9 @@ import { assetUrl } from "../api/client";
 import type { Card, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
 import { useFoilLookup } from "../render/foil";
-import { AmountView, ElementChips, handSlotStyle } from "./battle";
 import { useCardHover } from "./CardHelp";
+import { AmountView, ElementChips, handSlotStyle } from "./battle";
+import { looksLike, PriceBadge } from "./market";
 import { matchSides } from "../render/back";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
@@ -216,8 +217,9 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
       >
         {c.hidden ? <CardBack layout={ctx.layout} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
-        {(c.faceDown && !c.hidden) || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
+        {(c.faceDown && !c.hidden) || c.price || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
           <span className="table-card-badges">
+            <PriceBadge card={c} snap={ctx.snap} />
             {c.leader && <span className="badge good">{ctx.snap.rules.deck.leader?.label.trim() || "Leader"}</span>}
             {c.flipped && <span className="badge">flipped</span>}
             {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
@@ -312,7 +314,7 @@ function dropCheck(ctx: TableCtx, z: MatchZoneView, instance: number | null) {
 }
 
 export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; style?: CSSProperties }) {
-  const display = zoneDisplay(z, ctx.layout);
+  const display = zoneDisplay({ zone: z.zone, role: looksLike(z.zone, z.role, ctx.snap.rules) }, ctx.layout);
   const label = `${z.name}${z.owner === null ? "" : ` of ${playerName(z.owner)}`}`;
   const zl = ctx.layout?.zones?.[z.zone];
   const frame = zl?.frame;

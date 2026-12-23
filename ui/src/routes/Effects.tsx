@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { EffectRegistry, EffectReport, LibraryEffect } from "../api/types";
+import type { DiscoveredEffect, EffectRegistry, EffectReport, LibraryEffect, SetupSnapshot } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { reloadEffectLibrary, SOURCE_LABELS, useEffectLibrary } from "../effects/library";
+import { keptWork, LuaEditor, NewEffectDialog, startWork, type Work } from "../effects/LuaEditor";
+import { rulesApi } from "../effects/rulesApi";
+import { SharedAbilitiesSection } from "../effects/shared";
 import { useApp } from "../state/AppContext";
 
 const TARGET_LABELS: Record<LibraryEffect["targets"], string> = {
@@ -21,7 +24,7 @@ const KIND_LABELS: Record<LibraryEffect["kind"], string> = {
   payment: "Payment (element costs)",
 };
 
-function EffectRow({ e, onCopy, busy }: { e: LibraryEffect; onCopy?: () => void; busy: boolean }) {
+function EffectRow({ e, onCopy, onOpen, busy }: { e: LibraryEffect; onCopy?: () => void; onOpen?: () => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <li className="effect-row">
@@ -32,6 +35,11 @@ function EffectRow({ e, onCopy, busy }: { e: LibraryEffect; onCopy?: () => void;
         <span className="muted small mono">{e.id}</span>
         <span className="badge">{SOURCE_LABELS[e.source]}</span>
         {e.kind !== "action" && <span className="badge">{e.kind}</span>}
+        {onOpen && (
+          <button type="button" disabled={busy} onClick={onOpen}>
+            Open in the editor
+          </button>
+        )}
         {onCopy && (
           <button type="button" disabled={busy} onClick={onCopy}>
             Copy into project
@@ -93,6 +101,10 @@ export function Effects() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("");
+  const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [starting, setStarting] = useState(false);
+  const projectId = project?.summary.id ?? "";
+  const [work, setWork] = useState<Work | null>(() => keptWork(projectId));
 
   const load = useCallback(async () => {
     setError(null);
@@ -107,6 +119,10 @@ export function Effects() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (projectId) api.getSetup().then(setSnap, (e) => setError(errorMessage(e)));
+  }, [projectId]);
 
   if (!project) return <Navigate to="/projects" replace />;
 
@@ -143,6 +159,37 @@ export function Effects() {
     }
   };
 
+  const open = async (folder: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const draft = await rulesApi.openEffect(folder);
+      setWork({ draft, manifest: draft.manifest, code: draft.code, inProject: draft.place === "project" });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const taken = (registry?.effects ?? []).flatMap((d) => (d.id ? [d.id] : []));
+  const installed = (id: string): DiscoveredEffect | undefined => registry?.effects.find((d) => d.active && d.id === id);
+
+  if (work && snap) {
+    return (
+      <LuaEditor
+        projectId={projectId}
+        start={work}
+        snap={snap}
+        taken={taken}
+        onSaved={() => void load()}
+        onClose={() => {
+          setWork(null);
+          setMessage(null);
+        }}
+      />
+    );
+  }
+
   const folderOf = (id: string) => registry?.effects.find((d) => d.active && d.id === id && d.source === "custom")?.folder;
   const broken = (registry?.effects ?? []).filter((d) => d.status !== "valid");
   const q = filter.trim().toLowerCase();
@@ -158,8 +205,9 @@ export function Effects() {
         actions={
           <>
             <button onClick={() => void api.reveal("customEffects")}>Show CustomEffects folder</button>
-            <button className="primary" onClick={() => void reload()}>
-              Reload
+            <button onClick={() => void reload()}>Reload</button>
+            <button className="primary" onClick={() => setStarting(true)}>
+              New Lua effect
             </button>
           </>
         }
@@ -207,6 +255,8 @@ export function Effects() {
         ))}
       </Section>
 
+      <SharedAbilitiesSection />
+
       <Section title={`Available effects (${lib.effects.length})`}>
         <label>
           Search
@@ -218,13 +268,13 @@ export function Effects() {
           <ul className="plain-list effect-list" aria-label="Available effects">
             {shown.map((e) => {
               const folder = e.source === "custom" ? folderOf(e.id) : undefined;
-              return <EffectRow key={e.id} e={e} busy={busy} onCopy={folder ? () => void copy(folder, e.name) : undefined} />;
+              return <EffectRow key={e.id} e={e} busy={busy} onOpen={installed(e.id) ? () => void open(installed(e.id)!.folder) : undefined} onCopy={folder ? () => void copy(folder, e.name) : undefined} />;
             })}
           </ul>
         )}
         <p className="muted small">
-          To add a Lua effect, put its folder in the CustomEffects folder and press Reload. The scripting guide is docs/scripting.md; folders and
-          manifests are described in docs/extensions.md.
+          Write your own with New Lua effect. To add one somebody else made, put its folder in the CustomEffects folder and press Reload. The scripting
+          guide is docs/scripting.md; folders and manifests are described in docs/extensions.md.
         </p>
       </Section>
 
@@ -234,7 +284,10 @@ export function Effects() {
             {broken.map((d) => (
               <li key={d.folder}>
                 <strong>{d.name ?? d.folder.split(/[\\/]/).pop()}</strong> <span className="muted mono small">{d.id ?? d.folder}</span>{" "}
-                <span className={`badge ${d.status === "invalid" ? "bad" : "warning"}`}>{d.status}</span>
+                <span className={`badge ${d.status === "invalid" ? "bad" : "warning"}`}>{d.status}</span>{" "}
+                <button type="button" className="link" disabled={busy} onClick={() => void open(d.folder)}>
+                  Open in the editor
+                </button>
                 {d.errors.map((m, i) => (
                   <div key={i} className="small error">
                     {m}
@@ -244,6 +297,15 @@ export function Effects() {
             ))}
           </ul>
         </Section>
+      )}
+      {starting && (
+        <NewEffectDialog
+          onClose={() => setStarting(false)}
+          onStart={(s) => {
+            setStarting(false);
+            setWork(startWork(s.manifest, s.code, taken));
+          }}
+        />
       )}
     </>
   );

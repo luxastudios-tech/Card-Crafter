@@ -46,6 +46,9 @@ export interface ScenarioCard {
   copiedFrom?: string;
   controlBase?: number;
   fromSecondary?: boolean;
+  /** A market's card that belongs to nobody. */
+  common?: boolean;
+  memory?: Record<string, unknown>;
 }
 
 export interface ScenarioData {
@@ -58,6 +61,8 @@ export interface ScenarioData {
   /** Within a zone, the first one is on top. */
   cards?: ScenarioCard[];
   scratch?: Record<string, unknown>;
+  /** Match-wide states: the position of the value, or the number. The others start as the rules say. */
+  states?: Record<string, number>;
 }
 
 export type Scenario = SetupItem<ScenarioData>;
@@ -194,7 +199,7 @@ export function attach(d: ScenarioData, i: number, host: number | null): Scenari
 export const hasAttached = (d: ScenarioData, c: ScenarioCard) => c.key !== undefined && (d.cards ?? []).some((x) => x.attachedTo === c.key);
 
 /** Something a saved board brought along names this card. */
-const namedByChanges = (d: ScenarioData) => (d.cards ?? []).some((c) => (c.changes?.length ?? 0) > 0) || (d.players ?? []).some((p) => (p.costChanges?.length ?? 0) + (p.replacements?.length ?? 0) > 0);
+const namedByChanges = (d: ScenarioData) => (d.cards ?? []).some((c) => (c.changes?.length ?? 0) > 0 || !!c.memory) || (d.players ?? []).some((p) => (p.costChanges?.length ?? 0) + (p.replacements?.length ?? 0) > 0);
 
 /** The document as it is saved: no empty settings, no names nothing uses. */
 export function tidy(d: ScenarioData): ScenarioData {

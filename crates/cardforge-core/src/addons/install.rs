@@ -24,7 +24,7 @@ use crate::project::Project;
 use crate::scripting::Sandbox;
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::{GameRules, SetupKind};
-use crate::setup::refs::{self, kind_code, State, Target};
+use crate::setup::refs::{self, kind_code, State};
 use crate::setup::{list_items, load_rules_row, templates, validate};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -1124,10 +1124,12 @@ fn install_tx(
             if was_demo == Some(1) && !ctx.demo {
                 release_from_demo(tx, "rules", "1")?;
             }
+            let mut stored = rules.clone();
+            crate::setup::linked::keep(tx, &mut stored)?;
             tx.execute(
                 "INSERT INTO game_rules(id, is_demo, data, updated_at) VALUES (1, ?1, ?2, ?3)
                  ON CONFLICT(id) DO UPDATE SET is_demo = excluded.is_demo, data = excluded.data, updated_at = excluded.updated_at",
-                params![ctx.demo as i64, serde_json::to_string(&rules).unwrap_or_default(), now],
+                params![ctx.demo as i64, serde_json::to_string(&stored).unwrap_or_default(), now],
             )?;
             report.rules = if has_rules {
                 "Game rules replaced.".into()
@@ -1236,14 +1238,12 @@ fn install_tx(
         .into_iter()
         .filter(|r| {
             touched.iter().any(|(k, id)| r.from.is(*k, id))
-                || (rules_written
-                    && (r.from.source_kind == "rules"
-                        || matches!(r.target, Target::Zone(_) | Target::Phase(_))))
+                || (rules_written && (r.from.source_kind == "rules" || r.target.in_rules()))
         })
         .filter(|r| !state.resolves(&r.target))
         .map(|r| {
             let msg = match &r.target {
-                Target::Zone(_) | Target::Phase(_) if rules_written => {
+                t if t.in_rules() && rules_written => {
                     format!(
                         "{}: {} (the addon's rules would remove it)",
                         r.from.describe(),
