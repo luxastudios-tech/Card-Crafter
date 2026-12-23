@@ -98,7 +98,11 @@ describe("Homebrew dice, repeats, later and remembered choices", () => {
     await press(await $('button[role="tab"]=Card configuration'));
     await press(await $("button=Add ability"));
 
-    await set("Name (optional)", "Lucky draw");
+    // Typed for real: a value set by script right after the form opens is
+    // sometimes not noticed.
+    const nameBox = await $(".ability-form").$("label*=Name (optional)").$("input");
+    await nameBox.setValue("Lucky draw");
+    assert.equal(await nameBox.getValue(), "Lucky draw");
     await set("Trigger", "activated");
     // Remember an element, roll a die, repeat that many times: draw, and draw again next turn.
     await addStep(0);
