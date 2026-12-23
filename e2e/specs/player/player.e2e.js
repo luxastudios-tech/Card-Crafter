@@ -190,4 +190,50 @@ describe("Homebrew Player", () => {
     await list.waitForDisplayed();
     await (await $("p*=1 of 2 solved")).waitForDisplayed();
   });
+
+  it("keeps finished matches to watch again and to share", async () => {
+    await press(await $("button=Replays"));
+    const list = await $('ul[aria-label="Replays"]');
+    await list.waitForExist();
+    const before = (await list.$$("li")).length;
+    // A short match against the computer, given up on turn 3.
+    const decks = (await invoke("list_decks", {})).ok;
+    const deck = (d) => d.cards.flatMap((c) => Array(c.count).fill(c.cardId));
+    const me = { type: "player", player: 0 };
+    let r = await invoke("start_table_match", { setup: { decks: [deck(decks[0]), deck(decks[1])], seed: 5, developer: false, seats: [{ name: "Kim" }, { ai: "easy", name: "Rival" }] }, viewer: me });
+    assert.ok(r.ok, JSON.stringify(r.err));
+    let v = r.ok;
+    for (let n = 0; n < 200 && v.view.status.type === "playing"; n++) {
+      r = v.aiToAct ? await invoke("table_ai_step", { viewer: me }) : await invoke("table_match_command", { player: 0, command: { type: v.view.turn >= 3 ? "concede" : "endTurn" }, viewer: me, version: null });
+      assert.ok(r.ok, JSON.stringify(r.err));
+      v = r.ok;
+      if (v.error) v = (await invoke("table_match_command", { player: 0, command: { type: "concede" }, viewer: me, version: null })).ok;
+    }
+    assert.equal(v.view.status.type, "finished");
+    await press(await $("button=Decks"));
+    await press(await $("button=Replays"));
+    const row = await $('li[aria-label="Kim vs Rival"]');
+    await row.waitForDisplayed();
+    assert.equal((await $$('ul[aria-label="Replays"] li')).length, before + 1);
+    await press(await row.$("button=☆ Keep"));
+    await (await row.$("button=★ Kept")).waitForDisplayed();
+    await snap("player-replays");
+    await press(await row.$("button=Watch"));
+    const theater = await $('[role="dialog"][aria-label="Replay theater"]');
+    await (await theater.$('button[aria-label="4 times speed"]')).waitForDisplayed();
+    await press(await theater.$('button[aria-label="4 times speed"]'));
+    await browser.pause(1500);
+    await snap("player-theater");
+    await (await theater.$("strong=Rival won")).waitForDisplayed({ timeout: 60000 });
+    await press(await theater.$("button=Close"));
+
+    // The shared file opens again here, and says so when it is no replay.
+    const { file } = (await invoke("player_replays", {})).ok.find((x) => x.favorite);
+    const dest = path.join(path.dirname(games()), "shared.cfreplay");
+    assert.ok((await invoke("share_replay", { file, dest })).ok);
+    const info = await invoke("open_theater", { source: { type: "shared", path: dest } });
+    assert.deepEqual(info.ok?.winners, [1], JSON.stringify(info.err));
+    fs.writeFileSync(dest, "{}");
+    assert.match((await invoke("open_theater", { source: { type: "shared", path: dest } })).err.message, /not a replay/);
+  });
 });

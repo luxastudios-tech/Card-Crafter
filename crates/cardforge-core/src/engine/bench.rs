@@ -570,7 +570,7 @@ impl Bench {
     }
 
     /// Start the talk lines again from the beginning of the match.
-    fn listen(&mut self) {
+    pub(crate) fn listen(&mut self) {
         let setup = &self.game.record().setup;
         let def = self.game.def();
         self.talkers = setup
@@ -605,6 +605,11 @@ impl Bench {
                 self.talk.push(line);
             }
         }
+    }
+
+    /// Everything the opponents said so far.
+    pub(crate) fn talk(&self) -> &[super::talk::TalkLine] {
+        &self.talk
     }
 
     /// The computer player who must act now, if any.
@@ -1181,6 +1186,12 @@ impl Bench {
         let path = replay_path(project, file)?;
         std::fs::remove_file(path)
             .map_err(|e| CoreError::Other(format!("cannot delete the replay: {e}")))
+    }
+
+    /// The match of a saved replay.
+    pub fn replay_record(project: &Project, file: &str) -> CoreResult<MatchRecord> {
+        let replay: ReplayFile = crate::fsutil::read_json(&replay_path(project, file)?)?;
+        Ok(replay.record)
     }
 
     /// Open a saved replay as the bench match, on the project as it is now.

@@ -64,6 +64,7 @@ never do something Homebrew Player does not know:
 | Open packs | The game's card packs (hidden in games without packs) |
 | Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
 | Puzzles | The game's puzzles, in order (hidden in games without them) |
+| Replays | The player's last matches, to watch again (hidden unless the battle settings turn it on) |
 | Collection, Profile, Settings | The built-in screens below, in the game's theme |
 | Credits | Everyone credited in the project's Assets panel (see [assets.md](assets.md)) |
 | Quit the game | Closes Homebrew Player |

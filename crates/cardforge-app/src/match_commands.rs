@@ -10,7 +10,8 @@ use cardforge_core::engine::card_tests::{self, CardTestResult};
 use cardforge_core::engine::coach::CoachTip;
 use cardforge_core::engine::puzzle::{self, PuzzleCheck, PuzzleStatus};
 use cardforge_core::engine::recap::Recap;
-use cardforge_core::engine::Viewer;
+use cardforge_core::engine::theater::{Theater, TheaterInfo};
+use cardforge_core::engine::{Status, Viewer};
 use cardforge_core::feedback::{self, ReportSummary};
 use cardforge_core::project::Project;
 use cardforge_core::setup::model::{SetupItem, SetupKind};
@@ -311,4 +312,51 @@ pub fn open_tester_report(
     view.error = changed;
     *bench_guard(&state) = Some(bench);
     Ok(view)
+}
+
+/// What to watch in the replay theater.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum TheaterSource {
+    /// The match on the test bench or the game table.
+    Match { place: MatchPlace },
+    /// A replay saved on the test bench.
+    Replay { file: String },
+}
+
+/// Set up a recorded match for watching. The running matches stay as they are.
+#[tauri::command]
+pub fn open_theater(state: State<'_, AppState>, source: TheaterSource) -> Cmd<TheaterInfo> {
+    let reg = registry(&state)?;
+    let record = match source {
+        TheaterSource::Match { place } => with_match(&state, place, |b, _| {
+            let s = b.game().state();
+            if !s.developer_mode && s.status == Status::Playing {
+                return Err(CoreError::Validation(
+                    "a match with hidden hands can be watched once it is over".into(),
+                ));
+            }
+            Ok(b.game().record().clone())
+        })?,
+        TheaterSource::Replay { file } => state.with_project(|p| Bench::replay_record(p, &file))?,
+    };
+    let theater = state.with_project(|p| Theater::open(p, &reg, record, None))?;
+    let info = theater.info().clone();
+    *state.theater.lock().unwrap_or_else(|p| p.into_inner()) = Some(theater);
+    Ok(info)
+}
+
+/// The board of the match being watched after `step` moves.
+#[tauri::command]
+pub fn theater_view(state: State<'_, AppState>, step: usize, viewer: Viewer) -> Cmd<BenchView> {
+    let mut guard = state.theater.lock().unwrap_or_else(|p| p.into_inner());
+    guard
+        .as_mut()
+        .ok_or_else(|| CoreError::NotFound("no replay is open".into()))?
+        .view(step, viewer)
+}
+
+#[tauri::command]
+pub fn close_theater(state: State<'_, AppState>) {
+    *state.theater.lock().unwrap_or_else(|p| p.into_inner()) = None;
 }

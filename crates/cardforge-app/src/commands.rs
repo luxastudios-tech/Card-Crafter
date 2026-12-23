@@ -230,6 +230,7 @@ pub fn open_project(state: State<'_, AppState>, path: PathBuf) -> Cmd<ProjectVie
 pub fn close_project(state: State<'_, AppState>) {
     *bench_guard(&state) = None;
     *table_guard(&state) = None;
+    crate::match_commands::close_theater(state.clone());
     *state.project() = None;
 }
 

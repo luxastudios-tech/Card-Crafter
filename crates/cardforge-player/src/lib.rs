@@ -72,6 +72,13 @@ pub fn run() {
             commands::start_puzzle,
             commands::puzzle_solved,
             commands::write_tester_report,
+            commands::player_replays,
+            commands::favorite_replay,
+            commands::delete_replay,
+            commands::share_replay,
+            commands::open_theater,
+            commands::theater_view,
+            commands::close_theater,
             commands::restart_table_match,
             commands::end_table_match,
         ])

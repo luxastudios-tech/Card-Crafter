@@ -29,6 +29,7 @@ import { tableConnection, type MatchConnection } from "../table/connection";
 import { PuzzleBar } from "../puzzles/PuzzleBar";
 import { puzzleApi, type PuzzleHost } from "../puzzles/model";
 import { RecapButton } from "../table/MatchRecap";
+import { WatchButton } from "../theater/ReplayTheater";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
 import { chosenTableLook, tableLookFor } from "../frontend/model";
@@ -745,6 +746,7 @@ export function PlayTable({
           )}
           <div className="row recap-row">
             <RecapButton key={table.seed} place="table" />
+            {!player && <WatchButton source={{ type: "match", place: "table" }} projectId={projectId} seat={seat} title={view.players.map((p) => nameOf(p.index)).join(" vs ")} />}
           </div>
           <LossReportPanel table={table} />
         </Notice>

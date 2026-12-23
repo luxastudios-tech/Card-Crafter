@@ -39,6 +39,7 @@ pub(crate) mod states;
 mod steps;
 pub mod talk;
 pub mod tryout;
+pub mod theater;
 mod types;
 pub mod values;
 pub mod view;

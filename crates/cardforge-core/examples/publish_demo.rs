@@ -100,6 +100,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     if tester {
         add_puzzles(&project, &reg)?;
+        let mut rules = setup::snapshot(project.db())?.rules;
+        rules.table.replays = true;
+        setup::save_rules(&project, &rules)?;
     }
     let store = KeyStore::new(&key_dir);
     let key = match store.load()? {

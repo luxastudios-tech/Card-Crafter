@@ -42,6 +42,7 @@ import { HandPickFan, hiddenHandOptions } from "../table/HandPick";
 import { RecapButton } from "../table/MatchRecap";
 import { RememberedLine } from "../table/waiting";
 import { BuyCard } from "../table/market";
+import { WatchButton } from "../theater/ReplayTheater";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
@@ -981,7 +982,7 @@ function HistoryPanel({ tools, view, busy, lookAt }: { tools: BenchTools; view: 
   );
 }
 
-function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySummary[]; busy: boolean; onOpen: (r: ReplaySummary) => void; onDelete: (r: ReplaySummary) => void }) {
+function SavedReplays({ projectId, replays, busy, onOpen, onDelete }: { projectId: string; replays: ReplaySummary[]; busy: boolean; onOpen: (r: ReplaySummary) => void; onDelete: (r: ReplaySummary) => void }) {
   if (replays.length === 0) return null;
   return (
     <Section title="Saved replays">
@@ -993,8 +994,9 @@ function SavedReplays({ replays, busy, onOpen, onDelete }: { replays: ReplaySumm
               {r.commands} {r.commands === 1 ? "step" : "steps"}
               {r.notes ? ` · ${r.notes} ${r.notes === 1 ? "note" : "notes"}` : ""} · seed {r.seed} · saved {new Date(r.savedAt).toLocaleString()}
             </span>
-            <button type="button" disabled={busy} onClick={() => onOpen(r)} aria-label={`Watch ${r.name}`}>
-              Watch
+            <WatchButton source={{ type: "replay", file: r.file }} projectId={projectId} title={r.name} label="Watch" ariaLabel={`Watch ${r.name}`} disabled={busy} />
+            <button type="button" disabled={busy} onClick={() => onOpen(r)} title="Go through it step by step, with your notes, and play on from any step" aria-label={`Open ${r.name} on the bench`}>
+              Open on the bench
             </button>
             <button type="button" className="danger" disabled={busy} onClick={() => onDelete(r)} aria-label={`Delete ${r.name}`}>
               Delete
@@ -1450,7 +1452,7 @@ export function TestBench() {
           {invalid && !setup.allowInvalid && <p className="small danger-text">A chosen deck breaks the deck rules. Fix it in the Deck Builder, or allow it for testing.</p>}
           <p className="muted small">The same seed and decks always deal the same match. A computer player moves on its own and sees only what that player could; pick it for both seats to watch two computers play.</p>
         </Section>
-        <SavedReplays replays={replays} busy={busy} onOpen={(r) => void openReplay(r)} onDelete={setDeleting} />
+        <SavedReplays projectId={projectId} replays={replays} busy={busy} onOpen={(r) => void openReplay(r)} onDelete={setDeleting} />
         {error && <Notice kind="error">{error}</Notice>}
         {deleting && (
           <ConfirmDialog
@@ -1683,6 +1685,7 @@ export function TestBench() {
           Match over: {finished.winners.length ? `${finished.winners.map(playerName).join(" and ")} won` : "no winner"} ({finished.reason}).
           <div className="row recap-row">
             <RecapButton key={`${bench.seed}:${bench.commands}`} place="bench" onLook={(step) => void lookAt(step)} />
+            <WatchButton source={{ type: "match", place: "bench" }} projectId={projectId} title={matchName()} />
           </div>
         </Notice>
       )}

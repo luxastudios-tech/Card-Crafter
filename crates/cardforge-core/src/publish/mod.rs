@@ -238,6 +238,14 @@ fn export_request(
     })
 }
 
+/// The game has its own front end, and nothing on it does `action`.
+fn lacks_button(rules: &crate::setup::model::GameRules, action: &str) -> bool {
+    rules.front_end.enabled
+        && !serde_json::to_string(&rules.front_end)
+            .unwrap_or_default()
+            .contains(&format!(r#""type":"{action}""#))
+}
+
 /// Check a publish without writing anything.
 pub fn check(
     project: &Project,
@@ -380,13 +388,17 @@ pub fn check(
     }
 
     if state.scenarios.iter().any(|(_, d)| d.puzzle.is_some())
-        && state.rules.front_end.enabled
-        && !serde_json::to_string(&state.rules.front_end)
-            .unwrap_or_default()
-            .contains(r#""type":"puzzles""#)
+        && lacks_button(&state.rules, "puzzles")
     {
         c.warnings.push(
             "your front end has no button that opens the puzzles, so players will not find them"
+                .into(),
+        );
+    }
+
+    if state.rules.table.replays && lacks_button(&state.rules, "replays") {
+        c.warnings.push(
+            "your front end has no button that opens the replays, so players will not find them"
                 .into(),
         );
     }

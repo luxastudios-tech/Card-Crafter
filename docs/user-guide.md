@@ -945,7 +945,7 @@ During the match:
 - **Restart** replays the same decks and seed on the project as it is now, so after you fix a card you can try again immediately. **New match** goes back to deck selection.
 - **Undo** takes back the last action (Ctrl+Z), and **Redo** plays it again (Ctrl+Y). Undo goes back one action at a time, all the way to the start of the match. Doing something new after an undo forgets what was undone.
 - **History** lists every action so far. Click one, drag the slider or use ◀ ▶ to **look back**: the board shows exactly how the match was after that step, in whichever view you picked. Nothing can be done while looking back; **Back to now** returns, and **Continue from here** undoes everything after that step so you can try something else.
-- **Save replay** keeps the whole match (decks, seed and every action) under a name. After **New match**, the setup lists **Saved replays**: **Watch** opens one at its first step, to step through with the History. A replay plays on the project as it is now, so it also shows what your card changes do to an old match; if a step no longer works, it stops there and says why. You can keep playing from any step.
+- **Save replay** keeps the whole match (decks, seed and every action) under a name. After **New match**, the setup lists **Saved replays**: **Watch** plays one like a video (see [Replay theater](#replay-theater)), and **Open on the bench** opens it at its first step, to step through with the History. A replay plays on the project as it is now, so it also shows what your card changes do to an old match; if a step no longer works, it stops there and says why. You can keep playing from any step.
 
 A computer player moves on its own, and a status line shows its last move. **Pause the computer** stops it so you can look at the board or act for it. **What the computer read from the rules** lists the goals and card stats it found, which is a quick way to check that your win conditions and state checks say what you meant. In developer test matches the status line also shows **Also weighed**: up to three other moves the computer considered and how much worse each looked, so you can see how it reads your cards.
 
@@ -964,7 +964,7 @@ These work on the test bench and at the game table in Game Studio. **Match help*
 
 Press **N** during a match (or **Add note**) to write a note about this exact moment, such as "this card came down too early". The computer and the decision timer wait while you write; Ctrl+Enter saves. **Playtest notes** lists them: click one on the test bench to see the board as it was then, and **Back to now** to return.
 
-The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; **Watch** one to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
+The first note saves the match as a replay, and the notes stay with it. After **New match**, **Saved replays** shows how many notes each replay has; press **Open on the bench** to go through them again. Notes made at the game table are kept the same way: open their replay on the test bench. Notes are for you: a published game does not have them.
 
 ### Match recap
 
@@ -974,6 +974,18 @@ When a match is over, press **Match recap** on the test bench, in Game Studio or
 - A chart of the resources, starting with the ones that decide the match, such as Health. Point at it to read a turn's amounts, or open **Show the numbers**.
 - **Cards that did the most**: damage to players, cards defeated, cards drawn, and resources taken or given.
 - **Turn by turn**: what each player played, attacked with and lost. On the test bench, **Show the board** goes to the end of that turn.
+
+### Replay theater
+
+Watch a match like a video, on your game's own table with its animations, sounds and music. Press **Watch the replay** when a match is over on the test bench or in Game Studio, or **Watch** beside a saved replay.
+
+- **Play** and **Pause** (or Space), and a speed from ½× to 4×.
+- Drag the bar, use **Previous turn** and **Next turn**, or pick a turn under **Go to**. ◂ and ▸ (or the arrow keys) go one step at a time.
+- Pick whose side you see, or tick **Show every hand**.
+
+Watching changes nothing: a match still running on the test bench stays as it is.
+
+**In your published game**, tick **Let players of the published game watch their last matches again** in the Table designer's battle settings. Homebrew Player then has a **Replays** screen (or a front end button that opens Replays) with the player's last 20 matches. **Keep** holds on to a match when newer ones push out the old. **Share, with both hands** saves a `.cfreplay` file for a friend. It shows both players' hands, and the friend needs the same version of the game: with another version, Homebrew Player says so instead of showing a match that never happened. Puzzles are not kept.
 
 ### Scenarios
 

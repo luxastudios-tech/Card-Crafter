@@ -10,6 +10,7 @@ import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type Op
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
 import { PlayerLimited } from "./PlayerLimited";
+import { PlayerReplays } from "./PlayerReplays";
 import { PlayerPuzzles, playerPuzzleHost } from "./PlayerPuzzles";
 import { hasPuzzles } from "../puzzles/model";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
@@ -242,6 +243,7 @@ function DesignedGame({ opened, data, onBack, standalone }: { opened: OpenedGame
             />
           );
         if (page === "puzzles") return <DesignedPuzzles gameId={opened.summary.id} playerName={profile.name} />;
+        if (page === "replays") return <PlayerReplays gameId={opened.summary.id} />;
         if (page === "limited") return <DesignedLimited gameId={opened.summary.id} playerName={profile.name} />;
         if (page === "packs")
           return (
@@ -286,11 +288,12 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "puzzles" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "packs" | "limited" | "puzzles" | "replays" | "credits">("play");
   // Games with card packs get a Packs section; games with sealed or draft events a Sealed & draft section.
   const [packs, setPacks] = useState(false);
   const [limited, setLimited] = useState(false);
   const [puzzles, setPuzzles] = useState(false);
+  const [replays, setReplays] = useState(false);
   // A game that credits its artists gets a Credits section.
   const [credits, setCredits] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   // Remounts the table after a sealed or draft match started elsewhere.
@@ -304,6 +307,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         setPacks(!!s.rules.packs?.enabled);
         setLimited(!!(s.rules.packs?.limited?.sealed?.enabled || s.rules.packs?.limited?.draft?.enabled));
         setPuzzles(hasPuzzles(s));
+        setReplays(!!s.rules.table?.replays);
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
           const [cards, profile, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.packs?.enabled ? playerApi.packStatus() : Promise.resolve(null)]);
@@ -355,6 +359,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Puzzles
           </button>
         )}
+        {replays && (
+          <button type="button" aria-pressed={tab === "replays"} onClick={() => setTab("replays")}>
+            Replays
+          </button>
+        )}
         {credits && (
           <button type="button" aria-pressed={tab === "credits"} onClick={() => setTab("credits")}>
             Credits
@@ -374,6 +383,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerPacks />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
+          ) : tab === "replays" ? (
+            <PlayerReplays gameId={opened.summary.id} />
           ) : tab === "puzzles" ? (
             <PlayerPuzzles
               onPlay={() => {

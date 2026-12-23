@@ -419,6 +419,8 @@ pub enum Action {
     Limited,
     /// The game's puzzles (games that have them).
     Puzzles,
+    /// The player's last matches, to watch again (games that keep them).
+    Replays,
     Collection,
     Profile,
     Settings,

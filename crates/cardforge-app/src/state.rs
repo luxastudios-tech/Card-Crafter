@@ -22,6 +22,8 @@ pub struct AppState {
     pub bench: Mutex<Option<cardforge_core::engine::bench::Bench>>,
     /// The game table match (Game Studio > Play), if one is running.
     pub table: Mutex<Option<cardforge_core::engine::bench::Bench>>,
+    /// The recorded match being watched, apart from the running ones.
+    pub theater: Mutex<Option<cardforge_core::engine::theater::Theater>>,
     pub startup_notices: Vec<ConfigNotice>,
     _log_guard: tracing_appender::non_blocking::WorkerGuard,
 }
@@ -99,6 +101,7 @@ impl AppState {
             project: Mutex::new(None),
             bench: Mutex::new(None),
             table: Mutex::new(None),
+            theater: Mutex::new(None),
             startup_notices: notices,
             _log_guard: guard,
         })

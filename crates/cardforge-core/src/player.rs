@@ -11,6 +11,7 @@
 //!     project/                the game installed as a project, which the engine plays
 //!   decks/<game id>.json      players' own decks, by card key, kept across updates
 //!   collections/<game id>.json  cards pulled from card packs, by card key
+//!   replays/<game id>/        the last matches played and the ones kept (see `replays`)
 //!   profile.json              the player's name, and per game their avatar,
 //!                             title and favorite card (by card or asset key)
 //! ```
@@ -472,6 +473,11 @@ impl Library {
             .root
             .join("puzzles")
             .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    /// Where the replays of a game's matches are kept.
+    pub(crate) fn replays_dir(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self.root.join("replays").join(folder_name(id)?))
     }
 
     fn collection_file(&self, id: &str) -> CoreResult<PathBuf> {

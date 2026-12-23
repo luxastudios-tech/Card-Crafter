@@ -16,6 +16,7 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   packs: "Open packs",
   limited: "Sealed and draft",
   puzzles: "Puzzles",
+  replays: "Replays",
   collection: "Collection",
   profile: "Profile",
   settings: "Settings",
@@ -46,6 +47,7 @@ export function describeAction(a: FrontAction, front: FrontEnd | undefined): str
 export function actionAvailable(a: FrontAction, snap: Pick<SetupSnapshot, "rules" | "scenarios">): boolean {
   const rules = snap.rules;
   if (a.type === "puzzles") return hasPuzzles(snap);
+  if (a.type === "replays") return !!rules.table?.replays;
   if (a.type === "packs") return !!rules.packs?.enabled;
   if (a.type === "limited") return !!(rules.packs?.limited?.sealed?.enabled || rules.packs?.limited?.draft?.enabled);
   if (a.type === "profile") return rules.frontEnd?.profile?.enabled !== false;

@@ -23,6 +23,7 @@ pub mod packs;
 pub mod player;
 pub mod project;
 pub mod publish;
+pub mod replays;
 pub mod scripting;
 pub mod setup;
 

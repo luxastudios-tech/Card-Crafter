@@ -95,6 +95,19 @@ export interface PlayerPuzzle {
   open: boolean;
 }
 
+/** A match kept to watch again. */
+export interface KeptReplay {
+  file: string;
+  gameVersion: string;
+  playedAt: string;
+  /** Empty where nobody typed a name. */
+  players: string[];
+  winners: number[];
+  turns: number;
+  /** Stays until the player deletes it. */
+  favorite: boolean;
+}
+
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
@@ -108,6 +121,11 @@ export const playerApi = {
   startPuzzle: (id: string, playerName: string) => call<BenchView>("start_puzzle", { id, playerName }),
   /** Remember the puzzle on the table as solved, once it is. */
   puzzleSolved: () => call<boolean>("puzzle_solved"),
+  replays: () => call<KeptReplay[]>("player_replays"),
+  favoriteReplay: (file: string, favorite: boolean) => call<void>("favorite_replay", { file, favorite }),
+  deleteReplay: (file: string) => call<void>("delete_replay", { file }),
+  /** Returns the file written. */
+  shareReplay: (file: string, dest: string) => call<string>("share_replay", { file, dest }),
   info: () => call<PlayerInfo>("player_info"),
   games: () => call<InstalledGame[]>("library_games"),
   checkFile: (path: string) => call<InstallCheck>("check_game_file", { path }),

@@ -6,6 +6,7 @@ use crate::state::{OpenGame, PlayerState};
 use cardforge_core::decks::{DeckEntry, DeckInput, DeckReport};
 use cardforge_core::engine::ai::AiLevel;
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
+use cardforge_core::engine::theater::TheaterInfo;
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::feedback;
@@ -15,6 +16,7 @@ use cardforge_core::player::{
     PlayerDeckImport, PlayerProfile, PlayerPuzzle,
 };
 use cardforge_core::project::Project;
+use cardforge_core::replays::{KeptReplay, ReplaySource};
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
 use cardforge_core::{assets, CoreError, CoreResult};
@@ -92,6 +94,7 @@ fn close_if_open(state: &PlayerState, id: &str) {
     let mut g = state.game();
     if g.as_ref().is_some_and(|g| g.id == id) {
         *state.table() = None;
+        *state.theater() = None;
         *g = None;
     }
 }
@@ -153,6 +156,7 @@ pub fn open_game(
         let mut g = state.game();
         if g.as_ref().map(|g| g.id.as_str()) != Some(id.as_str()) {
             *state.table() = None;
+            *state.theater() = None;
             *g = None;
             let project = state.library.open(&id)?;
             *g = Some(OpenGame { id, project });
@@ -173,6 +177,7 @@ pub fn current_game(state: State<'_, PlayerState>) -> Cmd<Option<OpenedGame>> {
 #[tauri::command]
 pub fn close_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>) {
     *state.table() = None;
+    *state.theater() = None;
     *state.game() = None;
     let _ = window.set_title("Homebrew Player");
 }
@@ -449,6 +454,13 @@ fn save_table(t: &Bench, p: &Project) {
     }
 }
 
+/// A finished match joins the player's replays (games that keep them).
+fn keep_replay(state: &PlayerState, game: &str, p: &Project, b: &Bench) {
+    if let Err(e) = state.library.keep_replay(game, p, b) {
+        tracing::warn!("could not keep the replay: {e}");
+    }
+}
+
 /// Start a match. The Player never runs developer matches.
 #[tauri::command]
 pub fn start_table_match(
@@ -531,6 +543,7 @@ pub fn table_match_command(
             if let Err(e) = state.library.reward_match(game, p, b.game()) {
                 tracing::warn!("could not give the match's packs: {e}");
             }
+            keep_replay(&state, game, p, b);
         }
         Ok(v)
     })
@@ -547,9 +560,10 @@ pub async fn table_ai_step(state: State<'_, PlayerState>, viewer: Viewer) -> Cmd
     let decision = tauri::async_runtime::spawn_blocking(move || job.run())
         .await
         .map_err(|e| CoreError::Other(format!("the computer player stopped: {e}")))?;
-    with_table(&state, |b, p, _| {
+    with_table(&state, |b, p, game| {
         let v = b.ai_apply(decision, viewer)?;
         save_table(b, p);
+        keep_replay(&state, game, p, b);
         Ok(v)
     })
 }
@@ -650,4 +664,54 @@ pub fn end_table_match(state: State<'_, PlayerState>) {
         Ok(())
     });
     *state.table() = None;
+}
+
+// ---------------------------------------------------------------- replays
+
+/// The matches kept to watch again, newest first.
+#[tauri::command]
+pub fn player_replays(state: State<'_, PlayerState>) -> Cmd<Vec<KeptReplay>> {
+    state.with_game(|game, _| state.library.replays(game))
+}
+
+#[tauri::command]
+pub fn favorite_replay(state: State<'_, PlayerState>, file: String, favorite: bool) -> Cmd<()> {
+    state.with_game(|game, _| state.library.favorite_replay(game, &file, favorite))
+}
+
+#[tauri::command]
+pub fn delete_replay(state: State<'_, PlayerState>, file: String) -> Cmd<()> {
+    state.with_game(|game, _| state.library.delete_replay(game, &file))
+}
+
+/// Write a replay for someone else. Returns the file written.
+#[tauri::command]
+pub fn share_replay(state: State<'_, PlayerState>, file: String, dest: PathBuf) -> Cmd<PathBuf> {
+    state.with_game(|game, _| state.library.share_replay(game, &file, &dest))
+}
+
+/// Set up a replay for watching. The match on the table stays as it is.
+#[tauri::command]
+pub fn open_theater(state: State<'_, PlayerState>, source: ReplaySource) -> Cmd<TheaterInfo> {
+    let reg = registry(&state)?;
+    let theater = state.with_game(|game, p| state.library.watch_replay(game, p, &reg, &source))?;
+    let info = theater.info().clone();
+    *state.theater() = Some(theater);
+    Ok(info)
+}
+
+/// The board of the replay being watched after `step` moves. The match is
+/// over, so every hand may be seen.
+#[tauri::command]
+pub fn theater_view(state: State<'_, PlayerState>, step: usize, viewer: Viewer) -> Cmd<BenchView> {
+    state
+        .theater()
+        .as_mut()
+        .ok_or_else(|| CoreError::NotFound("no replay is open".into()))?
+        .view(step, viewer)
+}
+
+#[tauri::command]
+pub fn close_theater(state: State<'_, PlayerState>) {
+    *state.theater() = None;
 }

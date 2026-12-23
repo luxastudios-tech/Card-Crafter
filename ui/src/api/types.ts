@@ -1031,6 +1031,7 @@ export type FrontAction =
   | { type: "packs" }
   | { type: "limited" }
   | { type: "puzzles" }
+  | { type: "replays" }
   | { type: "collection" }
   | { type: "profile" }
   | { type: "settings" }
@@ -1477,6 +1478,8 @@ export interface TableLayout {
   centerPopups?: boolean;
   /** In the published game, players may ask the computer for a suggested move. */
   coach?: boolean;
+  /** The published game keeps players' last matches to watch again. */
+  replays?: boolean;
 }
 
 export interface StateCheck {
