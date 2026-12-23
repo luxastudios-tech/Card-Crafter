@@ -126,7 +126,7 @@ describe("Homebrew test bench tools", () => {
     assert.equal((await state()).tools.history.length, n);
   });
 
-  it("saves a replay and watches it from the setup", async () => {
+  it("saves a replay and opens it from the setup", async () => {
     const n = (await state()).tools.history.length;
     await click("Save replay");
     const name = await $('form[aria-label="Save replay"] input');
@@ -142,7 +142,7 @@ describe("Homebrew test bench tools", () => {
     assert.match(await list.getText(), /Fire vs Earth/);
     assert.match(await list.getText(), new RegExp(`${n} steps · seed 7`));
     await snap("4-saved-replays");
-    await list.$("button=Watch").click();
+    await list.$('button[aria-label="Open Fire vs Earth on the bench"]').click();
     const banner = await $('[aria-label="Looking back"]');
     await banner.waitForDisplayed();
     assert.match(await banner.getText(), new RegExp(`step 0 of ${n}`));
