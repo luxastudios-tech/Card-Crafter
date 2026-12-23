@@ -70,10 +70,13 @@ export function presetBackground(p: ScreenPreset): Pick<Screen, "backgroundColor
 
 const part = (p: CampaignPart, x: number, y: number, w: number, h: number, extra: Partial<Extract<Block, { kind: "campaign" }>> = {}): Block => ({ id: p, name: p[0].toUpperCase() + p.slice(1), kind: "campaign", part: p, box: { x, y, w, h }, ...extra });
 
+/** The map's pictures and moving scenery, to stand behind a stop's parts. */
+const mapScenery = (map: Screen): Block[] => (map.blocks ?? []).filter((b) => b.kind === "image" || b.kind === "scenery" || b.kind === "shape").map((b) => ({ ...b, id: `map-${b.id}` }));
+
 /** A complete screen for a kind of stop: the one players see until the creator designs their own. */
 export function stopScreen(t: StopType, preset: ScreenPreset = "plain", like?: Screen): Screen {
-  const back: Partial<Screen> = like ? { backgroundColor: like.backgroundColor, backgroundAssetId: like.backgroundAssetId, backgroundFit: like.backgroundFit, backdrop: like.backdrop } : presetBackground(preset);
-  const shade: Block = { id: "shade", name: "Shade", kind: "shape", fill: "#0b0f1c", opacity: like ? 0.6 : 0.25, box: { x: 0, y: 0, w: 100, h: 100 } };
+  const back: Partial<Screen> = like ? { backgroundColor: like.backgroundColor, backgroundAssetId: like.backgroundAssetId, backgroundFit: like.backgroundFit, backdrop: like.backdrop, blocks: mapScenery(like) } : presetBackground(preset);
+  const shade: Block = { id: "shade", name: "Shade", kind: "shape", fill: "#0b0f1c", opacity: like ? 0.5 : 0.25, box: { x: 0, y: 0, w: 100, h: 100 } };
   const name = part("name", 10, 5, 80, 12, { size: 6 });
   const parts: Record<StopType, Block[]> = {
     battle: [name, part("rewards", 20, 24, 60, 40), part("continue", 32, 72, 36, 20)],

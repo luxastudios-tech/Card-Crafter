@@ -121,8 +121,8 @@ export function MapEditor({
               aria-hidden
               onPointerDown={(e) => {
                 e.stopPropagation();
-                e.currentTarget.setPointerCapture?.(e.pointerId);
                 setLine({ from: s.id, to: point(e), over: null });
+                e.currentTarget.setPointerCapture?.(e.pointerId);
               }}
               onPointerMove={(e) => line && setLine({ ...line, to: point(e), over: near(point(e), s.id) })}
               onPointerUp={(e) => {
