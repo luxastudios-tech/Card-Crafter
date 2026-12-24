@@ -5,6 +5,7 @@
 // player may see; it draws the view the engine sent.
 import { BackArt, DeckBoxArt, matStyle, useDress } from "../progression/lookArt";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { BoardSpace, Card, FightTarget, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
@@ -264,11 +265,14 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           </span>
         ) : null}
       </button>
-      {drag.pos && (
+      {/* On the page itself: a table that is a container would place it from its own corner. */}
+      {drag.pos &&
+        createPortal(
         <div className="table-drag-ghost" style={{ left: drag.pos.x, top: drag.pos.y }} aria-hidden>
           {face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
       {zoom.drawn}
     </li>
   );

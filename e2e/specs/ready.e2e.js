@@ -89,6 +89,37 @@ describe("Homebrew's ready-made game", () => {
     }
   });
 
+  it("plays a match on one screen, with the log folded away", async () => {
+    const [d] = (await ok("list_decks")).filter((x) => x.name === "Fire demo deck");
+    await nav("Game Studio");
+    await heading("Play");
+    for (const n of [1, 2]) await (await $(`select[aria-label="Player ${n} deck"]`)).selectByAttribute("value", d.id);
+    await (await $('select[aria-label="Goes first"]')).selectByVisibleText("Player 1");
+    await press(await $("button=Start match"));
+    await (await $(".game-table.realms")).waitForDisplayed();
+    // Nothing of the table is below or beside the window.
+    const fits = () =>
+      browser.execute(() => {
+        const r = document.querySelector(".table-layout.realms").getBoundingClientRect();
+        const inside = [...document.querySelectorAll('.rt-go, .rt-pile, .rt-plate, section[aria-label^="Field of"]')].every((e) => {
+          const b = e.getBoundingClientRect();
+          return b.top >= r.top - 1 && b.bottom <= r.bottom + 1 && b.left >= r.left - 1 && b.right <= r.right + 1;
+        });
+        return inside && r.bottom <= window.innerHeight + 1 && r.right <= window.innerWidth + 1;
+      });
+    await browser.waitUntil(fits, { timeoutMsg: "the table fits the window" });
+    await snap("08b-table");
+    assert.equal(await $('[aria-label="Match log"]').isExisting(), false);
+    await press(await $("button=Log"));
+    await (await $('[aria-label="Match log"]')).waitForDisplayed();
+    await browser.waitUntil(fits, { timeoutMsg: "it still fits with the log" });
+    await snap("08c-table-log");
+    await press(await $("button=Hide log"));
+    await browser.waitUntil(async () => !(await $('[aria-label="Match log"]').isExisting()), { timeoutMsg: "the log is away" });
+    await press(await $('button[aria-label="Next phase"]'));
+    await browser.waitUntil(async () => (await (await $('li[aria-current="step"]')).getText()) === "Draw", { timeoutMsg: "the next phase" });
+  });
+
   it("saves a pop-up with the cards and the pack picked", async () => {
     await nav("Pop-ups");
     await heading("Pop-ups");
