@@ -9,8 +9,9 @@
 //! keeps its ids), or [`fill`] puts the game's other decks and cards there.
 
 use super::campaigns::{
-    After, Battle, Campaign, CampaignRules, ChoiceOption, Line, PathLook, PathStyle, Shop,
-    ShopItem, ShopTab, Stop, StopKind, StopReward, TabShows,
+    After, Banner, Battle, Campaign, CampaignRules, ChoiceOption, DailyDeals, DailyPick, Feature,
+    LimitEvery, Line, PathLook, PathStyle, Shop, ShopItem, ShopTab, Stop, StopKind, StopReward,
+    TabShows,
 };
 use super::frontend::{Action, BlockKind, FrontEnd, Screen};
 use super::goals::{Price, Reward};
@@ -43,18 +44,21 @@ pub enum Part {
     Campaign,
     /// A run and a tournament.
     Modes,
+    /// An event, login gifts and a reward track.
+    Events,
     /// Last: its menus have a button for each of the others.
     FrontEnd,
 }
 
 impl Part {
     /// In the order they are added.
-    pub const ALL: [Part; 6] = [
+    pub const ALL: [Part; 7] = [
         Part::Packs,
         Part::Rewards,
         Part::Shop,
         Part::Campaign,
         Part::Modes,
+        Part::Events,
         Part::FrontEnd,
     ];
 
@@ -69,14 +73,19 @@ impl Part {
                     && p.quests.daily.is_empty()
                     && p.quests.weekly.is_empty())
             }
-            Part::Shop => {
-                r.packs.shop.enabled || r.campaigns.shops.iter().any(|s| s.campaign.is_none())
-            }
+            Part::Shop => r.packs.shop.enabled || main_shop(r).is_some(),
             Part::Campaign => !r.campaigns.list.is_empty(),
             Part::Modes => !r.campaigns.runs.is_empty() || !r.progression.tournaments.is_empty(),
+            Part::Events => !r.live.is_default(),
             Part::FrontEnd => r.front_end.enabled || !r.front_end.screens.is_empty(),
         }
     }
+}
+
+/// The game's shop: not one inside a campaign or of an event.
+fn main_shop(r: &GameRules) -> Option<&Shop> {
+    (r.campaigns.shops.iter())
+        .find(|s| s.campaign.is_none() && !r.live.events.iter().any(|e| e.shops.contains(&s.id)))
 }
 
 /// A place whose deck or card is gone or was never chosen.
@@ -201,7 +210,24 @@ impl Game {
             })
         };
         let mut own: Vec<&Card> = live.iter().copied().filter(|c| !made(&c.id)).collect();
-        own.sort_by_key(|c| (basic(c), std::cmp::Reverse(rank(&c.id))));
+        // Next to each other, cards of different decks: a shop or a showcase
+        // shows some of everything.
+        let mut met: HashMap<(usize, Option<usize>), usize> = HashMap::new();
+        let place: HashMap<&str, (usize, Option<usize>)> = (own.iter())
+            .map(|c| {
+                let deck = (decks.iter()).position(|d| d.cards.iter().any(|e| e.card_id == c.id));
+                let n = met.entry((rank(&c.id), deck)).or_default();
+                *n += 1;
+                (c.id.as_str(), (*n, deck))
+            })
+            .collect();
+        own.sort_by_key(|c| {
+            (
+                basic(c),
+                std::cmp::Reverse(rank(&c.id)),
+                place[c.id.as_str()],
+            )
+        });
         let start: HashSet<&str> = (decks.iter().take(STARTERS))
             .flat_map(|d| {
                 d.cards
@@ -332,6 +358,16 @@ fn some_packs(r: &GameRules, campaign: bool, count: u32) -> Option<Reward> {
     })
 }
 
+fn for_sale(sells: Reward, currency: &str, amount: u32) -> CoreResult<ShopItem> {
+    made(
+        json!({ "id": new_id(), "sells": sells, "price": { "currency": currency, "amount": amount } }),
+    )
+}
+
+fn a_card(card_id: String, count: u32) -> Reward {
+    Reward::Card { card_id, count }
+}
+
 fn title(t: &str) -> Reward {
     Reward::Title { title: t.into() }
 }
@@ -405,11 +441,7 @@ fn add_packs(r: &mut GameRules, g: &Game) -> CoreResult<()> {
 }
 
 fn add_rewards(r: &mut GameRules, g: &Game) -> CoreResult<()> {
-    if money(r).is_none() || r.progression.currencies.is_empty() {
-        r.progression.currencies.push(made(
-            json!({ "id": new_id(), "currency": { "name": "Gems", "icon": "◆", "starting": 20, "perWin": 5, "perLoss": 1 } }),
-        )?);
-    }
+    add_gems(r)?;
     let coin = money(r).unwrap_or_default();
     let ids: Vec<String> = (0..8).map(|_| new_id()).collect();
     let priced = |amount: u32| json!({ "currency": coin, "amount": amount });
@@ -442,7 +474,7 @@ fn add_rewards(r: &mut GameRules, g: &Game) -> CoreResult<()> {
             json!({ "name": "First victory", "description": "Win a match.", "kind": "win", "rewards": list(vec![pack(r, 1)]) }),
             json!({ "name": "On a roll", "description": "Win three matches in a row.", "kind": "streak", "count": 3, "rewards": list(vec![pay(r, 30)]) }),
             json!({ "name": "Veteran", "description": "Win ten matches.", "kind": "win", "count": 10, "rewards": list(vec![gold, Some(title("Veteran"))]) }),
-            json!({ "name": "One big turn", "description": "Win before round 12.", "kind": "win", "maxTurns": 24, "secret": true, "rewards": list(vec![Some(title("Lightning")) ]) }),
+            json!({ "name": "Quick work", "description": "Win before round 12.", "kind": "win", "maxTurns": 24, "secret": true, "rewards": list(vec![Some(title("Lightning")) ]) }),
         ];
         if r.packs.enabled {
             all.push(json!({ "name": "Pack rat", "description": "Open ten packs.", "kind": "openPacks", "count": 10, "rewards": list(vec![pay(r, 25)]) }));
@@ -518,33 +550,39 @@ fn add_shop(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     let cards = tab("Cards", TabShows::Items);
     let looks = tab("Looks", TabShows::Items);
     let mut items: Vec<ShopItem> = vec![];
-    let item = |sells: Reward, currency: &str, amount: u32, tab: &ShopTab, badge: &str| ShopItem {
-        id: new_id(),
-        sells,
-        price: Price {
-            currency: currency.into(),
-            amount,
-        },
-        limit: None,
-        stays: false,
-        tab: tab.id.clone(),
-        badge: badge.into(),
-        dates: Default::default(),
-    };
+    let mut deals: Vec<DailyPick> = vec![];
+    let mut featured = vec![];
     if let Some(coin) = &coin {
-        for (i, id) in g.wares(8).into_iter().enumerate() {
+        for id in g.wares(8) {
             let price = [50, 120, 300, 500][g.rank(&id).min(3)];
-            let sells = Reward::Card {
-                card_id: id,
-                count: 1,
-            };
-            items.push(item(
-                sells,
-                coin,
-                price,
-                &cards,
-                if i == 0 { "Featured" } else { "" },
-            ));
+            let mut item = for_sale(a_card(id, 1), coin, price)?;
+            item.tab = cards.id.clone();
+            deals.push(DailyPick {
+                item: item.id.clone(),
+                off: 25,
+                only: false,
+            });
+            items.push(item);
+        }
+        if let Some(packs) = some_packs(r, false, 3).filter(|_| selling) {
+            let mut item = for_sale(packs, coin, 220)?;
+            item.name = "Starter bundle".into();
+            item.badge = "Best value".into();
+            item.limit = Some(1);
+            item.tab = cards.id.clone();
+            item.with = g.wares(1).into_iter().map(|id| a_card(id, 1)).collect();
+            featured.push(Feature {
+                id: new_id(),
+                banner: Banner {
+                    title: "Starter bundle".into(),
+                    text: "Three booster packs and a rare find, once for every player.".into(),
+                    color: "#5b2a86".into(),
+                    ..Default::default()
+                },
+                item: item.id.clone(),
+                ..Default::default()
+            });
+            items.insert(0, item);
         }
     }
     for l in &r.progression.looks {
@@ -552,7 +590,9 @@ fn add_shop(r: &mut GameRules, g: &Game) -> CoreResult<()> {
             let sells = Reward::Look {
                 look_id: l.id.clone(),
             };
-            items.push(item(sells, &p.currency, p.amount, &looks, ""));
+            let mut item = for_sale(sells, &p.currency, p.amount)?;
+            item.tab = looks.id.clone();
+            items.push(item);
         }
     }
     tabs.push(cards);
@@ -568,6 +608,12 @@ fn add_shop(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         columns: Some(4),
         tabs,
         items,
+        featured,
+        daily: (!deals.is_empty()).then_some(DailyDeals {
+            slots: 3,
+            picks: deals,
+            ..Default::default()
+        }),
         ..Default::default()
     });
     Ok(())
@@ -700,30 +746,17 @@ fn add_campaign(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     let shop = new_id();
     let mut items: Vec<ShopItem> = vec![];
     if let Some(currency) = money(r) {
-        let mut sell = |sells: Reward, amount: u32, limit: u32| {
-            items.push(ShopItem {
-                id: new_id(),
-                sells,
-                price: Price {
-                    currency: currency.clone(),
-                    amount,
-                },
-                limit: Some(limit),
-                stays: false,
-                tab: String::new(),
-                badge: String::new(),
-                dates: Default::default(),
-            })
-        };
+        let mut goods = vec![];
         if let Some(p) = some_packs(r, true, 1) {
-            sell(p, 20, 3);
+            goods.push((p, 20, 3));
         }
         for id in g.wares(12).into_iter().skip(8) {
-            let sells = Reward::Card {
-                card_id: id,
-                count: 1,
-            };
-            sell(sells, 25, 1);
+            goods.push((a_card(id, 1), 25, 1));
+        }
+        for (sells, amount, limit) in goods {
+            let mut item = for_sale(sells, &currency, amount)?;
+            item.limit = Some(limit);
+            items.push(item);
         }
     }
     let has_shop = !items.is_empty();
@@ -983,11 +1016,86 @@ fn add_modes(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     Ok(())
 }
 
+/// A currency for prizes, if the game has none of its own yet.
+fn add_gems(r: &mut GameRules) -> CoreResult<()> {
+    if r.progression.currencies.iter().all(|c| c.expires) {
+        r.progression.currencies.push(made(
+            json!({ "id": new_id(), "currency": { "name": "Gems", "icon": "◆", "starting": 20, "perWin": 5, "perLoss": 1 } }),
+        )?);
+    }
+    Ok(())
+}
+
+/// A fair that comes back every winter, a week of login gifts and a path of
+/// prizes for playing.
+fn add_events(r: &mut GameRules, g: &Game) -> CoreResult<()> {
+    add_gems(r)?;
+    let gems = money(r).unwrap_or_default();
+    let list = |x: Vec<Option<Reward>>| x.into_iter().flatten().collect::<Vec<_>>();
+    let pay = |r: &GameRules, n: u32| some_money(r, n);
+    let pack = |r: &GameRules, n: u32| some_packs(r, false, n).or_else(|| some_money(r, 10 * n));
+
+    let (flakes, shop) = (new_id(), new_id());
+    r.progression.currencies.push(made(json!({
+        "id": flakes, "currency": { "name": "Snowflakes", "icon": "❄", "starting": 10, "perWin": 10, "perLoss": 3 },
+    }))?);
+    let mut items = vec![];
+    if let Some(p) = some_packs(r, false, 1) {
+        let mut item = for_sale(p, &flakes, 30)?;
+        item.limit = Some(2);
+        item.limit_every = LimitEvery::Day;
+        items.push(item);
+    }
+    for id in g.wares(3) {
+        let mut item = for_sale(a_card(id, 1), &flakes, 40)?;
+        item.limit = Some(1);
+        items.push(item);
+    }
+    items.push(for_sale(title("Snow Champion"), &flakes, 80)?);
+    let ids: Vec<String> = items.iter().map(|i| format!("{shop}/{}", i.id)).collect();
+    r.campaigns.shops.push(Shop {
+        id: shop.clone(),
+        name: "Midwinter stall".into(),
+        items,
+        ..Default::default()
+    });
+    let snow = |amount: u32| json!({ "type": "currency", "currency": flakes, "amount": amount });
+    let step = |points: u32, rewards: Vec<Option<Reward>>| json!({ "id": new_id(), "points": points, "rewards": list(rewards) });
+    let day = |rewards: Vec<Option<Reward>>| json!({ "rewards": list(rewards) });
+    let card = |n: usize| g.wares(n + 1).into_iter().nth(n).map(|id| a_card(id, 1));
+    r.live = made(json!({
+        "events": [{
+            "id": new_id(), "name": "Midwinter Fair", "description": "Win Snowflakes and spend them at the stall before the fair packs up.",
+            "dates": { "from": "2026-12-15", "until": "2027-01-10", "yearly": true }, "announce": 7,
+            "banner": { "title": "Midwinter Fair", "text": "Snowflakes for every match, and a stall to spend them at.", "color": "#1c5d99" },
+            "shops": [shop], "currencies": [flakes], "items": ids,
+            "leftover": { "type": "convert", "into": { "to": gems, "per": 10, "gives": 1 } },
+            "quests": [
+                { "id": new_id(), "name": "Warm up", "description": "Finish three matches.", "kind": "play", "count": 3, "rewards": [snow(20)] },
+                { "id": new_id(), "name": "Snowed in", "description": "Win five matches.", "kind": "win", "count": 5, "rewards": [snow(50)] },
+            ],
+        }],
+        "login": { "enabled": true, "name": "Daily gifts", "again": true, "days": [
+            day(vec![pay(r, 5)]), day(vec![pay(r, 5)]), day(vec![pack(r, 1)]), day(vec![pay(r, 10)]),
+            day(vec![pay(r, 10)]), day(vec![card(3).or(pay(r, 15))]), day(vec![pack(r, 2), pay(r, 20)]),
+        ] },
+        "tracks": [{
+            "id": new_id(), "name": "Path of cards", "description": "Every match and every quest takes you further.",
+            "perWin": 10, "perLoss": 4, "perQuest": 15, "minTurns": 3,
+            "steps": [
+                step(10, vec![pay(r, 10)]), step(30, vec![pack(r, 1)]), step(60, vec![pay(r, 20)]), step(100, vec![card(4).or(pay(r, 20))]),
+                step(150, vec![pack(r, 2)]), step(210, vec![pay(r, 40)]), step(280, vec![pack(r, 3)]), step(360, vec![Some(title("Pathfinder")), pay(r, 60)]),
+            ],
+        }],
+    }))?;
+    Ok(())
+}
+
 fn add_front_end(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     let has_tutorial = (g.state.scenarios.iter()).any(|(_, d)| d.tutorial.is_some());
     let item = |label: &str, action: Value| json!({ "label": label, "action": action });
     let when = |yes: bool, v: Value| yes.then_some(v);
-    let shop = (r.campaigns.shops.iter()).find(|s| s.campaign.is_none());
+    let shop = main_shop(r);
     let campaign = !r.campaigns.list.is_empty();
     let menu: Vec<Value> = [
         Some(item("Decks", json!({ "type": "decks" }))),
@@ -997,6 +1105,14 @@ fn add_front_end(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         when(
             Part::Rewards.there(r),
             item("Goals", json!({ "type": "goals" })),
+        ),
+        when(
+            !r.live.events.is_empty(),
+            item("Events", json!({ "type": "events" })),
+        ),
+        when(
+            !r.live.tracks.is_empty(),
+            item("Rewards", json!({ "type": "tracks" })),
         ),
         when(
             !r.progression.looks.is_empty(),
@@ -1040,7 +1156,7 @@ fn add_front_end(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     .collect();
     let to_play = json!({ "type": "screen", "screenId": "play" });
     let mut home = vec![
-        json!({ "id": "trees", "name": "Trees", "kind": "scenery", "scene": "trees", "color": "#0a0f1c", "color2": "#141d3a", "box": { "x": 0, "y": 46, "w": 100, "h": 54 } }),
+        json!({ "id": "fog", "name": "Fog", "kind": "scenery", "scene": "fog", "color": "#5a6bb5", "opacity": 0.35, "box": { "x": 0, "y": 56, "w": 100, "h": 44 } }),
         json!({ "id": "title1", "name": "Game title", "kind": "title", "box": { "x": 4, "y": 8, "w": 44, "h": 24 }, "motion": { "enter": "fade", "enterMs": 700 } }),
         json!({ "id": "cards1", "name": "Card showcase", "kind": "cards", "cardIds": g.wares(3), "fan": true, "box": { "x": 50, "y": 18, "w": 46, "h": 56 }, "motion": { "loop": "float", "loopSeconds": 6, "loopAmount": 40 } }),
     ];
@@ -1200,6 +1316,7 @@ pub fn add(project: &Project, parts: &[Part]) -> CoreResult<Added> {
             Part::Shop => add_shop(&mut rules, &g),
             Part::Campaign => add_campaign(&mut rules, &g),
             Part::Modes => add_modes(&mut rules, &g),
+            Part::Events => add_events(&mut rules, &g),
             Part::FrontEnd => add_front_end(&mut rules, &g),
         }?;
         added.parts.push(p);
@@ -1220,7 +1337,61 @@ pub fn demo_game(project: &Project) -> CoreResult<()> {
     decks::add_demo(project)?;
     add_tutorial(project)?;
     add(project, &Part::ALL)?;
-    Ok(())
+    // Still the demo's rules: removing the demo takes them back, except for
+    // the parts.
+    project.db().with_transaction(|tx| {
+        tx.execute("UPDATE game_rules SET is_demo = 1", [])?;
+        Ok(())
+    })
+}
+
+/// `rules` with the ready-made parts of `from`.
+fn with_parts(mut rules: GameRules, from: GameRules) -> GameRules {
+    rules.packs = from.packs;
+    rules.progression = from.progression;
+    rules.campaigns = from.campaigns;
+    rules.live = from.live;
+    rules.front_end = from.front_end;
+    rules
+}
+
+/// What stays of the demo's rules when the demo goes: the parts, if the game
+/// has any, for the creator's own cards and decks.
+pub(crate) fn after_demo(rules: GameRules) -> Option<GameRules> {
+    let left = with_parts(GameRules::default(), rules);
+    (left != GameRules::default()).then_some(left)
+}
+
+/// Add the demo content with `add`. If the game's rules are nothing but
+/// parts, left by an earlier demo, the demo's rules come back around them.
+pub(crate) fn with_demo_rules<T>(
+    project: &Project,
+    add: impl FnOnce() -> CoreResult<T>,
+) -> CoreResult<T> {
+    let own = super::get_rules(project.db())?;
+    let none = GameRules::default();
+    let only_parts = own != none && with_parts(own.clone(), none.clone()) == none;
+    let demo = demo::demo_file()?.rules;
+    let (true, Some(demo)) = (only_parts, demo) else {
+        return add();
+    };
+    let save = |rules: &GameRules, demo: bool| {
+        (project.db()).with_transaction(|tx| super::save_rules_tx(tx, rules, demo).map(|_| ()))
+    };
+    // The demo's cards need its zones and phases, and its other rules need
+    // the cards.
+    let places = GameRules {
+        zones: demo.zones.clone(),
+        phases: demo.phases.clone(),
+        ..none
+    };
+    save(&with_parts(places, own.clone()), false)?;
+    let done = add();
+    match &done {
+        Ok(_) => save(&with_parts(demo, own), true)?,
+        Err(_) => save(&own, false)?,
+    }
+    done
 }
 
 // --------------------------------------------------------------- empty spots
@@ -1260,15 +1431,23 @@ fn visit(r: &mut GameRules, v: &mut impl Visit) {
             }
         }
     }
+    let stalls: HashSet<String> = (r.live.events.iter())
+        .flat_map(|e| e.shops.clone())
+        .collect();
     for s in &mut r.campaigns.shops {
-        let part = if s.campaign.is_some() {
-            Part::Campaign
-        } else {
-            Part::Shop
+        let part = match s.campaign {
+            Some(_) => Part::Campaign,
+            None if stalls.contains(&s.id) => Part::Events,
+            None => Part::Shop,
         };
         let place = format!("shop \"{}\"", s.name);
         for i in &mut s.items {
-            reward(v, part, &place, &mut i.sells);
+            for x in std::iter::once(&mut i.sells).chain(&mut i.with) {
+                reward(v, part, &place, x);
+            }
+            for d in &mut i.decks {
+                v.deck(part, &place, d);
+            }
         }
     }
     for run in &mut r.campaigns.runs {
@@ -1304,6 +1483,21 @@ fn visit(r: &mut GameRules, v: &mut impl Visit) {
         let place = format!("tournament \"{}\"", t.name);
         for x in t.prizes.iter_mut().flat_map(|p| &mut p.rewards) {
             reward(v, Part::Modes, &place, x);
+        }
+    }
+    for e in &mut r.live.events {
+        let place = format!("event \"{}\"", e.name);
+        for x in e.quests.iter_mut().flat_map(|q| &mut q.rewards) {
+            reward(v, Part::Events, &place, x);
+        }
+    }
+    for x in r.live.login.days.iter_mut().flat_map(|d| &mut d.rewards) {
+        reward(v, Part::Events, "login gifts", x);
+    }
+    for t in &mut r.live.tracks {
+        let place = format!("reward track \"{}\"", t.name);
+        for x in t.steps.iter_mut().flat_map(|s| &mut s.rewards) {
+            reward(v, Part::Events, &place, x);
         }
     }
     for d in &mut r.packs.shop.decks {

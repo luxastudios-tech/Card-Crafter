@@ -15,6 +15,7 @@ import "./styles/matches.css";
 import "./styles/rules.css";
 import "./styles/studio.css";
 import "./styles/looks.css";
+import "./styles/ready.css";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));
 window.addEventListener("unhandledrejection", (e) =>

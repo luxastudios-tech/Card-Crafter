@@ -168,6 +168,7 @@ fn deleted_decks_leave_places_that_take_new_ones() {
 fn without_any_demo_content_the_game_takes_the_creators_own() {
     let d = tempfile::tempdir().unwrap();
     let mut p = demo_game(d.path());
+    let before = rules(&p);
     decks::remove_demo(&p).unwrap();
     demo::remove(&p, true).unwrap();
     assert!(decks::list(p.db()).unwrap().is_empty());
@@ -182,6 +183,10 @@ fn without_any_demo_content_the_game_takes_the_creators_own() {
         state.scenarios.is_empty(),
         "the tutorial was about demo cards"
     );
+    // The demo's own rules went, as always.
+    let plain = GameRules::default();
+    assert_eq!((&r.deck, &r.phases), (&plain.deck, &plain.phases));
+    assert_eq!(r.front_end, before.front_end);
 
     own_content(&p);
     assert_eq!(ready::fill(&p).unwrap(), []);
@@ -197,6 +202,22 @@ fn without_any_demo_content_the_game_takes_the_creators_own() {
     req.version = "1.0.0".into();
     let key = PublisherKey::generate("Tester").unwrap();
     publish::publish(&mut p, &registry(), &sandbox(), &key, &req, None).unwrap();
+}
+
+#[test]
+fn the_demo_can_go_and_come_back() {
+    let d = tempfile::tempdir().unwrap();
+    let p = demo_game(d.path());
+    let before = rules(&p);
+    decks::remove_demo(&p).unwrap();
+    demo::remove(&p, true).unwrap();
+    demo::add(&p).unwrap();
+    decks::add_demo(&p).unwrap();
+    let after = rules(&p);
+    assert_eq!((&after.deck, &after.phases), (&before.deck, &before.phases));
+    assert_eq!(after.live, before.live);
+    assert_eq!(ready::status(&p).unwrap().spots, []);
+    assert_eq!(problems(&p), Vec::<String>::new());
 }
 
 #[test]
@@ -239,7 +260,13 @@ fn an_older_game_is_offered_what_it_lacks_once_and_keeps_the_rest() {
     assert!(s.offer);
     assert_eq!(
         s.missing,
-        [Part::Packs, Part::Rewards, Part::Shop, Part::Modes]
+        [
+            Part::Packs,
+            Part::Rewards,
+            Part::Shop,
+            Part::Modes,
+            Part::Events
+        ]
     );
     let added = ready::add(&p, &Part::ALL).unwrap();
     assert_eq!(added.parts, s.missing);

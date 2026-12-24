@@ -450,5 +450,6 @@ pub fn create_project_from_kit(
             .warnings
             .push(format!("the starter kit could not be added: {e}"));
     }
+    crate::commands::not_offered(&p);
     install_project(&state, p)
 }

@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, projectView } from "./test/fixtures";
 
 const mockApi = vi.hoisted(() => ({ listProjects: vi.fn(), createProject: vi.fn(), addonLibrary: vi.fn() }));
+const mockReady = vi.hoisted(() => vi.fn());
 const mockKits = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn() }));
 const app = vi.hoisted(() => ({ setProject: vi.fn(), refresh: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./projects/kits", () => ({ kitsApi: mockKits }));
+vi.mock("./ready/api", async (orig) => ({ ...(await orig<typeof import("./ready/api")>()), readyApi: { create: mockReady } }));
 vi.mock("./state/AppContext", () => ({ useApp: () => ({ config, project: null, ...app }) }));
 
 import { Projects } from "./routes/Projects";
@@ -38,6 +40,8 @@ async function open() {
 
 beforeEach(() => {
   [mockApi, mockKits, app].forEach((m) => Object.values(m).forEach((f) => f.mockReset()));
+  mockReady.mockReset();
+  localStorage.clear();
   mockApi.listProjects.mockResolvedValue([]);
   mockApi.addonLibrary.mockResolvedValue({ entries: [] });
   mockKits.list.mockResolvedValue([duel]);
@@ -66,6 +70,7 @@ describe("starter kits", () => {
     mockApi.createProject.mockResolvedValue(projectView);
     const { user, dialog } = await open();
     expect(dialog.queryByLabelText("Start from a small working game")).toBeNull();
+    await user.click(dialog.getByLabelText(/Set up a whole game/));
     await user.click(dialog.getByRole("button", { name: "Create project" }));
     expect(mockApi.createProject).toHaveBeenCalledWith("Mine", "", true);
     expect(mockKits.create).not.toHaveBeenCalled();

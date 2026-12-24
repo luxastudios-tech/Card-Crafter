@@ -112,7 +112,7 @@ pub fn demo_file() -> CoreResult<ruleset::RulesetFile> {
 /// name are kept as they are, game rules are only added when the project has
 /// none, and adding the demo twice adds nothing the second time.
 pub fn add(project: &Project) -> CoreResult<ImportReport> {
-    let r = crate::addons::demo::add(project)?;
+    let r = super::ready::with_demo_rules(project, || crate::addons::demo::add(project))?;
     Ok(ImportReport {
         added: r.added,
         replaced: r.replaced,
@@ -202,7 +202,11 @@ fn remove_tx(tx: &Transaction<'_>) -> CoreResult<RemovalReport> {
             .into_iter()
             .any(|r| r.from.source_kind != "rules" && r.target.in_rules());
         if !needs_rules {
+            let left = super::load_rules_row(tx)?.and_then(super::ready::after_demo);
             tx.execute("DELETE FROM game_rules WHERE id = 1", [])?;
+            if let Some(rules) = left {
+                super::save_rules_tx(tx, &rules, false)?;
+            }
             report.rules_removed = true;
             while remove_pass(tx, &mut report)? {}
         }

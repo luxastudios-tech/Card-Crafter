@@ -127,6 +127,7 @@ describe("projects", () => {
     expect(within(dialog).getByText("Give your project a name.")).toBeInTheDocument();
     expect(mockApi.createProject).not.toHaveBeenCalled();
     await user.type(within(dialog).getByLabelText("Name"), "Alpha");
+    await user.click(within(dialog).getByLabelText(/Set up a whole game/));
     mockApi.currentProject.mockResolvedValue(projectView);
     await user.click(within(dialog).getByRole("button", { name: "Create project" }));
     expect(mockApi.createProject).toHaveBeenCalledWith("Alpha", "", true);

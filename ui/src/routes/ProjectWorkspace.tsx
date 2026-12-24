@@ -8,6 +8,7 @@ import { previewCue } from "../audio/player";
 import { dialogs } from "../api/dialogs";
 import { ASSET_KINDS, type Asset, type AssetKind, type BackupEntry, type ScanReport } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader, Section, formatBytes, formatDate } from "../components/ui";
+import { ReadyPanel } from "../ready/ReadyPanel";
 import { useApp } from "../state/AppContext";
 import { useUnsaved } from "../studio/unsaved";
 
@@ -17,6 +18,7 @@ const FONT_EXT = ["ttf", "otf", "woff", "woff2"];
 export function ProjectWorkspace() {
   const { project, setProject, refresh } = useApp();
   const [error, setError] = useState<string | null>(null);
+  const [backedUp, setBackedUp] = useState(0);
   if (!project) return <Navigate to="/projects" replace />;
   const report = project.openReport;
 
@@ -72,9 +74,10 @@ export function ProjectWorkspace() {
         </Notice>
       ))}
 
+      <ReadyPanel onAdded={() => setBackedUp((n) => n + 1)} />
       <DetailsPanel />
       <AssetsPanel />
-      <BackupsPanel />
+      <BackupsPanel key={backedUp} />
     </>
   );
 }
