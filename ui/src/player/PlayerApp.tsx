@@ -6,7 +6,7 @@ import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { ReportButton } from "./ReportButton";
 import { PlayTable } from "../routes/GameTable";
-import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo } from "./api";
+import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo, type PreviewInfo } from "./api";
 import { PlayerCollection } from "./PlayerCollection";
 import { PlayerDecks } from "./PlayerDecks";
 import { PlayerPacks } from "./PlayerPacks";
@@ -27,9 +27,13 @@ import { frontFor, hasGoals, hasLooks, hasTournaments } from "../progression/goa
 import type { ProgressView } from "../progression/goalTypes";
 import { PlayerRewards } from "./PlayerRewards";
 import { PlayerRuns } from "./PlayerRuns";
+import { GiftOffer, PlayerLive } from "./PlayerLive";
+import { PreviewBar } from "./PreviewBar";
 import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
 import { cardsCanBeLocked } from "../campaigns/model";
 import type { Shop } from "../campaigns/types";
+import { hasGifts, hasLive } from "../live/model";
+import { setAhead } from "../shop/dates";
 import { openShops } from "../shop/model";
 import { PlayerTournaments } from "./PlayerTournaments";
 import { amount, pointsName } from "../packs/ShopSettings";
@@ -285,6 +289,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           if (page === "tournaments") return <TournamentSection gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "campaign") return <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "campaign" ? action.campaign : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
           if (page === "run") return <PlayerRuns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "run" ? action.run : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
+          if (page === "events" || page === "gifts" || page === "tracks") return <PlayerLive key={page} page={page} run={run} onChange={cardsMayHaveCome} />;
           if (page === "shop") return <PlayerShop shopId={action.type === "shop" ? action.shop : ""} gameName={g.name} run={run} onBack={back} onChange={cardsMayHaveCome} />;
           if (page === "puzzles") return <DesignedPuzzles gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "tutorial") return <DesignedTutorials gameId={opened.summary.id} playerName={profile.name} />;
@@ -300,7 +305,8 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
         }}
       />
-      {(data.snap.rules.progression || data.snap.rules.campaigns) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
+      {mayAsk && hasGifts(data.snap.rules) && <GiftOffer snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
+      {(data.snap.rules.progression || data.snap.rules.campaigns || data.snap.rules.live) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
     </>
   );
 }
@@ -386,7 +392,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   const [checked, setChecked] = useState(false);
@@ -424,11 +430,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         setReplays(!!s.rules.table?.replays);
         const f = s.rules.frontEnd;
         if (f?.enabled && (f.screens?.length ?? 0) > 0) {
-          const [cards, profile, progress, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.progression ? playerApi.progress().catch(() => null) : Promise.resolve(null), cardsCanBeLocked(s.rules) ? playerApi.packStatus() : Promise.resolve(null)]);
+          const [cards, profile, progress, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.progression || s.rules.live ? playerApi.progress().catch(() => null) : Promise.resolve(null), cardsCanBeLocked(s.rules) ? playerApi.packStatus() : Promise.resolve(null)]);
           setFront({ snap: s, cards, profile, ownership: status ? status.cards : null, progress });
         } else {
           setFront(null);
-          if (s.rules.progression || s.rules.campaigns) setRewards({ snap: s, cards: new Map((await api.listCards({})).map((c) => [c.id, c])) });
+          if (s.rules.progression || s.rules.campaigns || s.rules.live) setRewards({ snap: s, cards: new Map((await api.listCards({})).map((c) => [c.id, c])) });
           void loadCredits(s).then(setCredits, () => setCredits(null));
         }
       } catch {
@@ -538,6 +544,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Shop
           </button>
         )}
+        {rewards && hasLive(rewards.snap.rules) && (
+          <button type="button" aria-pressed={tab === "events"} onClick={() => setTab("events")}>
+            Events
+          </button>
+        )}
         {(changes?.versions.length ?? 0) > 0 && (
           <button type="button" aria-pressed={tab === "whatsNew"} onClick={() => setTab("whatsNew")}>
             What&apos;s new
@@ -583,6 +594,13 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerRuns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
           ) : tab === "shop" ? (
             <Shops shops={shops} gameName={g.name} />
+          ) : tab === "events" ? (
+            <PlayerLive
+              run={(a) => {
+                if (a.type === "shop") setTab("shop");
+                if (a.type === "campaign") setTab("campaigns");
+              }}
+            />
           ) : tab === "whatsNew" ? (
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (
@@ -601,6 +619,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         </>
       )}
       {news}
+      {rewards && mayAsk && hasGifts(rewards.snap.rules) && <GiftOffer snap={rewards.snap} cards={rewards.cards} />}
       {rewards && <NewsToasts snap={rewards.snap} cards={rewards.cards} take={takeNews} />}
     </div>
   );
@@ -611,11 +630,16 @@ export function PlayerApp() {
   const [opened, setOpened] = useState<OpenedGame | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [preview, setPreview] = useState<PreviewInfo | null>(null);
+  /** Another day or another player: every screen starts anew. */
+  const [round, setRound] = useState(0);
 
   useEffect(() => {
     void (async () => {
       try {
         const i = await playerApi.info();
+        const trial = i.preview ?? null;
+        if (trial) setAhead(trial.ahead);
         setInfo(i);
         // A standalone export: install (or update) its own game, then open it.
         if (i.bundledGame) {
@@ -623,7 +647,12 @@ export function PlayerApp() {
           if (c.action.action === "install" || c.action.action === "update") await playerApi.install(i.bundledGame);
           // Refused because this copy is older than the installed game: play the newer one.
           const mine = c.action.action !== "refused" || (await playerApi.games()).some((g) => g.id === c.manifest.id && g.publisherKey === c.manifest.publisher.publicKey);
-          if (mine) setOpened(await playerApi.open(c.manifest.id));
+          if (mine) {
+            const game = await playerApi.open(c.manifest.id);
+            if (trial?.persona === "rich") await playerApi.previewSet({ persona: "rich" });
+            setPreview(trial);
+            setOpened(game);
+          }
           else if (c.action.action === "refused") setError(c.action.reason);
         } else {
           setOpened(await playerApi.current());
@@ -659,7 +688,16 @@ export function PlayerApp() {
           </Notice>
         )}
         {opened?.game.tester && <ReportButton key={opened.game.id} game={opened.game} />}
-        {ready && (opened ? <GameScreen opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} /> : <Library onOpen={(id) => void open(id)} />)}
+        {ready && (opened ? <GameScreen key={round} opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} /> : <Library onOpen={(id) => void open(id)} />)}
+        {preview && opened && (
+          <PreviewBar
+            info={preview}
+            onChange={(next) => {
+              setPreview(next);
+              setRound((n) => n + 1);
+            }}
+          />
+        )}
       </ErrorBoundary>
     </main>
   );

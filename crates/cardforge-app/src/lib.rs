@@ -6,6 +6,7 @@ mod commands_rules;
 mod commands_studio;
 mod look_commands;
 mod match_commands;
+mod preview;
 mod progress;
 mod protocol;
 mod ready_commands;
@@ -99,6 +100,7 @@ pub fn run() {
             commands::backup_publisher_key,
             commands::restore_publisher_key,
             commands::publish_game,
+            preview::preview_as_player,
             commands::inspect_game_file,
             commands::standalone_info,
             commands::standalone_zip_name,
@@ -310,7 +312,14 @@ pub fn run() {
             commands_rules::save_effect,
             commands_rules::try_effect,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
+        .map(|app| {
+            app.run(|_, event| {
+                if matches!(event, tauri::RunEvent::Exit) {
+                    preview::close();
+                }
+            });
+        })
         .unwrap_or_else(|e| {
             tracing::error!(error = %e, "CardForge failed to start");
             eprintln!("CardForge failed to start: {e}");

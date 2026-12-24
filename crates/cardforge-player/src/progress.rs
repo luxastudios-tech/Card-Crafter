@@ -174,14 +174,23 @@ pub fn start_campaign_match(
     start_table(&state, setup)
 }
 
-/// A shop outside campaigns; `item`: buy it.
+/// Take today's login gift.
+#[tauri::command]
+pub fn take_gift(state: State<'_, PlayerState>) -> Cmd<ProgressView> {
+    state.with_game(|game, p| state.library.take_gift(game, p))
+}
+
+/// A shop outside campaigns; `item`: buy it, for `deal` at today's deal's price.
 #[tauri::command]
 pub fn single_shop(
     state: State<'_, PlayerState>,
     shop: String,
     item: Option<String>,
+    deal: Option<bool>,
 ) -> Cmd<ShopView> {
-    state.with_game(|game, p| state.library.single_shop(game, p, &shop, item.as_deref()))
+    state.with_game(|game, p| {
+        (state.library).single_shop(game, p, &shop, item.as_deref(), deal.unwrap_or(false))
+    })
 }
 
 #[tauri::command]

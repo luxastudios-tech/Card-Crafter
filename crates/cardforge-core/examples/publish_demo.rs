@@ -1,7 +1,7 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--tester] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
@@ -11,6 +11,8 @@
 //! `--rewards` adds a currency, looks to buy, an achievement, quests, tournaments, a
 //! campaign and a run, and
 //! makes one card stronger, so an update has something new to tell.
+//! `--live` (with `--rewards`) adds a yearly winter event with a shop, deals, a
+//! bundle, quests and a reward track, and daily gifts.
 //! `--tester` makes it a version for testers, with a Report button, two
 //! puzzles and a tutorial.
 
@@ -71,6 +73,51 @@ fn campaign(
             "upgrades": [{ "id": "spark", "name": "Early start", "bonus": { "startCards": 1 } }], "cardOffers": 3, "upgradeOffers": 1, "minCards": 10,
             "prizes": [{ "wins": 1, "rewards": [{ "type": "currency", "currency": "gems", "amount": 5 }] }] }]
     }))?)
+}
+
+/// A winter event with everything of its own, and gifts for every day.
+fn add_live(project: &Project) -> Result<(), Box<dyn std::error::Error>> {
+    let decks = decks::list(project.db())?;
+    let state = State::load(&project.db().conn())?;
+    let card = |n: usize, amount: u32, currency: &str| serde_json::json!({ "id": format!("card{n}"), "sells": { "type": "card", "cardId": state.cards[n].id, "count": 1 }, "price": { "currency": currency, "amount": amount } });
+    let coins = |n: u32| serde_json::json!({ "type": "currency", "currency": "gems", "amount": n });
+    let mut rules = serde_json::to_value(&state.rules)?;
+    let list = |v: &mut serde_json::Value, more: serde_json::Value| {
+        if let Some(l) = v.as_array_mut() {
+            l.push(more);
+        } else {
+            *v = serde_json::json!([more]);
+        }
+    };
+    list(
+        &mut rules["progression"]["currencies"],
+        serde_json::json!({ "id": "flakes", "currency": { "name": "Snowflakes", "icon": "❄", "starting": 30, "perWin": 10, "perLoss": 5 } }),
+    );
+    list(
+        &mut rules["campaigns"]["shops"],
+        serde_json::json!({ "id": "market", "name": "Market", "columns": 4,
+            "featured": [{ "id": "starter", "banner": { "title": "Starter bundle", "text": "A whole deck, sleeves and Gems", "color": "#8a3b12" }, "item": "bundle" }],
+            "daily": { "slots": 3, "picks": [{ "item": "card0", "off": 50 }, { "item": "card1", "off": 25 }, { "item": "card2", "off": 25 }, { "item": "card3", "off": 40 }, { "item": "card4", "off": 30, "only": true }] },
+            "items": [card(0, 20, "gems"), card(1, 16, "gems"), card(2, 12, "gems"), card(3, 25, "gems"), card(4, 40, "gems"), card(5, 15, "flakes"),
+                { "id": "bundle", "name": "Starter bundle", "limit": 1, "sells": { "type": "look", "lookId": "ember" }, "with": [coins(50)], "decks": [decks[0].id], "price": { "currency": "gems", "amount": 120 } }] }),
+    );
+    rules["live"] = serde_json::json!({
+        "events": [{ "id": "winter", "name": "Winter Fair", "description": "Snow has come to the Five Realms. Win matches for Snowflakes and trade them at the market.",
+            "dates": { "from": "2026-12-15", "until": "2027-01-05", "yearly": true }, "announce": 7,
+            "banner": { "title": "Winter Fair", "text": "Snowflakes for every match", "color": "#1c6ea4" },
+            "shops": ["market"], "currencies": ["flakes"], "items": ["market/card5"], "tracks": ["sled"],
+            "leftover": { "type": "convert", "into": { "to": "gems", "per": 5, "gives": 1 } },
+            "quests": [{ "id": "warm", "name": "Warm up", "kind": "play", "count": 1, "rewards": [{ "type": "currency", "currency": "flakes", "amount": 20 }] },
+                { "id": "roll", "name": "On a roll", "kind": "win", "count": 5, "rewards": [{ "type": "look", "lookId": "sea" }] }] }],
+        "tracks": [{ "id": "sled", "name": "Sled ride", "perWin": 10, "perLoss": 5, "perQuest": 10, "steps": [
+            { "id": "a", "points": 10, "rewards": [coins(5)] }, { "id": "b", "points": 30, "rewards": [{ "type": "card", "cardId": state.cards[0].id, "count": 1 }] },
+            { "id": "c", "points": 60, "rewards": [coins(20)] }, { "id": "d", "points": 100, "rewards": [{ "type": "title", "title": "Snow Captain" }] }] }],
+        "login": { "enabled": true, "again": true, "days": [
+            { "rewards": [coins(5)] }, { "rewards": [coins(5)] }, { "rewards": [coins(10)] }, { "rewards": [{ "type": "card", "cardId": state.cards[2].id, "count": 1 }] },
+            { "rewards": [coins(15)] }, { "rewards": [coins(20)] }, { "rewards": [coins(50), { "type": "title", "title": "Loyal friend" }] }] }
+    });
+    setup::save_rules(project, &serde_json::from_value(rules)?)?;
+    Ok(())
 }
 
 /// Two boards to win this turn with fire spells.
@@ -169,6 +216,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let rewards = all.iter().any(|a| a == "--rewards");
     all.retain(|a| a != "--rewards");
+    let live = all.iter().any(|a| a == "--live");
+    all.retain(|a| a != "--live");
     let tester = all.iter().any(|a| a == "--tester");
     all.retain(|a| a != "--tester");
     let mut args = all.into_iter();
@@ -229,6 +278,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "templateId": card.template_id, "layout": card.layout,
             }))?,
         )?;
+    }
+    if live {
+        add_live(&project)?;
     }
     let sandbox = Sandbox::new(Limits::default())?;
     let official = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects");

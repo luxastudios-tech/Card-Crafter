@@ -38,6 +38,8 @@ pub struct PlayerInfo {
     log_dir: PathBuf,
     /// A standalone export's own game, if this copy of the Player carries one.
     bundled_game: Option<PathBuf>,
+    /// Opened by Homebrew to try a game.
+    preview: Option<crate::preview::Preview>,
 }
 
 #[tauri::command]
@@ -50,6 +52,7 @@ pub fn player_info(state: State<'_, PlayerState>) -> PlayerInfo {
             .exe_dir
             .as_deref()
             .and_then(cardforge_core::player::bundled_game),
+        preview: crate::preview::info(),
     }
 }
 

@@ -240,7 +240,14 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
       if (pays || s.rewards?.some((r) => gives(r.reward))) out.push(`the stop "${s.name}" of ${c.name}`);
     }
   for (const r of rules.campaigns?.runs ?? []) if (r.prizes?.some((p) => p.rewards.some(gives))) out.push(`a prize of the run "${r.name}"`);
-  for (const s of rules.campaigns?.shops ?? []) if (s.items?.some((i) => gives(i.sells) || (what.currency && i.price.currency === what.currency))) out.push(`the shop "${s.name}"`);
+  const live = rules.live;
+  for (const e of live?.events ?? []) {
+    if (e.quests?.some((q) => q.rewards?.some(gives))) out.push(`a quest of the event "${e.name}"`);
+    if (what.currency && e.leftover?.type === "convert" && e.leftover.into.to === what.currency) out.push(`the leftovers of the event "${e.name}"`);
+  }
+  if (live?.login?.days?.some((d) => d.rewards?.some(gives))) out.push("a login gift");
+  for (const t of live?.tracks ?? []) if (t.steps?.some((s) => s.rewards?.some(gives))) out.push(`a prize of "${t.name}"`);
+  for (const s of rules.campaigns?.shops ?? []) if (s.items?.some((i) => [i.sells, ...(i.with ?? [])].some(gives) || (what.currency && i.price.currency === what.currency))) out.push(`the shop "${s.name}"`);
   return out;
 }
 

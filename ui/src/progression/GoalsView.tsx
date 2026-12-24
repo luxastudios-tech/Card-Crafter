@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { assetUrl } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
+import { clock } from "../shop/dates";
 import { formatDate } from "../components/ui";
 import { goalText, rewardText } from "./goals";
 import type { Goal, GoalView, ProgressView, Reward } from "./goalTypes";
@@ -31,7 +32,7 @@ export function RewardChips({ rewards, snap, cards }: { rewards: Reward[] | unde
   );
 }
 
-function GoalRow({ goal, state, snap, cards }: { goal: Goal; state: GoalView; snap: SetupSnapshot; cards: Map<string, Card> }) {
+export function GoalRow({ goal, state, snap, cards }: { goal: Goal; state: GoalView; snap: SetupSnapshot; cards: Map<string, Card> }) {
   const done = !!state.done;
   return (
     <li className={`goal${done ? " done" : ""}`} aria-label={goal.name}>
@@ -57,9 +58,9 @@ function GoalRow({ goal, state, snap, cards }: { goal: Goal; state: GoalView; sn
 
 export function GoalsView({ snap, cards, progress }: { snap: SetupSnapshot; cards: Map<string, Card>; progress: ProgressView }) {
   const p = snap.rules.progression ?? {};
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState(clock);
   useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60000);
+    const t = setInterval(() => setNow(clock()), 60000);
     return () => clearInterval(t);
   }, []);
   const rows = (goals: Goal[] | undefined, states: GoalView[]) => states.flatMap((s) => (goals ?? []).filter((g) => g.id === s.id).map((g) => ({ g, s })));

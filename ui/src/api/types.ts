@@ -3,6 +3,7 @@ import type { PuzzleView } from "../puzzles/model";
 import type { TutorialView } from "../tutorials/model";
 
 import type { CampaignPart, CampaignRules } from "../campaigns/types";
+import type { LiveRules } from "../live/types";
 import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
 import type { DeckStyle, Money, ProgressionRules } from "../progression/goalTypes";
 import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
@@ -905,6 +906,8 @@ export interface GameRules {
   /** More currencies, looks to unlock, achievements and quests. Missing: none. */
   progression?: ProgressionRules;
   campaigns?: CampaignRules;
+  /** Events, login gifts and reward tracks. Missing: none. */
+  live?: LiveRules;
   /** Which attacks are allowed and whether defenders may block. Missing: everything allowed. */
   combat?: CombatRules;
   /** Lanes or a grid that cards in play stand on. */
@@ -1080,6 +1083,9 @@ export type FrontAction =
   | { type: "campaign"; campaign?: string }
   | { type: "run"; run?: string }
   | { type: "shop"; shop: string }
+  | { type: "events" }
+  | { type: "gifts" }
+  | { type: "tracks" }
   | { type: "whatsNew" }
   | { type: "settings" }
   | { type: "credits" }
@@ -1293,6 +1299,8 @@ export interface Currency {
 export interface Dates {
   from?: string;
   until?: string;
+  /** The same days every year; needs both. */
+  yearly?: boolean;
 }
 
 export interface ShopDeck {

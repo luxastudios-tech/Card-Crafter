@@ -7,7 +7,7 @@ import { MoneyRow } from "./StopScreen";
 import { stopScreen } from "./model";
 import type { Shop, ShopItem } from "./types";
 
-export interface SingleShopProps extends Pick<StorefrontProps, "openPacks" | "buyDeck" | "tab" | "onTab" | "onPick"> {
+export interface SingleShopProps extends Pick<StorefrontProps, "openPacks" | "buyDeck" | "tab" | "onTab" | "onPick" | "deals" | "decks"> {
   shop: Shop;
   bought: Record<string, number>;
   money: Money[];
@@ -16,7 +16,7 @@ export interface SingleShopProps extends Pick<StorefrontProps, "openPacks" | "bu
   front: FrontEnd;
   host: FrontHost;
   busy?: boolean;
-  onBuy: (i: ShopItem) => void;
+  onBuy: (i: ShopItem, deal?: boolean) => void;
   onBack?: () => void;
 }
 

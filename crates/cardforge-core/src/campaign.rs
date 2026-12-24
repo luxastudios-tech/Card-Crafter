@@ -877,6 +877,9 @@ pub struct ShopView {
     /// Decks that came with it, by name.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub got_decks: Vec<String>,
+    /// Names of the decks its bundles hold, by id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub decks: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub deals: Vec<deals::Deal>,
 }
@@ -1106,6 +1109,14 @@ impl Library {
         let mut store = self.load_collection(game)?;
         let mut got = vec![];
         let mut got_decks = vec![];
+        let bundled: Vec<&String> = shop.items.iter().flat_map(|i| &i.decks).collect();
+        let all = if bundled.is_empty() {
+            vec![]
+        } else {
+            let mut all = decks::list(project.db())?;
+            all.retain(|d| bundled.contains(&&d.id));
+            all
+        };
         let before = store.clone();
         store.settle(&state.rules);
         if item.is_none() && store != before {
@@ -1121,7 +1132,6 @@ impl Library {
             got = i.goods().cloned().collect();
             purse.grant(&state, &got);
             if !i.decks.is_empty() {
-                let all = decks::list(project.db())?;
                 purse.decks(&state, &all, &i.decks);
                 got_decks = (all.iter().filter(|d| i.decks.contains(&d.id)))
                     .map(|d| d.name.clone())
@@ -1139,6 +1149,7 @@ impl Library {
             bought: deals::counts(&state.rules.campaigns.shops, &s.bought, dates::today()),
             got,
             got_decks,
+            decks: all.into_iter().map(|d| (d.id, d.name)).collect(),
         })
     }
 }

@@ -62,7 +62,7 @@ describe("Homebrew's ready-made game", () => {
   });
 
   it("shows every part in the studio", async () => {
-    for (const [page, file] of [["Front End", "02-front-end"], ["Card packs", "03-packs"], ["Shop", "04-shop"], ["Rewards", "05-rewards"], ["Campaigns", "06-campaigns"]]) {
+    for (const [page, file] of [["Front End", "02-front-end"], ["Card packs", "03-packs"], ["Shop", "04-shop"], ["Rewards", "05-rewards"], ["Campaigns", "06-campaigns"], ["Events", "06b-events"]]) {
       await nav(page);
       await heading(page);
       await snap(file);
@@ -78,11 +78,19 @@ describe("Homebrew's ready-made game", () => {
     await press(await shell().$("button=Play"));
     await (await shell().$("button=Learn to play")).waitForExist();
     await snap("08-player-play");
+    for (const [button, says] of [["Events", "Midwinter Fair"], ["Rewards", "Path of cards"], ["Shop", "Starter bundle"]]) {
+      await nav("Cards");
+      await nav("Front End");
+      await press(await $('button[role="tab"]=Preview as player'));
+      await press(await shell().$(`button=${button}`));
+      await browser.waitUntil(async () => (await shell().getText()).toLowerCase().includes(says.toLowerCase()), { timeoutMsg: `${button} shows ${says}` });
+      await snap(`08-player-${button.toLowerCase()}`);
+    }
   });
 
   it("keeps its places when the decks are deleted, and fills them again", async () => {
     for (const d of await ok("list_decks")) await ok("delete_deck", { id: d.id, confirmed: true });
-    for (const page of ["Front End", "Card packs", "Shop", "Rewards", "Campaigns", "Deck Builder", "Publish"]) {
+    for (const page of ["Front End", "Card packs", "Shop", "Rewards", "Campaigns", "Events", "Deck Builder", "Publish"]) {
       await nav(page);
       await heading(page === "Publish" ? "Publish game" : page);
       assert.equal(await $("main").$(".notice-error").isExisting(), false, page);

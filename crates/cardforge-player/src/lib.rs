@@ -3,6 +3,7 @@
 //! renderers with CardForge, and has no editors.
 
 mod commands;
+mod preview;
 mod progress;
 mod protocol;
 mod state;
@@ -11,6 +12,7 @@ use state::PlayerState;
 use tauri::Manager;
 
 pub fn run() {
+    preview::begin();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -73,6 +75,8 @@ pub fn run() {
             progress::run_step,
             progress::start_run_match,
             progress::single_shop,
+            progress::take_gift,
+            preview::preview_set,
             commands::limited_event,
             commands::limited_start,
             commands::limited_pick,

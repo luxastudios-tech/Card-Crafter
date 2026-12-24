@@ -44,7 +44,7 @@ export const PARTS: { id: Part; name: string; about: string; path: string }[] = 
   { id: "rewards", name: "Rewards", about: "Achievements, daily and weekly quests, sleeves, deck boxes and playmats.", path: "/rewards" },
   { id: "campaign", name: "Campaign", about: "A map of twelve stops with fights, a fork, a market and a final boss.", path: "/campaigns" },
   { id: "modes", name: "Runs and tournaments", about: "Five fights in a row with a growing deck, and a cup for eight players.", path: "/campaigns" },
-  { id: "events", name: "Events and gifts", about: "A winter fair, daily gifts and a path of prizes.", path: "/rewards" },
+  { id: "events", name: "Events and gifts", about: "A winter fair, daily gifts and a path of prizes.", path: "/events" },
 ];
 
 export const partName = (id: Part) => PARTS.find((p) => p.id === id)?.name ?? id;

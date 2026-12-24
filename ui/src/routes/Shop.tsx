@@ -13,8 +13,10 @@ import { useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
 import { actionsOf, startScreen, withButton } from "../frontend/model";
 import type { FrontHost } from "../frontend/ScreenRenderer";
+import { PreviewButton } from "../live/PreviewButton";
 import { CurrencyFields, NO_SHOP } from "../packs/ShopSettings";
 import { tidyPacks } from "../packs/tidy";
+import { EventDays } from "../shop/dates";
 import { canSell, turnSellingOn } from "../shop/model";
 import { CurrencyEditor } from "../progression/CurrencyEditor";
 import { currencies, tidyProgression, usesOf } from "../progression/goals";
@@ -113,12 +115,13 @@ export function Shop() {
   };
 
   return (
-    <>
+    <EventDays.Provider value={now.rules.live}>
       <PageHeader
         title="Shop"
         subtitle="Shops players of your published game browse: card packs, single cards, decks and more, on tabs you arrange."
         actions={
           <>
+            <PreviewButton unsaved={dirty} />
             <button type="button" disabled={!canUndo} onClick={undo}>
               Undo
             </button>
@@ -201,6 +204,6 @@ export function Shop() {
           }}
         />
       )}
-    </>
+    </EventDays.Provider>
   );
 }

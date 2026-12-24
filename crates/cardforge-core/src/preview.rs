@@ -3,10 +3,11 @@
 //! opens it in Homebrew Player with a data folder of its own, where the day
 //! and what the player owns can be changed.
 
-use crate::error::CoreResult;
+use crate::error::{CoreError, CoreResult};
 use crate::fsutil::write_json_atomic;
 use crate::player::Library;
 use crate::project::Project;
+use crate::setup::dates::parse_day;
 use crate::setup::refs::State;
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,31 @@ pub enum Persona {
     New,
     /// Keeps everything and has plenty of every currency.
     Rich,
+}
+
+/// Environment variable that tells Homebrew Player it is a preview: a
+/// [`Start`] as JSON.
+pub const START_VAR: &str = "CARDFORGE_PREVIEW";
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Start {
+    pub persona: Persona,
+    /// `2026-12-31`; empty: today.
+    pub day: String,
+}
+
+impl Start {
+    pub fn check(&self) -> CoreResult<()> {
+        if self.day.is_empty() || parse_day(&self.day).is_some() {
+            Ok(())
+        } else {
+            Err(CoreError::Validation(format!(
+                "\"{}\" is not a day",
+                self.day
+            )))
+        }
+    }
 }
 
 impl Library {
