@@ -86,7 +86,8 @@ export function ScreenDesigner({ screen, onChange, front, snap, cards, images, h
 
   const setBlock = (id: string, patch: Partial<Block>, base = screen): Screen => ({ ...base, blocks: (base.blocks ?? []).map((b) => (b.id === id ? ({ ...b, ...patch } as Block) : b)) });
   const add = (b: Block) => {
-    onChange({ ...screen, blocks: [...blocks, b] });
+    // New scenery lies behind what is there, so it does not cover the buttons.
+    onChange({ ...screen, blocks: b.kind === "scenery" ? [b, ...blocks] : [...blocks, b] });
     setSel(b.id);
   };
   const make = (p: Piece): Block => {
