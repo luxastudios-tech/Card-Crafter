@@ -42,6 +42,7 @@ fn demo_setup(seed: u64, a: usize, b: usize) -> MatchSetup {
         seats: vec![],
         always_ask: false,
         leaders: vec![decks[a].leader_id.clone(), decks[b].leader_id.clone()],
+        background: Default::default(),
     }
 }
 
@@ -629,6 +630,7 @@ fn it_judges_a_gamble_on_its_average() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         };
         let mut g = Game::new(def.clone(), setup.clone()).unwrap();
         g.apply(
@@ -707,6 +709,7 @@ fn it_learns_a_game_unlike_the_demo() {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     };
     // With one play a turn and a Gem in hand, it plays the Gem.
     let g = Game::new(def.clone(), setup.clone()).unwrap();
@@ -770,6 +773,7 @@ fn three_computer_players_finish_a_points_race() {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     };
     let levels = [Who::Normal, Who::Easy, Who::Full];
     let mut g = Game::new(def.clone(), setup.clone()).unwrap();
@@ -831,6 +835,7 @@ fn it_targets_the_leading_opponent() {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     };
     for (leader, other) in [(1usize, 2usize), (2, 1)] {
         let mut g = Game::new(def.clone(), setup.clone()).unwrap();

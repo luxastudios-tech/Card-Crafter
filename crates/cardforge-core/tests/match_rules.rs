@@ -64,6 +64,7 @@ impl Fixture {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                background: Default::default(),
             },
         )
         .unwrap()
@@ -364,6 +365,7 @@ fn game_terms_name_card_states_in_the_log() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();

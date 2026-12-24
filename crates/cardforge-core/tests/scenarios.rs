@@ -80,6 +80,7 @@ fn bench(scenario: Option<&str>, decks: Vec<Vec<String>>) -> BenchSetup {
         always_ask: false,
         leaders: vec![],
         opponents: vec![],
+        background: Default::default(),
     }
 }
 

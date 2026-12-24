@@ -10,6 +10,7 @@ import { frontFor, hasGoals } from "../progression/goals";
 import type { Goal } from "../progression/goalTypes";
 import { Bar, Cta, cx, Me, Medal, num, Panel, Pills } from "./bits";
 import { useHub } from "./context";
+import { backingUrl } from "./scenes";
 import { cardPicture, onTrack } from "./ways";
 
 type Part = "icon" | "table" | "title" | "goals" | "settings";
@@ -186,7 +187,10 @@ function Tables({ open }: { open: Set<string> }) {
   const looks = h.snap.rules.progression?.looks ?? [];
   const [at, setAt] = useState(() => chosenTableLook(h.gameKey) ?? "");
   const all = [{ id: "", name: "Standard table", table: h.snap.rules.table }, ...(h.front.tableLooks ?? [])];
-  const picture = (t: (typeof all)[number]) => (t.table?.theme?.backgroundAssetId ? `url("${assetUrl(t.table.theme.backgroundAssetId)}")` : undefined);
+  const picture = (t: (typeof all)[number]) => {
+    const theme = t.table?.theme;
+    return theme?.backgroundAssetId || theme?.backgroundScene ? `url("${backingUrl({ imageAssetId: theme.backgroundAssetId, scene: theme.backgroundScene }, "")}")` : undefined;
+  };
   const paint = (t: (typeof all)[number]) => ({ backgroundColor: t.table?.theme?.backgroundColor ?? "#17212b", backgroundImage: picture(t) });
   const cur = all.find((t) => t.id === at) ?? all[0];
   const zone = { borderColor: cur.table?.theme?.zoneBorderColor ?? undefined };

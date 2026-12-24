@@ -34,6 +34,7 @@ pub fn from_board(w: &World, data: ScenarioData) -> Game {
                 name: "Board".into(),
                 data,
             })),
+            background: Default::default(),
         },
     )
     .unwrap()
@@ -255,6 +256,7 @@ fn the_coach_helps_with_attacks_and_blocks() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();

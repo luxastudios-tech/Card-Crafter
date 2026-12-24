@@ -35,7 +35,8 @@ three pop-ups filled from the game: its first pack with five of its rarest cards
 the tutorial, and the campaign. The demo game has paintings of its own for them, its events and
 its packs (`art/demo/`); other games get the plain scenes in `art/scenes/`.
 `Game::scene(demo, plain)` picks between the two. The campaign map, the runs' screen and the demo's
-table use scenes as well.
+table use scenes as well. The demo's campaign, run, cup and fair each bring a
+table background of their own.
 
 A demo card without a painting of its own shows the scenery of its element
 (`SCENERY` in `addons/demo.rs`). 98 of the 119 demo cards do.

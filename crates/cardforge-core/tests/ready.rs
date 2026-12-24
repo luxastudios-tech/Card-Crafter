@@ -13,7 +13,7 @@ use cardforge_core::publish::{self, game::DeckMode, key::PublisherKey};
 use cardforge_core::run::RunStep;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::cards::{self, CardInput};
-use cardforge_core::setup::model::{GameRules, SetupKind};
+use cardforge_core::setup::model::{GameRules, SetupKind, TableMode};
 use cardforge_core::setup::ready::{self, Part};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo, ItemInput};
@@ -106,6 +106,8 @@ fn the_demo_game_has_every_part_and_publishes_as_it_is() {
     assert!(!s.offer);
 
     let r = rules(&p);
+    assert_eq!(r.table.mode, TableMode::Realms);
+    assert!((r.front_end.table_looks.iter()).all(|l| l.table.mode == TableMode::Realms));
     assert!(r.front_end.enabled && r.packs.enabled && r.packs.shop.enabled);
     assert_eq!(r.packs.packs.iter().filter(|k| k.campaign_only).count(), 1);
     assert_eq!(r.packs.shop.decks.len(), 8);
@@ -377,7 +379,13 @@ fn a_new_player_can_start_everywhere_in_the_demo_game() {
     let setup = lib
         .campaign_fight(&game, &gp, &c.id, &stop("First fight"), deck, None, "Ada")
         .unwrap();
+    // The campaign's own table background goes along, and stays for a replay.
+    assert_eq!(setup.background.scene, "gloom");
     let mut b = Bench::start(&gp, &registry(), setup).unwrap();
+    assert_eq!(
+        b.view(Viewer::Player(0), None).unwrap().background.scene,
+        "gloom"
+    );
     b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
     lib.match_ended(&game, &gp, b.game()).unwrap();
     let now = lib.campaigns(&game, &gp).unwrap().remove(0);
@@ -387,5 +395,6 @@ fn a_new_player_can_start_everywhere_in_the_demo_game() {
     lib.run_step(&game, &gp, run, &RunStep::Start { starter: 0 })
         .unwrap();
     let fight = lib.run_fight(&game, &gp, "Ada").unwrap();
+    assert_eq!(fight.background.scene, "ember");
     Bench::start(&gp, &registry(), fight).unwrap();
 }

@@ -887,6 +887,7 @@ pub fn match_setup(
         leaders,
         secondary: vec![],
         opponents: vec![],
+        background: Default::default(),
     })
 }
 

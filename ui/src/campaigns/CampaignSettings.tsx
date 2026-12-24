@@ -1,5 +1,6 @@
 // What holds for a whole campaign: its name, the look of its paths, and the
 // deck players use in it.
+import { BackgroundPicker } from "../table/BackgroundPicker";
 import type { Asset, Card, Deck } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { CardSelect } from "../progression/RewardsEditor";
@@ -45,6 +46,7 @@ export function CampaignSettings({ campaign: c, cards, decks, images, disabled, 
           Description
           <textarea rows={2} value={c.description ?? ""} maxLength={600} disabled={disabled} onChange={(e) => set({ description: e.target.value || undefined })} />
         </label>
+        <BackgroundPicker value={c.tableBackground} images={images} usual="The game's table" disabled={disabled} onChange={(tableBackground) => set({ tableBackground })} />
         <div className="row wrap">
           <label>
             Paths between stops

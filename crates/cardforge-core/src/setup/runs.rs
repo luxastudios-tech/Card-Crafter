@@ -6,6 +6,7 @@
 use super::campaigns::GoesFirst;
 use super::frontend::Screen;
 use super::goals::{check_rewards, Reward};
+use super::hub::{check_backing, Backing};
 use super::model::{GameRules, SetupKind};
 use super::opponents::Handicap;
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,9 @@ pub struct Run {
     /// Given when the run ends, by how many fights were won.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub prizes: Vec<RunPrize>,
+    /// What the table looks like in its matches; empty: the game's own table.
+    #[serde(skip_serializing_if = "Backing::is_default")]
+    pub table_background: Backing,
 }
 
 impl Default for Run {
@@ -81,6 +85,7 @@ impl Default for Run {
             name: String::new(),
             description: String::new(),
             image_asset_id: None,
+            table_background: Backing::default(),
             screen: None,
             starters: vec![],
             fights: 8,
@@ -224,6 +229,7 @@ impl Run {
         let what = format!("run \"{}\"", self.name);
         (self.image_asset_id.as_deref())
             .into_iter()
+            .chain(self.table_background.image_asset_id.as_deref())
             .chain(
                 self.upgrades
                     .iter()
@@ -299,6 +305,10 @@ pub(super) fn check(r: &GameRules, list: &[Run]) -> Result<(), String> {
         if !id_ok(&run.id) || !name_ok(&run.name) {
             return Err("each run needs an id and a name of 1 to 60 characters".into());
         }
+        check_backing(
+            &run.table_background,
+            &format!("run \"{}\"", run.name.trim()),
+        )?;
         if !ids.insert(run.id.as_str()) {
             return Err(format!("two runs have the id \"{}\"", run.id));
         }

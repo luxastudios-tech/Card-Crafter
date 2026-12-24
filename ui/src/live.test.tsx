@@ -272,11 +272,13 @@ describe("the Events screen", () => {
     const box = screen.getByRole("group", { name: "Event New event" });
     await user.click(within(within(box).getByRole("group", { name: "In the shop" })).getByLabelText('The title "Alone" (Stall)'));
     await user.selectOptions(within(box).getByLabelText("What is left when it ends"), "convert");
+    await user.click(within(within(box).getByRole("group", { name: "Table background" })).getByRole("button", { name: "Frost" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
     const r = mockApi.saveRules.mock.calls[0][0] as GameRules;
     const e = r.live!.events![0];
     expect(e.items).toEqual(["s/a"]);
+    expect(e.tableBackground).toEqual({ scene: "frost" });
     expect(e.leftover).toEqual({ type: "convert", into: { to: "gems", per: 10, gives: 1 } });
     expect(r.progression!.currencies!.map((c) => c.currency.name)).toEqual(["gems", "candy", "Event tokens"]);
     expect(r.zones).toEqual(stored.rules.zones);

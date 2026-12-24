@@ -26,6 +26,7 @@ export function TemplateGallery({ front, rules, host, cards, onPick }: { front: 
           <div className="stack">
             <h3>Realms</h3>
             <p>Seven finished screens that draw themselves from your game: Home with your pop-ups, Play, Shop, Decks, Packs, Events and Profile. New games start with it.</p>
+            <p className="small muted">The match table has a Realms look too. Choose it under Game setup, at Table, or in the table designer.</p>
             <div>
               <button type="button" className="primary" onClick={realms}>
                 Use Realms

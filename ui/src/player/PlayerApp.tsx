@@ -7,6 +7,8 @@ import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../compo
 import { ReportButton } from "./ReportButton";
 import { showsFrontEnd } from "../hub/model";
 import type { SeatChoice } from "../opponents/model";
+import { Avatar } from "../frontend/ScreenRenderer";
+import { PlayerFace } from "../table/RealmsTable";
 import { PlayTable } from "../routes/GameTable";
 import { playerHub } from "./hubDriver";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo, type PreviewInfo } from "./api";
@@ -262,6 +264,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           preset={m ? { mode: m.mode, computer: m.computer as SeatChoice, decks: m.decks, rival: m.rival } : undefined}
           autoStart={!!m?.start}
           onEnded={leave}
+          onLeave={leave}
           defaultName={name}
           puzzles={playerPuzzleHost(name, leave)}
           tutorials={playerTutorialHost(name, leave)}
@@ -273,7 +276,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
   const [learning, setLearning] = useState(false);
   if (learning) return <PlayTable projectId={opened.summary.id} player header={<span />} defaultName={profile.name} tutorials={playerTutorialHost(profile.name, () => setLearning(false))} />;
   return (
-    <>
+    <PlayerFace.Provider value={<Avatar profile={profile} host={{ cards: cardMap, snap: data.snap }} />}>
       {mayAsk && hasTutorials(data.snap) && <TutorialOffer gameName={g.name} playerName={profile.name} onPlay={() => setLearning(true)} />}
       <FrontEndShell
         front={front}
@@ -306,6 +309,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
                 player
                 header={<span />}
                 afterMatch={afterMatch}
+                onLeave={back}
                 preset={action.type === "play" ? { mode: action.mode, opponent: action.opponent } : undefined}
                 defaultName={profile.name}
                 puzzles={playerPuzzleHost(profile.name, back)}
@@ -337,7 +341,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
       {/* The ready-drawn Home shows the gift itself. */}
       {mayAsk && !hubOf(data.snap.rules.frontEnd).enabled && hasGifts(data.snap.rules) && <GiftOffer snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
       {(data.snap.rules.progression || data.snap.rules.campaigns || data.snap.rules.live) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
-    </>
+    </PlayerFace.Provider>
   );
 }
 
@@ -352,7 +356,7 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
             ← Sealed &amp; draft
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} onLeave={() => setPlaying(false)} />
       </div>
     );
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
@@ -369,7 +373,7 @@ function TournamentSection({ gameId, playerName }: { gameId: string; playerName?
             ← Tournament
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} onLeave={() => setPlaying(false)} />
       </div>
     );
   return <PlayerTournaments playerName={playerName} onPlay={() => setPlaying(true)} />;

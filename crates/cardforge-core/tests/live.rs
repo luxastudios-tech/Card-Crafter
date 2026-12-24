@@ -131,6 +131,7 @@ impl Played {
                 leaders: vec![],
                 secondary: vec![],
                 opponents: vec![],
+                background: Default::default(),
             },
         )
         .unwrap();

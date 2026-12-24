@@ -175,6 +175,7 @@ pub fn setup(project: &Project, id: &str, name: &str) -> CoreResult<BenchSetup> 
         opponents: vec![],
         scenario: Some(id.to_string()),
         keep_decks: false,
+        background: Default::default(),
     })
 }
 

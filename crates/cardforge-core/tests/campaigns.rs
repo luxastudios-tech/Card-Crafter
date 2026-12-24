@@ -11,6 +11,7 @@ use cardforge_core::player::{Library, PackPayment};
 use cardforge_core::project::Project;
 use cardforge_core::publish::{self, game::DeckMode, key::PublisherKey};
 use cardforge_core::scripting::{Limits, Sandbox};
+use cardforge_core::setup::campaigns::StopKind;
 use cardforge_core::setup::{self, demo};
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -312,6 +313,36 @@ fn a_battle_is_played_in_the_format_of_its_deck() {
     let (_, setup) = fight(&crew.id).unwrap();
     assert_eq!(setup.format.as_deref(), Some("quick"));
     Bench::start(&p, &registry(), setup).unwrap();
+}
+
+#[test]
+fn a_battle_has_its_own_table_background_or_the_campaigns() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (p, _) = studio(tmp.path());
+    let scene = |p: &Project| {
+        campaign::test_fight(p, "tide", Journey::default(), "fight", None)
+            .unwrap()
+            .1
+            .background
+            .scene
+    };
+    assert_eq!(scene(&p), "");
+    let mut r = setup::get_rules(p.db()).unwrap();
+    r.campaigns.list[0].table_background.scene = "forest".into();
+    setup::save_rules(&p, &r).unwrap();
+    assert_eq!(scene(&p), "forest");
+    for s in &mut r.campaigns.list[0].stops {
+        if let StopKind::Battle { battle } = &mut s.does {
+            battle.table_background.scene = "ember".into();
+        }
+    }
+    setup::save_rules(&p, &r).unwrap();
+    assert_eq!(scene(&p), "ember");
+    r.campaigns.list[0].table_background.scene = "../secret".into();
+    assert!(setup::save_rules(&p, &r).is_err());
+    r.campaigns.list[0].table_background.scene = "forest".into();
+    r.table.theme.background_scene = Some("a b".into());
+    assert!(setup::save_rules(&p, &r).is_err());
 }
 
 #[test]

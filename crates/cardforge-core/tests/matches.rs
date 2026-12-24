@@ -55,6 +55,7 @@ fn setup(a: Vec<String>, b: Vec<String>, developer: bool) -> BenchSetup {
         always_ask: false,
         leaders: vec![],
         opponents: vec![],
+        background: Default::default(),
     }
 }
 

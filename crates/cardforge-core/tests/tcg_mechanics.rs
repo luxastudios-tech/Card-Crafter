@@ -179,6 +179,7 @@ impl World {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                background: Default::default(),
             },
         )
         .unwrap()
@@ -1033,6 +1034,7 @@ fn secondary_decks_start_in_their_zone_and_can_be_played_from_it() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -1065,6 +1067,7 @@ fn secondary_decks_start_in_their_zone_and_can_be_played_from_it() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -2014,6 +2017,7 @@ fn second_deck_cards_return_to_it_instead_of_the_discard_pile() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();

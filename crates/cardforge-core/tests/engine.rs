@@ -116,6 +116,7 @@ fn setup(a: Vec<String>, b: Vec<String>, dev: bool) -> MatchSetup {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     }
 }
 
@@ -300,6 +301,7 @@ fn board_state_and_combined_requirements() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -368,6 +370,7 @@ fn elemental_requirement_counts_elements() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -819,6 +822,7 @@ fn same_seed_and_commands_replay_exactly() {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     };
     let mut g = Game::new(def.clone(), s.clone()).unwrap();
     for _ in 0..4 {
@@ -884,6 +888,7 @@ fn match_setup_is_checked() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .err()
@@ -963,6 +968,7 @@ fn games_without_phases_or_resources_still_run() {
             seats: vec![],
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -1135,6 +1141,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
         always_ask: false,
         leaders: vec![],
         opponents: vec![],
+        background: Default::default(),
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let v = b.view(Viewer::Developer, None).unwrap();
@@ -1181,6 +1188,7 @@ fn test_bench_runs_restarts_and_reports_refused_commands() {
                 always_ask: false,
                 leaders: vec![],
                 opponents: vec![],
+                background: Default::default(),
             },
         )
         .unwrap();
@@ -1216,6 +1224,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
         always_ask: false,
         leaders: vec![],
         opponents: vec![],
+        background: Default::default(),
     };
     let mut b = Bench::start(&f.project, &reg, setup).unwrap();
     let mut hashes = vec![b.game().state_hash()];
@@ -1293,6 +1302,7 @@ fn test_bench_undo_redo_look_back_and_replays() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -1390,6 +1400,7 @@ fn a_replay_of_a_changed_game_stops_where_it_no_longer_fits() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -1786,6 +1797,7 @@ fn hotseat_table_match_enforces_rules_and_says_who_acts() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -1942,6 +1954,7 @@ fn the_table_match_is_saved_and_resumes() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();

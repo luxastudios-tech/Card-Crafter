@@ -1,5 +1,6 @@
 // Events, login gifts, reward tracks, banners and daily deals (mirrors the
 // core's setup::live, setup::campaigns, live and deals).
+import type { Backing } from "../hub/types";
 import type { Dates } from "../api/types";
 import type { Exchange, Goal, GoalView, Reward } from "../progression/goalTypes";
 
@@ -30,6 +31,8 @@ export interface LiveEvent {
   campaigns?: string[];
   tracks?: string[];
   quests?: Goal[];
+  /** What the table looks like in its matches; missing: the game's own table. */
+  tableBackground?: Backing;
 }
 
 export type Leftover = { type: "expire" } | { type: "keep" } | { type: "convert"; into: Exchange };

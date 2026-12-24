@@ -7,6 +7,7 @@
 use super::campaigns::Banner;
 use super::dates::Dates;
 use super::goals::{check_goal, check_name, check_rewards, id_ok, Exchange, Goal, Reward};
+use super::hub::{check_backing, Backing};
 use super::model::{GameRules, SetupKind, MAX_PRICE};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -68,6 +69,10 @@ pub struct LiveEvent {
     /// Quests that are on for the whole event, each done once.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub quests: Vec<Goal>,
+    /// What the table looks like in ordinary matches while it is on, for
+    /// players who picked no table of their own; empty: unchanged.
+    #[serde(skip_serializing_if = "Backing::is_default")]
+    pub table_background: Backing,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -173,7 +178,8 @@ impl LiveRules {
             let what = format!("event \"{}\"", e.name);
             let quests = e.quests.iter().map(|q| &q.icon_asset_id);
             out.extend(
-                std::iter::once(&e.banner.image_asset_id)
+                [&e.banner.image_asset_id, &e.table_background.image_asset_id]
+                    .into_iter()
                     .chain(quests)
                     .filter_map(|a| Some((what.clone(), a.as_deref()?))),
             );
@@ -277,6 +283,7 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
         text(&e.description, &what)?;
         e.dates.check(&what)?;
         e.banner.check(&what)?;
+        check_backing(&e.table_background, &what)?;
         if e.announce > 60 {
             return Err(format!("{what}: it is announced at most 60 days ahead"));
         }

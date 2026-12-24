@@ -1,5 +1,6 @@
 // Everything about a run except its look: the fights and who turns up in
 // them, the cards and upgrades offered, Health that carries over, prizes.
+import { BackgroundPicker } from "../table/BackgroundPicker";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Asset, Card, Deck, Screen, SetupSnapshot } from "../api/types";
 import { SCREEN_PRESETS, presetBackground, type ScreenPreset } from "../campaigns/model";
@@ -101,6 +102,7 @@ export function RunEditor(p: RunEditorProps) {
           Description
           <textarea rows={2} value={run.description ?? ""} maxLength={600} disabled={disabled} onChange={(e) => set({ description: e.target.value || undefined })} />
         </label>
+        <BackgroundPicker value={run.tableBackground} images={images} usual="The game's table" disabled={disabled} onChange={(tableBackground) => set({ tableBackground })} />
         <h4>Decks to start with</h4>
         <p className="small muted">The player picks one. Small decks make each new card count. Build them in the Deck Builder; they need not be among the decks you publish.</p>
         <div className="row wrap">

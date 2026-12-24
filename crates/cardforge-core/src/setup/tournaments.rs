@@ -2,6 +2,7 @@
 //! only, part of `rules.progression`; `crate::tournament` runs them.
 
 use super::goals::{check_price, check_rewards, Price, Reward};
+use super::hub::{check_backing, Backing};
 use super::model::{GameRules, SetupKind};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -83,6 +84,9 @@ pub struct TournamentRules {
     pub entry: Option<Price>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub prizes: Vec<Prize>,
+    /// What the table looks like in its matches; empty: the game's own table.
+    #[serde(skip_serializing_if = "Backing::is_default")]
+    pub table_background: Backing,
 }
 
 impl Default for TournamentRules {
@@ -92,6 +96,7 @@ impl Default for TournamentRules {
             name: String::new(),
             description: String::new(),
             image_asset_id: None,
+            table_background: Backing::default(),
             format: TournamentFormat::Bracket,
             players: 8,
             decks: TournamentDecks::Own,
@@ -137,6 +142,7 @@ pub fn check(rules: &GameRules, list: &[TournamentRules]) -> Result<(), String> 
             return Err("each tournament needs a name of 1 to 60 characters".into());
         }
         let what = format!("tournament \"{}\"", t.name.trim());
+        check_backing(&t.table_background, &what)?;
         if t.description.chars().count() > 300 {
             return Err(format!("{what}: the description is at most 300 characters"));
         }

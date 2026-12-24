@@ -179,6 +179,7 @@ impl World {
                 always_ask: false,
                 leaders: vec![],
                 board: None,
+                background: Default::default(),
             },
         )
         .unwrap()

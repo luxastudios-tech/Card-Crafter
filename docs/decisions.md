@@ -319,3 +319,5 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-24 | Everything players see around the match is one group in the menu, with Events next to Front End | Requested by the project owner: it was spread over the menu |
 | 2026-12-24 | Free play opponents are marked at the opponent (`freeplay`) | Requested by the project owner; an opponent made for a campaign should not show up in free play by itself |
 | 2026-12-24 | Opponents' own decks travel with a published game but are not the player's | Matches against them could not start in an installed game before |
+| 2026-12-24 | The Realms table is a third layout (`rules.table.mode: "realms"`), used by ready-made games; the automatic and designed layouts stay, and existing games keep theirs | Requested by the project owner: the whole match on one screen in the style of the Realms screens, with the old tables as options |
+| 2026-12-24 | A campaign, battle, run, tournament or event can bring its own table background, kept in the match setup | Requested by the project owner. The setup travels with a saved match and its replay, so both look as they were played |

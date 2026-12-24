@@ -313,6 +313,7 @@ pub fn prepare(
                     opponents: vec![against_opp.clone(), Some(setup.opponent_id.clone())],
                     // The format the other side's deck is built for.
                     format: against_deck.format_id.clone(),
+                    background: Default::default(),
                 },
             )
             .map_err(|e| format!("Match {} could not start: {e}", n + 1))

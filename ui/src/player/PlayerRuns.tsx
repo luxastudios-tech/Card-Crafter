@@ -50,7 +50,7 @@ export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press
             ← {run?.name ?? "Run"}
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} />
       </div>
     );
   const front = data.snap.rules.frontEnd ?? {};

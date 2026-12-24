@@ -32,6 +32,7 @@ vi.mock("./api/client", async (orig) => {
 });
 
 import { App } from "./App";
+import { fitCards } from "./table/RealmsTable";
 import { themeStyle, zoneArea, zoneDisplay } from "./routes/GameTable";
 
 const snap = demoSnapshot();
@@ -544,5 +545,73 @@ describe("playing against the computer", () => {
     fireEvent.click(retry);
     await waitFor(() => expect(mockApi.tableAiStep).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Let the computer try again" })).toBeNull());
+  });
+});
+
+describe("the Realms table", () => {
+  const realms = (more: object = {}) => ({ ...snap, rules: { ...snap.rules, table: { mode: "realms" as const, ...more } } });
+  const open = async (patch: Partial<MatchView> = {}, more: Partial<BenchView> = {}, table: object = {}) => {
+    mockApi.getSetup.mockResolvedValue(realms(table));
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0, patch)), ...more });
+    const user = userEvent.setup();
+    go();
+    await takeDevice(user);
+    return user;
+  };
+  const back = () => document.querySelector<HTMLElement>(".rt-back")!.style.backgroundImage;
+
+  it("keeps the log away until it is opened, and remembers that", async () => {
+    const user = await open();
+    const button = await screen.findByRole("button", { name: "Log" });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("Match log")).toBeNull();
+    await user.click(button);
+    expect(screen.getByLabelText("Match log")).toBeInTheDocument();
+    expect(localStorage.getItem("table-log")).toBe("open");
+    await user.click(screen.getByRole("button", { name: "Hide log" }));
+    expect(screen.queryByLabelText("Match log")).toBeNull();
+  });
+
+  it("ends the turn, and keeps the rest behind the menu", async () => {
+    const user = await open();
+    expect(await screen.findByText("Your turn")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Concede" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Match options" }));
+    expect(screen.getByRole("button", { name: "Concede" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "End turn" }));
+    expect(mockApi.tableMatchCommand).toHaveBeenCalledWith(0, { type: "endTurn" }, { type: "player", player: 0 }, 0);
+  });
+
+  it("shows a card's details over the board until the bare table is clicked", async () => {
+    const user = await open();
+    const hand = await screen.findByLabelText("Hand of Player 1");
+    await user.click(within(hand).getAllByRole("button")[0]);
+    expect(screen.getByRole("button", { name: "Close the card details" })).toBeInTheDocument();
+    await user.click(screen.getByLabelText("Middle of the table"));
+    expect(screen.queryByRole("button", { name: "Close the card details" })).toBeNull();
+  });
+
+  it("uses the match's own background before the table's", async () => {
+    await open({}, { background: { scene: "gloom" } }, { theme: { backgroundScene: "ember" } });
+    await screen.findByText("Your turn");
+    expect(back()).toContain("gloom");
+  });
+
+  it("uses the table's background otherwise", async () => {
+    await open({}, {}, { theme: { backgroundScene: "ember" } });
+    await screen.findByText("Your turn");
+    expect(back()).toContain("ember");
+  });
+
+  it("keeps every card inside its row", () => {
+    // Room for all at full height.
+    expect(fitCards(3, 1000, 200, 8)).toEqual({ height: 200, overlap: 0 });
+    // Smaller first, then over each other, and never wider than the row.
+    for (const n of [8, 14, 30, 60]) {
+      const { height, overlap } = fitCards(n, 1000, 200, 8);
+      const card = (height * 5) / 7;
+      expect(card * n + 8 * (n - 1) - overlap * (n - 1)).toBeLessThanOrEqual(1001);
+      expect(height).toBeGreaterThanOrEqual(130);
+    }
   });
 });

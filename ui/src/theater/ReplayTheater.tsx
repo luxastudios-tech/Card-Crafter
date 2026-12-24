@@ -167,6 +167,7 @@ function Stage({ info, snap, cards, projectId, title, seat: firstSeat = 0, onClo
   const over = view?.status.type === "finished" ? view.status : null;
   const ctx: TableCtx | null = view
     ? {
+        background: shown!.table.background,
         snap,
         cards,
         view,
@@ -212,7 +213,7 @@ function Stage({ info, snap, cards, projectId, title, seat: firstSeat = 0, onClo
       {error && <Notice kind="error">{error}</Notice>}
       <div ref={root} className="theater-table">
         {ctx && (
-          <Fitted free={layout?.mode === "free"}>
+          <Fitted free={layout?.mode === "free" || layout?.mode === "realms"}>
             <TableSurface ctx={ctx} />
           </Fitted>
         )}

@@ -52,7 +52,8 @@ export function ComputerStatus({ table, busy, name, failed, onRetry }: { table: 
     <div className="computer-status small" role="status" aria-live="polite">
       {!finished && table.aiToAct && acting ? (
         <span className="badge">
-          {name(acting.player)} ({acting.name ?? levelName(acting.level)}) is {busy ? "thinking…" : stuck ? "waiting" : "about to move…"}
+          {name(acting.player)}
+          {(acting.name ?? levelName(acting.level)) === name(acting.player) ? "" : ` (${acting.name ?? levelName(acting.level)})`} is {busy ? "thinking…" : stuck ? "waiting" : "about to move…"}
         </span>
       ) : null}
       {stuck && (

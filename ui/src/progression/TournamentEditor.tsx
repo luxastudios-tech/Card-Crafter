@@ -1,4 +1,5 @@
 // The studio's list of tournaments and the editor for one.
+import { BackgroundPicker } from "../table/BackgroundPicker";
 import { useState } from "react";
 import type { Asset, Card, Deck, SetupSnapshot } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
@@ -147,6 +148,7 @@ function OneTournament({ t, snap, cards, images, disabled, onChange }: Props & {
           <input value={t.description ?? ""} maxLength={300} disabled={disabled} onChange={(e) => set({ description: e.target.value })} />
         </label>
       </div>
+      <BackgroundPicker value={t.tableBackground} images={images} usual="The game's table" disabled={disabled} onChange={(tableBackground) => set({ tableBackground })} />
     </div>
   );
 }

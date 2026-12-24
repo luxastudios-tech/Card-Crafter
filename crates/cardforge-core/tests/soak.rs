@@ -1210,6 +1210,7 @@ fn soak_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         } else {
             vec![]
         },
+        background: Default::default(),
     };
     let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
     // With the bosses of this match in it.
@@ -1426,6 +1427,7 @@ fn computer_match(w: &World, seed: u64, max: usize) -> Result<usize, String> {
         } else {
             vec![]
         },
+        background: Default::default(),
     };
     let mut g = Game::new(def.clone(), setup).map_err(|e| format!("start: {e}"))?;
     // With the bosses of this match in it.

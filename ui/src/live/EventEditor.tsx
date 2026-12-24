@@ -1,5 +1,6 @@
 // The event builder: one event with its days, banner, currency, goods,
 // quests, campaigns and tracks. Everything ticked here gets its days.
+import { BackgroundPicker } from "../table/BackgroundPicker";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { Asset, Card, Deck, GameRules, SetupSnapshot } from "../api/types";
@@ -71,6 +72,8 @@ export function EventEditor({ event: e, snap, cards, decks, images, disabled, on
           </div>
         )}
       </fieldset>
+      <BackgroundPicker value={e.tableBackground} images={images} usual="The game's table" disabled={disabled} onChange={(tableBackground) => set({ tableBackground })} />
+      <p className="small muted">While the event is on, every match is played on this table, unless the player chose a table look or the match belongs to a campaign, run or tournament with a background of its own.</p>
       <h3>What comes and goes with it</h3>
       <p className="small muted">Tick what belongs to the event. It is there only on the event&apos;s days, and follows when you change them. Untick it and it is there all the time again.</p>
       <div className="live-members">
