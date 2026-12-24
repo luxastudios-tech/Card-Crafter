@@ -30,6 +30,7 @@ use crate::project::{Project, APP_VERSION};
 use crate::scripting::{Sandbox, API_VERSION};
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::SetupKind;
+use crate::setup::ready;
 use crate::setup::refs::State;
 use crate::whats_new::{self, CardChanges, VersionNotes, WhatsNew};
 use game::{
@@ -173,6 +174,13 @@ pub fn defaults(project: &Project) -> CoreResult<PublishDefaults> {
         .map(|d| d.id)
         .collect();
     request.decks.retain(|d| existing.contains(d));
+    if s.last_version.is_none() && request.decks.is_empty() {
+        let (start, sold) = ready::premade_decks(project)?;
+        if !sold.is_empty() {
+            request.decks = start.into_iter().chain(sold).collect();
+            request.deck_mode = game::DeckMode::Builder;
+        }
+    }
     Ok(PublishDefaults {
         request,
         game_id,

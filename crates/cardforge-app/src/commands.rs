@@ -170,6 +170,14 @@ fn view(p: &Project) -> CoreResult<ProjectView> {
     })
 }
 
+/// Whoever starts a project chose what is in it: the ready-made parts wait on
+/// its page, but are not offered as news.
+pub(crate) fn not_offered(p: &Project) {
+    if let Err(e) = setup::ready::settle(p) {
+        tracing::warn!(error = %e, "could not note that the ready-made parts need no offer");
+    }
+}
+
 pub(crate) fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
     let v = view(&p)?;
     let (id, root, name) = (
@@ -203,6 +211,7 @@ pub fn create_project(
         }
         sync_addons(&mut p);
     }
+    not_offered(&p);
     install_project(&state, p)
 }
 
@@ -1119,7 +1128,7 @@ pub fn update_demo_content(
 }
 
 /// Keeps project.json's list of addons in step with the database.
-fn sync_addons(p: &mut Project) {
+pub(crate) fn sync_addons(p: &mut Project) {
     if let Err(e) = p.sync_addons() {
         tracing::warn!(error = %e, "could not update the addons list in project.json");
     }
@@ -1305,6 +1314,7 @@ pub fn create_project_from_addon(
             return Err(e);
         }
     };
+    not_offered(&p);
     let project = install_project(&state, p)?;
     Ok(AddonProjectView {
         project,

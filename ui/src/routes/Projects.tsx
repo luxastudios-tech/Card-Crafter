@@ -7,6 +7,7 @@ import { AddonDetails } from "../addons/AddonDetails";
 import { Modal, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { KitPicker } from "../projects/KitPicker";
 import { kitsApi } from "../projects/kits";
+import { readyApi, readyChoice } from "../ready/api";
 import { useApp } from "../state/AppContext";
 
 export function Projects() {
@@ -151,6 +152,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [includeDemo, setIncludeDemo] = useState(true);
+  const [readyMade, setReadyMade] = useState(readyChoice.get);
   const [kit, setKit] = useState("");
   const [addon, setAddon] = useState<{ path: string; report: AddonReport } | null>(null);
   const [includeCards, setIncludeCards] = useState(true);
@@ -211,8 +213,11 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
         setProject(r.project);
       } else if (kit) {
         setProject(await kitsApi.create(name.trim(), description.trim(), kit));
+      } else if (includeDemo) {
+        readyChoice.set(readyMade);
+        setProject(await (readyMade ? readyApi.create(name.trim(), description.trim()) : api.createProject(name.trim(), description.trim(), true)));
       } else {
-        setProject(await api.createProject(name.trim(), description.trim(), includeDemo));
+        setProject(await api.createProject(name.trim(), description.trim(), false));
       }
       await onCreated();
     } catch (err) {
@@ -253,6 +258,12 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
               <label className="check">
                 <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />
                 Include demo content (example card types, elements, rules, cards and a ready-made deck for every element, all of which you can edit, keep or remove)
+              </label>
+            )}
+            {!kit && includeDemo && (
+              <label className="check sub">
+                <input type="checkbox" checked={readyMade} onChange={(e) => setReadyMade(e.target.checked)} />
+                Set up a whole game around it (a front end, card packs, a shop, a campaign, rewards and events)
               </label>
             )}
             <button type="button" onClick={() => void chooseAddon()}>

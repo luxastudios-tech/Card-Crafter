@@ -55,7 +55,7 @@ The sidebar follows the same order: **Game setup**, **Cards**, **Templates**, **
 
 **Help.** Press **F1** (or click **Help** at the bottom of the sidebar) to read this guide beside your work. It opens at the part about the screen you are on, follows you as you move, and has a search. It works without internet.
 
-**Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours.
+**Tip: start from the demo.** A new project can include demo content: a small complete game with five elements, three card types, keywords, rules, sample cards and five ready decks. It is the fastest way to see how the pieces fit. Every demo item can be edited or removed, and editing one makes it yours. The first time you open Homebrew, a whole demo game called **Shattered Realms** is already waiting under Recent projects.
 
 ---
 
@@ -67,10 +67,28 @@ Each game is a **project**: a folder of its own with a database, its artwork and
 
 1. Open **Projects** and click **New project**.
 2. Give it a name and an optional description.
-3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty.
+3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty. With the demo content, **Set up a whole game around it** adds a front end, packs, a shop and more ([the ready-made game](#the-ready-made-game)).
 4. Click **Create project**.
 
 You can also start from a game someone shared as an addon: **New project**, then **Start from an addon…** (see [Addons](#17-addons-sharing-parts-of-a-game)).
+
+### The ready-made game
+
+Homebrew can set up everything around the matches for you, from the cards and decks your game has:
+
+- **Front end**: a home screen, a play menu, a menu bar and a look.
+- **Card packs**: a booster, a premium pack and one that only campaigns give. Players begin with your first two decks and unlock the other cards.
+- **Shop**: tabs for packs, cards, decks and looks, with daily deals and a bundle.
+- **Rewards**: achievements, daily and weekly quests, sleeves, deck boxes and playmats.
+- **Campaign**: a map with fights, a fork in the road, a market, a hidden stop and a final boss.
+- **Runs and tournaments**: five fights in a row with a deck that grows, and a cup for eight players.
+- **Events and gifts**: a fair that comes back every winter, daily gifts and a path of prizes.
+
+The demo game comes with all of it. For any other game, open **Current project**, tick the parts you want under **Ready-made parts** and click **Add all of them**. Only parts your game doesn't have are listed, so nothing you made is replaced, and a backup is saved first. A game from an older Homebrew is offered them once; **No thanks** ends the offer, and the parts stay on that page. If your game already has a front end, add a button for each new part yourself.
+
+Everything added is an ordinary part of your game, to change or delete on its own page.
+
+**When you delete decks, cards or the demo content**, the campaign, runs, shop and front end stay and keep a place for what is gone. **Current project** then lists these places. **Fill with my decks and cards** puts your own there, or click a place to choose one yourself. Adding the demo decks again fills their old places too. Fill the campaign's fights before you publish: a fight needs a deck.
 
 ### Starter kits
 
@@ -144,7 +162,7 @@ More detail: [project-format.md](project-format.md), [assets.md](assets.md).
 Things to know before you start:
 
 - **References are checked.** If a card type names a zone that does not exist, the save is refused and the message says why. If you try to delete an element that cards use, Homebrew lists the cards instead. A small check at the top of the screen reports any problems in the setup.
-- **Demo content** can be added to an existing project with **Add demo content**, and removed with **Remove demo content**. Removing only deletes demo items your own content does not use, and tells you what it kept.
+- **Demo content** can be added to an existing project with **Add demo content**, and removed with **Remove demo content**. Removing only deletes demo items your own content does not use, and tells you what it kept. A front end, packs, shop, campaign and rewards stay, ready for your own cards ([the ready-made game](#the-ready-made-game)).
 - **Newer demo content.** When a Homebrew release comes with newer demo content, Game setup offers **Update demo content…** for projects that have the demo. It is optional: choose **Not now** to hide the note. The update shows what will change before anything does, and only updates demo items you haven't edited; anything you changed or deleted is left as it is.
 - **Rule sets.** **Export rule set** saves all of the setup (not the cards) to a file, and **Import rule set** brings one into another project. This is a one-time copy. If you want something you can update later, use an [addon](#17-addons-sharing-parts-of-a-game) instead.
 

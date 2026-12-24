@@ -980,7 +980,15 @@ pub fn collect(s: &State) -> Vec<Ref> {
     }
     for (what, kind, id) in s.rules.campaigns.setup_ids() {
         out.push(Ref {
-            from: usage("rules", "rules", "Game rules", what, true),
+            from: usage(
+                "rules",
+                "rules",
+                "Game rules",
+                what,
+                // A plain opponent takes the place; a battle is not the same
+                // without its board.
+                kind != SetupKind::AiOpponent,
+            ),
             target: Target::Item(kind, id.to_string()),
         });
     }
@@ -1004,7 +1012,7 @@ pub fn collect(s: &State) -> Vec<Ref> {
                     "rules",
                     "Game rules",
                     format!("tournament \"{}\"", t.name),
-                    true,
+                    false,
                 ),
                 target: Target::Item(kind, id.to_string()),
             });
@@ -1023,7 +1031,7 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 "rules",
                 "Game rules",
                 "front end play button",
-                true,
+                false,
             ),
             target: Target::Item(SetupKind::AiOpponent, o.to_string()),
         });
@@ -1264,6 +1272,15 @@ pub fn remove_soft_reference(conn: &Connection, u: &Usage, target: &Target) -> C
         ("rules", Target::Item(SetupKind::Resource, id)) if u.detail == "resource in matches" => {
             if let Some(mut rules) = load_rules_row(conn)? {
                 rules.resource_modes.remove(id);
+                conn.execute(
+                    "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
+                    params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],
+                )?;
+            }
+        }
+        ("rules", Target::Item(SetupKind::AiOpponent, id)) => {
+            if let Some(mut rules) = load_rules_row(conn)? {
+                super::ready::forget_opponent(&mut rules, id);
                 conn.execute(
                     "UPDATE game_rules SET data = ?1, updated_at = ?2 WHERE id = 1",
                     params![serde_json::to_string(&rules).unwrap_or_default(), now_iso()],

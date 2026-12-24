@@ -1,0 +1,3 @@
+.ready-parts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px 20px; }
+.ready-parts p { margin: 2px 0 0 24px; }
+.check.sub { margin-left: 24px; }

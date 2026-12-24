@@ -225,7 +225,7 @@ fn images_the_front_end_and_table_looks_use_cannot_be_deleted() {
 }
 
 #[test]
-fn a_computer_opponent_a_play_button_names_cannot_be_deleted() {
+fn a_play_button_does_without_a_deleted_computer_opponent() {
     let (_d, p) = new_project();
     let mut r = basic_rules();
     setup::save_rules(&p, &r).unwrap();
@@ -243,8 +243,12 @@ fn a_computer_opponent_a_play_button_names_cannot_be_deleted() {
     v["screens"][1]["blocks"][0]["action"]["opponent"] = json!(opp.id);
     r.front_end = front(v);
     setup::save_rules(&p, &r).unwrap();
-    let e = message(setup::delete_item(&p, SetupKind::AiOpponent, &opp.id, true).unwrap_err());
-    assert!(e.contains("front end play button"), "{e}");
+    let uses = setup::usages(p.db(), SetupKind::AiOpponent, &opp.id).unwrap();
+    assert!((uses.iter()).any(|u| u.detail == "front end play button" && !u.blocking));
+    setup::delete_item(&p, SetupKind::AiOpponent, &opp.id, true).unwrap();
+    let now = setup::get_rules(p.db()).unwrap();
+    assert!(!json!(now).to_string().contains(&opp.id));
+    assert_eq!(now.front_end.screens.len(), r.front_end.screens.len());
 }
 
 #[test]

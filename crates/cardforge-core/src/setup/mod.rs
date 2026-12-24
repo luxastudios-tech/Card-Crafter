@@ -43,6 +43,7 @@ pub mod opponent_copy;
 pub mod opponents;
 pub mod pack_filter;
 pub mod progression;
+pub mod ready;
 pub mod refs;
 pub mod ruleset;
 pub mod runs;

@@ -152,6 +152,23 @@ impl FrontEnd {
         out
     }
 
+    pub fn actions_mut(&mut self) -> Vec<&mut Action> {
+        let mut out = vec![];
+        for b in self.screens.iter_mut().flat_map(|s| &mut s.blocks) {
+            match &mut b.kind {
+                BlockKind::Button { action, .. } => out.push(action),
+                BlockKind::Menu { items, .. } => {
+                    out.extend(items.iter_mut().map(|i| &mut i.action))
+                }
+                _ => {}
+            }
+        }
+        if let Some(m) = &mut self.menu {
+            out.extend(m.items.iter_mut().map(|i| &mut i.action));
+        }
+        out
+    }
+
     /// The screen the game opens on.
     pub fn start(&self) -> Option<&Screen> {
         self.screens

@@ -48,11 +48,15 @@ export const config = {
   // last one started (its pending promises). React's redraw then happens in
   // the middle of an event the script sends, and the value it carried is
   // lost. A person's events never come that early, so wait for the page first.
-  before: () => {
+  before: async () => {
     browser.overwriteCommand("execute", async (execute, ...script) => {
       await browser.executeAsync((done) => setTimeout(done, 0));
       return execute(...script);
     });
+    // New projects in these tests get the plain demo; ready.e2e.js makes the
+    // whole game. The dialog remembers the last choice here.
+    await browser.waitUntil(() => browser.execute(() => document.readyState === "complete" && !!document.querySelector("h1")), { timeout: 60000 });
+    await browser.execute(() => localStorage.setItem("cardforge.readyMade", "off"));
   },
   // On CI, show CardForge's own log to help diagnose sessions that fail to start.
   onComplete: () => {

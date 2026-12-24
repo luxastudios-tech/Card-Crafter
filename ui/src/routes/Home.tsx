@@ -4,6 +4,7 @@ import { api, errorMessage } from "../api/client";
 import type { RecentProject } from "../api/types";
 import { Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { useApp } from "../state/AppContext";
+import { FirstGame } from "../ready/FirstGame";
 import { GuideInvite, GuideReopenButton } from "../guide/GuideInvite";
 
 export function Home() {
@@ -73,6 +74,7 @@ export function Home() {
         </Section>
 
         <Section title="Recent projects">
+          <FirstGame />
           {!config || config.recentProjects.length === 0 ? (
             <p className="muted">Projects you open will appear here.</p>
           ) : (
