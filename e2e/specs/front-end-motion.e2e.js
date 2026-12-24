@@ -46,6 +46,7 @@ const running = (selector) => browser.execute((s) => document.querySelector(s)?.
 describe("Homebrew front end movement", () => {
   before(async () => {
     await browser.setWindowSize(1500, 1000);
+    await browser.execute(() => localStorage.removeItem("table-animations"));
   });
 
   it("adds scenery and movement in the designer", async () => {
@@ -64,7 +65,8 @@ describe("Homebrew front end movement", () => {
     await press(await $('button[aria-label="Add animated scenery"]'));
     await (await $('.front-canvas .front-stage .fm-scene-grass')).waitForExist();
     await browser.waitUntil(async () => (await running(".front-canvas .front-stage .fm-scene-grass")) > 50, { timeoutMsg: "the grass sways" });
-    await press(await $("summary=Movement"));
+    // The designer remembers which parts were open.
+    if (!(await $('[aria-label="Movement"]').isExisting())) await press(await $("summary=Movement"));
     await (await $('[aria-label="Movement"] select[aria-label="Appears"]')).selectByAttribute("value", "fromBottom");
     await press(await $('button[role="tab"]=Theme'));
     await (await $('select[aria-label="Screens change"]')).selectByAttribute("value", "slide");

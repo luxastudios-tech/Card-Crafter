@@ -6,9 +6,10 @@ import { actionsOf, startScreen, withButton } from "./frontend/model";
 import { LAYOUTS, LOOKS, fromTemplate, unreachable, withLook } from "./frontend/templates";
 import { pulled, rest } from "./frontend/snapping";
 import { forCampaign, itemsOf, readyShop, withoutTab } from "./shop/model";
-import { shopPacks } from "./packs/pay";
+import { packsToday, payments, shopPacks } from "./packs/pay";
+import { addDays, isOn, timeLeft, whenText } from "./shop/dates";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
-import type { CardPack, Deck, SetupSnapshot } from "./api/types";
+import type { CardPack, Deck, PackStatus, SetupSnapshot } from "./api/types";
 
 const cards = demoCards();
 const decks = ["d1", "d2"].map((id) => ({ id, name: id, cards: [] }) as unknown as Deck);
@@ -85,6 +86,8 @@ describe("front end templates", () => {
         expect(new Set(start.blocks!.map((b) => b.id)).size).toBe(start.blocks!.length);
         expect(front.theme?.accentColor).toBe(k.theme.accentColor);
         expect(unreachable(front, rules)).toEqual([]);
+        // The core refuses any other way to write a color.
+        for (const c of JSON.stringify(front).match(/#[^"]*/g)!) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
       }
   });
   it("offers a button for a part added later, and puts it before Settings", () => {
@@ -113,5 +116,30 @@ describe("shops with tabs", () => {
     const { packs } = game(true).rules;
     expect(shopPacks(packs).map((p) => p.id)).toEqual(["open"]);
     expect(shopPacks(packs, ["deep"]).map((p) => p.id)).toEqual([]);
+  });
+});
+
+describe("limited time", () => {
+  it("counts both days, and says what is left", () => {
+    const d = { from: "2026-12-24", until: "2026-12-31" };
+    expect(["2026-12-23", "2026-12-24", "2026-12-31", "2027-01-01"].map((x) => isOn(d, x))).toEqual([false, true, true, false]);
+    expect(isOn(undefined)).toBe(true);
+    expect(isOn({ until: "2026-12-31" }, "2020-01-01")).toBe(true);
+    expect(timeLeft(d, "2026-12-31")).toBe("Last day");
+    expect(timeLeft(d, "2026-12-30")).toBe("2 days left");
+    expect(timeLeft(d, "2026-12-24")).toMatch(/^Until /);
+    expect(whenText(d, "2026-12-01")).toMatch(/^Starts /);
+    expect(whenText(d, "2027-01-02")).toMatch(/^Ended /);
+    expect(addDays("2026-12-30", 3)).toBe("2027-01-02");
+  });
+
+  it("takes packs off the shelf outside their days, but not those a player was given", () => {
+    const over = pack("over", { dates: { until: "2020-01-01" } });
+    const status = { granted: {} } as PackStatus;
+    expect(packsToday([pack("open"), over], status).map((p) => p.id)).toEqual(["open"]);
+    const given = { ...status, granted: { over: 1 } };
+    expect(packsToday([over], given)).toHaveLength(1);
+    const pay = payments({ enabled: true, packs: [over] }, given);
+    expect([pay.free(over), pay.most(over), pay.granted(over)]).toEqual([false, 1, 1]);
   });
 });

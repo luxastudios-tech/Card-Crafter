@@ -300,3 +300,5 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-24 | "Campaign only" is a mark on the pack, and the core refuses rules that offer such a pack elsewhere | One switch holds everywhere, in the published game too, instead of a list to keep up in every place |
 | 2026-12-24 | In a game without earned packs, a pack that has a price and no points cost is not free as well | A free Open button beside the price made a shop pointless |
 | 2026-12-24 | Templates and ready-made campaigns write ordinary screens, stops and shops, filled from the game's own content | Nothing about them is special afterwards, so everything can be changed, and no game rules are built in |
+| 2026-12-24 | Limited-time goods and event currencies go by days on the player's own clock | Games work offline, as with the daily quests; the cost is that a changed clock gets around them |
+| 2026-12-24 | An event currency that runs out remembers the last day of its event instead of being wiped | The amount is gone once that day has passed even if the game was not opened, and a longer event keeps it |
