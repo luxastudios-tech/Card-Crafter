@@ -78,13 +78,13 @@ describe("Homebrew's ready-made game", () => {
     await press(await shell().$("button=Play"));
     await (await shell().$("button=Learn to play")).waitForExist();
     await snap("08-player-play");
-    for (const [button, says] of [["Events", "Midwinter Fair"], ["Rewards", "Path of cards"], ["Shop", "Starter bundle"]]) {
+    for (const [button, says] of [["Events", "Midwinter Fair"], ["Rewards", "Path of cards"], ["Daily gift", "Day 1"]]) {
       await nav("Cards");
       await nav("Front End");
       await press(await $('button[role="tab"]=Preview as player'));
       await press(await shell().$(`button=${button}`));
       await browser.waitUntil(async () => (await shell().getText()).toLowerCase().includes(says.toLowerCase()), { timeoutMsg: `${button} shows ${says}` });
-      await snap(`08-player-${button.toLowerCase()}`);
+      await snap(`08-player-${button.toLowerCase().replace(" ", "-")}`);
     }
   });
 

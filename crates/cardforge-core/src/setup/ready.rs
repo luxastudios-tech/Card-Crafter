@@ -1164,6 +1164,9 @@ fn add_front_end(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         home.push(json!({ "id": "campaign", "name": "Campaign", "kind": "button", "label": "Campaign", "action": { "type": "campaign" }, "box": { "x": 9, "y": 38, "w": 34, "h": 14 }, "style": { "textSize": 5.5, "hoverMotion": "shine" } }));
     }
     let y = if campaign { 56 } else { 40 };
+    if r.live.login.on() {
+        home.push(json!({ "id": "gifts", "name": "Daily gifts", "kind": "button", "label": "Daily gift", "action": { "type": "gifts" }, "box": { "x": 58, "y": 4.5, "w": 14, "h": 7 }, "style": { "textSize": 2.6 } }));
+    }
     home.extend([
         json!({ "id": "play", "name": "Play", "kind": "button", "label": "Play", "action": to_play, "box": { "x": 9, "y": y, "w": 34, "h": 11 }, "style": { "textSize": 4.4 } }),
         json!({ "id": "menu1", "name": "Main menu", "kind": "menu", "items": menu, "direction": "horizontal", "gap": 1, "box": { "x": 3, "y": 86, "w": 94, "h": 9 }, "style": { "textSize": 2.5 } }),
