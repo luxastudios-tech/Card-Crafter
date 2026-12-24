@@ -1289,11 +1289,19 @@ export interface Currency {
   minTurns: number;
 }
 
+/** Days something is there for, as `2026-12-31`, both ends included; missing: open. */
+export interface Dates {
+  from?: string;
+  until?: string;
+}
+
 export interface ShopDeck {
   deckId: string;
   price: number;
   /** What it is paid in: one of the game's other currencies; missing: the shop's. */
   currency?: string;
+  /** On sale only on these days. */
+  dates?: Dates;
 }
 
 export interface ShopRules {
@@ -1425,6 +1433,8 @@ export interface CardPack {
   guarantees?: PullGuarantee[];
   /** Found only in campaigns: never in the pack shop. */
   campaignOnly?: boolean;
+  /** Players can get it only on these days. */
+  dates?: Dates;
 }
 
 export interface PackLook {
@@ -3089,6 +3099,7 @@ export interface ShopDeckView {
   coverCardId: string | null;
   cardIds: string[];
   bought: boolean;
+  dates?: Dates;
 }
 
 export type PackPayment = "points" | "currency" | "granted";

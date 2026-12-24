@@ -1027,6 +1027,7 @@ impl Library {
                         .or_else(|| d.cards.first().map(|e| e.card_id.clone())),
                     card_ids: d.cards.iter().map(|e| e.card_id.clone()).collect(),
                     bought: store.bought_decks.contains(&d.name),
+                    dates: item.dates.clone(),
                 });
             }
         }
@@ -1145,6 +1146,9 @@ impl Library {
         let mut store = self.load_collection(game_id)?;
         if store.bought_decks.contains(&deck.name) {
             return Err(refuse(format!("you already have \"{}\"", deck.name)));
+        }
+        if !item.dates.now() {
+            return Err(refuse(format!("\"{}\" is not on sale today", deck.name)));
         }
         store.pay(
             &state.rules,
@@ -1469,6 +1473,9 @@ impl Library {
                 "\"{}\" is only found in campaigns",
                 pack.name
             )));
+        }
+        if !pack.dates.now() && pay != PackPayment::Granted {
+            return Err(refuse(format!("\"{}\" cannot be had today", pack.name)));
         }
         // What this opening costs: (pack points, currency).
         let (points, money) = match pay {

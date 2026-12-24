@@ -3,6 +3,7 @@
 // same way and spent on packs that have a price and on premade decks.
 import type { CardPack, Currency, Deck, PackEarning, ShopRules } from "../api/types";
 import type { GameCurrency } from "../progression/goalTypes";
+import { DatesField } from "../shop/dates";
 import { Check, NumberInput } from "../setup/controls";
 
 export const NO_EARNING: PackEarning = { enabled: false, startingPacks: 0, perWin: 0, perLoss: 0, minTurns: 0 };
@@ -189,7 +190,24 @@ export function DecksForSale({ value, decks, others, onChange, disabled }: { val
                 shop={value}
                 others={others}
                 disabled={disabled}
-                onChange={(currency) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { deckId: x.deckId, price: x.price, ...(currency ? { currency } : {}) } : x)) })}
+                onChange={(currency) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { deckId: x.deckId, price: x.price, ...(currency ? { currency } : {}), ...(x.dates ? { dates: x.dates } : {}) } : x)) })}
+              />
+            )}
+            {price !== undefined && (
+              <DatesField
+                of={d.name}
+                value={listed.find((x) => x.deckId === d.id)?.dates}
+                disabled={disabled}
+                onChange={(dates) =>
+                  onChange({
+                    ...value,
+                    decks: listed.map((x) => {
+                      if (x.deckId !== d.id) return x;
+                      const { dates: _d, ...rest } = x;
+                      return dates ? { ...rest, dates } : rest;
+                    }),
+                  })
+                }
               />
             )}
           </li>

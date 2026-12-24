@@ -432,6 +432,9 @@ pub fn buy(
     let i = (shop.items.iter())
         .find(|i| i.id == item)
         .ok_or_else(|| refuse("the shop does not sell that any more"))?;
+    if !i.dates.now() {
+        return Err(refuse("that is not on sale today"));
+    }
     let n = bought.entry(format!("{}/{}", shop.id, i.id)).or_default();
     if i.limit.is_some_and(|max| *n >= max) {
         return Err(refuse("you have bought all there is of this"));

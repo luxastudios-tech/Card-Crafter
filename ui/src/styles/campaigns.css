@@ -172,3 +172,6 @@
 .shop-details .danger { display: none; }
 details.panel > summary { cursor: pointer; }
 details.panel:not([open]) { padding-block: 12px; }
+.store-time { position: absolute; top: -0.4cqh; left: -0.4cqh; z-index: 2; padding: 0.4cqh 1.1cqh; border-radius: 1.2cqh; background: #7a1f3d; color: #fff; font-size: 0.85em; font-weight: 700; box-shadow: 0 0.3cqh 0.8cqh rgb(0 0 0 / 0.4); }
+.dates { align-items: end; }
+.dates input[type="date"] { min-width: 140px; }

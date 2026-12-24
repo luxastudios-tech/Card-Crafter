@@ -14,7 +14,8 @@ import { BinderView } from "./BinderView";
 import { PackArt } from "./PackArt";
 import { OpeningPack } from "./OpeningPack";
 import { packRules } from "./model";
-import { payments, shopPacks } from "./pay";
+import { isOn, timeLeft } from "../shop/dates";
+import { packsToday, payments, shopPacks } from "./pay";
 import { PackCarousel } from "./PackCarousel";
 import { DeckOpener, type DeckCardView } from "./DeckOpener";
 import { amount } from "./ShopSettings";
@@ -62,7 +63,8 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const own = useMemo(() => new Map(status.cards.map((c) => [c.cardId, c])), [status]);
 
   const rules = packRules(snap);
-  const packs = shopPacks(rules, only);
+  const packs = packsToday(shopPacks(rules, only), status);
+  const decksToday = (status.shopDecks ?? []).filter((d) => d.bought || isOn(d.dates));
   const unlocked = (id: string) => {
     const o = own.get(id);
     return !o || o.allowed === null || o.allowed > 0;
@@ -102,7 +104,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
     const n = howMany(p);
     const c = pointCost(p);
     const withPoints = free(p) || (left !== null && c !== null && mostWithPoints(p) >= n);
-    const forPoints = free(p) || (left !== null && c !== null);
+    const forPoints = free(p) || (left !== null && c !== null && isOn(p.dates));
     return (
       <>
         <label className="pack-qty">
@@ -121,7 +123,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
             {left !== null && !plainPacks && c !== null ? ` (${amount(c * n, pts, earn?.icon)})` : ""}
           </button>
         )}
-        {shop && p.price != null && (
+        {shop && p.price != null && isOn(p.dates) && (
           <button type="button" aria-label={`Buy ${p.name}`} disabled={mostWithMoney(p) < n} onClick={() => start(p, "currency")}>
             Buy for {moneyText(p.price * n, p.priceCurrency)}
           </button>
@@ -173,7 +175,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
           {shop.currency.icon ? ` ${shop.currency.icon}` : ""}
         </span>
       )}
-      {status.money?.map((m) => (
+      {status.money?.filter((m) => !m.closed).map((m) => (
         <span key={m.id} className="badge balance">
           {m.name}: <strong>{m.amount}</strong>
           {m.icon ? ` ${m.icon}` : ""}
@@ -238,6 +240,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
                 <span className="small muted">
                   {p.cardsPerPack} card{p.cardsPerPack === 1 ? "" : "s"} per pack
                 </span>
+                {timeLeft(p.dates) && isOn(p.dates) && <span className="badge">{timeLeft(p.dates)}</span>}
                 {promises(p)}
                 <div className="row wrap pack-qty">{packButtons(p)}</div>
               </li>
@@ -246,12 +249,12 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
         )}
       </Section>
 
-      {shop && (status.shopDecks?.length ?? 0) > 0 && (
+      {shop && decksToday.length > 0 && (
         <Section title="Shop">
           {balances}
           {buyError && <p className="small danger-text">{buyError}</p>}
           <ul className="plain-list shop-grid" aria-label="Decks for sale">
-            {status.shopDecks!.map((d) => {
+            {decksToday.map((d) => {
               const cover = d.coverCardId ? byId.get(d.coverCardId) : undefined;
               return (
                 <li key={d.deckId} className="shop-item">
@@ -259,6 +262,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
                   <strong>{d.name}</strong>
                   {d.description && <p className="small muted">{d.description}</p>}
                   <span className="small muted">{d.cardCount} cards</span>
+                  {!d.bought && timeLeft(d.dates) && <span className="badge">{timeLeft(d.dates)}</span>}
                   {d.bought ? (
                     <span className="badge good">Owned</span>
                   ) : (

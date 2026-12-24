@@ -63,7 +63,7 @@ describe("Homebrew front end movement", () => {
     await press(await $('button[aria-label="Use the template Classic"]'));
     await press(await $('button[aria-label="Add animated scenery"]'));
     await (await $('.front-canvas .front-stage .fm-scene-grass')).waitForExist();
-    assert.ok((await running(".front-canvas .front-stage .fm-scene-grass")) > 50, "the grass sways");
+    await browser.waitUntil(async () => (await running(".front-canvas .front-stage .fm-scene-grass")) > 50, { timeoutMsg: "the grass sways" });
     await press(await $("summary=Movement"));
     await (await $('[aria-label="Movement"] select[aria-label="Appears"]')).selectByAttribute("value", "fromBottom");
     await press(await $('button[role="tab"]=Theme'));

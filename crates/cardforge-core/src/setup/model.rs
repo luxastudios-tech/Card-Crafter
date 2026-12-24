@@ -5,6 +5,7 @@
 //! rules of a particular game: the structures only describe what a game
 //! creator configured. Unknown fields are rejected so typos are caught.
 
+use super::dates::Dates;
 use super::goals::ProgressionRules;
 use super::progression::{CraftRules, PullGuarantee};
 use serde::{Deserialize, Serialize};
@@ -1425,6 +1426,9 @@ pub struct ShopDeck {
     /// What `price` is paid in, as on a card pack.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub currency: String,
+    /// On sale only on these days.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
 }
 
 /// Most a price or a balance setting can be.
@@ -1531,6 +1535,10 @@ pub struct CardPack {
     /// screen or in the game's shop, and is opened in the campaign.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub campaign_only: bool,
+    /// Players can get it only on these days; the ones they were given stay
+    /// theirs to open.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
 }
 
 fn is_one_point(p: &Option<u32>) -> bool {
@@ -1563,6 +1571,7 @@ impl Default for CardPack {
             price_currency: String::new(),
             guarantees: vec![],
             campaign_only: false,
+            dates: Dates::default(),
         }
     }
 }

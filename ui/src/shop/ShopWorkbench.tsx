@@ -1,6 +1,7 @@
 // Building one shop by sight: the shop as players see it on one side, what
 // stands in the picked tab on the other. The Shop page also sets what packs
 // and decks cost; inside a campaign those prices are only shown.
+import { DatesField } from "./dates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Card, CardPack, Deck, PackRules, SetupSnapshot } from "../api/types";
@@ -260,6 +261,7 @@ function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs,
               </label>
             )}
           </div>
+          <DatesField of={name} value={it.dates} disabled={disabled} onChange={(dates) => onEdit({ dates })} />
         </div>
       )}
     </li>
@@ -305,7 +307,18 @@ function PacksTab({ snap, tab, setTab, sel, onPacks, disabled }: TabProps & { se
               <span className="pack-swatch" style={{ "--pack-c1": p.look.color, "--pack-c2": p.look.color2 } as React.CSSProperties} /> {p.name}
             </strong>
             {onPacks && packs.enabled ? (
-              <PackPrice pack={p} earning={packs.earning ?? NO_EARNING} shop={packs.shop ?? NO_SHOP} others={snap.rules.progression?.currencies} disabled={disabled} onChange={set} />
+              <>
+                <PackPrice pack={p} earning={packs.earning ?? NO_EARNING} shop={packs.shop ?? NO_SHOP} others={snap.rules.progression?.currencies} disabled={disabled} onChange={set} />
+                <DatesField
+                  of={p.name}
+                  value={p.dates}
+                  disabled={disabled}
+                  onChange={(dates) => {
+                    const { dates: _d, ...rest } = p;
+                    set(dates ? { ...rest, dates } : rest);
+                  }}
+                />
+              </>
             ) : (
               <span className="small muted">{p.price != null ? priceText(snap.rules, { currency: p.priceCurrency, amount: p.price }) : "No price"}</span>
             )}

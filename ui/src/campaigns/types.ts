@@ -1,5 +1,5 @@
 // Campaigns (mirrors the core's setup::campaigns and campaign).
-import type { LimitedDeckRules, LimitedView, PackOpening, Screen } from "../api/types";
+import type { Dates, LimitedDeckRules, LimitedView, PackOpening, Screen } from "../api/types";
 import type { Money, Price, Reward } from "../progression/goalTypes";
 import type { Run } from "../runs/types";
 
@@ -138,6 +138,8 @@ export interface ShopItem {
   tab?: string;
   /** A word on its corner, such as "New". */
   badge?: string;
+  /** On sale only on these days. */
+  dates?: Dates;
 }
 
 export type CampaignPart = "conversation" | "choices" | "rewards" | "goods" | "money" | "continue" | "name";

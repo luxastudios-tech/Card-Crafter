@@ -12,8 +12,9 @@ import { DeckStyleEditor } from "../progression/DeckStyleEditor";
 import { GoalList } from "../progression/GoalEditor";
 import { GoalsView } from "../progression/GoalsView";
 import { LooksView } from "../progression/LooksView";
-import { LOOK_KINDS, MAX_ACTIVE_QUESTS, NO_QUESTS, currencies, hasDeckLooks, hasGoals, hasLooks, hasTournaments, newCurrency, newLook, tidyProgression, usesOf } from "../progression/goals";
-import type { GameCurrency, Look, LookKind, ProgressView, ProgressionRules } from "../progression/goalTypes";
+import { CurrencyEditor } from "../progression/CurrencyEditor";
+import { LOOK_KINDS, MAX_ACTIVE_QUESTS, NO_QUESTS, currencies, hasDeckLooks, hasGoals, hasLooks, hasTournaments, newLook, tidyProgression, usesOf } from "../progression/goals";
+import type { Look, LookKind, ProgressView, ProgressionRules } from "../progression/goalTypes";
 import { TournamentList } from "../progression/TournamentEditor";
 import { TournamentsPreview } from "../progression/TournamentsView";
 import { LookArt } from "../progression/lookArt";
@@ -180,7 +181,7 @@ export function Rewards() {
       {tab === "currencies" && (
         <Section title="Currencies">
           <p className="small muted">
-            The shop&apos;s own currency is set up under Card packs. Add more here, such as gems that only quests give. Packs, decks and looks can each be priced in any of them, and a match can pay each one a different amount.
+            The shop&apos;s own currency is set up on the Shop page. Add more here, such as gems that only quests give, or tokens that belong to one event. Packs, decks and looks can each be priced in any of them, and a match can pay each one a different amount.
           </p>
           <CurrencyEditor list={draft.currencies ?? []} disabled={readOnly} onChange={(list) => set({ currencies: list })} onRemove={(c) => remove({ currency: c.id }, c.currency.name, () => set({ currencies: draft.currencies!.filter((x) => x.id !== c.id) }))} />
         </Section>
@@ -202,47 +203,6 @@ export function Rewards() {
         </Section>
       )}
     </>
-  );
-}
-
-function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: GameCurrency[]; onChange: (l: GameCurrency[]) => void; onRemove: (c: GameCurrency) => void; disabled?: boolean }) {
-  return (
-    <div className="stack">
-      {list.map((c) => {
-        const setC = (patch: Partial<GameCurrency["currency"]>) => onChange(list.map((x) => (x.id === c.id ? { ...x, currency: { ...x.currency, ...patch } } : x)));
-        const num = (key: "starting" | "perWin" | "perLoss" | "perMatch" | "minTurns", label: string, max: number) => <NumberInput label={label} value={c.currency[key] ?? 0} min={0} max={max} disabled={disabled} onChange={(v) => setC({ [key]: clamp(v, 0, max) })} />;
-        return (
-          <fieldset key={c.id} className="stack tight" aria-label={c.currency.name || "Currency"}>
-            <div className="row wrap">
-              <label>
-                Name
-                <input value={c.currency.name} maxLength={60} disabled={disabled} onChange={(e) => setC({ name: e.target.value })} />
-              </label>
-              <label>
-                Symbol
-                <input value={c.currency.icon ?? ""} placeholder="none" maxLength={4} size={5} disabled={disabled} onChange={(e) => setC({ icon: e.target.value })} />
-              </label>
-              <button type="button" className="danger" disabled={disabled} aria-label={`Delete ${c.currency.name}`} onClick={() => onRemove(c)}>
-                Delete
-              </button>
-            </div>
-            <div className="row wrap">
-              {num("starting", "A new player has", MAX_AMOUNT)}
-              {num("perWin", "Per win", MAX_AMOUNT)}
-              {num("perLoss", "Per loss", MAX_AMOUNT)}
-              {num("perMatch", "Per finished match", MAX_AMOUNT)}
-              {num("minTurns", "Earned from turn", 1000)}
-            </div>
-            {!c.currency.name.trim() && <p className="small danger-text">The currency needs a name.</p>}
-          </fieldset>
-        );
-      })}
-      <div>
-        <button type="button" disabled={disabled || list.length >= 20} onClick={() => onChange([...list, newCurrency(list.length)])}>
-          Add a currency
-        </button>
-      </div>
-    </div>
   );
 }
 

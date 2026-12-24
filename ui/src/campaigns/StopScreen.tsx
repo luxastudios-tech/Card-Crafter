@@ -2,7 +2,8 @@
 // conversation, the choices, the rewards, the shop's goods.
 import { useState, type ReactNode } from "react";
 import { assetUrl } from "../api/client";
-import type { Card, FrontEnd, Screen, SetupSnapshot } from "../api/types";
+import type { Dates, Card, FrontEnd, Screen, SetupSnapshot } from "../api/types";
+import { isOn, timeLeft, whenText } from "../shop/dates";
 import { FormattedText, FrontButton, FrontRoot, ScreenView, type CampaignBlock, type FrontHost } from "../frontend/ScreenRenderer";
 import { amount } from "../packs/ShopSettings";
 import { LookArt } from "../progression/lookArt";
@@ -41,11 +42,17 @@ export function Prize({ reward: r, snap, cards }: { reward: Reward; snap: SetupS
 export function MoneyRow({ money }: { money: Money[] }) {
   return (
     <span className="camp-money" aria-label="Your money">
-      {money.map((m) => (
-        <span key={m.id}>{amount(m.amount, m.name, m.icon)}</span>
+      {money.filter((m) => !m.closed).map((m) => (
+        <span key={m.id} title={timeLeft(m.until ? { until: m.until } : undefined) ?? undefined}>{amount(m.amount, m.name, m.icon)}</span>
       ))}
     </span>
   );
+}
+
+/** How long something is still there; the studio also says when it was or will be. */
+export function TimeTag({ dates, everyDay }: { dates: Dates | undefined; everyDay?: boolean }) {
+  const text = everyDay ? whenText(dates) : timeLeft(dates);
+  return text ? <span className="store-time">{text}</span> : null;
 }
 
 export interface GoodsProps {
@@ -59,9 +66,12 @@ export interface GoodsProps {
   block?: CampaignBlock;
   /** Only these of the shop's things: what stands in one tab. */
   items?: ShopItem[];
+  /** The studio shows what is not on sale today too. */
+  everyDay?: boolean;
 }
 
-export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, items = shop.items }: GoodsProps) {
+export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, items: all = shop.items, everyDay }: GoodsProps) {
+  const items = everyDay ? all : all?.filter((i) => isOn(i.dates));
   if (!items?.length) return <p className="camp-empty">Nothing is for sale here.</p>;
   return (
     <ul className="camp-goods" aria-label="For sale" style={shop.columns ? { gridTemplateColumns: `repeat(${shop.columns}, minmax(0, 1fr))` } : undefined}>
@@ -72,7 +82,8 @@ export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, it
         const name = rewardText(snap.rules, i.sells, (id) => cards.get(id)?.name);
         const price = i.price.amount ? priceText(snap.rules, i.price) : "Free";
         return (
-          <li key={i.id} className={left === 0 ? "sold-out" : undefined}>
+          <li key={i.id} className={left === 0 || !isOn(i.dates) ? "sold-out" : undefined}>
+            <TimeTag dates={i.dates} everyDay={everyDay} />
             {i.badge && <span className="store-badge">{i.badge}</span>}
             <Prize reward={i.sells} snap={snap} cards={cards} />
             {(i.stays || left !== null) && <small>{[i.stays && "Only for this campaign", left !== null && (left === 0 ? "Sold out" : `${left} left`)].filter(Boolean).join(" · ")}</small>}

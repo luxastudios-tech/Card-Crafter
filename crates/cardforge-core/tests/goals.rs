@@ -11,8 +11,11 @@ use cardforge_core::publish::game::DeckMode;
 use cardforge_core::publish::key::PublisherKey;
 use cardforge_core::publish::{self, PublishRequest};
 use cardforge_core::scripting::{Limits, Sandbox};
+use cardforge_core::setup::dates::Dates;
 use cardforge_core::setup::goals::*;
-use cardforge_core::setup::model::{CardPack, CollectionMode, Currency, GameRules, SetupKind};
+use cardforge_core::setup::model::{
+    CardPack, CollectionMode, Currency, GameRules, SetupKind, ShopDeck,
+};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo};
 use cardforge_core::CoreError;
@@ -176,6 +179,7 @@ fn game(p: &Project) {
                 min_turns: 0,
                 ..Default::default()
             },
+            ..Default::default()
         }];
         g.looks = vec![
             look("box", LookKind::DeckBox),
@@ -435,4 +439,130 @@ fn the_rules_are_checked_and_untouched_games_save_as_before() {
     let fire = s.elements.iter().find(|(i, _)| i.name == "Fire").unwrap();
     let e = setup::delete_item(&p, SetupKind::Element, &fire.0.id, true).unwrap_err();
     assert!(e.to_string().contains("Goal fire") || format!("{e:?}").contains("Goal fire"));
+}
+
+/// A day so many days from the player's today.
+fn day(from_now: i64) -> String {
+    let d = cardforge_core::setup::dates::today() + chrono::Duration::days(from_now);
+    cardforge_core::setup::dates::day_text(d)
+}
+
+fn dates(from: i64, until: i64) -> Dates {
+    Dates {
+        from: day(from),
+        until: day(until),
+    }
+}
+
+#[test]
+fn an_events_currency_and_goods_are_there_only_on_their_days() {
+    let (_d, mut author) = demo_project();
+    game(&author);
+    let deck = decks::list(author.db()).unwrap()[0].clone();
+    // Stars: 3 to start, 4 a win, gone after the event. The shop sells a
+    // title, a pack and a deck, all on the same days.
+    let stage = |author: &Project, d: Dates| {
+        edit(author, |r| {
+            r.progression.achievements.clear();
+            r.progression.quests.enabled = false;
+            r.progression.currencies.truncate(1);
+            r.progression.currencies.push(GameCurrency {
+                id: "stars".into(),
+                currency: Currency {
+                    name: "Stars".into(),
+                    starting: 3,
+                    per_win: 4,
+                    min_turns: 0,
+                    ..Default::default()
+                },
+                dates: d.clone(),
+                expires: true,
+            });
+            r.packs.packs[0].price = Some(0);
+            r.packs.packs[0].dates = d.clone();
+            r.packs.shop.decks = vec![ShopDeck {
+                deck_id: deck.id.clone(),
+                dates: d.clone(),
+                ..Default::default()
+            }];
+            r.campaigns.shops = serde_json::from_value(serde_json::json!([{
+                "id": "stall", "name": "Stall", "items": [{
+                    "id": "t", "sells": {"type": "title", "title": "Star"},
+                    "price": {"currency": "stars", "amount": 2}, "dates": d}]}]))
+            .unwrap();
+        })
+    };
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let release = |author: &mut Project, d: Dates, version: &str| {
+        stage(author, d);
+        let file = publish(author, &key, version);
+        lib.install(&file, &sandbox()).unwrap().id
+    };
+
+    // The event is on, today being its last day.
+    let id = release(&mut author, dates(-3, 0), "1.0.0");
+    let stars = |project: &Project| {
+        let v = lib.progress(&id, project).unwrap();
+        let m = v.money.iter().find(|m| m.id == "stars").unwrap().clone();
+        (m.amount, m.closed)
+    };
+    let win = |project: &Project, seed: u64| {
+        let cards = lib.decks(&id, project).unwrap()[0].deck.card_ids();
+        let mut b = match_with(project, seed, cards.clone(), cards);
+        b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
+        lib.match_ended(&id, project, b.game()).unwrap();
+    };
+    let project = lib.open(&id).unwrap();
+    assert_eq!(stars(&project), (3, false));
+    win(&project, 1);
+    assert_eq!(stars(&project), (7, false));
+    let buy = |project: &Project| lib.single_shop(&id, project, "stall", Some("t"));
+    buy(&project).unwrap();
+    assert_eq!(stars(&project), (5, false));
+    let open = |project: &Project, pay| lib.open_packs_paying(&id, project, PACK, 1, pay);
+    open(&project, PackPayment::Currency).unwrap();
+    drop(project);
+
+    // Over: what was left is gone, nothing is earned or sold.
+    release(&mut author, dates(-3, -1), "1.0.1");
+    let project = lib.open(&id).unwrap();
+    assert_eq!(stars(&project), (0, true));
+    win(&project, 2);
+    assert_eq!(stars(&project), (0, true));
+    assert!(message(buy(&project)).contains("not on sale today"));
+    assert!(message(open(&project, PackPayment::Currency)).contains("cannot be had today"));
+    let sold = lib.pack_status(&id, &project).unwrap().shop_decks;
+    assert_eq!(sold[0].dates, dates(-3, -1));
+    assert!(message(lib.buy_deck(&id, &project, &sold[0].deck_id)).contains("not on sale today"));
+    drop(project);
+
+    // The same event made longer brings the amount back; the next one
+    // starts anew.
+    release(&mut author, dates(-3, 2), "1.0.2");
+    let project = lib.open(&id).unwrap();
+    assert_eq!(stars(&project), (5, false));
+    drop(project);
+    release(&mut author, dates(0, 9), "1.0.3");
+    let project = lib.open(&id).unwrap();
+    win(&project, 3);
+    let running = stars(&project).0;
+    drop(project);
+    release(&mut author, dates(0, 20), "1.0.4");
+    let project = lib.open(&id).unwrap();
+    assert_eq!(stars(&project).0, running, "a longer event goes on");
+
+    // Rules that make no sense are refused.
+    let save = |change: &dyn Fn(&mut GameRules)| {
+        let mut r = setup::get_rules(author.db()).unwrap();
+        change(&mut r);
+        message(setup::save_rules(&author, &r))
+    };
+    let forever = save(&|r| r.progression.currencies[1].dates.until.clear());
+    assert!(forever.contains("needs a last day"), "{forever}");
+    let back = save(&|r| r.packs.shop.decks[0].dates = dates(2, 1));
+    assert!(back.contains("before its first"), "{back}");
+    let pack = save(&|r| r.packs.packs[0].dates.from = "soon".into());
+    assert!(pack.contains("is not a day"), "{pack}");
 }

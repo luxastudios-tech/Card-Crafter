@@ -3,6 +3,7 @@
 //! part of the game rules (`rules.progression`); `crate::progress` keeps
 //! what each player has. Everything is off until a game uses it.
 
+use super::dates::Dates;
 use super::model::{Currency, GameRules, SetupKind, MAX_PRICE};
 use super::tournaments::{self, TournamentRules};
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,13 @@ pub struct GameCurrency {
     /// Stable, so players keep what they have when it is renamed.
     pub id: String,
     pub currency: Currency,
+    /// An event's currency: the days on which matches pay it.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
+    /// What is left is gone after the last day, and rewards of it give
+    /// nothing outside the event.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub expires: bool,
 }
 
 /// An amount of a currency: `currency` is a [`GameCurrency`] id, or empty
@@ -534,6 +542,13 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
             || m.min_turns > 1000
         {
             return Err(format!("\"{}\": amounts are 0 to {MAX_PRICE}", m.name));
+        }
+        c.dates.check(&format!("\"{}\"", m.name))?;
+        if c.expires && c.dates.until.is_empty() {
+            return Err(format!(
+                "\"{}\": a currency that runs out needs a last day",
+                m.name
+            ));
         }
     }
     if p.looks.len() > MAX_LOOKS {

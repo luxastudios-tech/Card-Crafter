@@ -1,9 +1,9 @@
 // The Shop page: build the game's shops by sight, with tabs for card packs,
-// single cards and decks, and set what everything costs. It edits three
-// parts of the rules at once: the shops, the packs' prices, and (for the
-// button that leads there) the front end.
+// single cards and decks, and set what everything costs. It edits four
+// parts of the rules at once: the shops, the packs' prices, the currencies,
+// and (for the button that leads there) the front end.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, Deck, FrontEnd, GameRules, PackRules, SetupSnapshot } from "../api/types";
 import { ShopList } from "../campaigns/ShopEditor";
@@ -16,6 +16,9 @@ import type { FrontHost } from "../frontend/ScreenRenderer";
 import { CurrencyFields, NO_SHOP } from "../packs/ShopSettings";
 import { tidyPacks } from "../packs/tidy";
 import { canSell, turnSellingOn } from "../shop/model";
+import { CurrencyEditor } from "../progression/CurrencyEditor";
+import { currencies, tidyProgression, usesOf } from "../progression/goals";
+import type { ProgressionRules } from "../progression/goalTypes";
 import { useApp } from "../state/AppContext";
 import { useDraft } from "../studio/useDraft";
 import { useUnsaved } from "../studio/unsaved";
@@ -24,9 +27,10 @@ interface Doc {
   campaigns: CampaignRules;
   packs?: PackRules;
   frontEnd?: FrontEnd;
+  progression?: ProgressionRules;
 }
-const docOf = (r: GameRules): Doc => ({ campaigns: r.campaigns ?? {}, packs: r.packs, frontEnd: r.frontEnd });
-const written = (d: Doc) => ({ campaigns: tidyCampaigns(d.campaigns), packs: d.packs && tidyPacks(d.packs), frontEnd: d.frontEnd });
+const docOf = (r: GameRules): Doc => ({ campaigns: r.campaigns ?? {}, packs: r.packs, frontEnd: r.frontEnd, progression: r.progression });
+const written = (d: Doc) => ({ campaigns: tidyCampaigns(d.campaigns), packs: d.packs && tidyPacks(d.packs), frontEnd: d.frontEnd, progression: tidyProgression(d.progression) });
 
 export function Shop() {
   const { project } = useApp();
@@ -70,6 +74,7 @@ export function Shop() {
   const readOnly = project.readOnly;
   const host: FrontHost = { gameName: project.summary.name, snap: now, cards: cardMap, profile: null, ownership: null, run: () => {} };
   const sells = canSell(now.rules);
+  const money = currencies(now.rules);
   const shops = doc.campaigns.shops ?? [];
 
   async function save() {
@@ -79,7 +84,7 @@ export function Shop() {
       // Always start from the stored rules so nothing else is changed.
       const next: GameRules = { ...(await api.getSetup()).rules };
       const parts = written(doc);
-      for (const k of ["campaigns", "packs", "frontEnd"] as const) {
+      for (const k of ["campaigns", "packs", "frontEnd", "progression"] as const) {
         if (parts[k]) Object.assign(next, { [k]: parts[k] });
         else delete next[k];
       }
@@ -139,19 +144,29 @@ export function Shop() {
           </button>
         </Notice>
       )}
-      {sells && (
-        <details className="panel">
-          <summary>
-            Money: players pay with <strong>{doc.packs!.shop!.currency.name}</strong> and earn {doc.packs!.shop!.currency.perWin} per win
-          </summary>
-          <div className="stack">
-            <CurrencyFields value={doc.packs!.shop ?? NO_SHOP} disabled={readOnly} onChange={(shop) => commit({ ...doc, packs: { ...doc.packs!, shop } })} />
-            <p className="small">
-              <Link to="/rewards">Add more currencies under Rewards</Link>
-            </p>
-          </div>
-        </details>
-      )}
+      <details className="panel">
+        <summary>
+          Money: {money.length ? <strong>{money.map((m) => m.name || "No name").join(", ")}</strong> : "the game has no currency yet"}
+        </summary>
+        <div className="stack">
+          {sells && (
+            <fieldset className="stack tight" aria-label="The shop's own currency">
+              <CurrencyFields value={doc.packs!.shop ?? NO_SHOP} disabled={readOnly} onChange={(shop) => commit({ ...doc, packs: { ...doc.packs!, shop } })} />
+            </fieldset>
+          )}
+          <p className="small muted">Anything in a shop can cost any of these. An event currency is earned only on the days you choose, and can run out with the event.</p>
+          <CurrencyEditor
+            list={doc.progression?.currencies ?? []}
+            disabled={readOnly}
+            onChange={(currencies) => commit({ ...doc, progression: { ...doc.progression, currencies } })}
+            onRemove={(c) => {
+              const uses = usesOf(now.rules, { currency: c.id });
+              if (uses.length) return setStatus({ kind: "error", text: `"${c.currency.name}" is still used by ${uses.slice(0, 4).join(", ")}${uses.length > 4 ? " and more" : ""}. Change that first.` });
+              commit({ ...doc, progression: { ...doc.progression, currencies: doc.progression!.currencies!.filter((x) => x.id !== c.id) } });
+            }}
+          />
+        </div>
+      </details>
       <ShopList
         rules={doc.campaigns}
         snap={now}

@@ -91,7 +91,7 @@ export function sampleStatus(snap: SetupSnapshot, decks: Deck[]): PackStatus {
       const deck = names.get(d.deckId);
       if (!deck) return [];
       const count = deck.cards.reduce((n, c) => n + c.count, 0);
-      return [{ deckId: d.deckId, name: deck.name, description: "", price: d.price, ...(d.currency ? { currency: d.currency } : {}), cardCount: count, coverCardId: coverOf(deck), cardIds: deck.cards.map((c) => c.cardId), bought: false }];
+      return [{ deckId: d.deckId, name: deck.name, description: "", price: d.price, ...(d.currency ? { currency: d.currency } : {}), cardCount: count, coverCardId: coverOf(deck), cardIds: deck.cards.map((c) => c.cardId), bought: false, ...(d.dates ? { dates: d.dates } : {}) }];
     }),
   };
 }

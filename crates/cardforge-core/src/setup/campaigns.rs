@@ -4,6 +4,7 @@
 //! ([`Screen`]). Definitions only (`rules.campaigns`); `crate::campaign`
 //! runs them.
 
+use super::dates::Dates;
 use super::frontend::{BlockKind, CampaignPart, FrontEnd, Screen};
 use super::goals::{check_outside_campaigns, check_price, check_rewards, Price, Reward};
 use super::model::{GameRules, LimitedDeckRules, SetupKind};
@@ -357,6 +358,9 @@ pub struct ShopItem {
     /// A few words on its corner, such as "New".
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub badge: String,
+    /// On sale only on these days.
+    #[serde(default, skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
 }
 
 impl CampaignRules {
@@ -776,6 +780,7 @@ pub fn check(
                 check_outside_campaigns(r, std::slice::from_ref(&i.sells), &what)?;
             }
             words(&i.badge, 20, &what)?;
+            i.dates.check(&what)?;
             if i.limit.is_some_and(|n| !(1..=9999).contains(&n)) {
                 return Err(format!("{what}: a limit is 1 to 9999"));
             }
