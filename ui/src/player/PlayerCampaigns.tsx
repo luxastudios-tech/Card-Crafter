@@ -9,6 +9,7 @@ import { SingleShop } from "../campaigns/SingleShop";
 import type { CampaignView, ShopView } from "../campaigns/types";
 import { Notice } from "../components/ui";
 import type { FrontHost } from "../frontend/ScreenRenderer";
+import { rewardText } from "../progression/goals";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { PlayTable } from "../routes/GameTable";
 import { playerApi, type PlayerDeck } from "./api";
@@ -94,6 +95,8 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
   const [view, setView] = useState<ShopView | null>(null);
   /** The player's packs and decks, for shops that sell those too. */
   const [status, setStatus] = useState<PackStatus | null>(null);
+  /** A bundle just bought: what was in it. */
+  const [got, setGot] = useState<ShopView | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tabbed = (snap: SetupSnapshot) => !!snap.rules.campaigns?.shops?.find((s) => s.id === shopId)?.tabs?.length;
@@ -128,10 +131,17 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
   return (
     <div className="stack">
       {notice}
+      {got && (
+        <Notice kind="success" onDismiss={() => setGot(null)}>
+          You got {[...got.got.map((r) => rewardText(data.snap.rules, r, (id) => host.cards.get(id)?.name)), ...(got.gotDecks ?? []).map((d) => `the deck ${d}`)].join(", ")}.
+        </Notice>
+      )}
       <SingleShop
         shop={shop}
         bought={view.bought}
         money={view.money}
+        deals={view.deals}
+        decks={view.decks}
         status={status}
         front={host.snap.rules.frontEnd ?? {}}
         host={host}
@@ -147,13 +157,14 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
           await bought(r.status);
           return r;
         }}
-        onBuy={(i) => {
+        onBuy={(i, deal) => {
           setBusy(true);
           setError(null);
           playerApi
-            .singleShop(shopId, i.id)
+            .singleShop(shopId, i.id, deal)
             .then(async (v) => {
               setView(v);
+              setGot(v.got.length > 1 || v.gotDecks?.length ? v : null);
               onChange?.();
               newsMayHaveCome();
               if (tabbed(data.snap)) setStatus(await playerApi.packStatus());

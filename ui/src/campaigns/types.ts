@@ -1,5 +1,6 @@
 // Campaigns (mirrors the core's setup::campaigns and campaign).
 import type { Dates, LimitedDeckRules, LimitedView, PackOpening, Screen } from "../api/types";
+import type { DailyDeals, Deal, Feature } from "../live/types";
 import type { Money, Price, Reward } from "../progression/goalTypes";
 import type { Run } from "../runs/types";
 
@@ -24,6 +25,8 @@ export interface Campaign {
   stops?: Stop[];
   /** A deck that exists only in this campaign. Missing: players bring their own. */
   ownDeck?: CampaignDeck;
+  /** Open only on these days. */
+  dates?: Dates;
 }
 
 export interface CampaignDeck {
@@ -116,6 +119,9 @@ export interface Shop {
   /** Things next to each other; missing: as many as fit. */
   columns?: number;
   screen?: Screen;
+  /** Banners at the top (the game's own shops only). */
+  featured?: Feature[];
+  daily?: DailyDeals;
 }
 
 export interface ShopTab {
@@ -140,6 +146,15 @@ export interface ShopItem {
   badge?: string;
   /** On sale only on these days. */
   dates?: Dates;
+  /** A bundle: more of what the price buys. */
+  with?: Reward[];
+  /** Premade decks that come with it. */
+  decks?: string[];
+  /** Its own name and picture; missing: those of what it sells. */
+  name?: string;
+  imageAssetId?: string;
+  /** When `limit` starts again; missing: never. */
+  limitEvery?: "never" | "day" | "week";
 }
 
 export type CampaignPart = "conversation" | "choices" | "rewards" | "goods" | "money" | "continue" | "name";
@@ -211,4 +226,9 @@ export interface ShopView {
   bought: Record<string, number>;
   money: Money[];
   got: Reward[];
+  gotDecks?: string[];
+  /** Names of the decks in its bundles, by id. */
+  decks?: Record<string, string>;
+  /** Today's. */
+  deals?: Deal[];
 }

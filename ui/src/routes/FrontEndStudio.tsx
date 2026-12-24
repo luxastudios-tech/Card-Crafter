@@ -21,6 +21,7 @@ import { TemplateGallery } from "../frontend/TemplateGallery";
 import { unreachable } from "../frontend/templates";
 import { FrontEndShell, type PlayerPage } from "../frontend/FrontEndShell";
 import { cardsCanBeLocked } from "../campaigns/model";
+import { LivePreview } from "./Events";
 import { RewardsPreview } from "./Rewards";
 import { TournamentsPreview } from "../progression/TournamentsView";
 import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
@@ -657,6 +658,7 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
         <WhatsNewPage load={changesAsPreview} />
       </div>
     );
+  if (page === "events" || page === "gifts" || page === "tracks") return <LivePreview page={page} />;
   if (page === "tournaments")
     return <TournamentsPreview />;
   if (page === "campaign" || page === "run" || page === "shop")

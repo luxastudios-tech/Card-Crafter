@@ -8,8 +8,13 @@ import type { News } from "./goalTypes";
 const EVENT = "homebrew:progress";
 const SHOWN_MS = 9000;
 export const newsMayHaveCome = () => window.dispatchEvent(new Event(EVENT));
+/** Calls back whenever something may have happened. */
+export const onNews = (f: () => void) => {
+  window.addEventListener(EVENT, f);
+  return () => window.removeEventListener(EVENT, f);
+};
 
-const TITLES: Record<News["kind"], string> = { match: "Match reward", achievement: "Achievement reached", quest: "Quest done", tournament: "Tournament finished", campaign: "Battle won", run: "Run over" };
+const TITLES: Record<News["kind"], string> = { match: "Match reward", achievement: "Achievement reached", quest: "Quest done", tournament: "Tournament finished", campaign: "Battle won", run: "Run over", event: "Event quest done", track: "Reward track", gift: "Today's gift", leftover: "The event is over: your leftovers became" };
 
 export function NewsToasts({ snap, cards, take }: { snap: SetupSnapshot; cards: Map<string, Card>; take: () => Promise<News[]> }) {
   const [shown, setShown] = useState<{ key: number; news: News }[]>([]);
@@ -21,9 +26,7 @@ export function NewsToasts({ snap, cards, take }: { snap: SetupSnapshot; cards: 
   }, [take]);
   useEffect(() => {
     void look();
-    const on = () => void look();
-    window.addEventListener(EVENT, on);
-    return () => window.removeEventListener(EVENT, on);
+    return onNews(() => void look());
   }, [look]);
   // The oldest leaves first, each after its own time on screen.
   const oldest = shown[0]?.key;

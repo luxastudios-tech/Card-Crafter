@@ -4,6 +4,7 @@
 import { applyStyle } from "../render/gameStyle";
 import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, SetupSnapshot, TableBox, TableLook, TableLayout } from "../api/types";
 import type { CampaignPart } from "../campaigns/types";
+import { hasEvents, hasGifts, hasTracks } from "../live/model";
 import { hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import { hasPuzzles } from "../puzzles/model";
 import { hasTutorials } from "../tutorials/model";
@@ -30,6 +31,9 @@ export const ACTION_LABELS: Record<FrontAction["type"], string> = {
   campaign: "Campaigns",
   run: "Runs",
   shop: "A shop",
+  events: "Events",
+  gifts: "Daily gifts",
+  tracks: "Reward tracks",
   whatsNew: "What's new",
   settings: "Settings",
   credits: "Credits",
@@ -90,6 +94,9 @@ export function actionAvailable(a: FrontAction, snap: Pick<SetupSnapshot, "rules
   if (a.type === "goals") return hasGoals(rules);
   if (a.type === "looks") return hasLooks(rules);
   if (a.type === "tournaments") return hasTournaments(rules);
+  if (a.type === "events") return hasEvents(rules);
+  if (a.type === "gifts") return hasGifts(rules);
+  if (a.type === "tracks") return hasTracks(rules);
   if (a.type === "campaign") return (rules.campaigns?.list ?? []).some((c) => !a.campaign || c.id === a.campaign);
   if (a.type === "run") return (rules.campaigns?.runs ?? []).some((r) => !a.run || r.id === a.run);
   if (a.type === "shop") return (rules.campaigns?.shops ?? []).some((s) => s.id === a.shop && !s.campaign);
@@ -176,6 +183,9 @@ export function mainMenu(rules: GameRules): MenuItem[] {
     ...(rules.campaigns?.runs?.length ? [item("Runs", { type: "run" })] : []),
     ...(hasTournaments(rules) ? [item("Tournaments", { type: "tournaments" })] : []),
     ...(rules.campaigns?.shops ?? []).filter((s) => !s.campaign).slice(0, 1).map((s) => item("Shop", { type: "shop", shop: s.id })),
+    ...(hasEvents(rules) ? [item("Events", { type: "events" })] : []),
+    ...(hasTracks(rules) ? [item("Reward track", { type: "tracks" })] : []),
+    ...(hasGifts(rules) ? [item("Daily gifts", { type: "gifts" })] : []),
     item("Collection", { type: "collection" }),
     item("Settings", { type: "settings" }),
     item("Quit", { type: "quit" }),

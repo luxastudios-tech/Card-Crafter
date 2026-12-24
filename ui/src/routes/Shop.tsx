@@ -15,6 +15,7 @@ import { actionsOf, startScreen, withButton } from "../frontend/model";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { CurrencyFields, NO_SHOP } from "../packs/ShopSettings";
 import { tidyPacks } from "../packs/tidy";
+import { EventDays } from "../shop/dates";
 import { canSell, turnSellingOn } from "../shop/model";
 import { CurrencyEditor } from "../progression/CurrencyEditor";
 import { currencies, tidyProgression, usesOf } from "../progression/goals";
@@ -113,7 +114,7 @@ export function Shop() {
   };
 
   return (
-    <>
+    <EventDays.Provider value={now.rules.live}>
       <PageHeader
         title="Shop"
         subtitle="Shops players of your published game browse: card packs, single cards, decks and more, on tabs you arrange."
@@ -201,6 +202,6 @@ export function Shop() {
           }}
         />
       )}
-    </>
+    </EventDays.Provider>
   );
 }

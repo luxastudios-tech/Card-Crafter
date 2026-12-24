@@ -4,7 +4,7 @@
 import { DatesField } from "./dates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import type { Card, CardPack, Deck, PackRules, SetupSnapshot } from "../api/types";
+import type { Asset, Card, CardPack, Deck, PackRules, SetupSnapshot } from "../api/types";
 import { PriceField } from "../campaigns/PriceField";
 import { SingleShop } from "../campaigns/SingleShop";
 import { CardFate } from "../campaigns/StopInspector";
@@ -13,9 +13,12 @@ import type { Shop, ShopItem, ShopTab, TabKind } from "../campaigns/types";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { DecksForSale, NO_EARNING, NO_SHOP, PackPrice } from "../packs/ShopSettings";
 import { RewardsEditor } from "../progression/RewardsEditor";
-import { currencies, newId, priceText, rewardText } from "../progression/goals";
+import { currencies, newId, priceText } from "../progression/goals";
 import type { Reward } from "../progression/goalTypes";
 import { Check, MoveButtons, NumberInput, moveItem } from "../setup/controls";
+import { itemName } from "../live/model";
+import { sampleDeals } from "./Deals";
+import { BundleFields, ShopExtras } from "./Extras";
 import { CardShelf } from "./CardShelf";
 import { MAX_BADGE, MAX_ITEMS, MAX_TABS, TAB_KINDS, canSell, itemsOf, newTab, readyShop, sampleStatus, tabKind, tabProblem, withoutTab } from "./model";
 
@@ -25,6 +28,7 @@ export interface WorkbenchProps {
   snap: SetupSnapshot;
   cards: Card[];
   decks: Deck[];
+  images: Asset[];
   host: FrontHost;
   disabled?: boolean;
   onChange: (s: Shop) => void;
@@ -56,6 +60,8 @@ export function ShopWorkbench(p: WorkbenchProps) {
     if (sel) side.current?.querySelector(`[data-row="${sel}"]`)?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
   }, [sel]);
 
+  const deckNames = useMemo(() => Object.fromEntries(decks.map((d) => [d.id, d.name])), [decks]);
+
   const setTab = (t: ShopTab) => onChange({ ...shop, tabs: tabs.map((x) => (x.id === t.id ? t : x)) });
   const addTab = (kind: TabKind) => {
     const t = newTab(kind);
@@ -78,6 +84,8 @@ export function ShopWorkbench(p: WorkbenchProps) {
           bought={{}}
           money={money}
           status={status}
+          deals={sampleDeals(shop)}
+          decks={deckNames}
           front={rules.frontEnd ?? {}}
           host={host}
           tab={tab?.id}
@@ -92,6 +100,7 @@ export function ShopWorkbench(p: WorkbenchProps) {
         <p className="small muted">This is what players see. Click a tab to fill it, and the button under anything to change it.</p>
       </div>
       <div className="panel stack shop-side" ref={side}>
+        {!shop.campaign && <ShopExtras shop={shop} snap={snap} cards={cards} images={p.images} disabled={disabled} onChange={onChange} />}
         <div className="row wrap shop-tabs" role="group" aria-label="Tabs of the shop">
           {tabs.map((t) => (
             <button
@@ -214,7 +223,7 @@ interface RowProps {
 /** One thing for sale: its price at hand, the rest behind Details. */
 function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs, ownDeck, p }: RowProps) {
   const { snap, cards, host, disabled } = p;
-  const name = rewardText(snap.rules, it.sells, (id) => host.cards.get(id)?.name);
+  const name = itemName(snap.rules, it, (id) => host.cards.get(id)?.name);
   return (
     <li className="stack tight" aria-label={`Item ${n + 1}`} data-row={it.id}>
       <div className="row shop-row">
@@ -244,6 +253,16 @@ function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs,
           <div className="row wrap">
             <Check label="Limited" checked={it.limit !== undefined} disabled={disabled} onChange={(on) => onEdit({ limit: on ? 1 : undefined })} />
             {it.limit !== undefined && <NumberInput label="Times one player can buy it" value={it.limit} min={1} max={9999} disabled={disabled} onChange={(v) => onEdit({ limit: Math.max(1, Math.min(9999, Math.round(v ?? 1))) })} />}
+            {it.limit !== undefined && !p.shop.campaign && (
+              <label>
+                Counted
+                <select value={it.limitEvery ?? "never"} disabled={disabled} onChange={(e) => onEdit({ limitEvery: e.target.value === "never" ? undefined : (e.target.value as "day") })}>
+                  <option value="never">Once and for all</option>
+                  <option value="day">Anew every day</option>
+                  <option value="week">Anew every week</option>
+                </select>
+              </label>
+            )}
             <label>
               Badge
               <input value={it.badge ?? ""} maxLength={MAX_BADGE} size={10} placeholder="New, Sale…" disabled={disabled} onChange={(e) => onEdit({ badge: e.target.value || undefined })} />
@@ -261,7 +280,8 @@ function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs,
               </label>
             )}
           </div>
-          <DatesField of={name} value={it.dates} disabled={disabled} onChange={(dates) => onEdit({ dates })} />
+          <BundleFields item={it} snap={snap} cards={cards} decks={p.decks} images={p.images} campaign={!!p.shop.campaign} disabled={disabled} onEdit={onEdit} />
+          <DatesField of={name} member={["items", `${p.shop.id}/${it.id}`]} canRepeat value={it.dates} disabled={disabled} onChange={(dates) => onEdit({ dates })} />
         </div>
       )}
     </li>
@@ -311,6 +331,8 @@ function PacksTab({ snap, tab, setTab, sel, onPacks, disabled }: TabProps & { se
                 <PackPrice pack={p} earning={packs.earning ?? NO_EARNING} shop={packs.shop ?? NO_SHOP} others={snap.rules.progression?.currencies} disabled={disabled} onChange={set} />
                 <DatesField
                   of={p.name}
+                  member={["packs", p.id]}
+                  canRepeat
                   value={p.dates}
                   disabled={disabled}
                   onChange={(dates) => {

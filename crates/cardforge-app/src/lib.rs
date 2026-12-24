@@ -6,6 +6,7 @@ mod commands_rules;
 mod commands_studio;
 mod look_commands;
 mod match_commands;
+mod preview;
 mod progress;
 mod protocol;
 mod state;
@@ -92,6 +93,7 @@ pub fn run() {
             commands::backup_publisher_key,
             commands::restore_publisher_key,
             commands::publish_game,
+            preview::preview_as_player,
             commands::inspect_game_file,
             commands::standalone_info,
             commands::standalone_zip_name,

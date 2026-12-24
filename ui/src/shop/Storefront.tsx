@@ -17,7 +17,10 @@ import { packsToday, payments, shopPacks } from "../packs/pay";
 import { packRules } from "../packs/model";
 import { amount } from "../packs/ShopSettings";
 import { CardFace } from "../render/CardFace";
+import type { Deal } from "../live/types";
+import { ShopTop } from "./Deals";
 import { isOn } from "./dates";
+import { bannersOf } from "../live/model";
 import { itemsOf } from "./model";
 
 export interface StorefrontProps extends GoodsProps {
@@ -29,6 +32,8 @@ export interface StorefrontProps extends GoodsProps {
   tab?: string;
   onTab?: (id: string) => void;
   onPick?: (what: { pack: string } | { deck: string }) => void;
+  /** Today's deals. */
+  deals?: Deal[];
 }
 
 export function Storefront(p: StorefrontProps) {
@@ -37,9 +42,22 @@ export function Storefront(p: StorefrontProps) {
   const tabs = shop.tabs ?? [];
   const at = tabs.find((t) => t.id === (p.tab ?? own)) ?? tabs[0];
   const goods = { ...p, everyDay: !!p.onPick };
-  if (!at) return <Goods {...goods} />;
+  const open = (id: string) => {
+    setOwn(id);
+    p.onTab?.(id);
+  };
+  const top = (p.deals?.length ?? 0) > 0 || bannersOf(snap.rules, shop).length > 0;
+  if (!at && !top) return <Goods {...goods} />;
+  if (!at)
+    return (
+      <div className="store with-top">
+        <ShopTop {...p} onTab={open} />
+        <Goods {...goods} />
+      </div>
+    );
   return (
-    <div className="store">
+    <div className={`store${top ? " with-top" : ""}`}>
+      {top && <ShopTop {...p} onTab={open} />}
       <div className="store-tabs" role="tablist" aria-label={`${shop.name}: tabs`}>
         {tabs.map((t) => (
           <button
@@ -48,10 +66,7 @@ export function Storefront(p: StorefrontProps) {
             role="tab"
             aria-selected={t.id === at.id}
             className="store-tab"
-            onClick={() => {
-              setOwn(t.id);
-              p.onTab?.(t.id);
-            }}
+            onClick={() => open(t.id)}
           >
             {t.label}
           </button>

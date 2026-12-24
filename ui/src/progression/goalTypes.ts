@@ -1,6 +1,7 @@
 // More currencies, looks, achievements and quests (mirrors the core's
 // setup::goals and progress).
 import type { Currency, Dates } from "../api/types";
+import type { LiveView } from "../live/types";
 import type { TournamentRules } from "./tournamentTypes";
 
 export interface GameCurrency {
@@ -10,6 +11,15 @@ export interface GameCurrency {
   dates?: Dates;
   /** What is left is gone after the last day. */
   expires?: boolean;
+  /** Or turns into this. */
+  converts?: Exchange;
+}
+
+/** Every full `per` of a currency becomes `gives` of `to` (missing: the shop's). */
+export interface Exchange {
+  to?: string;
+  per: number;
+  gives: number;
 }
 
 /** `currency`: a GameCurrency id; missing or empty: the shop's. */
@@ -124,10 +134,12 @@ export interface ProgressView {
   achievements: GoalView[];
   daily: GoalView[];
   weekly: GoalView[];
+  /** Games with events, login gifts or reward tracks. */
+  live?: LiveView;
 }
 
 export interface News {
-  kind: "match" | "achievement" | "quest" | "tournament" | "campaign" | "run";
+  kind: "match" | "achievement" | "quest" | "tournament" | "campaign" | "run" | "event" | "track" | "gift" | "leftover";
   name: string;
   rewards: Reward[];
 }
