@@ -164,13 +164,10 @@ export const FRONT_PRESETS: { id: FrontPresetId; name: string; description: stri
   { id: "minimal", name: "Minimal", description: "Title on the left, a short menu below it, nothing else." },
 ];
 
-/**
- * A complete starting front end: a home screen and a play screen with working
- * buttons. Keeps the theme, options and table looks already set.
- */
-export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: GameRules, showcase: string[]): FrontEnd {
+/** A button for every part of the game there is. */
+export function mainMenu(rules: GameRules): MenuItem[] {
   const packs = !!rules.packs?.enabled;
-  const main: MenuItem[] = [
+  return [
     item("Play", { type: "screen", screenId: "play" }),
     item("Decks", { type: "decks" }),
     ...(packs ? [item("Open packs", { type: "packs" })] : []),
@@ -178,10 +175,19 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     ...(rules.campaigns?.list?.length ? [item("Campaign", { type: "campaign" })] : []),
     ...(rules.campaigns?.runs?.length ? [item("Runs", { type: "run" })] : []),
     ...(hasTournaments(rules) ? [item("Tournaments", { type: "tournaments" })] : []),
+    ...(rules.campaigns?.shops ?? []).filter((s) => !s.campaign).slice(0, 1).map((s) => item("Shop", { type: "shop", shop: s.id })),
     item("Collection", { type: "collection" }),
     item("Settings", { type: "settings" }),
     item("Quit", { type: "quit" }),
   ];
+}
+
+/**
+ * A complete starting front end: a home screen and a play screen with working
+ * buttons. Keeps the theme, options and table looks already set.
+ */
+export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: GameRules, showcase: string[]): FrontEnd {
+  const main = mainMenu(rules);
   const playMenu: MenuItem[] = [item("Against the computer", { type: "play", mode: "computer" }), item("Two players, one device", { type: "play", mode: "hotseat" }), item("Back", { type: "back" })];
   let home: Screen;
   if (preset === "classic") {
@@ -232,6 +238,34 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     startScreen: "home",
     menu: keep.menu ?? (preset === "minimal" ? undefined : { items: [item("Home", { type: "screen", screenId: "home" }), item("Decks", { type: "decks" }), item("Collection", { type: "collection" })], onBuiltIn: true }),
   };
+}
+
+/** Every action behind a button, menu item or menu bar entry of the front end. */
+export function actionsOf(front: FrontEnd | undefined): FrontAction[] {
+  const items = (front?.menu?.items ?? []).map((i) => i.action);
+  for (const s of front?.screens ?? [])
+    for (const b of s.blocks ?? []) {
+      if (b.kind === "button") items.push(b.action);
+      if (b.kind === "menu") items.push(...b.items.map((i) => i.action));
+    }
+  return items;
+}
+
+/** Put a button on the start screen: in its menu, before the last entries, or on its own. */
+export function withButton(front: FrontEnd, label: string, action: FrontAction): FrontEnd {
+  const start = startScreen(front);
+  if (!start) return front;
+  const blocks = start.blocks ?? [];
+  const menu = blocks.find((b) => b.kind === "menu");
+  const put = (list: MenuItem[]) => {
+    const end = list.findIndex((i) => i.action.type === "settings" || i.action.type === "quit" || i.action.type === "back");
+    const at = end < 0 ? list.length : end;
+    return [...list.slice(0, at), { label, action }, ...list.slice(at)];
+  };
+  const next: Block[] = menu
+    ? blocks.map((b) => (b === menu && b.kind === "menu" ? { ...b, items: put(b.items) } : b))
+    : [...blocks, { ...newBlock("button", start, front), name: label, label, action } as Block];
+  return { ...front, screens: front.screens!.map((s) => (s === start ? { ...s, blocks: next } : s)) };
 }
 
 /** Write the front end into the latest rules, keeping every other part. */

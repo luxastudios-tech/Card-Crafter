@@ -2,7 +2,7 @@
 // which makes the whole UI testable with a mocked client.
 
 import type { Current, RunStep, TestedRun } from "../runs/types";
-import type { Journey, Step, Tested } from "../campaigns/types";
+import type { Journey, Opened, Step, Tested } from "../campaigns/types";
 import { invoke } from "@tauri-apps/api/core";
 import type { ProgressView } from "../progression/goalTypes";
 import type { CardChanges, CraftAction, CraftOutcome } from "../progression/types";
@@ -264,6 +264,7 @@ export const api = {
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
   sampleProgress: () => call<ProgressView>("sample_progress"),
   testCampaign: (id: string, journey: Journey, step: Step | null) => call<Tested>("test_campaign", { id, journey, step }),
+  testCampaignOpen: (id: string, journey: Journey, pack: string, count: number) => call<Opened>("test_campaign_open", { id, journey, pack, count }),
   testCampaignBattle: (id: string, journey: Journey, stop: string, deckId: string | null) => call<{ journey: Journey; table: BenchView }>("test_campaign_battle", { id, journey, stop, deckId }),
   testRun: (id: string, run: Current | null, step: RunStep | null, wins = 0) => call<TestedRun>("test_run", { id, run, step, wins }),
   testRunFight: (id: string, run: Current) => call<{ run: Current; table: BenchView }>("test_run_fight", { id, run }),

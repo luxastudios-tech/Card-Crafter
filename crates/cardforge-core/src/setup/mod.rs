@@ -24,6 +24,7 @@ pub mod card_io;
 pub mod cards;
 pub mod checkpoints;
 pub mod combat;
+pub mod dates;
 pub mod demo;
 pub mod frontend;
 pub mod generator;

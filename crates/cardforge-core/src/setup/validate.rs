@@ -1719,6 +1719,7 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         }
         super::progression::check_guarantees(&pack.guarantees, pack.cards_per_pack)
             .map_err(|e| bad(format!("{what}: {e}")))?;
+        pack.dates.check(&what).map_err(bad)?;
     }
     foils(&p.foils)?;
     shop(&p.shop)?;
@@ -1767,6 +1768,7 @@ fn shop(s: &ShopRules) -> CoreResult<()> {
         if d.price > MAX_PRICE {
             return Err(bad(format!("a deck's price is 0 to {MAX_PRICE}")));
         }
+        d.dates.check("a deck for sale").map_err(bad)?;
     }
     Ok(())
 }

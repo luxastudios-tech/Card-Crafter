@@ -179,7 +179,7 @@ export function tidyProgression(p: ProgressionRules | undefined): ProgressionRul
   const currencies = (p.currencies ?? []).map((c) => {
     const x = { ...c.currency, name: c.currency.name.trim() };
     if (!x.icon?.trim()) delete x.icon;
-    return { id: c.id, currency: x };
+    return { ...c, currency: x };
   });
   const kindOf = new Map(looks.map((l) => [l.id, l.kind]));
   const deckStyles = Object.fromEntries(

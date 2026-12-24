@@ -100,7 +100,7 @@ describe("Front End tab", () => {
     await user.click(await screen.findByRole("link", { name: "Front End" }));
     expect(await screen.findByRole("heading", { name: "Front End" })).toBeInTheDocument();
     expect(screen.getByText(/No screens yet/)).toBeInTheDocument();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Start from a preset" }), "classic");
+    await user.click(screen.getByRole("button", { name: "Use the template Classic" }));
     // The canvas is the real renderer: the preset's menu shows its buttons.
     const canvas = screen.getByRole("region", { name: "Home" });
     expect(within(canvas).getByRole("button", { name: "Collection" })).toBeInTheDocument();
@@ -133,6 +133,7 @@ describe("Front End tab", () => {
     expect(b).toMatchObject({ kind: "button", label: "Battle!", action: { type: "play", mode: "computer" } });
     // Undo steps back one change at a time.
     await user.click(screen.getByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Button" }));
     expect(within(screen.getByRole("group", { name: "Block properties" })).getByRole("combobox", { name: "Does: who plays" })).toHaveValue("choose");
   });
 

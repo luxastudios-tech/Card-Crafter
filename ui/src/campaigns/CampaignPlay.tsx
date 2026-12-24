@@ -2,20 +2,25 @@
 // own deck. Homebrew Player runs it on the player's journey, the studio's
 // Test tab on a pretend one; every rule is decided by the core.
 import { useMemo, useState, type ReactNode } from "react";
-import { errorMessage } from "../api/client";
-import type { Card, SetupSnapshot } from "../api/types";
+import { assetUrl, errorMessage } from "../api/client";
+import type { Card, CardPack, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice } from "../components/ui";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { LimitedScreen } from "../limited/LimitedScreen";
+import { OpeningPack } from "../packs/OpeningPack";
+import { PackArt } from "../packs/PackArt";
+import { MAX_OPEN_AT_ONCE } from "../packs/model";
 import { decksFor, formatName, hasFormats, rulesFor } from "../setup/formats";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import type { Reward } from "../progression/goalTypes";
 import { CampaignMap } from "./CampaignMap";
 import { MoneyRow, Prize, StopScreen } from "./StopScreen";
-import type { Campaign, CampaignView, Step, Stepped } from "./types";
+import type { Campaign, CampaignView, Opened, Step, Stepped } from "./types";
 
 export interface CampaignDriver {
   step: (s: Step) => Promise<Stepped>;
+  /** Open packs the campaign gave. */
+  open: (pack: string, count: number) => Promise<Opened>;
   /** Start the battle; the caller then shows the table. */
   fight: (stop: string, deck: string | null, secondary: string | null) => Promise<void>;
 }
@@ -55,6 +60,8 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [got, setGot] = useState<Reward[] | null>(null);
+  const [opening, setOpening] = useState<{ pack: CardPack; count: number } | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [asking, setAsking] = useState(false);
   const [deck, setDeck] = useState(() => localStorage.getItem(LAST_DECK) ?? "");
   const [second, setSecond] = useState("");
@@ -79,6 +86,19 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
   const shop = does?.type === "shop" ? snap.rules.campaigns?.shops?.find((s) => s.id === does.shop) : undefined;
   // The campaign's deck rules stand where those of sealed decks do.
   const deckSnap = useMemo<SetupSnapshot>(() => ({ ...snap, rules: { ...snap.rules, packs: { ...snap.rules.packs, limited: { ...snap.rules.packs?.limited, deck: campaign.ownDeck?.rules } } as SetupSnapshot["rules"]["packs"] } }), [snap, campaign.ownDeck?.rules]);
+
+  const closed = Object.entries(view.packs ?? {}).flatMap(([id, n]) => {
+    const pack = snap.rules.packs?.packs?.find((x) => x.id === id);
+    return pack && n > 0 ? [{ pack, n }] : [];
+  });
+  const packsLeft = closed.reduce((n, x) => n + x.n, 0);
+  const openPack = (x: (typeof closed)[number]) => {
+    setGot(null);
+    setChoosing(false);
+    setOpening({ pack: x.pack, count: Math.min(x.n, MAX_OPEN_AT_ONCE) });
+  };
+  /** Straight to the pack when there is one kind, else a choice. */
+  const openPacks = () => (closed.length === 1 ? openPack(closed[0]) : (setGot(null), setChoosing(true)));
 
   async function run<T>(f: () => Promise<T>): Promise<T | undefined> {
     setBusy(true);
@@ -170,6 +190,11 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
             Campaign deck{view.deck && !view.deck.report.valid ? " (not ready)" : ""}
           </button>
         )}
+        {packsLeft > 0 && (
+          <button type="button" className="small primary" onClick={openPacks}>
+            Packs to open ({packsLeft})
+          </button>
+        )}
         {view.started && (
           <button type="button" className="small" disabled={busy} onClick={() => setAsking(true)}>
             Start over
@@ -221,11 +246,54 @@ export function CampaignPlay({ campaign, view, onView, driver, snap, cards, host
                 </li>
               ))}
             </ul>
-            <button type="button" className="primary" autoFocus onClick={() => setGot(null)}>
-              Continue
+            <div className="row">
+              {got.some((r) => r.type === "packs") && packsLeft > 0 && (
+                <button type="button" className="primary" onClick={openPacks}>
+                  Open now
+                </button>
+              )}
+              <button type="button" className="primary" autoFocus onClick={() => setGot(null)}>
+                Continue
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {choosing && (
+        <div className="camp-got" role="dialog" aria-label="Packs to open" onClick={() => setChoosing(false)}>
+          <div className="front-panel">
+            <h2>Packs to open</h2>
+            <ul>
+              {closed.map((x) => (
+                <li key={x.pack.id}>
+                  <button type="button" className="camp-pick" aria-label={`Open ${x.pack.name}`} onClick={() => openPack(x)}>
+                    <PackArt look={x.pack.look} name={x.pack.name} imageUrl={x.pack.look.imageAssetId ? assetUrl(x.pack.look.imageAssetId) : null} width={130} />
+                    <strong>× {x.n}</strong>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setChoosing(false)}>
+              Later
             </button>
           </div>
         </div>
+      )}
+      {opening && (
+        <OpeningPack
+          pack={opening.pack}
+          count={opening.count}
+          snap={snap}
+          cards={host.cards}
+          open={async () => {
+            const o = await driver.open(opening.pack.id, opening.count);
+            onView(o.view);
+            newsMayHaveCome();
+            return o.opening;
+          }}
+          onDone={() => setOpening(null)}
+          again={(view.packs?.[opening.pack.id] ?? 0) >= opening.count}
+        />
       )}
       {asking && (
         <ConfirmDialog

@@ -11,18 +11,20 @@ import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
-import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSettings";
+import { LimitedSettings, withoutPack } from "../packs/LimitedSettings";
 import { FilterEditor } from "../packs/FilterEditor";
 import { filterText, tidyFilter } from "../packs/filter";
 import { FoilSettings, PackFoils } from "../packs/FoilSettings";
-import { NO_EARNING, NO_SHOP, PackPrice, PointsSettings, ShopSettings, tidyEarning, tidyShop } from "../packs/ShopSettings";
-import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, MAX_PACKS, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateVersions, simulateOpen } from "../packs/model";
+import { tidyPacks } from "../packs/tidy";
+import { useCardFilter } from "../packs/useCardFilter";
+import { NO_EARNING, NO_SHOP, PackPrice, PointsSettings, ShopSettings } from "../packs/ShopSettings";
+import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, MAX_PACKS, cardRarity, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateVersions, simulateOpen } from "../packs/model";
 import { CraftSettings } from "../progression/CraftSettings";
 import { GuaranteeSettings } from "../progression/GuaranteeSettings";
-import { tidyCrafting } from "../progression/model";
 import { CardFace } from "../render/CardFace";
 import { versionCard } from "../render/versions";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
+import { packPlaces } from "../campaigns/model";
 import { useApp } from "../state/AppContext";
 import { termFor } from "../table/terms";
 
@@ -34,80 +36,7 @@ const MODE_TEXT: Record<CollectionMode, string> = {
   copies: "Each pulled card is one copy: decks may use only the copies a player owns",
 };
 
-/** Drop empty optional parts so untouched settings save exactly as before. */
-function tidy(p: PackRules): PackRules {
-  const out: PackRules = { enabled: p.enabled };
-  if (p.collection && p.collection !== "unlock") out.collection = p.collection;
-  if (p.lockedCards?.length) out.lockedCards = p.lockedCards;
-  if (p.packs?.length) out.packs = p.packs;
-  const e = tidyEarning(p.earning);
-  if (e) out.earning = e;
-  const limited = tidyLimited(p.limited);
-  if (limited) out.limited = limited;
-  if (p.foils?.length) out.foils = p.foils;
-  const shop = tidyShop(p.shop);
-  if (shop) out.shop = shop;
-  const crafting = tidyCrafting(p.crafting);
-  if (crafting) out.crafting = crafting;
-  return out;
-}
-
-
-const same = (a: PackRules, b: PackRules) => JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
-
-/** Search and filter a card list by name, type and rarity. */
-function useCardFilter(cards: Card[], snap: SetupSnapshot | null) {
-  const [search, setSearch] = useState("");
-  const [typeId, setTypeId] = useState("");
-  const [rarityId, setRarityId] = useState("");
-  const [setId, setSetId] = useState("");
-  const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return cards.filter(
-      (c) =>
-        (!q || c.name.toLowerCase().includes(q)) &&
-        (!typeId || c.cardTypeId === typeId) &&
-        (!rarityId || (snap && cardRarity(c, snap) === rarityId)) &&
-        (!setId || (snap && cardSetId(c, snap) === setId)),
-    );
-  }, [cards, snap, search, typeId, rarityId, setId]);
-  const sets = snap?.cardSets ?? [];
-  const setWord = termFor(snap?.rules.terms, "cardSet");
-  const controls = (
-    <div className="row wrap">
-      <input type="search" aria-label="Search cards" placeholder="Search cards" value={search} onChange={(e) => setSearch(e.target.value)} />
-      <select aria-label="Card type" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-        <option value="">All types</option>
-        {snap?.cardTypes.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name}
-          </option>
-        ))}
-      </select>
-      {snap && snap.rarities.length > 0 && (
-        <select aria-label="Rarity" value={rarityId} onChange={(e) => setRarityId(e.target.value)}>
-          <option value="">Any rarity</option>
-          {snap.rarities.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.name}
-            </option>
-          ))}
-        </select>
-      )}
-      {sets.length > 0 && (
-        <select aria-label={setWord} value={setId} onChange={(e) => setSetId(e.target.value)}>
-          <option value="">Any {setWord.toLowerCase()}</option>
-          {sets.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      )}
-    </div>
-  );
-  return { shown, controls };
-}
+const same = (a: PackRules, b: PackRules) => JSON.stringify(tidyPacks(a)) === JSON.stringify(tidyPacks(b));
 
 export function CardPacks() {
   const { project } = useApp();
@@ -170,7 +99,7 @@ export function CardPacks() {
     try {
       // Always start from the stored rules so nothing else is changed.
       const fresh = await api.getSetup();
-      await api.saveRules({ ...fresh.rules, packs: tidy(next) });
+      await api.saveRules({ ...fresh.rules, packs: tidyPacks(next) });
       await load(true);
       setStatus({ kind: "success", text: message });
       return true;
@@ -197,6 +126,7 @@ export function CardPacks() {
   const pool = new Set(pack ? poolOf(pack) : []);
   const lockedNowhere = cards.filter((c) => locked.has(c.id) && !inSomePack.has(c.id));
 
+  const places = pack ? packPlaces(snap.rules.campaigns, pack.id) : [];
   function addPack() {
     const p = newPack(`Pack ${packs.length + 1}`);
     setPacks([...packs, p]);
@@ -254,7 +184,7 @@ export function CardPacks() {
         <PointsSettings value={draft.earning ?? NO_EARNING} disabled={readOnly} onChange={(earning) => setDraft({ ...draft, earning })} />
       </section>
 
-      <Section title="Shop">
+      <Section title="Shop" actions={<Link to="/shop" className="button-link">Build the shop</Link>}>
         <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} others={snap.rules.progression?.currencies} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
       </Section>
 
@@ -285,7 +215,7 @@ export function CardPacks() {
                       <br />
                       <span className="small muted">
                         {p.setId ? `${snap.cardSets?.find((s) => s.id === p.setId)?.name ?? "Missing set"}: ` : p.filter ? `${filterText(p.filter, snap)}: ` : ""}
-                        {poolOf(p).length} cards · {p.cardsPerPack} per pack
+                        {poolOf(p).length} cards · {p.cardsPerPack} per pack{p.campaignOnly ? " · campaign only" : ""}
                       </span>
                     </span>
                   </button>
@@ -396,9 +326,37 @@ export function CardPacks() {
               </div>
             </Section>
 
-            <Section title="Cost">
-              <PackPrice others={snap.rules.progression?.currencies} pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
+            <Section title="Where players get it">
+              <Check
+                label="Campaign only"
+                checked={!!pack.campaignOnly}
+                disabled={readOnly}
+                onChange={(on) => {
+                  const next = { ...pack };
+                  if (on) next.campaignOnly = true;
+                  else delete next.campaignOnly;
+                  setPack(next);
+                }}
+              />
+              <p className="small muted">
+                {pack.campaignOnly
+                  ? "Players never see this pack in Open packs or in a shop. They get it as a reward or in a campaign shop, and open it right there on the map."
+                  : "Players find this pack in Open packs, in shops and as a reward. Turn this on to keep it for campaigns."}
+              </p>
+              {places.length > 0 ? (
+                <p className="small">Given by {places.join(", ")}.</p>
+              ) : (
+                pack.campaignOnly && (
+                  <p className="small danger-text">
+                    No campaign gives this pack yet. <Link to="/campaigns">Add it to a stop&apos;s rewards</Link>
+                  </p>
+                )
+              )}
             </Section>
+
+            {!pack.campaignOnly && <Section title="Cost">
+              <PackPrice others={snap.rules.progression?.currencies} pack={pack} earning={draft.earning ?? NO_EARNING} shop={draft.shop ?? NO_SHOP} disabled={readOnly} onChange={setPack} />
+            </Section>}
 
             <Section title="Guaranteed pulls">
               <GuaranteeSettings pack={pack} snap={snap} disabled={readOnly} onChange={setPack} inPack={new Set(poolOf(pack).map((id) => (byId.get(id) ? (cardRarity(byId.get(id)!, snap) ?? "") : "")))} />

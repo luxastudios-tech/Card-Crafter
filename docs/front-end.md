@@ -84,7 +84,7 @@ never do something Homebrew Player does not know:
 | Go back | The screen before |
 | Play a match | The match setup. "The computer" preselects the built-in Normal opponent or a creator-made one (and its deck); "a second player" preselects hotseat |
 | Decks | The player's decks |
-| Open packs | The game's card packs (hidden in games without packs) |
+| Open packs | The game's card packs, or only the ones in `packs` (hidden in games without packs). Packs marked campaign only never show here |
 | Sealed and draft | The game's sealed and draft events (hidden in games without them; see [limited.md](limited.md)) |
 | Puzzles | The game's puzzles, in order (hidden in games without them) |
 | Tutorial | The game's tutorials, to play again at any time (hidden in games without them) |
@@ -147,11 +147,26 @@ The table itself gained (for the main table and every look):
 ## Designing and previewing
 
 The designer canvas is the real renderer (`ui/src/frontend/ScreenRenderer.tsx`)
-with handles on top, like the table designer: drag to move, drag the corner
-to resize, or type Left, Top, Width and Height. Presets (Classic, Arcade,
-Minimal) build a home screen and a play screen with working buttons. Undo
-and redo (Ctrl+Z, Ctrl+Y), copy and paste of blocks (Ctrl+C, Ctrl+V), snap to
-grid. Save reads the latest rules and replaces only `rules.frontEnd`.
+with handles on top.
+
+- **Pieces** sit in a strip above the canvas: drag one onto the screen, or
+  click it (`usePalette.ts`, which the campaign map uses too).
+- **Moving and resizing**: drag a block, or pull any side or corner (Shift at
+  a corner keeps the shape). A block lines up with the screen's edges and
+  middle and with the other blocks, with guides that say so, else it rests on
+  the grid; Alt turns both off (`snapping.ts`). Arrow keys nudge, Delete
+  removes, Ctrl+D duplicates, Escape lets go.
+- **The picked block** has its own toolbar: duplicate, bring forward, send
+  backward, center, delete. A double-click on a text or button types in place.
+- **Templates** (`templates.ts`, `TemplateGallery.tsx`): layouts (Classic,
+  Arcade, Minimal, Adventure, Showcase) times looks (colors, buttons, moving
+  background), shown as small real screens (`ScreenThumb.tsx`). A template
+  replaces the home and play screens, keeps the others, and only offers what
+  the game has. `unreachable` names the parts of the game no button leads to,
+  and `withButton` adds one.
+- Undo and redo (Ctrl+Z, Ctrl+Y), copy and paste (Ctrl+C, Ctrl+V).
+
+Save reads the latest rules and replaces only `rules.frontEnd`.
 
 **Preview as player** runs the front end in Homebrew with a test profile
 (kept in local storage by project) and the Pack test collection. Play, Decks
@@ -162,6 +177,9 @@ Deck Builder and Pack test.
 
 ```
 ui/src/frontend/model.ts          presets, new screens and blocks, collection counts, table looks
+ui/src/frontend/templates.ts      layouts and looks, and what no button leads to
+ui/src/frontend/ScreenDesigner.tsx  the canvas, pieces, layers and properties (also for campaign screens)
+ui/src/frontend/snapping.ts       where a dragged or stretched block comes to rest
 ui/src/frontend/ScreenRenderer.tsx  one screen and its blocks (designer, preview, Player)
 ui/src/frontend/FrontEndShell.tsx   navigation and the built-in screens
 ui/src/frontend/CollectionView.tsx  the collection grid
@@ -180,12 +198,11 @@ crates/cardforge-core/src/player.rs          profiles (profile.json)
   publish, install with ids mapped, save a profile, update, profile kept.
 - `ui/src/frontend.test.tsx`: presets, collection counts, table looks, the tab
   (preset, save, add a button, undo), the preview, the shell.
+- `ui/src/ready.test.ts`: lining up and resizing, every template with every look.
 - `ui/src/playerFrontEnd.test.tsx`: the Player opens on the home screen,
   plays against the computer, saves the profile, goes back to the library,
   and keeps the plain screens when the front end is off.
 
 ## Later
 
-Screen transitions and animations, music and sounds, cosmetic unlocks
-(avatars, table looks and card backs earned by playing), an in-game shop and
-online profiles are not part of this. They can build on the same format.
+Online profiles are not part of this. They can build on the same format.

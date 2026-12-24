@@ -3,6 +3,7 @@
 //! part of the game rules (`rules.progression`); `crate::progress` keeps
 //! what each player has. Everything is off until a game uses it.
 
+use super::dates::Dates;
 use super::model::{Currency, GameRules, SetupKind, MAX_PRICE};
 use super::tournaments::{self, TournamentRules};
 use serde::{Deserialize, Serialize};
@@ -46,6 +47,13 @@ pub struct GameCurrency {
     /// Stable, so players keep what they have when it is renamed.
     pub id: String,
     pub currency: Currency,
+    /// An event's currency: the days on which matches pay it.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
+    /// What is left is gone after the last day, and rewards of it give
+    /// nothing outside the event.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub expires: bool,
 }
 
 /// An amount of a currency: `currency` is a [`GameCurrency`] id, or empty
@@ -472,6 +480,26 @@ pub fn check_rewards(rules: &GameRules, list: &[Reward], what: &str) -> Result<(
     Ok(())
 }
 
+/// Things a campaign alone may give cannot be had anywhere else.
+pub fn check_outside_campaigns(
+    rules: &GameRules,
+    list: &[Reward],
+    what: &str,
+) -> Result<(), String> {
+    for r in list {
+        let Reward::Packs { pack_id, .. } = r else {
+            continue;
+        };
+        if let Some(p) = (rules.packs.packs.iter()).find(|p| &p.id == pack_id && p.campaign_only) {
+            return Err(format!(
+                "{what}: the pack \"{}\" is only for campaigns",
+                p.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_goal(rules: &GameRules, g: &Goal) -> Result<(), String> {
     check_name(&g.name, "each achievement and quest")?;
     let what = format!("\"{}\"", g.name.trim());
@@ -486,7 +514,8 @@ fn check_goal(rules: &GameRules, g: &Goal) -> Result<(), String> {
     if g.max_turns.is_some_and(|n| n == 0 || n > 1000) {
         return Err(format!("{what}: the last turn is 1 to 1000"));
     }
-    check_rewards(rules, &g.rewards, &what)
+    check_rewards(rules, &g.rewards, &what)?;
+    check_outside_campaigns(rules, &g.rewards, &what)
 }
 
 /// Structural checks; errors are plain sentences.
@@ -513,6 +542,13 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
             || m.min_turns > 1000
         {
             return Err(format!("\"{}\": amounts are 0 to {MAX_PRICE}", m.name));
+        }
+        c.dates.check(&format!("\"{}\"", m.name))?;
+        if c.expires && c.dates.until.is_empty() {
+            return Err(format!(
+                "\"{}\": a currency that runs out needs a last day",
+                m.name
+            ));
         }
     }
     if p.looks.len() > MAX_LOOKS {

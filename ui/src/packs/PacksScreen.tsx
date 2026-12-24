@@ -9,14 +9,16 @@ import type { Card, CardPack, DeckPurchase, PackOpening, PackPayment, PackStatus
 import { notFoundYet } from "../campaigns/model";
 import { ConfirmDialog, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
-import { livePrints, printLook, printName, splitPrint, versionCard, versionsOf } from "../render/versions";
+import { livePrints, printLook, printName, splitPrint, versionsOf } from "../render/versions";
 import { BinderView } from "./BinderView";
 import { PackArt } from "./PackArt";
-import { PackOpener } from "./PackOpener";
-import { MAX_OPEN_AT_ONCE, packRules, rarityLook } from "./model";
+import { OpeningPack } from "./OpeningPack";
+import { packRules } from "./model";
+import { isOn, timeLeft } from "../shop/dates";
+import { packsToday, payments, shopPacks } from "./pay";
 import { PackCarousel } from "./PackCarousel";
 import { DeckOpener, type DeckCardView } from "./DeckOpener";
-import { amount, pointsName } from "./ShopSettings";
+import { amount } from "./ShopSettings";
 import { CraftPanel } from "../progression/CraftPanel";
 import { guaranteeText, sparesWorth } from "../progression/model";
 import type { CraftAction, CraftOutcome } from "../progression/types";
@@ -32,9 +34,11 @@ export interface PacksScreenProps {
   /** Make cards and break spare copies down (games with crafting); the caller keeps the new status. */
   craft?: (action: CraftAction) => Promise<CraftOutcome>;
   collectionTitle?: string;
+  /** Show only these packs, for a button that opens certain ones. */
+  only?: string[];
 }
 
-export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, craft, collectionTitle = "Your collection" }: PacksScreenProps) {
+export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, craft, collectionTitle = "Your collection", only }: PacksScreenProps) {
   const [opening, setOpening] = useState<{ pack: CardPack; count: number; pay: PackPayment } | null>(null);
   const [carousel, setCarousel] = useState(false);
   const [deckOpening, setDeckOpening] = useState<{ deck: ShopDeckView; cards: DeckCardView[] } | null>(null);
@@ -59,13 +63,13 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const own = useMemo(() => new Map(status.cards.map((c) => [c.cardId, c])), [status]);
 
   const rules = packRules(snap);
-  const packs = rules.packs ?? [];
+  const packs = packsToday(shopPacks(rules, only), status);
+  const decksToday = (status.shopDecks ?? []).filter((d) => d.bought || isOn(d.dates));
   const unlocked = (id: string) => {
     const o = own.get(id);
     return !o || o.allowed === null || o.allowed > 0;
   };
   const foilKinds = rules.foils ?? [];
-  const foilById = new Map(foilKinds.map((f) => [f.id, f]));
   /** The foils and other versions the player owns of a card. */
   const printsOf = (id: string) => livePrints(byId.get(id), own.get(id)?.foils, foilKinds);
   const hasFoil = (id: string, kind?: string) => printsOf(id).some(([k]) => (kind ? splitPrint(k).foil === kind : splitPrint(k).foil !== null));
@@ -86,34 +90,9 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const foilCounts = foilKinds.map((f) => ({ kind: f, cards: cards.filter((c) => hasFoil(c.id, f.id)).length }));
   const imageUrl = (p: CardPack) => (p.look.imageAssetId ? assetUrl(p.look.imageAssetId) : null);
   const copies = rules.collection === "copies";
-  /** Pack points the player has; null when packs are opened freely. */
-  const left = status.packsToOpen ?? null;
-  const earn = status.earning;
-  const pts = pointsName(earn);
-  // Older games call the points packs: 1 point a pack, no name of their own.
-  const plainPacks = left !== null && !earn?.name?.trim() && packs.every((p) => p.pointCost === undefined || p.pointCost === 1);
-  const pointText = (n: number) => (plainPacks ? `${n} pack${n === 1 ? "" : "s"}` : amount(n, pts, earn?.icon));
+  const { left, earn, pts, plainPacks, pointText, shop, money, moneyText, free, granted, pointCost, mostWithPoints, mostWithMoney, most } = payments(rules, status);
   const rate = (n: number) => (plainPacks ? String(n) : pointText(n));
   const earnText = earn ? [earn.perWin > 0 && `${rate(earn.perWin)} per win`, earn.perLoss > 0 && `${rate(earn.perLoss)} per loss`, (earn.perMatch ?? 0) > 0 && `${rate(earn.perMatch!)} per finished match`].filter(Boolean).join(", ") : "";
-  const shop = rules.shop?.enabled && status.currency != null ? rules.shop : null;
-  /** What the player has of a currency: the shop's, or one of the game's others. */
-  const purse = (currency?: string) => (currency ? status.money?.find((m) => m.id === currency) : { ...shop?.currency, amount: status.currency ?? 0 });
-  const money = (currency?: string) => purse(currency)?.amount ?? 0;
-  const moneyText = (n: number, currency?: string) => {
-    const m = purse(currency);
-    return m?.name ? amount(n, m.name, m.icon) : String(n);
-  };
-  const granted = (p: CardPack) => Math.min(MAX_OPEN_AT_ONCE, status.granted?.[p.id] ?? 0);
-  /** Pack points one pack costs; null: not for points. */
-  const pointCost = (p: CardPack) => (p.pointCost === undefined ? 1 : p.pointCost);
-  /** Most of this pack the player can open at once with points (or freely). */
-  const mostWithPoints = (p: CardPack) => {
-    if (left === null) return MAX_OPEN_AT_ONCE;
-    const c = pointCost(p);
-    return c === null ? 0 : Math.min(MAX_OPEN_AT_ONCE, Math.floor(left / c));
-  };
-  const mostWithMoney = (p: CardPack) => (shop && p.price != null ? (p.price === 0 ? MAX_OPEN_AT_ONCE : Math.min(MAX_OPEN_AT_ONCE, Math.floor(money(p.priceCurrency) / p.price))) : 0);
-  const most = (p: CardPack) => Math.max(mostWithPoints(p), mostWithMoney(p), granted(p));
   const howMany = (p: CardPack) => Math.max(1, Math.min(qty[p.id] ?? 1, Math.max(1, most(p))));
   const canOpen = (p: CardPack) => most(p) > 0;
   const start = (p: CardPack, pay: PackPayment) => {
@@ -124,8 +103,8 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const packButtons = (p: CardPack) => {
     const n = howMany(p);
     const c = pointCost(p);
-    const withPoints = left === null || (c !== null && mostWithPoints(p) >= n);
-    const forPoints = left === null || c !== null;
+    const withPoints = free(p) || (left !== null && c !== null && mostWithPoints(p) >= n);
+    const forPoints = free(p) || (left !== null && c !== null && isOn(p.dates));
     return (
       <>
         <label className="pack-qty">
@@ -144,7 +123,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
             {left !== null && !plainPacks && c !== null ? ` (${amount(c * n, pts, earn?.icon)})` : ""}
           </button>
         )}
-        {shop && p.price != null && (
+        {shop && p.price != null && isOn(p.dates) && (
           <button type="button" aria-label={`Buy ${p.name}`} disabled={mostWithMoney(p) < n} onClick={() => start(p, "currency")}>
             Buy for {moneyText(p.price * n, p.priceCurrency)}
           </button>
@@ -196,7 +175,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
           {shop.currency.icon ? ` ${shop.currency.icon}` : ""}
         </span>
       )}
-      {status.money?.map((m) => (
+      {status.money?.filter((m) => !m.closed).map((m) => (
         <span key={m.id} className="badge balance">
           {m.name}: <strong>{m.amount}</strong>
           {m.icon ? ` ${m.icon}` : ""}
@@ -261,6 +240,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
                 <span className="small muted">
                   {p.cardsPerPack} card{p.cardsPerPack === 1 ? "" : "s"} per pack
                 </span>
+                {timeLeft(p.dates) && isOn(p.dates) && <span className="badge">{timeLeft(p.dates)}</span>}
                 {promises(p)}
                 <div className="row wrap pack-qty">{packButtons(p)}</div>
               </li>
@@ -269,12 +249,12 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
         )}
       </Section>
 
-      {shop && (status.shopDecks?.length ?? 0) > 0 && (
+      {shop && decksToday.length > 0 && (
         <Section title="Shop">
           {balances}
           {buyError && <p className="small danger-text">{buyError}</p>}
           <ul className="plain-list shop-grid" aria-label="Decks for sale">
-            {status.shopDecks!.map((d) => {
+            {decksToday.map((d) => {
               const cover = d.coverCardId ? byId.get(d.coverCardId) : undefined;
               return (
                 <li key={d.deckId} className="shop-item">
@@ -282,6 +262,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
                   <strong>{d.name}</strong>
                   {d.description && <p className="small muted">{d.description}</p>}
                   <span className="small muted">{d.cardCount} cards</span>
+                  {!d.bought && timeLeft(d.dates) && <span className="badge">{timeLeft(d.dates)}</span>}
                   {d.bought ? (
                     <span className="badge good">Owned</span>
                   ) : (
@@ -431,27 +412,16 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
       {carousel && <PackCarousel packs={packs} imageUrl={imageUrl} canOpen={canOpen} actions={packButtons} balances={balances} onClose={() => setCarousel(false)} />}
 
       {opening && (
-        <div className="pack-overlay" role="dialog" aria-label={`Opening ${opening.pack.name}`}>
-          <h2>
-            {opening.pack.name}
-            {opening.count > 1 ? ` × ${opening.count}` : ""}
-          </h2>
-          <PackOpener
-            onTear={() => playEvent(snap.rules.sound, "packOpen")}
-            key={round}
-            pack={opening.pack}
-            count={opening.count}
-            imageUrl={imageUrl(opening.pack)}
-            open={async () => {
-              const o = await openPacks(opening.pack.id, opening.count, opening.pay);
-              return o.packs.map((cs) => cs.map((c) => ({ cardId: c.cardId, isNew: c.new, foil: c.foil ? (foilById.get(c.foil) ?? null) : null, version: c.version ? (versionsOf(byId.get(c.cardId)?.values).find((v) => v.id === c.version) ?? null) : null })));
-            }}
-            rarityOf={(id, version) => rarityLook(opening.pack, byId.has(id) ? versionCard(byId.get(id)!, version ?? undefined) : undefined, snap)}
-            renderCard={(id, foil, version) => (byId.get(id) ? <CardFace card={versionCard(byId.get(id)!, version ?? undefined)} snap={snap} width="100%" foil={foil} /> : null)}
-            onDone={() => setOpening(null)}
-            onAgain={(opening.pay === "granted" ? granted(opening.pack) : opening.pay === "currency" ? mostWithMoney(opening.pack) : mostWithPoints(opening.pack)) >= opening.count ? () => setRound((r) => r + 1) : undefined}
-          />
-        </div>
+        <OpeningPack
+          key={round}
+          pack={opening.pack}
+          count={opening.count}
+          snap={snap}
+          cards={byId}
+          open={() => openPacks(opening.pack.id, opening.count, opening.pay)}
+          onDone={() => setOpening(null)}
+          again={(opening.pay === "granted" ? granted(opening.pack) : opening.pay === "currency" ? mostWithMoney(opening.pack) : mostWithPoints(opening.pack)) >= opening.count}
+        />
       )}
 
       {deckOpening && (

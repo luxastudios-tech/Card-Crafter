@@ -30,6 +30,7 @@ import { Rulebook } from "./routes/Rulebook";
 import { TestBench } from "./routes/TestBench";
 import { Rewards } from "./routes/Rewards";
 import { Campaigns } from "./routes/Campaigns";
+import { Shop } from "./routes/Shop";
 import { PackTest } from "./routes/PackTest";
 import { LimitedTest } from "./routes/LimitedTest";
 import { GameTable } from "./routes/GameTable";
@@ -227,6 +228,7 @@ function Shell() {
                 <Route path="/addons/export" element={<ExportAddon />} />
                 <Route path="/bench" element={<TestBench />} />
                 <Route path="/rewards" element={<Rewards />} />
+                <Route path="/shop" element={<Shop />} />
                 <Route path="/campaigns" element={<Campaigns />} />
                 <Route path="/pack-test" element={<PackTest />} />
                 <Route path="/limited-test" element={<LimitedTest />} />

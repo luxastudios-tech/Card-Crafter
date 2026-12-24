@@ -632,7 +632,7 @@ pub fn test_step(
         None => None,
     };
     if let Some((_, got)) = &end {
-        TestPurse.grant(&state, got);
+        TestPurse::default().grant(&state, got);
     }
     Ok(tested(&state, run, &all, c, end))
 }

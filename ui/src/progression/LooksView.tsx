@@ -1,5 +1,6 @@
 // The looks of a game as a player sees them: what they have, what they can
 // buy and what they can still earn, and their decks to dress.
+import { timeLeft } from "../shop/dates";
 import { useState } from "react";
 import { errorMessage } from "../api/client";
 import type { Deck, GameRules } from "../api/types";
@@ -127,8 +128,8 @@ export function LooksView({
 export function Balances({ money }: { money: ProgressView["money"] }) {
   return (
     <div className="row wrap balances" aria-label="Your balances">
-      {money.map((m) => (
-        <span key={m.id} className="badge balance">
+      {money.filter((m) => !m.closed).map((m) => (
+        <span key={m.id} className="badge balance" title={timeLeft(m.until ? { until: m.until } : undefined) ?? undefined}>
           {m.name}: <strong>{m.amount}</strong>
           {m.icon ? ` ${m.icon}` : ""}
         </span>

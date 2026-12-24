@@ -177,6 +177,7 @@ pub fn check(rules: &GameRules, list: &[TournamentRules]) -> Result<(), String> 
                 ));
             }
             check_rewards(rules, &p.rewards, &what)?;
+            super::goals::check_outside_campaigns(rules, &p.rewards, &what)?;
         }
     }
     Ok(())

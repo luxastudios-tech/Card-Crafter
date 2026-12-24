@@ -1066,7 +1066,7 @@ export type FrontAction =
   | { type: "back" }
   | { type: "play"; mode?: PlayMode; opponent?: string }
   | { type: "decks" }
-  | { type: "packs" }
+  | { type: "packs"; /** Only these packs; missing: all of them. */ packs?: string[] }
   | { type: "limited" }
   | { type: "puzzles" }
   | { type: "tutorial" }
@@ -1289,11 +1289,19 @@ export interface Currency {
   minTurns: number;
 }
 
+/** Days something is there for, as `2026-12-31`, both ends included; missing: open. */
+export interface Dates {
+  from?: string;
+  until?: string;
+}
+
 export interface ShopDeck {
   deckId: string;
   price: number;
   /** What it is paid in: one of the game's other currencies; missing: the shop's. */
   currency?: string;
+  /** On sale only on these days. */
+  dates?: Dates;
 }
 
 export interface ShopRules {
@@ -1425,6 +1433,10 @@ export interface CardPack {
   priceCurrency?: string;
   /** Rarities the pack promises, in each pack or within a number of packs. */
   guarantees?: PullGuarantee[];
+  /** Found only in campaigns: never in the pack shop. */
+  campaignOnly?: boolean;
+  /** Players can get it only on these days. */
+  dates?: Dates;
 }
 
 /** Which cards a pack holds. Every list that is not empty needs a match (any one of its entries); an empty filter fits every card. */
@@ -3107,6 +3119,7 @@ export interface ShopDeckView {
   coverCardId: string | null;
   cardIds: string[];
   bought: boolean;
+  dates?: Dates;
 }
 
 export type PackPayment = "points" | "currency" | "granted";

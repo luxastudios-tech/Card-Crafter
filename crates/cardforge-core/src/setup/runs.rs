@@ -390,6 +390,7 @@ pub(super) fn check(r: &GameRules, list: &[Run]) -> Result<(), String> {
                 ));
             }
             check_rewards(r, &p.rewards, &what)?;
+            super::goals::check_outside_campaigns(r, &p.rewards, &what)?;
         }
     }
     Ok(())

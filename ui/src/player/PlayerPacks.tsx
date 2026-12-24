@@ -9,7 +9,7 @@ import { newsMayHaveCome } from "../progression/NewsToasts";
 import { playerApi, type PackStatus } from "./api";
 
 /** `onChange`: the collection changed (a pack was opened, a card made). */
-export function PlayerPacks({ onChange }: { onChange?: (s: PackStatus) => void } = {}) {
+export function PlayerPacks({ onChange, only }: { onChange?: (s: PackStatus) => void; /** Only these packs. */ only?: string[] } = {}) {
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [status, setStatus] = useState<PackStatus | null>(null);
@@ -41,6 +41,7 @@ export function PlayerPacks({ onChange }: { onChange?: (s: PackStatus) => void }
         snap={snap}
         cards={cards}
         status={status}
+        only={only}
         openPacks={async (packId, count, pay) => {
           const o = await playerApi.openPack(packId, count, pay);
           setStatus(o.status);

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameRules, SetupSnapshot } from "./api/types";
@@ -17,7 +17,7 @@ const mockApi = vi.hoisted(() => ({
   testCampaign: vi.fn(),
   logFrontendError: vi.fn(),
 }));
-const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), campaigns: vi.fn(), campaignStep: vi.fn(), startCampaignMatch: vi.fn(), singleShop: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), campaigns: vi.fn(), campaignStep: vi.fn(), startCampaignMatch: vi.fn(), singleShop: vi.fn(), campaignOpen: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./player/api", async (orig) => ({ ...(await orig<typeof import("./player/api")>()), playerApi: mockPlayer }));
 vi.mock("./routes/GameTable", async (orig) => ({ ...(await orig<typeof import("./routes/GameTable")>()), PlayTable: () => <p>The table</p> }));
@@ -119,6 +119,47 @@ describe("campaign helpers", () => {
   });
 });
 
+describe("the studio's Shop page", () => {
+  it("builds a shop with tabs, turns selling on, and leaves the rest alone", async () => {
+    delete stored.rules.campaigns;
+    const before = structuredClone(stored.rules.progression);
+    window.location.hash = "#/shop";
+    render(<App />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Make a shop with tabs" }));
+    const front = screen.getByRole("tablist", { name: "Shop: tabs" });
+    expect(within(front).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Card packs", "Cards", "Decks"]);
+    await user.click(within(front).getByRole("tab", { name: "Cards" }));
+    await user.click(screen.getByRole("button", { name: "Add cards" }));
+    const shelf = screen.getByRole("dialog");
+    for (const c of cards.slice(0, 2)) {
+      await user.clear(within(shelf).getByLabelText("Search cards"));
+      await user.type(within(shelf).getByLabelText("Search cards"), c.name);
+      await user.click(within(shelf).getByRole("button", { name: c.name }));
+    }
+    await user.click(within(shelf).getByRole("button", { name: /^Add 2/ }));
+    await user.clear(screen.getByLabelText("Tab name"));
+    await user.type(screen.getByLabelText("Tab name"), "Singles");
+    await user.click(screen.getByRole("button", { name: `Details of ${cards[0].name}` }));
+    await user.click(within(screen.getByRole("group", { name: `Days of ${cards[0].name}` })).getByLabelText("Limited time"));
+    await user.selectOptions(screen.getByLabelText("Add a tab"), "collection");
+    await user.click(screen.getByText(/^Money:/));
+    await user.click(screen.getByRole("button", { name: "Add an event currency" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Shop saved.");
+    const saved = mockApi.saveRules.mock.calls[0][0] as GameRules;
+    const shop = saved.campaigns!.shops![0];
+    expect(shop.tabs!.map((t) => [t.label, t.shows.type])).toEqual([["Card packs", "packs"], ["Singles", "items"], ["Decks", "decks"], ["My cards", "collection"]]);
+    expect(shop.items!.map((i) => i.tab)).toEqual([shop.tabs![1].id, shop.tabs![1].id]);
+    expect(saved.packs).toMatchObject({ enabled: true, shop: { enabled: true } });
+    expect(shop.items![0].dates).toEqual({ from: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), until: expect.any(String) });
+    expect(shop.items![1].dates).toBeUndefined();
+    const [gems, event] = saved.progression!.currencies!;
+    expect({ ...saved.progression, currencies: [gems] }).toEqual(before);
+    expect(event).toMatchObject({ currency: { name: "Event tokens" }, dates: { until: expect.any(String) }, expires: true });
+  });
+});
+
 describe("the studio's Campaigns screen", () => {
   const open = async () => {
     window.location.hash = "#/campaigns";
@@ -132,6 +173,7 @@ describe("the studio's Campaigns screen", () => {
     const before = JSON.stringify(stored.rules);
     const user = await open();
     await user.click(await screen.findByRole("button", { name: "Make the first campaign" }));
+    await user.click(screen.getByRole("button", { name: "Start with an empty map" }));
     await user.click(screen.getByRole("button", { name: "Add battle" }));
     const panel = screen.getByRole("group", { name: "Editing Battle" });
     expect(within(panel).getByText("Choose the opponent's deck.")).toBeInTheDocument();
@@ -148,6 +190,37 @@ describe("the studio's Campaigns screen", () => {
     const [first, second] = campaigns!.list![0].stops!;
     expect(second.after).toEqual([{ stop: first.id }]);
     expect(second.does).toMatchObject({ type: "battle", deck: "d1", scenario: "ambush", retry: { currency: "gem", amount: 10 } });
+  });
+
+  it("starts from a ready-made map, says what is missing and takes stops off with Delete", async () => {
+    delete stored.rules.campaigns;
+    stored.rules.packs = { enabled: true, packs: [{ id: "deep", name: "Deep pack", cardsPerPack: 5, cards: cards.map((c) => c.id), campaignOnly: true }] } as GameRules["packs"];
+    const user = await open();
+    await user.click(await screen.findByRole("button", { name: "Make the first campaign" }));
+    const dialog = screen.getByRole("dialog");
+    await user.clear(within(dialog).getByLabelText("Name"));
+    await user.type(within(dialog).getByLabelText("Name"), "The Isles");
+    await user.click(within(dialog).getByRole("button", { name: "Use the map The road" }));
+    expect(screen.getByText(/Everything is in place/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add card pack" }));
+    const gift = screen.getByRole("group", { name: "Editing Deep pack" });
+    expect(within(gift).getByText(/Found only in campaigns\./)).toBeInTheDocument();
+    await user.keyboard("{Delete}");
+    expect(screen.queryByRole("button", { name: "Deep pack: reward" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add battle" }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Battle: battle" }).closest(".designer-overlay")!);
+    const todo = screen.getByRole("group", { name: "Still to do" });
+    expect(within(todo).getByText("Choose the opponent's deck.")).toBeInTheDocument();
+    await user.click(within(todo).getByRole("button", { name: "Battle" }));
+    expect(screen.getByRole("group", { name: "Editing Battle" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Delete stop" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Campaigns saved.");
+    const saved = (mockApi.saveRules.mock.calls[0][0] as GameRules).campaigns!;
+    expect(saved.list![0]).toMatchObject({ name: "The Isles" });
+    expect(saved.list![0].stops).toHaveLength(7);
+    expect(saved.shops![0].campaign).toBe(saved.list![0].id);
   });
 
   it("designs a stop's own screen from a ready look", async () => {
@@ -174,6 +247,7 @@ describe("the studio's Campaigns screen", () => {
     expect(screen.getByLabelText("Campaign shop")).toBeChecked();
     expect(screen.getByLabelText("Campaign shop")).toBeDisabled();
     expect(screen.queryByLabelText("Stays in this campaign")).toBeNull();
+    await user.click(screen.getByRole("button", { name: `Details of ${card.name}` }));
     await user.click(screen.getByLabelText("Found only in campaigns"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Campaigns saved.");
@@ -257,6 +331,32 @@ describe("campaigns in Homebrew Player", () => {
     expect(mockPlayer.startCampaignMatch).toHaveBeenCalledWith("tide", "Pirates", "p1", null, "");
     await user.click(screen.getByRole("button", { name: "← The Tide" }));
     await waitFor(() => expect(mockPlayer.campaigns).toHaveBeenCalledTimes(2));
+  });
+
+  it("opens the packs a stop gave, right on the map", async () => {
+    const pack = { id: "deep", name: "Deep pack", cardsPerPack: 1, cards: [card.id], campaignOnly: true, look: { color: "#123", color2: "#456", textColor: "#fff", imageFit: "window" } };
+    stored.rules.packs = { enabled: true, packs: [pack] } as GameRules["packs"];
+    const pulled = [{ cardId: card.id, isNew: true }];
+    mockPlayer.campaignOpen.mockResolvedValue({ view: view({ Sailor: "done" }), opening: { packId: "deep", cards: pulled, packs: [pulled], status: {} } });
+    const user = await show(view({ Sailor: "done" }, { packs: { deep: 1 } }));
+    await user.click(await screen.findByRole("button", { name: "Packs to open (1)" }));
+    const stage = await screen.findByLabelText("Drag across the top of the pack to open it");
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 380, right: 240, bottom: 380, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(stage, { clientX: 220, pointerId: 3 });
+    fireEvent.pointerMove(stage, { clientX: 20, pointerId: 3 });
+    await waitFor(() => expect(mockPlayer.campaignOpen).toHaveBeenCalledWith("tide", "deep", 1));
+    await user.click(await screen.findByRole("button", { name: "Done" }, { timeout: 3000 }));
+    expect(screen.queryByRole("button", { name: /Packs to open/ })).toBeNull();
+  });
+
+  it("sells an item only on its days", async () => {
+    const [item, other] = rules.shops![0].items!;
+    stored.rules.campaigns = { shops: [{ ...rules.shops![0], campaign: undefined, items: [{ ...item, dates: { until: "2020-01-01" } }, { ...other, dates: { until: "2999-01-01" } }] }] };
+    mockPlayer.singleShop.mockResolvedValue({ bought: {}, money: [{ id: "gem", name: "Gems", icon: "", amount: 9 }, { id: "old", name: "Old tokens", icon: "", amount: 0, closed: true }], got: [] });
+    render(<PlayerShop shopId="stall" gameName="Tide" />);
+    expect(await screen.findByText(/^Until /)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "For sale" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/Old tokens/)).toBeNull();
   });
 
   it("sells single things in a shop of its own", async () => {
