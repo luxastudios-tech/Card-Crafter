@@ -41,6 +41,7 @@ pub mod model;
 pub mod motion;
 pub mod opponent_copy;
 pub mod opponents;
+pub mod pack_filter;
 pub mod progression;
 pub mod refs;
 pub mod ruleset;

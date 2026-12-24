@@ -11,6 +11,7 @@ import { Cards } from "./routes/Cards";
 import { CardTrash } from "./routes/CardTrash";
 import { CardGenerator } from "./routes/CardGenerator";
 import { CardPacks } from "./routes/CardPacks";
+import { PackGenerator } from "./routes/PackGenerator";
 import { Dashboard } from "./routes/Dashboard";
 import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
@@ -216,6 +217,7 @@ function Shell() {
                 <Route path="/templates/:id" element={<TemplateDesigner />} />
                 <Route path="/effects" element={<Effects />} />
                 <Route path="/packs" element={<CardPacks />} />
+                <Route path="/packs/generate" element={<PackGenerator />} />
                 <Route path="/decks" element={<DeckBuilder />} />
                 <Route path="/decks/:id" element={<DeckBuilder />} />
                 <Route path="/opponents" element={<AiOpponents />} />

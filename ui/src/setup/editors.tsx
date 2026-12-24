@@ -122,7 +122,7 @@ export function CardSetEditor({ data, onChange, snap, assets, selfId, disabled }
 }
 
 function SetPacksNote({ snap, setId, word }: { snap: SetupSnapshot; setId: string; word: string }) {
-  const packs = (snap.rules.packs?.packs ?? []).filter((p) => p.setId === setId);
+  const packs = (snap.rules.packs?.packs ?? []).filter((p) => p.setId === setId || p.filter?.setIds?.includes(setId));
   const w = word.toLowerCase();
   return (
     <p className="muted small" data-testid="set-packs">

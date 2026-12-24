@@ -1,0 +1,13 @@
+/* The pack filter and the pack generator. */
+.pack-filter { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); }
+.pack-filter-group { display: grid; grid-template-columns: 90px 1fr; gap: 4px 12px; align-items: start; }
+.pack-filter-items { display: flex; flex-wrap: wrap; gap: 4px 14px; max-height: 150px; overflow-y: auto; }
+.pack-filter-items input[type="search"] { flex-basis: 100%; }
+.pack-generator { grid-template-columns: minmax(340px, 1fr) minmax(420px, 1.8fr); }
+@media (max-width: 1100px) { .pack-generator { grid-template-columns: 1fr; } }
+.pack-generator details > .pack-filter { margin-top: 8px; }
+.pack-ideas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+.pack-idea { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.pack-idea.ticked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.pack-idea > .pack-art { align-self: center; }
+.pack-idea .row { margin-top: auto; }

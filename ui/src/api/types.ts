@@ -1426,6 +1426,8 @@ export interface CardPack {
   noDuplicates?: boolean;
   /** Draw from every card of this set instead of `cards`. */
   setId?: string | null;
+  /** Draw from every card that fits, instead of `cards`. Never together with `setId`. */
+  filter?: PackFilter;
   look: PackLook;
   /** Percent chance (0 to 100) that each pulled card is a foil. */
   foilChance?: number;
@@ -1443,6 +1445,24 @@ export interface CardPack {
   campaignOnly?: boolean;
   /** Players can get it only on these days. */
   dates?: Dates;
+}
+
+/** Which cards a pack holds. Every list that is not empty needs a match (any one of its entries); an empty filter fits every card. */
+export interface PackFilter {
+  elementIds?: string[];
+  /** All of a card's elements must be in `elementIds`, not just one. */
+  onlyElements?: boolean;
+  /** Tags by name, ignoring case. */
+  tags?: string[];
+  cardTypeIds?: string[];
+  rarityIds?: string[];
+  keywordIds?: string[];
+  setIds?: string[];
+  /** Total cost; cards of a type without a cost never fit once either is set. */
+  minCost?: number;
+  maxCost?: number;
+  /** Cards left out by hand although they fit. */
+  exclude?: string[];
 }
 
 export interface PackLook {

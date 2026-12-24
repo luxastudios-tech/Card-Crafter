@@ -186,7 +186,9 @@ describe("Starter kits", () => {
             if ((await b.isExisting()) && (await b.isEnabled())) await press(b);
           }
           last = (await bar.isExisting()) ? await bar.getText() : "";
-          return /The team's turn, Player 1 acts/.test(last);
+          // The bar already names Player 1 while the device still waits to be
+          // handed back; until then the table is covered and its buttons are off.
+          return /The team's turn, Player 1 acts/.test(last) && !(await $("button*=show my cards").isExisting());
         },
         { interval: 400, timeout: 45000 },
       )

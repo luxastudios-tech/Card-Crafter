@@ -1513,6 +1513,9 @@ pub struct CardPack {
     /// so cards added to the set later are in the pack too.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub set_id: Option<String>,
+    /// Draw from every card that fits this filter instead of `cards`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter: Option<super::pack_filter::PackFilter>,
     pub look: PackLook,
     /// Percent chance (0 to 100) that each pulled card is a foil.
     #[serde(skip_serializing_if = "is_zero_f64")]
@@ -1566,6 +1569,7 @@ impl Default for CardPack {
             rarity_weights: BTreeMap::new(),
             no_duplicates: false,
             set_id: None,
+            filter: None,
             look: PackLook::default(),
             foil_chance: 0.0,
             foil_kinds: vec![],
