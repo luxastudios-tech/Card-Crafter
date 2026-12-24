@@ -539,6 +539,12 @@ pub enum Action {
     Stats,
     /// Achievements and quests.
     Goals,
+    /// The events that are on, or come soon.
+    Events,
+    /// The calendar of login gifts.
+    Gifts,
+    /// The reward tracks.
+    Tracks,
     /// Looks the player has and can get, and their decks' looks.
     Looks,
     /// Tournaments against computer rivals.

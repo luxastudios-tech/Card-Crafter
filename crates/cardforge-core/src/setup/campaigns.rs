@@ -17,6 +17,7 @@ pub const MAX_STOPS: usize = 200;
 pub const MAX_SHOPS: usize = 60;
 const MAX_LINES: usize = 200;
 const MAX_OPTIONS: usize = 6;
+const MAX_FEATURED: usize = 10;
 const MAX_ITEMS: usize = 300;
 const MAX_TABS: usize = 12;
 const MAX_STARTERS: usize = 400;
@@ -62,6 +63,9 @@ pub struct Campaign {
     /// cards they unlock in it. Missing: their own decks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_deck: Option<CampaignDeck>,
+    /// Open only on these days; how far a player got is kept.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -309,6 +313,110 @@ pub struct Shop {
     pub columns: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen: Option<Screen>,
+    /// Large pictures at the top, one after the other (the game's own shops).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub featured: Vec<Feature>,
+    /// A few of the items at a lower price, others each day (the game's own
+    /// shops).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub daily: Option<DailyDeals>,
+}
+
+/// A banner at the top of a shop.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Feature {
+    pub id: String,
+    pub banner: Banner,
+    /// Shown only on these days, counting down to the last one.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
+    /// One of the shop's items, to buy right there.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub item: String,
+    /// Or the tab a click opens.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tab: String,
+}
+
+/// Words on a picture or a color.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Banner {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// `#rrggbb`; empty: the theme's highlight.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
+}
+
+impl Banner {
+    pub(super) fn check(&self, what: &str) -> Result<(), String> {
+        if self.title.chars().count() > 80 || self.text.chars().count() > 300 {
+            return Err(format!(
+                "{what}: a banner's title is at most 80 characters and its text 300"
+            ));
+        }
+        if !self.color.is_empty() && !super::goals::color_ok(&self.color) {
+            return Err(format!("{what}: the color must look like #3b6fd4"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DailyDeals {
+    /// Shown above them; empty: "Today's deals".
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    /// How many a day.
+    pub slots: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<DailyPick>,
+}
+
+impl Default for DailyDeals {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            slots: 3,
+            picks: vec![],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct DailyPick {
+    /// One of the shop's items. One that is gone is passed over.
+    pub item: String,
+    /// Percent off its price.
+    pub off: u32,
+    /// Sold only as a deal, never on the shop's own pages.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only: bool,
+}
+
+/// When a buy limit starts again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitEvery {
+    #[default]
+    Never,
+    Day,
+    /// From Monday.
+    Week,
+}
+
+impl LimitEvery {
+    fn is_never(&self) -> bool {
+        *self == Self::Never
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -361,6 +469,27 @@ pub struct ShopItem {
     /// On sale only on these days.
     #[serde(default, skip_serializing_if = "Dates::is_default")]
     pub dates: Dates,
+    /// A bundle: more of what the price buys, besides `sells`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with: Vec<Reward>,
+    /// Premade decks that come with it, by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decks: Vec<String>,
+    /// Its own name and picture; empty: those of what it sells.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// `limit` counts anew each day or week.
+    #[serde(default, skip_serializing_if = "LimitEvery::is_never")]
+    pub limit_every: LimitEvery,
+}
+
+impl ShopItem {
+    /// Everything the price buys, except decks.
+    pub fn goods(&self) -> impl Iterator<Item = &Reward> {
+        std::iter::once(&self.sells).chain(&self.with)
+    }
 }
 
 impl CampaignRules {
@@ -422,6 +551,12 @@ impl CampaignRules {
                 }
             }
         }
+        for s in &self.shops {
+            let what = format!("shop \"{}\"", s.name);
+            let pictures = (s.featured.iter().map(|f| &f.banner.image_asset_id))
+                .chain(s.items.iter().map(|i| &i.image_asset_id));
+            out.extend(pictures.filter_map(|a| Some((what.clone(), a.as_deref()?))));
+        }
         for r in &self.runs {
             out.extend(r.assets());
         }
@@ -459,8 +594,17 @@ impl CampaignRules {
             .map(|d| d.starter_deck.as_str());
         (battles.chain(starters))
             .chain(self.runs.iter().flat_map(Run::decks))
+            .chain(self.bundled_decks())
             .filter(|d| !d.is_empty())
             .collect()
+    }
+
+    /// Decks that come with something a shop sells.
+    pub fn bundled_decks(&self) -> impl Iterator<Item = &str> {
+        (self.shops.iter())
+            .flat_map(|s| &s.items)
+            .flat_map(|i| &i.decks)
+            .map(String::as_str)
     }
 
     /// Point every deck at its installed copy.
@@ -479,6 +623,11 @@ impl CampaignRules {
                     }
                 }
             }
+        }
+        for i in self.shops.iter_mut().flat_map(|s| &mut s.items) {
+            i.decks = (i.decks.iter())
+                .filter_map(|d| ids.get(d).cloned())
+                .collect();
         }
         for c in &mut self.list {
             if let Some(o) = &mut c.own_deck {
@@ -629,6 +778,7 @@ pub fn check(
         }
         let what = format!("campaign \"{}\"", c.name.trim());
         words(&c.description, 600, &what)?;
+        c.dates.check(&what)?;
         if let Some(x) = &c.paths.color {
             color(x, &format!("{what}: path color"))?;
         }
@@ -768,12 +918,48 @@ pub fn check(
                 ));
             }
         }
+        if s.campaign.is_some() && (s.daily.is_some() || !s.featured.is_empty()) {
+            return Err(format!(
+                "{what}: banners and daily deals are only for the game's own shops"
+            ));
+        }
+        if s.featured.len() > MAX_FEATURED {
+            return Err(format!("{what}: at most {MAX_FEATURED} banners"));
+        }
+        let mut banners = HashSet::new();
+        for f in &s.featured {
+            if f.id.is_empty() || f.id.len() > 64 || !banners.insert(f.id.as_str()) {
+                return Err(format!("{what}: every banner needs its own id"));
+            }
+            f.banner.check(&what)?;
+            f.dates.check(&format!("{what}, a banner"))?;
+        }
+        if let Some(d) = &s.daily {
+            words(&d.title, 60, &what)?;
+            if !(1..=8).contains(&d.slots) {
+                return Err(format!("{what}: a day has 1 to 8 deals"));
+            }
+            let mut seen = HashSet::new();
+            for p in &d.picks {
+                if p.off > 100 {
+                    return Err(format!("{what}: a deal takes 0 to 100 percent off"));
+                }
+                if !seen.insert(p.item.as_str()) {
+                    return Err(format!("{what}: the same thing is a deal twice"));
+                }
+            }
+        }
         let mut items = HashSet::new();
         for i in &s.items {
             if i.id.is_empty() || i.id.len() > 64 || !items.insert(i.id.as_str()) {
                 return Err(format!("{what}: everything it sells needs its own id"));
             }
-            check_rewards(r, std::slice::from_ref(&i.sells), &what)?;
+            let goods: Vec<Reward> = i.goods().cloned().collect();
+            check_rewards(r, &goods, &what)?;
+            words(&i.name, 60, &what)?;
+            if i.decks.len() > 5 {
+                return Err(format!("{what}: a bundle has at most 5 decks"));
+            }
             check_price(r, &i.price, &what)?;
             stays(i.stays, &i.sells, own, &what)?;
             if s.campaign.is_none() {
