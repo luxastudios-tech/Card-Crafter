@@ -26,8 +26,7 @@ pub fn ready_status(state: State<'_, AppState>) -> Cmd<Status> {
 /// offer was answered.
 #[tauri::command]
 pub fn ready_add(state: State<'_, AppState>, parts: Vec<Part>) -> Cmd<Added> {
-    state
-        .with_project(|p| backup::create_safety_backup(p, "before-ready-made-parts").map(|_| ()))?;
+    state.with_project(|p| backup::create_safety_backup(p, "ready-made-parts").map(|_| ()))?;
     let added = state.change("Add ready-made parts", "game_rules", |p| {
         ready::add(p, &parts)
     })?;

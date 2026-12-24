@@ -2,10 +2,15 @@
 //! it survives losing its decks, cards and all demo content and takes new
 //! ones; other games are offered what they lack once, and keep what they have.
 
+use cardforge_core::campaign::{Step, StopState};
 use cardforge_core::decks::{self, DeckInput};
+use cardforge_core::engine::bench::Bench;
+use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, Registry};
+use cardforge_core::player::Library;
 use cardforge_core::project::Project;
 use cardforge_core::publish::{self, game::DeckMode, key::PublisherKey};
+use cardforge_core::run::RunStep;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::cards::{self, CardInput};
 use cardforge_core::setup::model::{GameRules, SetupKind};
@@ -308,4 +313,74 @@ fn every_part_stands_alone_and_in_an_empty_project() {
     own_content(&p);
     assert_eq!(ready::fill(&p).unwrap(), []);
     assert_eq!(problems(&p), Vec::<String>::new());
+}
+
+#[test]
+fn a_new_player_can_start_everywhere_in_the_demo_game() {
+    let d = tempfile::tempdir().unwrap();
+    let mut p = demo_game(d.path());
+    let mut req = publish::defaults(&p).unwrap().request;
+    req.version = "1.0.0".into();
+    let key = PublisherKey::generate("Tester").unwrap();
+    let done = publish::publish(&mut p, &registry(), &sandbox(), &key, &req, None).unwrap();
+    let lib = Library::new(&d.path().join("player"));
+    let game = lib.install(&done.path, &sandbox()).unwrap().id;
+    let gp = lib.open(&game).unwrap();
+    let r = rules(&gp);
+
+    // Two decks to begin with, the others are in the shop.
+    let mine = lib.decks(&game, &gp).unwrap();
+    assert_eq!(
+        mine.len(),
+        2,
+        "{:?}",
+        mine.iter().map(|d| &d.deck.name).collect::<Vec<_>>()
+    );
+    assert!(mine.iter().all(|d| d.missing_cards == 0));
+    let state = State::load(&gp.db().conn()).unwrap();
+    let locked: Vec<_> = (mine.iter().flat_map(|d| &d.deck.cards))
+        .filter(|e| state.rules.packs.locked_cards.contains(&e.card_id))
+        .collect();
+    assert!(locked.is_empty(), "starter decks need nothing from a pack");
+    assert_eq!(lib.tutorials(&game, &gp).unwrap().tutorials.len(), 1);
+
+    // The packs earned from the start, one of them, and the starter bundle.
+    let pack = r.packs.packs[0].id.clone();
+    assert_eq!(lib.open_pack(&game, &gp, &pack).unwrap().cards.len(), 5);
+    let shop = &r.campaigns.shops[0];
+    let bundle = &shop
+        .items
+        .iter()
+        .find(|i| i.name == "Starter bundle")
+        .unwrap()
+        .id;
+    let got = lib
+        .single_shop(&game, &gp, &shop.id, Some(bundle), false)
+        .unwrap();
+    assert_eq!(got.got.len(), 2);
+    assert_eq!(got.deals.len(), 3);
+
+    // The first campaign fight, and a run.
+    let c = &r.campaigns.list[0];
+    let stop = |name: &str| c.stops.iter().find(|s| s.name == name).unwrap().id.clone();
+    let talk = Step::Finish {
+        stop: stop("The road begins"),
+        picks: vec![],
+    };
+    lib.campaign_step(&game, &gp, &c.id, &talk).unwrap();
+    let deck = Some(mine[0].deck.id.as_str());
+    let setup = lib
+        .campaign_fight(&game, &gp, &c.id, &stop("First fight"), deck, None, "Ada")
+        .unwrap();
+    let mut b = Bench::start(&gp, &registry(), setup).unwrap();
+    b.apply(1, Command::Concede, Viewer::Player(0)).unwrap();
+    lib.match_ended(&game, &gp, b.game()).unwrap();
+    let now = lib.campaigns(&game, &gp).unwrap().remove(0);
+    let fork = now.stops.iter().find(|s| s.id == stop("The fork")).unwrap();
+    assert_eq!(fork.state, StopState::Open);
+    let run = &r.campaigns.runs[0].id;
+    lib.run_step(&game, &gp, run, &RunStep::Start { starter: 0 })
+        .unwrap();
+    let fight = lib.run_fight(&game, &gp, "Ada").unwrap();
+    Bench::start(&gp, &registry(), fight).unwrap();
 }
