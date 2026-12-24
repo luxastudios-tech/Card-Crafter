@@ -969,6 +969,11 @@ building). Then:
    optional foil shine for the outside, how many cards a pack holds, and which
    cards it can hold. Rarity weights decide how often each rarity comes up
    (0 means never); the list shows each card's chance per pull.
+   Under **Cards in this pack**, choose **Every card that fits a filter** to fill
+   the pack by elements, tags, card types, rarities, keywords, sets or cost
+   instead of ticking cards one by one (see
+   [Packs by filter](#packs-by-filter)). Short on ideas? Click **Generate
+   packs…** (see [Generating packs](#generating-packs)).
 3. Choose what a pulled card gives: an unlock (any number of copies, within
    the deck rules) or one copy.
 4. Leave **Opening effects** on for sparks, a burst of light and glows in each
@@ -1015,6 +1020,21 @@ The **Shop** page on the left builds the shops players browse, with the real sho
 - **Design its screen** changes the background and everything around the shop.
 
 If no button in your front end leads to a shop yet, the page offers to add one. In a game without a front end, the shop stands next to Play and Decks.
+
+### Packs by filter
+
+With **Every card that fits a filter**, tick what the pack is about, such as the element Fire and the tag Dragon. Inside one group any tick will do (Fire or Water); across groups a card needs a match in each (Fire, and also a Dragon). Cards you make later join the pack by themselves when they fit. Untick a card in the list to leave it out for good, or click **Turn into a hand-picked list** to stop following the filter and tick cards yourself. An element, card type, rarity, keyword or set that a pack's filter uses cannot be deleted until you take it out of the filter.
+
+### Generating packs
+
+**Generate packs…** on the Card packs tab makes finished packs for you to choose from.
+
+1. Choose how many packs you want (3 to start with, up to 12) and what to build them around: elements, tags, card types, keywords or sets, and mixes of two. **Only use some cards** limits which cards may be in any of them.
+2. Set the cards per pack, the fewest cards a pack may choose from, how rare the rare cards are, and whether every pack promises a better card. If the game has a shop, you can set a price.
+3. Click **Make packs**. Each pack comes with a name you can change, colors, its rarities, and the list of cards it can hold. **Swap** replaces one with another idea; **Remove** drops it.
+4. Tick the packs you like and click **Keep ticked**, or use **Keep all** or **Remove all**. **Replace the unticked packs** keeps the ticked ones and makes new ideas for the rest. Nothing is saved until you keep a pack.
+
+Tick **Players must pull these cards** before keeping to lock the packs' cards at the same time. Kept packs are ordinary packs: change anything about them on the Card packs tab.
 
 ### Guaranteed pulls
 

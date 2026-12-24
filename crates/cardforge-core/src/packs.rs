@@ -70,17 +70,21 @@ pub fn in_set(state: &State, card: &Card, set_id: &str) -> bool {
         .is_some_and(|t| refs_of_kind(card, t, FieldKind::CardSet).contains(&set_id))
 }
 
-/// The card ids a pack can hold: every live card of its set, or its own
-/// list of cards.
+/// The card ids a pack can hold: every live card that fits its filter or is
+/// in its set, or its own list of cards.
 pub fn pool_ids(state: &State, pack: &CardPack) -> Vec<String> {
-    match &pack.set_id {
-        Some(set) => state
+    let live = |fits: &dyn Fn(&Card) -> bool| {
+        state
             .cards
             .iter()
-            .filter(|c| c.deleted_at.is_none() && in_set(state, c, set))
+            .filter(|c| c.deleted_at.is_none() && fits(c))
             .map(|c| c.id.clone())
-            .collect(),
-        None => pack.cards.clone(),
+            .collect()
+    };
+    match (&pack.filter, &pack.set_id) {
+        (Some(filter), _) => live(&|c| filter.fits(state, c)),
+        (None, Some(set)) => live(&|c| in_set(state, c, set)),
+        (None, None) => pack.cards.clone(),
     }
 }
 

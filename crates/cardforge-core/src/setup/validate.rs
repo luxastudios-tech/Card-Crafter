@@ -1681,6 +1681,14 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if let Some(s) = &pack.set_id {
             uuid(s)?;
         }
+        if let Some(f) = &pack.filter {
+            if pack.set_id.is_some() {
+                return Err(bad(format!(
+                    "{what}: it is filled by a set or by a filter, not both"
+                )));
+            }
+            f.check().map_err(|e| bad(format!("{what}: {e}")))?;
+        }
         if pack.rarity_weights.values().any(|w| *w > 1000) {
             return Err(bad(format!("{what}: a rarity weight is 0 to 1000")));
         }
