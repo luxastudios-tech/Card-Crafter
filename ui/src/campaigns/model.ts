@@ -187,6 +187,15 @@ export function mergeRewards(old: StopReward[], next: Reward[]): StopReward[] {
 /** Players can lack some cards: the game has packs, or cards only campaigns give. */
 export const cardsCanBeLocked = (rules: GameRules) => !!rules.packs?.enabled || !!rules.campaigns?.onlyCards?.length;
 
+/** The campaign stops and shops that give a pack, in words. */
+export function packPlaces(r: CampaignRules | undefined, packId: string): string[] {
+  const gives = (x: Reward) => x.type === "packs" && x.packId === packId;
+  return [
+    ...(r?.list ?? []).flatMap((c) => (c.stops ?? []).filter((s) => s.rewards?.some((w) => gives(w.reward))).map((s) => `the stop "${s.name}" of ${c.name}`)),
+    ...(r?.shops ?? []).filter((s) => s.items?.some((i) => gives(i.sells))).map((s) => `the shop "${s.name}"`),
+  ];
+}
+
 /** Cards found only in campaigns and runs that the player has not found: lists leave them out. */
 export function notFoundYet(rules: GameRules, ownership: { cardId: string; allowed: number | null }[] | null | undefined): Set<string> {
   const only = new Set(ownership ? rules.campaigns?.onlyCards : []);
@@ -239,6 +248,17 @@ export function tidyCampaigns(r: CampaignRules | undefined): CampaignRules | und
     const x: Shop = { ...s, name: s.name.trim(), items: s.items?.map((i) => (i.stays && s.campaign && own.has(s.campaign) && i.sells.type === "card" ? i : { ...i, stays: undefined })) };
     if (!x.campaign) delete x.campaign;
     if (!x.items?.length) delete x.items;
+    if (!x.columns) delete x.columns;
+    if (!x.tabs?.length) delete x.tabs;
+    else x.tabs = x.tabs.map((t) => ({ ...t, label: t.label.trim() }));
+    const shelves = new Set((x.tabs ?? []).filter((t) => t.shows.type === "items").map((t) => t.id));
+    x.items = x.items?.map((i) => {
+      const y = { ...i, badge: i.badge?.trim() };
+      if (!y.badge) delete y.badge;
+      if (!y.tab || !shelves.has(y.tab)) delete y.tab;
+      return y;
+    });
+    if (!x.items) delete x.items;
     return x;
   });
   out.list = list;

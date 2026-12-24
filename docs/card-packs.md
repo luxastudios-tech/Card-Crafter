@@ -30,6 +30,8 @@ key is written, so older rules stay byte for byte the same.
     "noDuplicates": true,
     "pointCost": 2,                // pack points per pack; missing: 1; null: not for points
     "price": 40,                   // price in the shop's currency; missing: not sold there
+    "dates": { "from": "2026-12-24", "until": "2026-12-31" },  // can be got only then; missing: always
+    "campaignOnly": true,          // found only in campaigns and runs; missing: everywhere
     "look": { "color": "#c92a2a", "color2": "#f08c00", "textColor": "#ffffff",
               "imageAssetId": "<asset id>", "imageFit": "window", "tagline": "Booster", "foil": true,
               "effects": true,                       // missing: on
@@ -194,7 +196,8 @@ of 0 never comes out, except through a guarantee (below). The Player opens with 
 With `earning.enabled`, players earn **pack points** by playing instead of
 opening packs freely, and spend them on packs: each pack costs `pointCost`
 points (1 when missing), or cannot be opened with points at all
-(`pointCost: null`, shop only). Older games' "packs to open" are pack points
+(`pointCost: null`, shop only; without pack points such a pack is not free
+either, as long as the shop is on and it has a price). Older games' "packs to open" are pack points
 at 1 point a pack, so nothing needs migrating; while every pack costs 1 and
 the points have no name of their own, players still see "packs to open".
 

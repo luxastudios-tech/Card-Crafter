@@ -135,9 +135,10 @@ describe("Homebrew campaigns", () => {
     await nav("Campaigns");
     await heading("Campaigns");
     await press(await $("button=Make the first campaign"));
+    await press(await $("button=Start with an empty map"));
     await (await handle("Welcome")).waitForDisplayed();
-    await press(await $("button=Add choice"));
-    await press(await $("button=Add battle"));
+    await press(await $('button[aria-label="Add choice"]'));
+    await press(await $('button[aria-label="Add battle"]'));
     const editing = (name) => $(`[role="group"][aria-label="Editing ${name}"]`);
     const decks = (await invoke("list_decks", {})).ok;
     await choose(await editing("Battle"), "Plays this deck", decks[0].name);
@@ -145,7 +146,7 @@ describe("Homebrew campaigns", () => {
     await choose(await editing("Battle"), "Starts from", "Ambush");
     await press(await $("button=Pay something for every win"));
     await drag(await handle("Battle"), 40, -90);
-    await press(await $("button=Add shop"));
+    await press(await $('button[aria-label="Add shop"]'));
     await press(await $("button=New shop"));
     await choose(await $("main"), "Sell something", "A title");
     await press(await $("button=Campaign 1"));
@@ -178,7 +179,8 @@ describe("Homebrew campaigns", () => {
     await choose(await $("main"), "They start with the cards of", decks[1].name);
     await snap("4-settings");
     await press(await $("button=Shops"));
-    await press(await $("button=Shop"));
+    if (!(await $(".shop-studio").isExisting())) await press(await $(".shop-list button"));
+    await (await $(".shop-studio")).waitForDisplayed();
     await snap("5-shop");
   });
 
@@ -251,5 +253,41 @@ describe("Homebrew campaigns", () => {
     await press(await $(`button=← ${run.name}`));
     await (await $(`p=1 of ${run.fights} fights won.`)).waitForDisplayed();
     await snap("18-run-over");
+  });
+
+  it("builds a shop with tabs by sight", async () => {
+    await nav("Shop");
+    await heading("Shop");
+    await press(await $("button=Add a shop with tabs"));
+    const tab = (name) => $(`[role="tab"]=${name}`);
+    await press(await tab("Cards"));
+    await press(await $("button=Add cards"));
+    const picks = await $$(".shelf-card");
+    for (const i of [0, 1, 2]) await press(picks[i]);
+    await press(await $("button=Add 3 cards"));
+    await setValue(await $("label*=Tab name").$("input"), "Singles");
+    await (await tab("Singles")).waitForDisplayed();
+    await snap("19-shop-tabs");
+    await press(await $("button=Save changes"));
+    await said("Shop saved");
+    const shop = (await campaign()).shops.at(-1);
+    assert.deepEqual(shop.tabs.map((t) => t.label), ["Card packs", "Singles", "Decks"]);
+    assert.deepEqual(shop.items.map((i) => i.tab), Array(3).fill(shop.tabs[1].id));
+  });
+
+  it("starts a campaign from every ready-made map, which the game accepts as it is", async () => {
+    await nav("Campaigns");
+    await heading("Campaigns");
+    for (const map of ["The road", "Fork in the road", "The tower", "Grand journey"]) {
+      await press(await $("button=Add a campaign"));
+      await press(await $(`button[aria-label="Use the map ${map}"]`));
+      await said("Everything is in place");
+      await snap(`20-${map.toLowerCase().replaceAll(" ", "-")}`);
+      await press(await $("button=Save changes"));
+      await said("Campaigns saved");
+    }
+    const c = await campaign();
+    assert.equal(c.list.length, 5);
+    assert.equal(c.shops.filter((s) => s.campaign === c.list[4].id).length, 1);
   });
 });

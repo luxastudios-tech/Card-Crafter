@@ -519,7 +519,12 @@ pub enum Action {
         opponent: String,
     },
     Decks,
-    Packs,
+    /// The game's card packs; `packs`: only these.
+    #[serde(rename_all = "camelCase")]
+    Packs {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        packs: Vec<String>,
+    },
     /// Sealed and draft events (games that have them).
     Limited,
     /// The game's puzzles (games that have them).
@@ -932,6 +937,9 @@ pub fn validate(
             }
             Action::Play { opponent, .. } if opponent.len() > 100 => {
                 Err(format!("{what} names an opponent that is not valid"))
+            }
+            Action::Packs { packs } if packs.len() > super::validate::MAX_PACKS => {
+                Err(format!("{what} opens too many kinds of packs"))
             }
             _ => Ok(()),
         }

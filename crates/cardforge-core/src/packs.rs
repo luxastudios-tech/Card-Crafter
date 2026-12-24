@@ -11,6 +11,7 @@ use crate::decks::{card_rarities, DeckEntry, DeckProblem, ProblemKind};
 use crate::engine::rng;
 use crate::error::{CoreError, CoreResult};
 use crate::setup::cards::refs_of_kind;
+use crate::setup::dates::Dates;
 use crate::setup::model::{
     Card, CardPack, CollectionMode, FieldKind, FoilKind, GameRules, PackRules,
     DEFAULT_RARITY_WEIGHT,
@@ -542,6 +543,9 @@ pub struct ShopDeckView {
     /// Each card of the deck once.
     pub card_ids: Vec<String>,
     pub bought: bool,
+    /// On sale only on these days.
+    #[serde(skip_serializing_if = "Dates::is_default")]
+    pub dates: Dates,
 }
 
 /// One card out of an opened pack.

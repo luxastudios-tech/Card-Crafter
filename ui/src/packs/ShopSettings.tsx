@@ -3,6 +3,7 @@
 // same way and spent on packs that have a price and on premade decks.
 import type { CardPack, Currency, Deck, PackEarning, ShopRules } from "../api/types";
 import type { GameCurrency } from "../progression/goalTypes";
+import { DatesField } from "../shop/dates";
 import { Check, NumberInput } from "../setup/controls";
 
 export const NO_EARNING: PackEarning = { enabled: false, startingPacks: 0, perWin: 0, perLoss: 0, minTurns: 0 };
@@ -105,15 +106,38 @@ export function PriceCurrency({ label, value, shop, others = [], onChange, disab
   );
 }
 
-export function ShopSettings({ value, decks, others, onChange, disabled }: { value: ShopRules; decks: Deck[]; /** The game's other currencies. */ others?: GameCurrency[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
+/** The shop's currency: what it is called and how players earn it. */
+export function CurrencyFields({ value, onChange, disabled }: { value: ShopRules; onChange: (s: ShopRules) => void; disabled?: boolean }) {
   const c = value.currency;
   const setC = (patch: Partial<Currency>) => onChange({ ...value, currency: { ...c, ...patch } });
   const num = (key: "starting" | "perWin" | "perLoss" | "perMatch" | "minTurns", label: string, max: number) => (
     <NumberInput label={label} value={c[key]} min={0} max={max} disabled={disabled} onChange={(v) => setC({ [key]: clamp(v, max) })} />
   );
-  const listed = value.decks ?? [];
-  const priceOf = (id: string) => listed.find((d) => d.deckId === id)?.price;
-  const premade = decks.filter((d) => d.kind !== "secondary");
+  return (
+    <>
+      <div className="row wrap">
+        <label>
+          Currency name
+          <input aria-label="Currency name" maxLength={80} value={c.name} disabled={disabled} onChange={(e) => setC({ name: e.target.value })} />
+        </label>
+        <label>
+          Symbol
+          <input aria-label="Currency symbol" placeholder="none" maxLength={4} size={5} value={c.icon ?? ""} disabled={disabled} onChange={(e) => setC({ icon: e.target.value })} />
+        </label>
+      </div>
+      <div className="row wrap">
+        {num("starting", "A new player has", MAX_PRICE)}
+        {num("perWin", "Per win", MAX_PRICE)}
+        {num("perLoss", "Per loss", MAX_PRICE)}
+        {num("perMatch", "Per finished match", MAX_PRICE)}
+        {num("minTurns", "Earned from turn", 1000)}
+      </div>
+      {!c.name.trim() && <p className="small danger-text">The currency needs a name.</p>}
+    </>
+  );
+}
+
+export function ShopSettings({ value, decks, others, onChange, disabled }: { value: ShopRules; decks: Deck[]; /** The game's other currencies. */ others?: GameCurrency[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
   return (
     <div className="stack" role="group" aria-label="Shop">
       <Check label="Players have a shop" checked={value.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...value, enabled })} />
@@ -122,67 +146,74 @@ export function ShopSettings({ value, decks, others, onChange, disabled }: { val
       </p>
       {value.enabled && (
         <>
-          <div className="row wrap">
-            <label>
-              Currency name
-              <input aria-label="Currency name" maxLength={80} value={c.name} disabled={disabled} onChange={(e) => setC({ name: e.target.value })} />
-            </label>
-            <label>
-              Symbol
-              <input aria-label="Currency symbol" placeholder="none" maxLength={4} size={5} value={c.icon ?? ""} disabled={disabled} onChange={(e) => setC({ icon: e.target.value })} />
-            </label>
-          </div>
-          <div className="row wrap">
-            {num("starting", "A new player has", MAX_PRICE)}
-            {num("perWin", "Per win", MAX_PRICE)}
-            {num("perLoss", "Per loss", MAX_PRICE)}
-            {num("perMatch", "Per finished match", MAX_PRICE)}
-            {num("minTurns", "Earned from turn", 1000)}
-          </div>
-          {!c.name.trim() && <p className="small danger-text">The currency needs a name.</p>}
+          <CurrencyFields value={value} onChange={onChange} disabled={disabled} />
           <h3>Decks for sale</h3>
-          {premade.length === 0 ? (
-            <p className="muted small">This project has no decks yet. Build one in the Deck Builder to sell it here.</p>
-          ) : (
-            <ul className="plain-list stack tight" aria-label="Decks for sale">
-              {premade.map((d) => {
-                const price = priceOf(d.id);
-                return (
-                  <li key={d.id} className="row wrap">
-                    <Check
-                      label={`Sell ${d.name}`}
-                      checked={price !== undefined}
-                      disabled={disabled}
-                      onChange={(on) => onChange({ ...value, decks: on ? [...listed, { deckId: d.id, price: 500 }] : listed.filter((x) => x.deckId !== d.id) })}
-                    />
-                    {price !== undefined && (
-                      <NumberInput
-                        label={`Price of ${d.name}`}
-                        value={price}
-                        min={0}
-                        max={MAX_PRICE}
-                        disabled={disabled}
-                        onChange={(v) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { ...x, price: clamp(v, MAX_PRICE) } : x)) })}
-                      />
-                    )}
-                    {price !== undefined && (
-                      <PriceCurrency
-                        label={`Currency of ${d.name}`}
-                        value={listed.find((x) => x.deckId === d.id)?.currency}
-                        shop={value}
-                        others={others}
-                        disabled={disabled}
-                        onChange={(currency) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { deckId: x.deckId, price: x.price, ...(currency ? { currency } : {}) } : x)) })}
-                      />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <DecksForSale value={value} decks={decks} others={others} onChange={onChange} disabled={disabled} />
         </>
       )}
     </div>
+  );
+}
+
+/** Which premade decks the shop sells, and for how much. */
+export function DecksForSale({ value, decks, others, onChange, disabled }: { value: ShopRules; decks: Deck[]; others?: GameCurrency[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
+  const listed = value.decks ?? [];
+  const priceOf = (id: string) => listed.find((d) => d.deckId === id)?.price;
+  const premade = decks.filter((d) => d.kind !== "secondary");
+  if (!premade.length) return <p className="muted small">This project has no decks yet. Build one in the Deck Builder to sell it here.</p>;
+  return (
+    <ul className="plain-list stack tight" aria-label="Decks for sale">
+      {premade.map((d) => {
+        const price = priceOf(d.id);
+        return (
+          <li key={d.id} className="row wrap">
+            <Check
+              label={`Sell ${d.name}`}
+              checked={price !== undefined}
+              disabled={disabled}
+              onChange={(on) => onChange({ ...value, decks: on ? [...listed, { deckId: d.id, price: 500 }] : listed.filter((x) => x.deckId !== d.id) })}
+            />
+            {price !== undefined && (
+              <NumberInput
+                label={`Price of ${d.name}`}
+                value={price}
+                min={0}
+                max={MAX_PRICE}
+                disabled={disabled}
+                onChange={(v) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { ...x, price: clamp(v, MAX_PRICE) } : x)) })}
+              />
+            )}
+            {price !== undefined && (
+              <PriceCurrency
+                label={`Currency of ${d.name}`}
+                value={listed.find((x) => x.deckId === d.id)?.currency}
+                shop={value}
+                others={others}
+                disabled={disabled}
+                onChange={(currency) => onChange({ ...value, decks: listed.map((x) => (x.deckId === d.id ? { deckId: x.deckId, price: x.price, ...(currency ? { currency } : {}), ...(x.dates ? { dates: x.dates } : {}) } : x)) })}
+              />
+            )}
+            {price !== undefined && (
+              <DatesField
+                of={d.name}
+                value={listed.find((x) => x.deckId === d.id)?.dates}
+                disabled={disabled}
+                onChange={(dates) =>
+                  onChange({
+                    ...value,
+                    decks: listed.map((x) => {
+                      if (x.deckId !== d.id) return x;
+                      const { dates: _d, ...rest } = x;
+                      return dates ? { ...rest, dates } : rest;
+                    }),
+                  })
+                }
+              />
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -202,6 +233,11 @@ export function PackPrice({ pack, earning, shop, others, onChange, disabled }: {
       delete next.priceCurrency;
     }
     else next.price = v;
+    // A pack with a price is not free as well, unless the creator says so.
+    if (!earning.enabled && (v === null) !== (pack.price == null)) {
+      if (v === null) delete next.pointCost;
+      else next.pointCost = null;
+    }
     onChange(next);
   };
   if (!earning.enabled && !shop.enabled) return <p className="small muted">Packs are free to open. Turn on pack points or the shop above to give packs a cost.</p>;
@@ -233,6 +269,7 @@ export function PackPrice({ pack, earning, shop, others, onChange, disabled }: {
           {pack.price != null && <NumberInput label={others?.length ? "Price" : `Price in ${shop.currency.name || "the currency"}`} value={pack.price} min={0} max={MAX_PRICE} disabled={disabled} onChange={(v) => setPrice(clamp(v, MAX_PRICE))} />}
         </>
       )}
+      {!earning.enabled && shop.enabled && pack.price != null && <Check label="Can be opened for free too" checked={points !== null} disabled={disabled} onChange={(on) => setPoints(on ? 1 : null)} />}
       {earning.enabled && points === null && !(shop.enabled && pack.price != null) && <p className="small danger-text">Players have no way to get this pack.</p>}
     </div>
   );

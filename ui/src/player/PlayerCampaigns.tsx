@@ -2,7 +2,7 @@
 // journey and decides everything; battles open the table in place.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
-import type { Card, FrontAction, SetupSnapshot } from "../api/types";
+import type { Card, FrontAction, PackStatus, SetupSnapshot } from "../api/types";
 import { CampaignList } from "../campaigns/CampaignList";
 import { CampaignPlay } from "../campaigns/CampaignPlay";
 import { SingleShop } from "../campaigns/SingleShop";
@@ -79,6 +79,7 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
       onLeave={alone ? undefined : () => setOpen(null)}
       driver={{
         step: (s) => playerApi.campaignStep(campaign.id, s),
+        open: (pack, count) => playerApi.campaignOpen(campaign.id, pack, count),
         fight: async (stop, deck, second) => {
           await playerApi.startCampaignMatch(campaign.id, stop, deck, second, playerName);
           setPlaying(true);
@@ -91,15 +92,23 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
 export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common & { shopId: string; onBack?: () => void; onChange?: () => void }) {
   const [data, setData] = useState<{ snap: SetupSnapshot; cards: Card[] } | null>(null);
   const [view, setView] = useState<ShopView | null>(null);
+  /** The player's packs and decks, for shops that sell those too. */
+  const [status, setStatus] = useState<PackStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const tabbed = (snap: SetupSnapshot) => !!snap.rules.campaigns?.shops?.find((s) => s.id === shopId)?.tabs?.length;
   useEffect(() => {
-    Promise.all([api.getSetup(), api.listCards({}), playerApi.singleShop(shopId, null)])
-      .then(([snap, cards, v]) => {
+    void (async () => {
+      try {
+        const [snap, cards, v] = await Promise.all([api.getSetup(), api.listCards({}), playerApi.singleShop(shopId, null)]);
+        if (tabbed(snap)) setStatus(await playerApi.packStatus());
         setData({ snap, cards });
         setView(v);
-      })
-      .catch((e) => setError(errorMessage(e)));
+      } catch (e) {
+        setError(errorMessage(e));
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shopId]);
   const host = useHost(data, gameName, "", run);
   const shop = data?.snap.rules.campaigns?.shops?.find((s) => s.id === shopId);
@@ -108,7 +117,14 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
       {error}
     </Notice>
   );
-  if (!host || !view || !shop) return notice || <p className="muted">Loading…</p>;
+  if (!data || !host || !view || !shop) return notice || <p className="muted">Loading…</p>;
+  /** One purse pays for everything, so each purchase shows on both sides. */
+  const bought = async (next: PackStatus) => {
+    setStatus(next);
+    onChange?.();
+    newsMayHaveCome();
+    setView(await playerApi.singleShop(shopId, null));
+  };
   return (
     <div className="stack">
       {notice}
@@ -116,19 +132,31 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
         shop={shop}
         bought={view.bought}
         money={view.money}
+        status={status}
         front={host.snap.rules.frontEnd ?? {}}
         host={host}
         busy={busy}
         onBack={onBack}
+        openPacks={async (pack, count, pay) => {
+          const o = await playerApi.openPack(pack, count, pay);
+          await bought(o.status);
+          return o;
+        }}
+        buyDeck={async (deck) => {
+          const r = await playerApi.buyDeck(deck);
+          await bought(r.status);
+          return r;
+        }}
         onBuy={(i) => {
           setBusy(true);
           setError(null);
           playerApi
             .singleShop(shopId, i.id)
-            .then((v) => {
+            .then(async (v) => {
               setView(v);
               onChange?.();
               newsMayHaveCome();
+              if (tabbed(data.snap)) setStatus(await playerApi.packStatus());
             })
             .catch((e) => setError(errorMessage(e)))
             .finally(() => setBusy(false));

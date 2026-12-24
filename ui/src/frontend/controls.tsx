@@ -4,7 +4,8 @@ import { useState } from "react";
 import type { Asset, ButtonStyle, Card, FrontAction, FrontEnd, MenuItem, PlayMode, SetupSnapshot } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { useGameStyle } from "../render/gameStyle";
-import { ColorInput, StyleFontOptions } from "../setup/controls";
+import { shopPacks } from "../packs/pay";
+import { Check, ColorInput, StyleFontOptions } from "../setup/controls";
 import { NumberField } from "../routes/TableDesigner";
 import { ButtonMotionEditor } from "./MotionEditors";
 import { ACTION_LABELS, actionAvailable } from "./model";
@@ -117,12 +118,33 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
           </select>
         </label>
       )}
+      {value.type === "packs" && <PackChoice value={value.packs} snap={snap} label={label} onChange={(packs) => onChange({ type: "packs", ...(packs ? { packs } : {}) })} />}
       {value.type === "packs" && !snap.rules.packs?.enabled && <p className="small danger-text">This game has no card packs, so players will not see this.</p>}
       {(value.type === "goals" || value.type === "looks" || value.type === "tournaments") && !actionAvailable(value, snap) && <p className="small danger-text">This game has none yet (the Rewards tab), so players will not see this.</p>}
       {value.type === "limited" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no sealed or draft events (Card packs, Sealed and draft), so players will not see this.</p>}
       {value.type === "tutorial" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no tutorial (Scenarios), so players will not see this.</p>}
       {value.type === "puzzles" && !actionAvailable(value, snap) && <p className="small danger-text">This game has no puzzles (Scenarios), so players will not see this.</p>}
       {value.type === "replays" && !actionAvailable(value, snap) && <p className="small danger-text">Watching matches again is off (Table designer, battle settings), so players will not see this.</p>}
+    </div>
+  );
+}
+
+/** Which packs a button opens: all there are, or some. */
+function PackChoice({ value, snap, label, onChange }: { value: string[] | undefined; snap: SetupSnapshot; label: string; onChange: (ids: string[] | undefined) => void }) {
+  const packs = shopPacks(snap.rules.packs);
+  const hidden = (snap.rules.packs?.packs?.length ?? 0) - packs.length;
+  if (packs.length < 2 && !value?.length) return null;
+  return (
+    <div className="stack tight">
+      <label>
+        Packs
+        <select aria-label={`${label}: packs`} value={value?.length ? "some" : ""} onChange={(e) => onChange(e.target.value ? packs.slice(0, 1).map((p) => p.id) : undefined)}>
+          <option value="">Every pack</option>
+          <option value="some">Only some packs</option>
+        </select>
+      </label>
+      {!!value?.length && packs.map((p) => <Check key={p.id} label={p.name} checked={value.includes(p.id)} disabled={value.length === 1 && value[0] === p.id} onChange={(on) => onChange(on ? [...value, p.id] : value.filter((x) => x !== p.id))} />)}
+      {hidden > 0 && <p className="small muted">Packs marked Campaign only are opened inside campaigns, not here.</p>}
     </div>
   );
 }

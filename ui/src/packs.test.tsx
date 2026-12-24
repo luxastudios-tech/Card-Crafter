@@ -91,6 +91,7 @@ describe("card packs (studio)", () => {
     const inside = screen.getByRole("list", { name: "Cards in this pack" });
     await user.click(within(inside).getByRole("checkbox", { name: "Ember Scout in this pack" }));
     await user.click(within(inside).getByRole("checkbox", { name: "Fireball in this pack" }));
+    await user.click(screen.getByLabelText("Campaign only"));
     // Every card is unlocked by default until unticked.
     const unlocks = screen.getByRole("list", { name: "Cards unlocked by default" });
     const scout = within(unlocks).getByRole("checkbox", { name: "Ember Scout unlocked by default" });
@@ -103,6 +104,7 @@ describe("card packs (studio)", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
     const saved = lastPacks();
+    expect(saved.packs![0].campaignOnly).toBe(true);
     expect(saved.enabled).toBe(true);
     expect(saved.packs).toHaveLength(1);
     expect(saved.packs![0].name).toBe("Embers");

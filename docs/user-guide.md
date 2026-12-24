@@ -979,6 +979,22 @@ open, and the end of each match says what it earned. Player 1's result counts:
 in a hotseat match, that is whoever sits as Player 1. Homebrew's own Deck
 Builder and test bench always use every card.
 
+Under **Where players get it**, a pack says where it can be found. Tick **Campaign only** and the pack leaves Open packs and the shop: players find it only at a campaign's stops, in a campaign's shop or on a run.
+
+### Shop
+
+The **Shop** page on the left builds the shops players browse, with the real shop next to its settings. **Make a shop with tabs** starts one with a tab for card packs, one for cards and one for decks, and turns on card packs and a currency if the game had none.
+
+- **Tabs**: click a tab in the picture to fill it. Rename it, move it left or right, take it away, or add another with **+ Tab**. Players scroll through each tab.
+- **Card packs**: set the price of each pack and choose which packs the tab shows.
+- **Cards**: click **Add cards**, search or filter, pick as many as you like and give them one price. **Sell something** adds anything else the game can give, such as looks, titles or currency. Open a thing for sale to change its price, limit how often a player can buy it, or put a word such as "New" on its corner.
+- **Decks**: choose which decks are for sale, and their prices.
+- **Money** at the top has every currency: the shop's own, and as many others as you like. Anything in a shop can cost any of them. **Add an event currency** makes one that is earned only on the days you choose; leave **What is left is gone after the last day** ticked to start each event anew.
+- **Limited time** on a thing for sale, a pack or a deck sets its first and last day. Players see how long is left, and it leaves the shop by itself. Days go by the player's own clock.
+- **Design its screen** changes the background and everything around the shop.
+
+If no button in your front end leads to a shop yet, the page offers to add one. In a game without a front end, the shop stands next to Play and Decks.
+
 ### Guaranteed pulls
 
 Under **Guaranteed pulls** on a pack, click **Add a guarantee** to promise a rarity: tick the rarities that count, how many cards, and within how many packs. 1 means every pack; 10 means a player never opens more than 10 of that pack without one. Players see the promise under the pack, with how many packs are left until it comes true. Give a rarity a weight of 0 to make it come only through its guarantee.
@@ -1039,12 +1055,13 @@ In the published game, players find **Tournaments** next to Play and Decks. They
 
 ### Campaigns
 
-The **Campaigns** page on the left builds a map players travel through, stop by stop. Click **Add a campaign**, then:
+The **Campaigns** page on the left builds a map players travel through, stop by stop. Click **Add a campaign** and pick a ready-made map: The road, Fork in the road, The tower or Grand journey, on the land you choose. It comes with your own decks, opponents, packs and cards at its stops, so it can be played at once, and everything can be changed. You can also start with an empty map. Then:
 
-- **Map and stops**: add stops and drag them into place. Drag the arrow of a stop to another one to draw a path; a stop opens when the one before it is done. Click a stop to set what it does, how it looks on the map, its rewards, whether it needs every path or just one, and whether it stays secret until it opens.
+- **Map and stops**: drag stops from the strip above onto the map, or double-click an empty place. Drag the arrow of a stop to another one to draw a path, or to an empty place for a new stop; a stop opens when the one before it is done. **Still to do** lists what is missing, and a click leads there. **Tidy up the map** spreads the stops out for you, and the Delete key removes the picked one. Click a stop to set what it does, how it looks on the map, its rewards, whether it needs every path or just one, and whether it stays secret until it opens.
   - **Battle**: the computer opponent and its deck, who begins, a deck the player must use, a **scenario** to start from instead of a fresh deal, what each win pays, and whether trying again after a loss costs something, in any of your currencies.
   - **Conversation**: who says what, with portraits.
   - **Reward**: cards, packs, currency, titles or looks. Players can get all of them or pick some.
+  - **Card pack**: a reward with a card pack in it, which players open right on the map. It can be a **Campaign only** pack.
   - **Shop**: one of your shops.
   - **Choice**: up to six answers. Draw a path from the choice and say which answer opens it.
 - **Design its screen** opens a designer for what players see at a stop: start from a ready-made look, then add pictures, animated scenery such as swaying grass, texts and movement, and drag everything into place. A stop without a design borrows the look of the map.
@@ -1407,7 +1424,7 @@ A standalone game zip opens straight into its game: the program inside is Homebr
 
 The **Front End** tab on the left designs the screens players see in Homebrew Player, from the home screen to the menus. Tick **Show this front end in Homebrew Player** and save; until then the Player shows its standard screens.
 
-- **Screens**: start from a preset (Classic, Arcade or Minimal) or add a screen of your own, then add images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, drag a corner to resize. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs, the collection, the profile, settings, credits or quit.
+- **Screens**: click **Templates** and pick a look and a layout to get a complete home screen and play screen, or add a screen of your own. Drag pieces from the strip above onto the screen: images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, and pull any side or corner to resize; lines show when something is centered or level with the rest (hold Alt to place it freely). Double-click a text or button to type in it. When a part of your game has no button yet, such as a new campaign, the page offers to add one. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs (every pack, or only some), a shop, a campaign, the collection, the profile, settings, credits or quit.
 - **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.
 - **Menu bar**: an optional bar of buttons shown on every screen that asks for it.
 - **Collection, profile and settings**: whether players can flip through **binders**, one for each set, with an empty pocket for every card they still miss (choose the pockets on a page, the order, the covers, and whether every version of a card gets its own pocket), how locked cards look in the collection, which avatars, card avatars, titles and favorite card players may pick, and which settings players can change.

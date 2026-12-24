@@ -84,6 +84,11 @@ export function CampaignTest({ projectId, campaign, snap, cards, decks, host, at
         testing
         driver={{
           step: async (s) => keep(await api.testCampaign(campaign.id, journey, s)),
+          open: async (pack, count) => {
+            const o = await api.testCampaignOpen(campaign.id, journey, pack, count);
+            keep({ view: o.view, journey: o.journey!, got: [] });
+            return o;
+          },
           fight: async (id, deck) => {
             const b = await api.testCampaignBattle(campaign.id, journey, id, deck);
             setJourney(b.journey);

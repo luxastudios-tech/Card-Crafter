@@ -1,9 +1,11 @@
 // The start of a stop's own screen: a ready one to pick, and what the
 // living parts look like while designing.
 import type { ReactNode } from "react";
-import type { Screen } from "../api/types";
+import type { Deck, Screen } from "../api/types";
+import { Storefront } from "../shop/Storefront";
+import { sampleStatus } from "../shop/model";
 import { FrontButton, type CampaignBlock, type FrontHost } from "../frontend/ScreenRenderer";
-import { Goods, MoneyRow, StopScreenParts } from "./StopScreen";
+import { MoneyRow, StopScreenParts } from "./StopScreen";
 import { SCREEN_PRESETS, lacksPart, neededPart, stopScreen } from "./model";
 import { PART_LABELS } from "../frontend/model";
 import type { Money } from "../progression/goalTypes";
@@ -42,14 +44,14 @@ export function ScreenStart({ type, screen, map, onChange, children }: { type: S
 const PRETEND: Money[] = [];
 
 /** The parts as they look in the designer. */
-export function sampleParts(s: { kind: "shop"; name: string; shop: Shop; host: FrontHost } | { kind: "stop"; stop: Stop; shop?: Shop; host: FrontHost }): (b: CampaignBlock) => ReactNode {
+export function sampleParts(s: { kind: "shop"; name: string; shop: Shop; host: FrontHost; decks: Deck[] } | { kind: "stop"; stop: Stop; shop?: Shop; host: FrontHost }): (b: CampaignBlock) => ReactNode {
   const { snap, cards } = s.host;
   const money = (snap.rules.progression?.currencies ?? []).map((c) => ({ id: c.id, name: c.currency.name, icon: c.currency.icon ?? "", amount: 100 }));
   return (b) => {
     if (b.part === "money") return money.length ? <MoneyRow money={money} /> : <span className="camp-empty">Player&apos;s money</span>;
     if (s.kind === "shop") {
       if (b.part === "name") return <h2 className="heading">{s.name}</h2>;
-      if (b.part === "goods") return <Goods shop={s.shop} bought={{}} money={null} snap={snap} cards={cards} block={b} onBuy={() => undefined} />;
+      if (b.part === "goods") return <Storefront status={snap.rules.packs?.enabled ? sampleStatus(snap, s.decks) : null} shop={s.shop} bought={{}} money={null} snap={snap} cards={cards} block={b} onBuy={() => undefined} />;
       if (b.part === "continue") return <FrontButton label={b.label || "Leave"} style={b.style} />;
       return null;
     }

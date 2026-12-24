@@ -7,6 +7,7 @@ import "./styles.css";
 import "./styles/progression.css";
 import "./styles/goals.css";
 import "./styles/campaigns.css";
+import "./styles/designer.css";
 import "./styles/runs.css";
 import "./styles/binder.css";
 import "./styles/motion.css";

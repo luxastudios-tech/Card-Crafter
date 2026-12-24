@@ -9,10 +9,11 @@ use crate::fsutil::{now_iso, write_json_atomic};
 use crate::player::{refuse, CollectionStore, Library, PlayerDeck};
 use crate::project::Project;
 use crate::setup::cards::refs_of_kind;
+use crate::setup::dates::today;
 use crate::setup::goals::{
-    CardPick, DeckStyle, Goal, GoalKind, Look, LookKind, ProgressionRules, Reward,
+    CardPick, DeckStyle, GameCurrency, Goal, GoalKind, Look, LookKind, ProgressionRules, Reward,
 };
-use crate::setup::model::{Card, Currency, FieldKind, GameRules};
+use crate::setup::model::{Card, FieldKind, GameRules};
 use crate::setup::refs::State;
 use crate::stats::{MatchFacts, Outcome};
 use chrono::{Datelike, Days, NaiveDate};
@@ -78,6 +79,10 @@ pub(crate) struct ProgressStore {
     /// Currency id -> amount (the shop's currency is kept with the packs).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub wallet: BTreeMap<String, u64>,
+    /// Currency id -> last day of the event its amount is from, for
+    /// currencies that run out.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub events: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
     pub looks: BTreeSet<String>,
     #[serde(skip_serializing_if = "BTreeSet::is_empty")]
@@ -110,12 +115,33 @@ pub struct Money {
     pub name: String,
     pub icon: String,
     pub amount: u64,
+    /// The last day of its event.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub until: String,
+    /// Its event is not on, and the player has none: nothing to show.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub closed: bool,
+}
+
+/// A currency that is gone after its event.
+fn event<'a>(rules: &'a GameRules, id: &str) -> Option<&'a GameCurrency> {
+    (rules.progression.currencies.iter()).find(|c| c.expires && c.id == id)
 }
 
 impl CollectionStore {
     /// What the player has of a currency; `None`: the game does not use it.
     pub(crate) fn balance(&self, rules: &GameRules, id: &str) -> Option<u64> {
         let c = rules.currency(id)?;
+        if let Some(e) = event(rules, id) {
+            if !e.dates.now() {
+                return Some(0);
+            }
+            // An amount from an earlier event is gone, and this one starts anew.
+            let of = self.progress.events.get(id);
+            if !of.is_some_and(|last| *last >= e.dates.from) {
+                return Some(c.starting as u64);
+            }
+        }
         let have = if id.is_empty() {
             self.currency
         } else {
@@ -124,7 +150,11 @@ impl CollectionStore {
         Some(have.unwrap_or(c.starting as u64))
     }
 
-    fn set_balance(&mut self, id: &str, amount: u64) {
+    fn set_balance(&mut self, rules: &GameRules, id: &str, amount: u64) {
+        if let Some(e) = event(rules, id) {
+            let last = e.dates.until.clone();
+            self.progress.events.insert(id.to_string(), last);
+        }
         if id.is_empty() {
             self.currency = Some(amount);
         } else {
@@ -151,13 +181,18 @@ impl CollectionStore {
                 c.name
             )));
         }
-        self.set_balance(id, have - amount);
+        if amount > 0 {
+            self.set_balance(rules, id, have - amount);
+        }
         Ok(())
     }
 
     fn earn(&mut self, rules: &GameRules, id: &str, amount: u64) {
+        if event(rules, id).is_some_and(|e| !e.dates.now()) {
+            return;
+        }
         if let Some(have) = self.balance(rules, id) {
-            self.set_balance(id, have.saturating_add(amount));
+            self.set_balance(rules, id, have.saturating_add(amount));
         }
     }
 
@@ -172,6 +207,8 @@ impl CollectionStore {
                 name: c.currency.name.clone(),
                 icon: c.currency.icon.clone(),
                 amount,
+                until: c.dates.until.clone(),
+                closed: amount == 0 && !c.dates.now(),
             })
             .collect()
     }
@@ -185,6 +222,8 @@ impl CollectionStore {
                 name: c.name.clone(),
                 icon: c.icon.clone(),
                 amount,
+                until: String::new(),
+                closed: false,
             })
             .chain(self.money(rules))
             .collect()
@@ -476,11 +515,6 @@ pub(crate) fn tell(store: &mut CollectionStore, news: News) {
 
 // ------------------------------------------------------------------ quests
 
-/// The player's day, by their own clock.
-fn today() -> NaiveDate {
-    chrono::Local::now().date_naive()
-}
-
 fn monday(d: NaiveDate) -> NaiveDate {
     d.checked_sub_days(Days::new(d.weekday().num_days_from_monday() as u64))
         .unwrap_or(d)
@@ -594,17 +628,7 @@ fn goal_view(state: &State, g: &Goal, s: Option<&GoalState>) -> GoalView {
 pub(crate) fn view(state: &State, store: &CollectionStore) -> ProgressView {
     let rules = &state.rules;
     let p = &rules.progression;
-    let mut money: Vec<Money> = vec![];
-    if let (Some(c), Some(amount)) = (rules.currency(""), store.balance(rules, "")) {
-        let Currency { name, icon, .. } = c.clone();
-        money.push(Money {
-            id: String::new(),
-            name,
-            icon,
-            amount,
-        });
-    }
-    money.extend(store.money(rules));
+    let money = store.all_money(rules);
     let board = |goals: &[Goal], states: &[GoalState]| -> Vec<GoalView> {
         states
             .iter()
@@ -784,7 +808,7 @@ impl Library {
         let mut earned = vec![];
         for c in &state.rules.progression.currencies {
             let m = &c.currency;
-            if f.turns < m.min_turns {
+            if f.turns < m.min_turns || !c.dates.now() {
                 continue;
             }
             let won = f.outcome == Outcome::Won;

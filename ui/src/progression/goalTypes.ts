@@ -1,11 +1,15 @@
 // More currencies, looks, achievements and quests (mirrors the core's
 // setup::goals and progress).
-import type { Currency } from "../api/types";
+import type { Currency, Dates } from "../api/types";
 import type { TournamentRules } from "./tournamentTypes";
 
 export interface GameCurrency {
   id: string;
   currency: Currency;
+  /** An event's currency: the days on which matches pay it. */
+  dates?: Dates;
+  /** What is left is gone after the last day. */
+  expires?: boolean;
 }
 
 /** `currency`: a GameCurrency id; missing or empty: the shop's. */
@@ -99,6 +103,10 @@ export interface Money {
   name: string;
   icon: string;
   amount: number;
+  /** The last day of its event. */
+  until?: string;
+  /** Its event is not on and the player has none. */
+  closed?: boolean;
 }
 
 export interface GoalView {

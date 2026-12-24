@@ -7,7 +7,7 @@ use cardforge_core::decks::{self, DeckInput};
 use cardforge_core::engine::bench::Bench;
 use cardforge_core::engine::{Command, Viewer};
 use cardforge_core::extensions::{self, Registry};
-use cardforge_core::player::Library;
+use cardforge_core::player::{Library, PackPayment};
 use cardforge_core::project::Project;
 use cardforge_core::publish::{self, game::DeckMode, key::PublisherKey};
 use cardforge_core::scripting::{Limits, Sandbox};
@@ -461,4 +461,157 @@ fn a_battle_starts_from_a_scenario() {
     let (_, setup) = campaign::test_fight(&p, "tide", Journey::default(), "fight", None).unwrap();
     let b = Bench::start(&p, &registry(), setup).unwrap();
     assert!(b.view(Viewer::Player(0), None).unwrap().puzzle.is_none());
+}
+
+/// The studio's game with packs: "Tide chest" is given at the first stop and
+/// found nowhere else.
+fn with_packs(dir: &Path) -> Project {
+    let (p, _) = studio(dir);
+    let mut r = setup::get_rules(p.db()).unwrap();
+    let cards = setup::refs::State::load(&p.db().conn()).unwrap().cards;
+    let ids: Vec<&str> = cards[2..12].iter().map(|c| c.id.as_str()).collect();
+    r.packs = serde_json::from_value(json!({
+        "enabled": true,
+        "shop": {"enabled": true, "currency": {"name": "Coins", "starting": 500}},
+        "packs": [
+            {"id": "base", "name": "Base", "cards": ids, "cardsPerPack": 3, "price": 100,
+             "pointCost": null, "look": {}},
+            {"id": "chest", "name": "Tide chest", "cards": ids, "cardsPerPack": 3, "price": 100,
+             "look": {}, "campaignOnly": true},
+        ],
+    }))
+    .unwrap();
+    r.campaigns.list[0].stops[0].rewards.push(
+        serde_json::from_value(json!({"reward": {"type": "packs", "packId": "chest", "count": 2}}))
+            .unwrap(),
+    );
+    setup::save_rules(&p, &r).unwrap();
+    p
+}
+
+#[test]
+fn a_campaign_pack_is_opened_in_the_campaign_only() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let key = PublisherKey::generate("Test Studio").unwrap();
+    let mut p = with_packs(tmp.path());
+
+    // The studio's test keeps the packs it found and lets them be opened.
+    let t = campaign::test_step(&p, "tide", Journey::default(), Some(go("talk"))).unwrap();
+    assert_eq!(t.view.packs["chest"], 2);
+    let had = t.view.deck.as_ref().unwrap().pool.len();
+    let o = campaign::test_open(&p, "tide", t.journey, "chest", 2).unwrap();
+    assert_eq!(o.opening.packs.len(), 2);
+    assert!(o.view.packs.is_empty());
+    assert_eq!(o.view.deck.unwrap().pool.len(), had + 6);
+    let e = campaign::test_open(&p, "tide", o.journey.unwrap(), "chest", 1);
+    assert!(e.is_err(), "none left");
+
+    let file = publish(&mut p, &key, "1.0.0");
+    let lib = Library::new(data.path());
+    let game = lib.install(&file, &sandbox()).unwrap().id;
+    let gp = lib.open(&game).unwrap();
+    for pay in [PackPayment::Points, PackPayment::Currency] {
+        let e = lib.open_packs_paying(&game, &gp, "chest", 1, pay);
+        assert!(e
+            .unwrap_err()
+            .to_string()
+            .contains("only found in campaigns"));
+    }
+    // Packs open freely in this game, but not one that is only sold.
+    let e = lib.open_packs(&game, &gp, "base", 1).unwrap_err();
+    assert!(e.to_string().contains("is sold in the shop"));
+    lib.open_packs_paying(&game, &gp, "base", 1, PackPayment::Currency)
+        .unwrap();
+    assert!(lib.campaign_open(&game, &gp, "tide", "chest", 1).is_err());
+    let v = lib
+        .campaign_step(&game, &gp, "tide", &go("talk"))
+        .unwrap()
+        .view;
+    assert_eq!(v.packs["chest"], 2);
+    let had = v.deck.unwrap().pool.len();
+    let o = lib.campaign_open(&game, &gp, "tide", "chest", 1).unwrap();
+    assert_eq!(o.opening.cards.len(), 3);
+    assert_eq!(o.view.packs["chest"], 1);
+    // The cards join the campaign's own deck and the collection.
+    assert_eq!(o.view.deck.unwrap().pool.len(), had + 3);
+    let own = &o.opening.status.cards;
+    assert!((o.opening.cards.iter())
+        .all(|c| own.iter().any(|x| x.card_id == c.card_id && x.pulled > 0)));
+}
+
+#[test]
+fn shops_have_tabs_and_keep_campaign_packs_to_campaigns() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = with_packs(tmp.path());
+    let good = setup::get_rules(p.db()).unwrap();
+    let save = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut v = serde_json::to_value(&good).unwrap();
+        change(&mut v);
+        setup::save_rules(&p, &serde_json::from_value(v).unwrap()).map_err(|e| e.to_string())
+    };
+    let shop = |tabs: serde_json::Value, items: serde_json::Value| json!({"id": "market", "name": "Market", "columns": 4, "tabs": tabs, "items": items});
+    let tabs = json!([
+        {"id": "p", "label": "Card packs", "shows": {"type": "packs", "packs": ["base"]}},
+        {"id": "c", "label": "Cards", "shows": {"type": "items"}},
+        {"id": "d", "label": "Decks", "shows": {"type": "decks"}},
+        {"id": "m", "label": "My cards", "shows": {"type": "collection"}},
+    ]);
+    let item = |pack: &str| {
+        json!([{"id": "i", "tab": "c", "badge": "New", "price": {"amount": 5},
+                "sells": {"type": "packs", "packId": pack, "count": 1}}])
+    };
+    save(&|v| {
+        let s = shop(tabs.clone(), item("base"));
+        v["campaigns"]["shops"].as_array_mut().unwrap().push(s);
+        // A button for some of the packs, next to the older plain one.
+        v["frontEnd"] = json!({"screens": [{"id": "s", "name": "S", "blocks": [
+            {"id": "a", "kind": "button", "label": "Packs", "box": {"x": 1, "y": 1, "w": 9, "h": 9},
+             "action": {"type": "packs"}},
+            {"id": "b", "kind": "button", "label": "Base", "box": {"x": 1, "y": 1, "w": 9, "h": 9},
+             "action": {"type": "packs", "packs": ["base"]}}]}]});
+    })
+    .unwrap();
+    let saved = setup::get_rules(p.db()).unwrap();
+    assert_eq!(saved.campaigns.shop("market").unwrap().tabs.len(), 4);
+    let v = serde_json::to_value(&saved.front_end.screens[0].blocks[0]).unwrap();
+    assert_eq!(v["action"], json!({"type": "packs"}));
+    // A shop that only shows packs and decks sells something.
+    let mut r = saved.clone();
+    r.campaigns.shops[1].items.clear();
+    assert!(!r
+        .campaigns
+        .problems(&Default::default())
+        .join(" ")
+        .contains("Market"));
+
+    let says = |r: Result<_, String>, text: &str| {
+        let e = r.map(|_| ()).unwrap_err();
+        assert!(e.contains(text), "{e}");
+    };
+    let push =
+        |v: &mut serde_json::Value, s| v["campaigns"]["shops"].as_array_mut().unwrap().push(s);
+    says(
+        save(&|v| push(v, shop(json!([]), item("chest")))),
+        "only for campaigns",
+    );
+    says(
+        save(&|v| {
+            v["progression"]["achievements"] = json!([{"id": "g", "name": "Win", "kind": "win",
+                "count": 1, "rewards": [{"type": "packs", "packId": "chest", "count": 1}]}])
+        }),
+        "only for campaigns",
+    );
+    says(
+        save(&|v| v["campaigns"]["shops"][0]["tabs"] = tabs.clone()),
+        "only for the game's own shops",
+    );
+    says(
+        save(&|v| {
+            let mut s = shop(tabs.clone(), json!([]));
+            s["tabs"][1]["id"] = json!("p");
+            push(v, s)
+        }),
+        "two tabs",
+    );
 }

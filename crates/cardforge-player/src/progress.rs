@@ -139,6 +139,17 @@ pub fn campaign_step(state: State<'_, PlayerState>, id: String, step: Step) -> C
     state.with_game(|game, p| state.library.campaign_step(game, p, &id, &step))
 }
 
+/// Open packs the player was given, inside a campaign.
+#[tauri::command]
+pub fn campaign_open(
+    state: State<'_, PlayerState>,
+    id: String,
+    pack: String,
+    count: u32,
+) -> Cmd<cardforge_core::campaign::Opened> {
+    state.with_game(|game, p| state.library.campaign_open(game, p, &id, &pack, count))
+}
+
 /// Play a campaign's battle at the table.
 #[tauri::command]
 pub fn start_campaign_match(
