@@ -134,6 +134,11 @@ describe("Homebrew events and themes", () => {
     const r = await rules();
     assert.equal(r.frontEnd.theme.accentColor, "#ff8a3d");
     assert.equal(r.table.theme.accentColor, "#ff8a3d");
+    // Undo brings the old look back, and the screen notices.
+    await $("button=As it is: Ember").waitForExist();
+    await press(await $('button[aria-label^="Undo"]'));
+    await $("button=As it is").waitForExist();
+    assert.equal((await rules()).table.theme?.accentColor, undefined);
   });
 
   it("opens the game as a player and leaves nothing behind", async function () {

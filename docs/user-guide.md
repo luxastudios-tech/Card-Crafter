@@ -991,7 +991,7 @@ The **Shop** page on the left builds the shops players browse, with the real sho
 - **Decks**: choose which decks are for sale, and their prices.
 - **Money** at the top has every currency: the shop's own, and as many others as you like. Anything in a shop can cost any of them. **Add an event currency** makes one that is earned only on the days you choose; leave **What is left is gone after the last day** ticked to start each event anew.
 - **Limited time** on a thing for sale, a pack or a deck sets its first and last day. Players see how long is left, and it leaves the shop by itself. Days go by the player's own clock.
-- **Featured banner** puts a large picture at the top of the shop, with a countdown while it has a last day. Its button buys one thing or opens a tab.
+- **Banners at the top** puts a large picture at the top of the shop, with a countdown while it has a last day. Its button buys one thing or opens a tab.
 - **Daily deals** offers a few things cheaper, different ones each day. Choose what can be a deal and how much is taken off; tick **Only as a deal** to sell something in no other way.
 - **Bundles**: open a thing for sale, then **Bundle, name and picture**, to put more things and whole decks into it for one price. Its limit can be for good, per day or per week.
 - **Design its screen** changes the background and everything around the shop.
