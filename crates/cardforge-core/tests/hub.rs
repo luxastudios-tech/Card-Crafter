@@ -212,16 +212,14 @@ fn packs_are_bought_now_and_opened_later() {
     let d = tempfile::tempdir().unwrap();
     let (lib, game, gp) = installed(d.path());
     let r = rules(&gp);
-    let sold = |k: &&CardPack| {
-        k.price.is_some() && k.price_currency.is_empty() && !k.campaign_only
-    };
+    let sold = |k: &&CardPack| k.price.is_some() && k.price_currency.is_empty() && !k.campaign_only;
     let pack = r.packs.packs.iter().find(sold).unwrap();
     let price = pack.price.unwrap() as u64;
     let before = lib.pack_status(&game, &gp).unwrap();
     let after = lib.buy_packs(&game, &gp, &pack.id, 2).unwrap();
     assert_eq!(
-        after.currency.unwrap() as u64,
-        before.currency.unwrap() as u64 - 2 * price
+        after.currency.unwrap(),
+        before.currency.unwrap() - 2 * price
     );
     assert_eq!(after.granted.get(&pack.id), Some(&2));
     // Too many, too dear, or not for sale: nothing is taken.

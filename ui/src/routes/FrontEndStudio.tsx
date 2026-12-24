@@ -596,7 +596,7 @@ export function FrontEndStudio() {
     body = (
       <div className="stack">
         <p className="muted small">
-          Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. Play, Decks and Open packs open Homebrew's own screens in Homebrew Player.
+          Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. {doc.hub?.enabled ? "Nothing is bought or saved here." : "Play, Decks and Open packs open Homebrew's own screens in Homebrew Player."}
           {dirty ? " The preview shows your unsaved changes." : ""}
         </p>
         {(doc.screens ?? []).length === 0 && !doc.hub?.enabled ? (

@@ -83,7 +83,7 @@ fn changing_type_parks_values_that_have_no_field() {
     let spell = d.id(SetupKind::CardType, "Spell");
     // Carry over the fields the Spell type also has; leave the rest to the core.
     let mut values = serde_json::Map::new();
-    for k in ["cost", "element", "rarity", "text", "subtypes"] {
+    for k in ["cost", "element", "rarity", "text", "subtypes", "art"] {
         if let Some(v) = scout.values.get(k) {
             values.insert(k.into(), v.clone());
         }

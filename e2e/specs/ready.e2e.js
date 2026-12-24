@@ -74,7 +74,7 @@ describe("Homebrew's ready-made game", () => {
     await nav("Front End");
     await press(await $('button[role="tab"]=Preview as player'));
     const tab = async (name) => press(await shell().$('nav[aria-label="Main"]').$(`button=${name}`));
-    const shows = (says) => browser.waitUntil(async () => (await shell().getText()).toLowerCase().includes(says.toLowerCase()), { timeoutMsg: `shows ${says}` });
+    const shows = (says) => browser.waitUntil(async () => (await shell().getProperty("textContent")).includes(says), { timeoutMsg: `shows ${says}` });
     await (await shell().$("h2=Dawnstorm Rising")).waitForExist();
     await shows("Midwinter Fair");
     await shows("Path of cards");
@@ -84,8 +84,8 @@ describe("Homebrew's ready-made game", () => {
     await snap("08-player-play");
     for (const [name, says] of [["Profile", "Pick your player icon"], ["Decks", "Fire demo deck"], ["Packs", "Dawnstorm Rising"], ["Shop", "Starter bundle"], ["Events", "Event shop"]]) {
       await tab(name);
-      await shows(says);
       await snap(`08-player-${name.toLowerCase()}`);
+      await shows(says);
     }
   });
 
@@ -93,7 +93,7 @@ describe("Homebrew's ready-made game", () => {
     await nav("Pop-ups");
     await heading("Pop-ups");
     await press(await $('button[aria-label^="Place 3:"]'));
-    await press(await $('[aria-label="Choices"]').$('button[aria-label="Nerissa, Tide Queen"]'));
+    await press(await $('[aria-label="Choices"]').$('button[aria-label="Aurelia, Dawn Paladin"]'));
     await press(await $('button[aria-label^="Pack:"]'));
     await press(await $('[aria-label="Choices"]').$('button[aria-label="Premium pack"]'));
     await snap("08-popups");
@@ -102,7 +102,7 @@ describe("Homebrew's ready-made game", () => {
     const { rules } = await ok("get_setup");
     const [first] = rules.frontEnd.popups.list;
     const cards = await ok("list_cards", { query: {} });
-    assert.equal(cards.find((c) => c.id === first.cards[2]).name, "Nerissa, Tide Queen");
+    assert.equal(cards.find((c) => c.id === first.cards[2]).name, "Aurelia, Dawn Paladin");
     assert.equal(rules.packs.packs.find((k) => k.id === first.pack).name, "Premium pack");
   });
 
