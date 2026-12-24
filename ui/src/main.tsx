@@ -9,6 +9,7 @@ import "./styles/goals.css";
 import "./styles/campaigns.css";
 import "./styles/runs.css";
 import "./styles/binder.css";
+import "./styles/packs.css";
 import "./styles/motion.css";
 import "./styles/matches.css";
 import "./styles/rules.css";

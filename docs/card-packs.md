@@ -53,12 +53,70 @@ key is written, so older rules stay byte for byte the same.
 }
 ```
 
+A pack is filled in one of three ways: its own `cards`, every card of a set
+(`setId`), or every card that fits a `filter` (see below). `setId` and
+`filter` cannot be used together, and either one makes `cards` ignored.
+
 The pack picture is an asset reference (it blocks deleting the asset and is
 copied into published games); rarity weights are soft references. Card ids
 that no longer exist are ignored.
 
 Sealed and draft events are made from the same packs; see
 [limited.md](limited.md).
+
+## Packs by filter
+
+```jsonc
+"filter": {                        // on a pack; every part is optional
+  "elementIds": ["<element id>"],
+  "onlyElements": true,            // all of the card's elements must be listed
+  "tags": ["Dragon"],              // by name, ignoring case: tag and choice fields
+  "cardTypeIds": ["<card type id>"],
+  "rarityIds": ["<rarity id>"],
+  "keywordIds": ["<keyword id>"],  // keyword fields, {Name} in text, and the type's own
+  "setIds": ["<set id>"],
+  "minCost": 2, "maxCost": 4,      // total cost; an X counts as nothing
+  "exclude": ["<card id>"]         // left out by hand
+}
+```
+
+- Every list that is not empty needs a match, by any of its entries. An empty
+  filter (`{}`) fits every card. Cards of a type without a cost field never fit
+  once a cost is set.
+- The filter is worked out each time (`packs::pool_ids`), so cards made or
+  changed later join or leave the pack by themselves. Cards found only in
+  campaigns never come out, as with every pack.
+- Elements, card types, rarities, keywords and sets in a filter are hard
+  references: they cannot be deleted while a pack uses them, because a filter
+  that lost its only element would hold every card. Tags are names, not items.
+- Code: `setup/pack_filter.rs` (`PackFilter::fits`), and the same rules for
+  the studio's lists and odds in `ui/src/packs/filter.ts`.
+- Older versions of the app refuse rules with a `filter`; packs without one
+  are saved exactly as before.
+
+## Pack generator
+
+**Card packs → Generate packs…** (`/packs/generate`) turns a few choices into
+1 to 12 packs to review. It lives in the interface only
+(`ui/src/packs/generate.ts`, pure and testable with seeded numbers): it makes
+ordinary `CardPack`s and saves the kept ones with `save_rules`, after reading
+the stored rules again. Nothing marks a pack as generated.
+
+- **Themes.** Every element, tag, card type, keyword and set the allowed cards
+  have is a theme. With mixing on, two themes of different kinds are combined
+  when some but not all of their cards overlap, and two elements can share a
+  pack. The kinds of pack take turns, and themes not used yet go first.
+- A pack needs the chosen fewest cards, and at least as many as it gives when
+  it holds no duplicates. No idea holds the same cards as another idea or as a
+  pack the game already has, so fewer packs than asked for can come out; the
+  screen says so.
+- **Odds.** Weights follow the order of the game's rarities: 100, 35, 12…
+  (rare cards are rare), 100, 60, 36… (often), or all the same. A promise is a
+  guarantee of one card above the first rarity in every pack.
+- **Look.** Colors come from the element, tag, type or set; the picture from
+  one of the pack's rarest cards that has one.
+- With **Add matching cards I make later** off, the pack gets a fixed list of
+  `cards` instead of a `filter`.
 
 ## Foils
 
@@ -333,6 +391,9 @@ Commands: `pack_status`, `open_pack { packId, count?, pay? }` (count 1 to 5, def
   locked decks at match start, and the collection surviving an update.
 - `crates/cardforge-core/tests/progression.rs` and
   `ui/src/progression.test.tsx`: guarantees, crafting and statistics.
+- `crates/cardforge-core/tests/pack_filters.rs`: what a filter picks, its
+  checks, and a published game opening a filtered pack.
+- `ui/src/packGenerator.test.tsx`: the filter in the studio, and the generator.
 - `ui/src/packs.test.tsx`: the tab, the shared switch, building and saving a
   pack, drag-to-open in the preview, odds.
 - `ui/src/packTest.test.tsx`: the Pack test tab, opening packs into the

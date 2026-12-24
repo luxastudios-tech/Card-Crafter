@@ -124,4 +124,25 @@ describe("Homebrew pack test", () => {
     await press(await $("button=Start over"));
     await browser.waitUntil(async () => (await summary()).includes("0 packs opened"), { timeoutMsg: "started over" });
   });
+
+  it("generates packs filled by filters, and the engine opens them", async () => {
+    await nav("Card packs");
+    await heading("Card packs");
+    await press(await $("a=Generate packs…"));
+    await heading("Generate card packs");
+    await press(await $("button=Make packs"));
+    await browser.waitUntil(async () => (await $$('ul[aria-label="Pack ideas"] > li').length) === 3, { timeoutMsg: "three ideas" });
+    await snap("4-pack-generator");
+    const name = await $('ul[aria-label="Pack ideas"] > li').getAttribute("aria-label");
+    await press(await $('ul[aria-label="Pack ideas"] > li input[type="checkbox"]'));
+    await press(await $("button=Keep ticked (1)"));
+    await (await $("a=Open in Card packs")).waitForDisplayed();
+
+    const packs = (await invoke("get_setup", {})).ok.rules.packs.packs;
+    assert.deepEqual(packs.map((p) => p.name), ["Emberfall", "Tidecall", name]);
+    assert.ok(packs[2].filter, JSON.stringify(packs[2]));
+    const collection = { cards: {}, packsOpened: 0 };
+    const opened = await invoke("test_open_packs", { collection, packId: packs[2].id, count: 1 });
+    assert.equal(opened.ok?.cards.length, 5, JSON.stringify(opened.err));
+  });
 });

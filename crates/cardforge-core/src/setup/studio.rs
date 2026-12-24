@@ -323,6 +323,8 @@ pub fn where_used(project: &Project, card_id: &str) -> CoreResult<Vec<UsePlace>>
                 name: pack.name.clone(),
                 detail: if pack.set_id.is_some() {
                     "in the pack's set".into()
+                } else if pack.filter.is_some() {
+                    "fits the pack's filter".into()
                 } else {
                     "in the pack's cards".into()
                 },

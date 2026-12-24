@@ -1,5 +1,6 @@
 // Card packs: helpers shared by the studio's Card packs screen and the Player.
 import { versionsOf } from "../render/versions";
+import { fitsFilter } from "./filter";
 import type { Card, CardPack, CardVersion, FoilKind, PackRules, SetupSnapshot } from "../api/types";
 
 /** Weight of a rarity that has none set (same as the engine). */
@@ -46,8 +47,9 @@ export function cardSetId(card: Card, snap: SetupSnapshot): string | undefined {
   return undefined;
 }
 
-/** Card ids a pack can hold: every card of its set, or its own list (same as the engine). */
+/** Card ids a pack can hold: every card that fits its filter or is in its set, or its own list (same as the engine). */
 export function packCardIds(pack: CardPack, cards: Card[], snap: SetupSnapshot): string[] {
+  if (pack.filter) return cards.filter((c) => fitsFilter(c, snap, pack.filter!)).map((c) => c.id);
   if (pack.setId) return cards.filter((c) => cardSetId(c, snap) === pack.setId).map((c) => c.id);
   return pack.cards;
 }
@@ -164,6 +166,9 @@ export function percent(x: number): string {
   if (x < 0.001) return "<0.1%";
   return `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`;
 }
+
+/** Most packs a game can have. */
+export const MAX_PACKS = 50;
 
 /** Most packs a player can open in one go (same as the Player's core). */
 export const MAX_OPEN_AT_ONCE = 5;

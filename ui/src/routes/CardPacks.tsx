@@ -4,7 +4,7 @@
 import { Unsaved } from "../studio/unsaved";
 import { playEvent } from "../audio/player";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import type { Asset, Card, CardPack, CollectionMode, Deck, PackRules, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
@@ -12,9 +12,11 @@ import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { PackArt } from "../packs/PackArt";
 import { PackOpener } from "../packs/PackOpener";
 import { LimitedSettings, tidyLimited, withoutPack } from "../packs/LimitedSettings";
+import { FilterEditor } from "../packs/FilterEditor";
+import { filterText, tidyFilter } from "../packs/filter";
 import { FoilSettings, PackFoils } from "../packs/FoilSettings";
 import { NO_EARNING, NO_SHOP, PackPrice, PointsSettings, ShopSettings, tidyEarning, tidyShop } from "../packs/ShopSettings";
-import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateVersions, simulateOpen } from "../packs/model";
+import { DEFAULT_RARITY_WEIGHT, MAX_OPEN_AT_ONCE, MAX_PACKS, cardRarity, cardSetId, newPack, packCardIds, packOdds, packRules, percent, rarityLook, simulateFoils, simulateVersions, simulateOpen } from "../packs/model";
 import { CraftSettings } from "../progression/CraftSettings";
 import { GuaranteeSettings } from "../progression/GuaranteeSettings";
 import { tidyCrafting } from "../progression/model";
@@ -23,6 +25,9 @@ import { versionCard } from "../render/versions";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
 import { useApp } from "../state/AppContext";
 import { termFor } from "../table/terms";
+
+/** The "Cards in this pack" choice for a filter; the others are "" and set ids. */
+const BY_FILTER = "filter";
 
 const MODE_TEXT: Record<CollectionMode, string> = {
   unlock: "Pulling a card once unlocks it: decks may use as many copies as the deck rules allow",
@@ -111,7 +116,9 @@ export function CardPacks() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [decks, setDecks] = useState<Deck[]>([]);
   const [draft, setDraft] = useState<PackRules>({ enabled: false });
-  const [selected, setSelected] = useState<string | null>(null);
+  // The pack generator links to a pack it made.
+  const [params] = useSearchParams();
+  const [selected, setSelected] = useState<string | null>(params.get("pack"));
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [trying, setTrying] = useState<CardPack | null>(null);
@@ -136,8 +143,9 @@ export function CardPacks() {
 
   const packs = draft.packs ?? [];
   useEffect(() => {
+    if (!snap) return;
     if (!selected || !packs.some((p) => p.id === selected)) setSelected(packs[0]?.id ?? null);
-  }, [packs, selected]);
+  }, [snap, packs, selected]);
 
   const locked = useMemo(() => new Set(draft.lockedCards ?? []), [draft.lockedCards]);
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
@@ -186,6 +194,7 @@ export function CardPacks() {
   const setLocked = (ids: Set<string>) => setDraft({ ...draft, lockedCards: cards.filter((c) => ids.has(c.id)).map((c) => c.id) });
   const imageUrl = (p: CardPack) => (p.look.imageAssetId && assets.some((a) => a.id === p.look.imageAssetId) ? assetUrl(p.look.imageAssetId) : null);
   const odds = pack ? new Map(packOdds(pack, cards, snap).map((o) => [o.cardId, o])) : new Map();
+  const pool = new Set(pack ? poolOf(pack) : []);
   const lockedNowhere = cards.filter((c) => locked.has(c.id) && !inSomePack.has(c.id));
 
   function addPack() {
@@ -253,9 +262,14 @@ export function CardPacks() {
         <Section
           title="Packs"
           actions={
-            <button type="button" disabled={readOnly || packs.length >= 50} onClick={addPack}>
-              New pack
-            </button>
+            <>
+              <button type="button" disabled={readOnly || packs.length >= MAX_PACKS} onClick={addPack}>
+                New pack
+              </button>
+              <Link to="/packs/generate" className="button-link" title="Get a few finished packs to choose from">
+                Generate packs…
+              </Link>
+            </>
           }
         >
           {packs.length === 0 ? (
@@ -270,7 +284,7 @@ export function CardPacks() {
                       {p.name || "Unnamed pack"}
                       <br />
                       <span className="small muted">
-                        {p.setId ? `${snap.cardSets?.find((s) => s.id === p.setId)?.name ?? "Missing set"}: ` : ""}
+                        {p.setId ? `${snap.cardSets?.find((s) => s.id === p.setId)?.name ?? "Missing set"}: ` : p.filter ? `${filterText(p.filter, snap)}: ` : ""}
                         {poolOf(p).length} cards · {p.cardsPerPack} per pack
                       </span>
                     </span>
@@ -440,16 +454,19 @@ export function CardPacks() {
                 Cards in this pack
                 <select
                   aria-label="Pack contents"
-                  value={pack.setId ?? ""}
+                  value={pack.filter ? BY_FILTER : (pack.setId ?? "")}
                   disabled={readOnly}
                   onChange={(e) => {
                     const next = { ...pack };
-                    if (e.target.value) next.setId = e.target.value;
-                    else delete next.setId;
+                    delete next.setId;
+                    delete next.filter;
+                    if (e.target.value === BY_FILTER) next.filter = pack.setId ? { setIds: [pack.setId] } : {};
+                    else if (e.target.value) next.setId = e.target.value;
                     setPack(next);
                   }}
                 >
                   <option value="">Cards I pick from the list below</option>
+                  <option value={BY_FILTER}>Every card that fits a filter (elements, tags and more)</option>
                   {(snap.cardSets ?? []).map((s) => (
                     <option key={s.id} value={s.id}>
                       Every card of the {setWord.toLowerCase()} {s.name}
@@ -463,13 +480,35 @@ export function CardPacks() {
                   card editor.
                 </p>
               )}
+              {pack.filter && (
+                <>
+                  <FilterEditor label="Pack filter" value={pack.filter} cards={cards} snap={snap} disabled={readOnly} onChange={(filter) => setPack({ ...pack, filter })} />
+                  <p className="small muted">
+                    {filterText(pack.filter, snap)}. A card needs one match in every group you use. Cards you make later join the pack by themselves when they fit; untick a card below to leave it out.
+                  </p>
+                </>
+              )}
               {contents.controls}
               <div className="row wrap">
                 <span className="muted small">
                   {poolOf(pack).length} of {cards.length} cards can come out of this pack
                 </span>
                 <span className="spacer" />
-                {!pack.setId && (
+                {pack.filter && (
+                  <button
+                    type="button"
+                    disabled={readOnly}
+                    title="Keep the cards that fit now as a list you pick by hand"
+                    onClick={() => {
+                      const next = { ...pack, cards: poolOf(pack) };
+                      delete next.filter;
+                      setPack(next);
+                    }}
+                  >
+                    Turn into a hand-picked list
+                  </button>
+                )}
+                {!pack.setId && !pack.filter && (
                   <>
                     <button type="button" disabled={readOnly} onClick={() => setPack({ ...pack, cards: [...new Set([...pack.cards, ...contents.shown.map((c) => c.id)])] })}>
                       Add all shown
@@ -482,7 +521,8 @@ export function CardPacks() {
               </div>
               <ul className="pack-card-list" aria-label="Cards in this pack">
                 {contents.shown.map((c) => {
-                  const inPack = pack.setId ? cardSetId(c, snap) === pack.setId : pack.cards.includes(c.id);
+                  const inPack = pool.has(c.id);
+                  const leftOut = !!pack.filter?.exclude?.includes(c.id);
                   const o = odds.get(c.id);
                   return (
                     <li key={c.id}>
@@ -490,15 +530,20 @@ export function CardPacks() {
                         <input
                           type="checkbox"
                           checked={inPack}
-                          disabled={readOnly || !!pack.setId}
+                          disabled={readOnly || !!pack.setId || (!!pack.filter && !inPack && !leftOut)}
                           aria-label={`${c.name} in this pack`}
-                          onChange={(e) => setPack({ ...pack, cards: e.target.checked ? [...pack.cards, c.id] : pack.cards.filter((x) => x !== c.id) })}
+                          onChange={(e) => {
+                            const others = (list: string[] | undefined) => (list ?? []).filter((x) => x !== c.id);
+                            if (pack.filter) setPack({ ...pack, filter: tidyFilter({ ...pack.filter, exclude: e.target.checked ? others(pack.filter.exclude) : [...others(pack.filter.exclude), c.id] }) });
+                            else setPack({ ...pack, cards: e.target.checked ? [...pack.cards, c.id] : others(pack.cards) });
+                          }}
                         />
                         <button type="button" className="link" onClick={() => setPreview(c.id)}>
                           {c.name}
                         </button>
                       </label>
                       <span className="spacer" />
+                      {leftOut && <span className="badge">Left out</span>}
                       {locked.has(c.id) && <span className="badge">Pack only</span>}
                       {inPack && o && <span className="small muted">{percent(o.chance)} each pull</span>}
                     </li>

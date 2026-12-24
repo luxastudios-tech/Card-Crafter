@@ -873,6 +873,12 @@ pub fn collect(s: &State) -> Vec<Ref> {
                 target: Target::Item(SetupKind::CardSet, set.clone()),
             });
         }
+        for (kind, id) in pack.filter.iter().flat_map(|f| f.setup_ids()) {
+            out.push(Ref {
+                from: usage("rules", "rules", "Game rules", detail.clone(), true),
+                target: Target::Item(kind, id.to_string()),
+            });
+        }
         if let Some(a) = &pack.look.image_asset_id {
             out.push(Ref {
                 from: usage("rules", "rules", "Game rules", detail.clone(), true),
