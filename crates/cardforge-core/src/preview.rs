@@ -1,0 +1,38 @@
+//! Trying a game as one of its players, before it is published: Homebrew
+//! builds it as publishing would ([`crate::publish::publish_trial`]) and
+//! opens it in Homebrew Player with a data folder of its own, where the day
+//! and what the player owns can be changed.
+
+use crate::error::CoreResult;
+use crate::fsutil::write_json_atomic;
+use crate::player::Library;
+use crate::project::Project;
+use crate::setup::refs::State;
+use serde::{Deserialize, Serialize};
+
+/// What a rich player has of every currency.
+pub const RICH: u64 = 100_000;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Persona {
+    /// Opens the game for the first time.
+    #[default]
+    New,
+    /// Keeps everything and has plenty of every currency.
+    Rich,
+}
+
+impl Library {
+    /// Become a new or a rich player. Only for a preview's own folder: a new
+    /// player's progress is gone.
+    pub fn become_player(&self, game: &str, project: &Project, p: Persona) -> CoreResult<()> {
+        if p == Persona::New {
+            return self.forget_player(game);
+        }
+        let rules = State::load(&project.db().conn())?.rules;
+        let mut store = self.load_collection(game)?;
+        store.fill_wallet(&rules, RICH);
+        write_json_atomic(&self.collection_file(game)?, &store)
+    }
+}

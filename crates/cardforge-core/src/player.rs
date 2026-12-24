@@ -207,6 +207,52 @@ impl DeckStore {
     }
 }
 
+/// Give a premade deck and everything in it; what each card was before.
+pub(crate) fn own_deck_cards(
+    state: &State,
+    store: &mut CollectionStore,
+    by_id: &HashMap<String, String>,
+    deck: &Deck,
+) -> Vec<packs::PulledCard> {
+    let mut cards = vec![];
+    let mut entries = deck.cards.clone();
+    if let Some(l) = &deck.leader_id {
+        if !entries.iter().any(|e| &e.card_id == l) {
+            entries.push(DeckEntry {
+                card_id: l.clone(),
+                count: 1,
+            });
+        }
+    }
+    for e in &entries {
+        let Some(key) = by_id.get(&e.card_id) else {
+            continue;
+        };
+        let before = store.cards.get(key).copied().unwrap_or(0);
+        let now = before.saturating_add(e.count);
+        store.cards.insert(key.clone(), now);
+        // The deck's foils and versions come with it.
+        if let Some(p) = deck.prints.get(&e.card_id) {
+            let mine = store.foils.entry(key.clone()).or_default();
+            for (print, n) in versions::cap(p, e.count) {
+                let have = mine.entry(print).or_insert(0);
+                *have = have.saturating_add(n);
+            }
+        }
+        cards.push(packs::PulledCard {
+            card_id: e.card_id.clone(),
+            foil: None,
+            version: None,
+            new: before == 0 && !packs::everyone_has(&state.rules, &e.card_id),
+            pulled: now,
+        });
+    }
+    if !store.bought_decks.contains(&deck.name) {
+        store.bought_decks.push(deck.name.clone());
+    }
+    cards
+}
+
 /// Cards a player has pulled from packs, by card key, so they survive updates.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -951,6 +997,26 @@ impl Library {
 
     // -------------------------------------------------------------- packs
 
+    /// Everything the player did in a game, gone (see [`crate::preview`]).
+    pub(crate) fn forget_player(&self, id: &str) -> CoreResult<()> {
+        for f in [
+            self.collection_file(id)?,
+            self.decks_file(id)?,
+            self.stats_file(id)?,
+            self.limited_file(id)?,
+            self.puzzles_file(id)?,
+            self.tutorials_file(id)?,
+            self.campaigns_file(id)?,
+            self.runs_file(id)?,
+            self.tournaments_file(id)?,
+        ] {
+            if f.exists() {
+                std::fs::remove_file(&f).at(&f)?;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn load_collection(&self, id: &str) -> CoreResult<CollectionStore> {
         let p = self.collection_file(id)?;
         if !p.exists() {
@@ -988,7 +1054,9 @@ impl Library {
         let rules = &state.rules.packs;
         let earning = rules.enabled && rules.earning.enabled;
         let shop = rules.enabled && rules.shop.enabled;
-        let mut changed = false;
+        let before = store.clone();
+        store.settle(&state.rules);
+        let mut changed = store != before;
         if earning && store.packs_to_open.is_none() {
             // A new player (or a game that just started earning packs).
             store.packs_to_open = Some(rules.earning.starting_packs as u64);
@@ -1157,40 +1225,7 @@ impl Library {
             &format!("\"{}\"", deck.name),
         )?;
         let (_, by_id) = Self::card_maps(project, game_id)?;
-        let mut cards = vec![];
-        let mut entries = deck.cards.clone();
-        if let Some(l) = &deck.leader_id {
-            if !entries.iter().any(|e| &e.card_id == l) {
-                entries.push(DeckEntry {
-                    card_id: l.clone(),
-                    count: 1,
-                });
-            }
-        }
-        for e in &entries {
-            let Some(key) = by_id.get(&e.card_id) else {
-                continue;
-            };
-            let before = store.cards.get(key).copied().unwrap_or(0);
-            let now = before.saturating_add(e.count);
-            store.cards.insert(key.clone(), now);
-            // The deck's foils and versions come with it.
-            if let Some(p) = deck.prints.get(&e.card_id) {
-                let mine = store.foils.entry(key.clone()).or_default();
-                for (print, n) in versions::cap(p, e.count) {
-                    let have = mine.entry(print).or_insert(0);
-                    *have = have.saturating_add(n);
-                }
-            }
-            cards.push(packs::PulledCard {
-                card_id: e.card_id.clone(),
-                foil: None,
-                version: None,
-                new: before == 0 && !packs::everyone_has(&state.rules, &e.card_id),
-                pulled: now,
-            });
-        }
-        store.bought_decks.push(deck.name.clone());
+        let cards = own_deck_cards(&state, &mut store, &by_id, &deck);
         crate::progress::happened(&state, &mut store, &by_id, &Happening::Cards);
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
         Ok(DeckPurchase {
@@ -1881,14 +1916,20 @@ impl Library {
         let stored = self.load_decks(game_id)?;
         let mut shop = packs.shop.clone();
         shop.enabled &= packs.enabled;
-        let bought = if shop.enabled {
+        let bundled: std::collections::HashSet<&str> =
+            state.rules.campaigns.bundled_decks().collect();
+        let bought = if shop.enabled || !bundled.is_empty() {
             self.load_collection(game_id)?.bought_decks
         } else {
             vec![]
         };
         let mut out: Vec<PlayerDeck> = decks::list(project.db())?
             .into_iter()
-            .filter(|d| !battle_decks.contains(&d.id))
+            .filter(|d| {
+                // A deck only bundles give is there once one was bought.
+                !battle_decks.contains(&d.id)
+                    || bundled.contains(d.id.as_str()) && bought.contains(&d.name)
+            })
             .filter(|d| {
                 !shop.enabled
                     || !shop.decks.iter().any(|s| s.deck_id == d.id)

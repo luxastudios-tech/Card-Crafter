@@ -35,6 +35,7 @@ pub mod history;
 pub mod kits;
 pub mod leader;
 pub mod linked;
+pub mod live;
 pub mod markets;
 pub mod model;
 pub mod motion;
@@ -502,6 +503,10 @@ pub(crate) fn save_rules_tx(
     rules: &GameRules,
     demo: bool,
 ) -> CoreResult<GameRules> {
+    // Everything an event lists follows the event's days.
+    let mut stamped = rules.clone();
+    live::stamp(&mut stamped);
+    let rules = &stamped;
     validate::rules(rules)?;
     let before = State::load(tx)?;
     let broken_before: Vec<String> = refs::collect(&before)

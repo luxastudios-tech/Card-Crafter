@@ -470,6 +470,21 @@ pub fn check(
                 .into(),
         );
     }
+    for (used, action, what) in [
+        (!state.rules.live.events.is_empty(), "events", "events"),
+        (state.rules.live.login.on(), "gifts", "login gifts"),
+        (
+            !state.rules.live.tracks.is_empty(),
+            "tracks",
+            "reward tracks",
+        ),
+    ] {
+        if used && lacks_button(&state.rules, action) {
+            c.warnings.push(format!(
+                "your front end has no button that opens the {what}, so players will hardly find them"
+            ));
+        }
+    }
     if state.rules.table.replays && lacks_button(&state.rules, "replays") {
         c.warnings.push(
             "your front end has no button that opens the replays, so players will not find them"
@@ -565,6 +580,43 @@ pub fn publish(
     dest: Option<&Path>,
 ) -> CoreResult<PublishResult> {
     project.ensure_writable()?;
+    build(project, registry, sandbox, key, req, dest, false)
+}
+
+/// Build the game to try it out: the same file as [`publish`] makes, and
+/// nothing in the project remembers it.
+pub fn publish_trial(
+    project: &mut Project,
+    registry: &Registry,
+    sandbox: &Sandbox,
+    dest: &Path,
+) -> CoreResult<PublishResult> {
+    let mut req = defaults(project)?.request;
+    // Nobody picked the decks yet: all of them, so there is one to play.
+    if req.decks.is_empty() {
+        req.decks = (decks::list(project.db())?.into_iter())
+            .map(|d| d.id)
+            .collect();
+    }
+    // Everything the shop sells has to come along.
+    for d in crate::setup::get_rules(project.db())?.packs.shop.decks {
+        if !req.decks.contains(&d.deck_id) && decks::get(project.db(), &d.deck_id).is_ok() {
+            req.decks.push(d.deck_id);
+        }
+    }
+    let key = PublisherKey::generate("Preview")?;
+    build(project, registry, sandbox, &key, &req, Some(dest), true)
+}
+
+fn build(
+    project: &mut Project,
+    registry: &Registry,
+    sandbox: &Sandbox,
+    key: &PublisherKey,
+    req: &PublishRequest,
+    dest: Option<&Path>,
+    trial: bool,
+) -> CoreResult<PublishResult> {
     let check = check(project, registry, Some(key), req)?;
     if !check.ok() {
         return Err(refuse(format!(
@@ -617,7 +669,13 @@ pub fn publish(
     // The campaigns' decks come too, out of the players' sight when they are
     // not among the premade ones.
     let campaigns = crate::setup::get_rules(project.db())?.campaigns;
-    let extra: Vec<String> = campaigns.decks().into_iter().map(String::from).collect();
+    // A bundle whose deck was deleted is sold without it.
+    let there = |d: &&str| decks::get(project.db(), d).is_ok();
+    let gone: Vec<&str> = campaigns.bundled_decks().filter(|d| !there(d)).collect();
+    let extra: Vec<String> = (campaigns.decks().into_iter())
+        .filter(|d| !gone.contains(d))
+        .map(String::from)
+        .collect();
     for id in req.decks.iter().chain(&extra) {
         if !seen.insert(id) {
             continue;
@@ -756,6 +814,16 @@ pub fn publish(
     // Read it back exactly as the Player will before it is written.
     let verified = game::read_bytes(&bytes)?;
     atomic_write(&path, &bytes)?;
+    if trial {
+        return Ok(PublishResult {
+            path,
+            game_id,
+            version: verified.manifest.version,
+            package_hash: verified.package_hash,
+            publisher: key.info(),
+            check,
+        });
+    }
 
     if let Err(e) = export::record_export(project, &ereq, &built.keys, &path, "game.publish") {
         let _ = std::fs::remove_file(&path);
@@ -895,6 +963,7 @@ pub fn install_game(
             || !rules.campaigns.is_default()
         {
             rules.campaigns.rename_decks(&shop_ids);
+            rules.live.rename_decks(&shop_ids);
             rules.campaigns.battle_decks = battle_decks;
             rules.progression.deck_styles = std::mem::take(&mut rules.progression.deck_styles)
                 .into_iter()

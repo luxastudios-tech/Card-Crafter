@@ -7,6 +7,7 @@
 //! real thing. Stops are kept by id, so a journey survives updates of the
 //! game; the cards a player starts with always come from the current rules.
 
+use crate::deals;
 use crate::decks::{self, DeckEntry};
 use crate::engine::bench::BenchSetup;
 use crate::engine::rng;
@@ -17,7 +18,8 @@ use crate::packs;
 use crate::player::{refuse, CollectionStore, Library, PackPayment};
 use crate::progress::{self, Money};
 use crate::project::Project;
-use crate::setup::campaigns::{Battle, Campaign, Shop, Stop, StopKind};
+use crate::setup::campaigns::{Battle, Campaign, DailyDeals, Shop, ShopItem, Stop, StopKind};
+use crate::setup::dates;
 use crate::setup::goals::{Price, Reward};
 use crate::setup::refs::State;
 use crate::stats::{MatchFacts, Outcome};
@@ -74,6 +76,8 @@ pub struct Journey {
 pub trait Purse {
     fn pay(&mut self, state: &State, price: &Price, what: &str) -> CoreResult<()>;
     fn grant(&mut self, state: &State, rewards: &[Reward]);
+    /// Premade decks out of a bundle, by id.
+    fn decks(&mut self, _: &State, _: &[decks::Deck], _: &[String]) {}
 }
 
 /// The studio's test: everything can be paid, rewards are only shown. Packs
@@ -109,6 +113,12 @@ impl Purse for StorePurse<'_> {
     }
     fn grant(&mut self, state: &State, rewards: &[Reward]) {
         progress::grant(state, self.store, self.keys, rewards);
+        progress::happened(state, self.store, self.keys, &progress::Happening::Cards);
+    }
+    fn decks(&mut self, state: &State, all: &[decks::Deck], ids: &[String]) {
+        for d in ids.iter().filter_map(|id| all.iter().find(|d| &d.id == id)) {
+            crate::player::own_deck_cards(state, self.store, self.keys, d);
+        }
         progress::happened(state, self.store, self.keys, &progress::Happening::Cards);
     }
 }
@@ -337,7 +347,7 @@ pub fn view(
             })
             .collect(),
         fighting: j.fight.as_ref().map(|f| f.stop.clone()),
-        bought: j.bought.clone(),
+        bought: deals::counts(&state.rules.campaigns.shops, &j.bought, dates::today()),
         deck: own_deck(state, c, j, all).map(|ev| limited::view(state, &ev)),
         money,
         packs,
@@ -413,6 +423,15 @@ fn finish(
         .collect()
 }
 
+/// Leaving a battle still counts after the last day; nothing else does.
+fn open_now(c: &Campaign) -> CoreResult<()> {
+    if c.dates.now() {
+        Ok(())
+    } else {
+        Err(refuse(format!("\"{}\" is not open today", c.name)))
+    }
+}
+
 fn shop_of<'a>(state: &'a State, s: &Stop) -> CoreResult<&'a Shop> {
     match &s.does {
         StopKind::Shop { shop } => state.rules.campaigns.shop(shop),
@@ -421,27 +440,49 @@ fn shop_of<'a>(state: &'a State, s: &Stop) -> CoreResult<&'a Shop> {
     .ok_or_else(|| refuse("there is no shop here"))
 }
 
-/// Buy from a shop. `bought` counts for the limits.
-pub fn buy(
+/// Buy from a shop. `bought` counts for the limits; `deal`: at the price of
+/// one of today's deals. Gives the item, for its goods and decks.
+pub fn buy<'a>(
     state: &State,
-    shop: &Shop,
+    shop: &'a Shop,
     item: &str,
+    deal: bool,
     bought: &mut BTreeMap<String, u32>,
     purse: &mut dyn Purse,
-) -> CoreResult<(Reward, bool)> {
+) -> CoreResult<&'a ShopItem> {
     let i = (shop.items.iter())
         .find(|i| i.id == item)
         .ok_or_else(|| refuse("the shop does not sell that any more"))?;
     if !i.dates.now() {
         return Err(refuse("that is not on sale today"));
     }
-    let n = bought.entry(format!("{}/{}", shop.id, i.id)).or_default();
-    if i.limit.is_some_and(|max| *n >= max) {
+    let today = dates::today();
+    let only = |d: &DailyDeals| d.picks.iter().any(|p| p.only && p.item == i.id);
+    let mut price = i.price.clone();
+    let once = format!("{}/{}#{}", shop.id, i.id, dates::day_text(today));
+    if deal {
+        price.amount = (deals::on(shop, today).into_iter())
+            .find(|d| d.item == i.id)
+            .ok_or_else(|| refuse("that is not one of today's deals"))?
+            .price;
+        if bought.contains_key(&once) {
+            return Err(refuse("you already took this deal today"));
+        }
+    } else if shop.daily.as_ref().is_some_and(only) {
+        return Err(refuse("that is only sold as a deal of the day"));
+    }
+    let key = deals::limit_key(shop, i, today);
+    if (i.limit).is_some_and(|max| bought.get(&key).copied().unwrap_or(0) >= max) {
         return Err(refuse("you have bought all there is of this"));
     }
-    purse.pay(state, &i.price, "this")?;
-    *n += 1;
-    Ok((i.sells.clone(), i.stays))
+    purse.pay(state, &price, "this")?;
+    deals::forget_old(bought, today);
+    let n = bought.entry(key).or_default();
+    *n = n.saturating_add(1);
+    if deal {
+        bought.insert(once, 1);
+    }
+    Ok(i)
 }
 
 pub fn step(
@@ -488,9 +529,14 @@ pub fn step(
         Step::Buy { stop, item } => {
             let s = enter(c, j, stop, free)?;
             let shop = shop_of(state, s)?;
-            let got = buy(state, shop, item, &mut j.bought, purse)?;
-            give(state, c, j, all, std::slice::from_ref(&got), true, purse);
-            Ok(vec![got.0])
+            let i = buy(state, shop, item, false, &mut j.bought, purse)?;
+            // Only a card can stay in the campaign.
+            let got: Vec<(Reward, bool)> = (i.goods())
+                .map(|r| (r.clone(), i.stays && matches!(r, Reward::Card { .. })))
+                .collect();
+            give(state, c, j, all, &got, true, purse);
+            purse.decks(state, all, &i.decks);
+            Ok(got.into_iter().map(|(r, _)| r).collect())
         }
         Step::Deck {
             cards,
@@ -828,6 +874,11 @@ pub struct ShopView {
     pub bought: BTreeMap<String, u32>,
     pub money: Vec<Money>,
     pub got: Vec<Reward>,
+    /// Decks that came with it, by name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub got_decks: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub deals: Vec<deals::Deal>,
 }
 
 impl Library {
@@ -882,6 +933,7 @@ impl Library {
         let mut s = self.load_campaigns(game, project)?;
         let mut store = self.load_collection(game)?;
         let before = store.clone();
+        store.settle(&state.rules);
         let (_, keys) = Self::card_maps(project, game)?;
         let j = s.journeys.entry(id.to_string()).or_default();
         let untouched = j.clone();
@@ -917,10 +969,12 @@ impl Library {
         let state = State::load(&project.db().conn())?;
         let all = decks::list(project.db())?;
         let s = self.load_campaigns(game, project)?;
-        let store = self.load_collection(game)?;
+        let mut store = self.load_collection(game)?;
+        store.settle(&state.rules);
         let money = store.all_money(&state.rules);
         let fresh = Journey::default();
         (state.rules.campaigns.list.iter())
+            .filter(|c| c.dates.now())
             .map(|c| {
                 let state = with_deck_rules(State::load(&project.db().conn())?, &c.id);
                 let j = s.journeys.get(&c.id).unwrap_or(&fresh);
@@ -944,6 +998,7 @@ impl Library {
         s: &Step,
     ) -> CoreResult<Stepped> {
         let (got, view) = self.on_journey(game, project, id, |state, c, j, all, purse| {
+            open_now(c)?;
             step(state, c, j, all, purse, s, false)
         })?;
         Ok(Stepped { view, got })
@@ -1041,6 +1096,7 @@ impl Library {
         project: &Project,
         shop: &str,
         item: Option<&str>,
+        deal: bool,
     ) -> CoreResult<ShopView> {
         let state = State::load(&project.db().conn())?;
         let shop = (state.rules.campaigns.shop(shop))
@@ -1049,16 +1105,28 @@ impl Library {
         let mut s = self.load_campaigns(game, project)?;
         let mut store = self.load_collection(game)?;
         let mut got = vec![];
+        let mut got_decks = vec![];
+        let before = store.clone();
+        store.settle(&state.rules);
+        if item.is_none() && store != before {
+            write_json_atomic(&self.collection_file(game)?, &store)?;
+        }
         if let Some(item) = item {
-            let before = store.clone();
             let (_, keys) = Self::card_maps(project, game)?;
             let mut purse = StorePurse {
                 store: &mut store,
                 keys: &keys,
             };
-            let (reward, _) = buy(&state, shop, item, &mut s.bought, &mut purse)?;
-            purse.grant(&state, std::slice::from_ref(&reward));
-            got.push(reward);
+            let i = buy(&state, shop, item, deal, &mut s.bought, &mut purse)?;
+            got = i.goods().cloned().collect();
+            purse.grant(&state, &got);
+            if !i.decks.is_empty() {
+                let all = decks::list(project.db())?;
+                purse.decks(&state, &all, &i.decks);
+                got_decks = (all.iter().filter(|d| i.decks.contains(&d.id)))
+                    .map(|d| d.name.clone())
+                    .collect();
+            }
             write_json_atomic(&self.collection_file(game)?, &store)?;
             if let Err(e) = self.save_campaigns(game, project, &s) {
                 let _ = write_json_atomic(&self.collection_file(game)?, &before);
@@ -1067,8 +1135,10 @@ impl Library {
         }
         Ok(ShopView {
             money: store.all_money(&state.rules),
-            bought: s.bought,
+            deals: deals::view(shop, &s.bought, dates::today()),
+            bought: deals::counts(&state.rules.campaigns.shops, &s.bought, dates::today()),
             got,
+            got_decks,
         })
     }
 }
