@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameRules, SetupSnapshot } from "./api/types";
@@ -17,7 +17,7 @@ const mockApi = vi.hoisted(() => ({
   testCampaign: vi.fn(),
   logFrontendError: vi.fn(),
 }));
-const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), campaigns: vi.fn(), campaignStep: vi.fn(), startCampaignMatch: vi.fn(), singleShop: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), campaigns: vi.fn(), campaignStep: vi.fn(), startCampaignMatch: vi.fn(), singleShop: vi.fn(), campaignOpen: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./player/api", async (orig) => ({ ...(await orig<typeof import("./player/api")>()), playerApi: mockPlayer }));
 vi.mock("./routes/GameTable", async (orig) => ({ ...(await orig<typeof import("./routes/GameTable")>()), PlayTable: () => <p>The table</p> }));
@@ -323,6 +323,22 @@ describe("campaigns in Homebrew Player", () => {
     expect(mockPlayer.startCampaignMatch).toHaveBeenCalledWith("tide", "Pirates", "p1", null, "");
     await user.click(screen.getByRole("button", { name: "← The Tide" }));
     await waitFor(() => expect(mockPlayer.campaigns).toHaveBeenCalledTimes(2));
+  });
+
+  it("opens the packs a stop gave, right on the map", async () => {
+    const pack = { id: "deep", name: "Deep pack", cardsPerPack: 1, cards: [card.id], campaignOnly: true, look: { color: "#123", color2: "#456", textColor: "#fff", imageFit: "window" } };
+    stored.rules.packs = { enabled: true, packs: [pack] } as GameRules["packs"];
+    const pulled = [{ cardId: card.id, isNew: true }];
+    mockPlayer.campaignOpen.mockResolvedValue({ view: view({ Sailor: "done" }), opening: { packId: "deep", cards: pulled, packs: [pulled], status: {} } });
+    const user = await show(view({ Sailor: "done" }, { packs: { deep: 1 } }));
+    await user.click(await screen.findByRole("button", { name: "Packs to open (1)" }));
+    const stage = await screen.findByLabelText("Drag across the top of the pack to open it");
+    stage.getBoundingClientRect = () => ({ left: 0, top: 0, width: 240, height: 380, right: 240, bottom: 380, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(stage, { clientX: 220, pointerId: 3 });
+    fireEvent.pointerMove(stage, { clientX: 20, pointerId: 3 });
+    await waitFor(() => expect(mockPlayer.campaignOpen).toHaveBeenCalledWith("tide", "deep", 1));
+    await user.click(await screen.findByRole("button", { name: "Done" }, { timeout: 3000 }));
+    expect(screen.queryByRole("button", { name: /Packs to open/ })).toBeNull();
   });
 
   it("sells single things in a shop of its own", async () => {
