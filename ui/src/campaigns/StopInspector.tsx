@@ -296,6 +296,7 @@ export function StopInspector(p: InspectorProps) {
 
       <h4>{does.type === "reward" ? "What it gives" : "Reward the first time"}</h4>
       <RewardsEditor
+              campaign
         value={rewards.map((r) => r.reward)}
         snap={snap}
         cards={p.cards}

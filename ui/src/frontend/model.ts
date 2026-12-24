@@ -164,13 +164,10 @@ export const FRONT_PRESETS: { id: FrontPresetId; name: string; description: stri
   { id: "minimal", name: "Minimal", description: "Title on the left, a short menu below it, nothing else." },
 ];
 
-/**
- * A complete starting front end: a home screen and a play screen with working
- * buttons. Keeps the theme, options and table looks already set.
- */
-export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: GameRules, showcase: string[]): FrontEnd {
+/** A button for every part of the game there is. */
+export function mainMenu(rules: GameRules): MenuItem[] {
   const packs = !!rules.packs?.enabled;
-  const main: MenuItem[] = [
+  return [
     item("Play", { type: "screen", screenId: "play" }),
     item("Decks", { type: "decks" }),
     ...(packs ? [item("Open packs", { type: "packs" })] : []),
@@ -183,6 +180,14 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     item("Settings", { type: "settings" }),
     item("Quit", { type: "quit" }),
   ];
+}
+
+/**
+ * A complete starting front end: a home screen and a play screen with working
+ * buttons. Keeps the theme, options and table looks already set.
+ */
+export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: GameRules, showcase: string[]): FrontEnd {
+  const main = mainMenu(rules);
   const playMenu: MenuItem[] = [item("Against the computer", { type: "play", mode: "computer" }), item("Two players, one device", { type: "play", mode: "hotseat" }), item("Back", { type: "back" })];
   let home: Screen;
   if (preset === "classic") {

@@ -144,7 +144,8 @@ describe("movement in the front end", () => {
     render(<App />);
     await user.click(await screen.findByRole("button", { name: "Add animated scenery" }));
     await user.selectOptions(screen.getByRole("combobox", { name: "Scenery" }), "Trees in the wind");
-    const move = screen.getByRole("group", { name: "Movement" });
+    await user.click(screen.getByText("Movement", { selector: "summary" }));
+    const move = await screen.findByRole("group", { name: "Movement" });
     await user.selectOptions(within(move).getByRole("combobox", { name: "Appears" }), "From below");
     fireEvent.change(within(move).getByRole("spinbutton", { name: "Waits (milliseconds)" }), { target: { value: "250" } });
     await user.selectOptions(within(move).getByRole("combobox", { name: "Then" }), "Drifts side to side");

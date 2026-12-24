@@ -7,21 +7,25 @@ import { applyStyle, StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
-import type { Asset, Block, Card, FrontAction, FrontEnd, PlayerProfile, Screen, SetupSnapshot, TableBox } from "../api/types";
+import type { Asset, Card, FrontAction, FrontEnd, PlayerProfile, Screen, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
-import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
+import { ConfirmDialog, Modal, Notice, PageHeader } from "../components/ui";
 import { BinderSettings } from "../packs/BinderSettings";
 import { ColorInput } from "../setup/controls";
 import { useApp } from "../state/AppContext";
 import { ButtonStyleEditor, FontSelect, MenuItemsEditor, col } from "../frontend/controls";
-import { BackgroundFields, BlockProperties, Handle } from "../frontend/BlockEditor";
+import { BackgroundFields } from "../frontend/BlockEditor";
+import { ScreenDesigner } from "../frontend/ScreenDesigner";
+import { ScreenThumb } from "../frontend/ScreenThumb";
+import { TemplateGallery } from "../frontend/TemplateGallery";
+import { unreachable } from "../frontend/templates";
 import { FrontEndShell, type PlayerPage } from "../frontend/FrontEndShell";
 import { cardsCanBeLocked } from "../campaigns/model";
 import { RewardsPreview } from "./Rewards";
 import { TournamentsPreview } from "../progression/TournamentsView";
 import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
 import { BackdropEditor, TransitionEditor } from "../frontend/MotionEditors";
-import { BLOCK_LABELS, PLAIN_BLOCKS, FRONT_PRESETS, clampBox, describeAction, newBlock, newScreen, newTableLook, presetFrontEnd, snapBox, startScreen, withFrontEnd, type FrontPresetId } from "../frontend/model";
+import { newBlock, newScreen, newTableLook, startScreen, withButton, withFrontEnd } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
@@ -51,14 +55,9 @@ export function FrontEndStudio() {
   useUnsaved(dirty);
   const [tab, setTab] = useState<Tab>("screens");
   const [screenId, setScreenId] = useState<string | null>(null);
-  const [sel, setSel] = useState<string | null>(null);
-  const [drag, setDrag] = useState<FrontEnd | null>(null);
-  const [clip, setClip] = useState<Block | null>(null);
-  const [grid, setGrid] = useState(1);
+  const [picking, setPicking] = useState(false);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Counts Play movement: a new number draws the screen afresh. */
-  const [plays, setPlays] = useState(0);
   const [removing, setRemoving] = useState<Screen | null>(null);
 
   const load = useCallback(async () => {
@@ -124,32 +123,10 @@ export function FrontEndStudio() {
 
   const screens = doc.screens ?? [];
   const screen = screens.find((s) => s.id === screenId) ?? screens[0];
-  const blocks = screen?.blocks ?? [];
-  const block = blocks.find((b) => b.id === sel);
 
   const setScreen = (id: string, patch: Partial<Screen>, base = doc): FrontEnd => ({ ...base, screens: (base.screens ?? []).map((s) => (s.id === id ? { ...s, ...patch } : s)) });
-  const setBlock = (bid: string, patch: Partial<Block>, base = doc): FrontEnd => {
-    if (!screen) return base;
-    const s = base.screens?.find((x) => x.id === screen.id);
-    return setScreen(screen.id, { blocks: (s?.blocks ?? []).map((b) => (b.id === bid ? ({ ...b, ...patch } as Block) : b)) }, base);
-  };
-  const addBlock = (b: Block) => {
-    if (!screen) return;
-    commit(setScreen(screen.id, { blocks: [...blocks, b] }));
-    setSel(b.id);
-  };
-
-  const keys = useRef({ undo, redo, copy: () => {}, paste: () => {} });
-  keys.current = {
-    undo,
-    redo,
-    copy: () => block && setClip(block),
-    paste: () => {
-      if (!clip || !screen) return;
-      const fresh = newBlock(clip.kind, screen, doc);
-      addBlock({ ...clip, id: fresh.id, name: `${clip.name || "Block"} copy`, box: clampBox({ ...clip.box, x: clip.box.x + 2, y: clip.box.y + 2 }) } as Block);
-    },
-  };
+  const keys = useRef({ undo, redo });
+  keys.current = { undo, redo };
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement)?.closest?.("input, textarea, select")) return;
@@ -161,8 +138,7 @@ export function FrontEndStudio() {
       } else if (k === "y") {
         e.preventDefault();
         keys.current.redo();
-      } else if (k === "c") keys.current.copy();
-      else if (k === "v") keys.current.paste();
+      }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -186,9 +162,8 @@ export function FrontEndStudio() {
   if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
   const images = assets.filter((a) => a.mime.startsWith("image/"));
-  const shown = drag ?? doc;
   // As drawn, with the colors and fonts of the game's style filled in.
-  const styled = applyStyle(shown, snap?.rules.style);
+  const styled = applyStyle(doc, snap?.rules.style);
   const shownScreen = styled.screens?.find((s) => s.id === screen?.id);
   const gameName = project.summary.name;
   const designHost: FrontHost = { gameName, snap, cards: cardMap, profile: previewProfile, ownership, run: () => {}, designing: true };
@@ -207,45 +182,10 @@ export function FrontEndStudio() {
     }
   };
 
-  const dragTo = (bid: string) => (b: TableBox, done: boolean) => {
-    const next = setBlock(bid, { box: snapBox(b, grid) });
-    if (done) {
-      setDrag(null);
-      commit(next);
-    } else setDrag(next);
-  };
-
   // ------------------------------------------------------------ properties
 
   let properties;
-  if (block && screen) {
-    const b = block;
-    const set = (patch: Partial<Block>) => commit(setBlock(b.id, patch));
-    const move = (by: number) => {
-      const i = blocks.findIndex((x) => x.id === b.id);
-      const j = i + by;
-      if (i < 0 || j < 0 || j >= blocks.length) return;
-      const next = [...blocks];
-      [next[i], next[j]] = [next[j], next[i]];
-      commit(setScreen(screen.id, { blocks: next }));
-    };
-    properties = (
-      <BlockProperties
-        block={b}
-        set={set}
-        front={doc}
-        snap={snap}
-        cards={cards}
-        images={images}
-        onMove={move}
-        onDuplicate={() => addBlock({ ...structuredClone(b), id: newBlock(b.kind, screen, doc).id, name: `${b.name || "Block"} copy`, box: clampBox({ ...b.box, x: b.box.x + 2, y: b.box.y + 2 }) } as Block)}
-        onDelete={() => {
-          commit(setScreen(screen.id, { blocks: blocks.filter((x) => x.id !== b.id) }));
-          setSel(null);
-        }}
-      />
-    );
-  } else if (screen) {
+  if (screen) {
     const s = screen;
     const set = (patch: Partial<Screen>) => commit(setScreen(s.id, patch));
     properties = (
@@ -268,7 +208,7 @@ export function FrontEndStudio() {
             Open the game on this screen
           </button>
         )}
-        <p className="small muted">Click a block on the canvas to change it, or add one with the toolbar.</p>
+        <p className="small muted">Click anything on the screen to change it.</p>
       </div>
     );
   }
@@ -277,140 +217,115 @@ export function FrontEndStudio() {
 
   let body;
   if (tab === "screens") {
-    const handles = shownScreen && (
-      <div className="designer-overlay" onPointerDown={() => setSel(null)}>
-        {(shownScreen.blocks ?? []).map((b) => (
-          <Handle key={b.id} box={b.box} label={b.name || b.id} selected={sel === b.id} onSelect={() => setSel(b.id)} onDrag={dragTo(b.id)} />
-        ))}
-      </div>
-    );
-    body = (
-      <>
-        <div className="designer-toolbar row wrap" role="toolbar" aria-label="Screen tools">
-          <label>
-            Start from
-            <select
-              aria-label="Start from a preset"
-              value=""
-              onChange={(e) => {
-                if (!e.target.value) return;
-                const next = presetFrontEnd(e.target.value as FrontPresetId, doc, snap.rules, cards.filter((c) => !c.deletedAt).map((c) => c.id));
-                commit(next);
-                setScreenId("home");
-                setSel(null);
-              }}
-            >
-              <option value="">Choose a preset…</option>
-              {FRONT_PRESETS.map((p) => (
-                <option key={p.id} value={p.id} title={p.description}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {screen &&
-            PLAIN_BLOCKS.map((k) => (
-              <button key={k} type="button" onClick={() => addBlock(newBlock(k, screen, doc))}>
-                Add {BLOCK_LABELS[k].toLowerCase()}
-              </button>
-            ))}
-          <label>
-            Snap
-            <select aria-label="Snap to grid" value={grid} onChange={(e) => setGrid(Number(e.target.value))}>
-              <option value={0}>Off</option>
-              <option value={1}>1%</option>
-              <option value={2.5}>2.5%</option>
-              <option value={5}>5%</option>
-            </select>
-          </label>
-          {screen && (
-            <button type="button" title="Show the screen appear again" onClick={() => setPlays((n) => n + 1)}>
-              Play movement
-            </button>
-          )}
+    const showcase = cards.filter((c) => !c.deletedAt).map((c) => c.id);
+    const pickTemplate = (next: FrontEnd) => {
+      commit(next);
+      setScreenId(startScreen(next)?.id ?? null);
+      setPicking(false);
+    };
+    const gallery = <TemplateGallery front={doc} rules={snap.rules} host={designHost} cards={showcase} onPick={pickTemplate} />;
+    const addScreen = () => {
+      const s = newScreen(doc, screens.length === 0 ? "Home" : "New screen");
+      commit({ ...doc, screens: [...screens, s], startScreen: doc.startScreen || s.id });
+      setScreenId(s.id);
+    };
+    const missing = doc.enabled && screen ? unreachable(doc, snap.rules) : [];
+    body = !screen ? (
+      <section className="panel stack" aria-label="Start">
+        <h3>Start with a template</h3>
+        <p>No screens yet. Pick a look and a layout, then change anything you like.</p>
+        {gallery}
+        <div>
+          <button type="button" onClick={addScreen}>
+            Add a screen
+          </button>{" "}
+          <span className="small muted">to begin with an empty one.</span>
         </div>
-        <div className="designer-layout">
-          <aside className="panel stack designer-layers" aria-label="Screens">
-            <h3>Screens</h3>
-            <ul className="plain-list">
-              {screens.map((s) => (
-                <li key={s.id} className="row">
-                  <button
-                    type="button"
-                    className="link"
-                    aria-pressed={screen?.id === s.id}
-                    onClick={() => {
-                      setScreenId(s.id);
-                      setSel(null);
-                    }}
-                  >
-                    {s.name}
-                  </button>
-                  {(doc.startScreen || screens[0]?.id) === s.id && <span className="muted small"> start</span>}
-                  <span className="spacer" />
-                  <button type="button" className="small danger" aria-label={`Delete ${s.name}`} onClick={() => setRemoving(s)}>
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              onClick={() => {
-                const s = newScreen(doc, screens.length === 0 ? "Home" : "New screen");
-                commit({ ...doc, screens: [...screens, s], startScreen: doc.startScreen || s.id });
-                setScreenId(s.id);
-                setSel(null);
-              }}
-            >
-              Add a screen
-            </button>
-            {screen && (
+      </section>
+    ) : (
+      <>
+        {missing.length > 0 && (
+          <Notice>
+            No button leads to{" "}
+            {missing.map((m) => (
               <button
+                key={m.label}
                 type="button"
+                className="small"
                 onClick={() => {
-                  const s = { ...structuredClone(screen), id: newScreen(doc).id, name: `${screen.name} copy` };
-                  commit({ ...doc, screens: [...screens, s] });
-                  setScreenId(s.id);
+                  commit(withButton(doc, m.label, m.action));
+                  setScreenId(startScreen(doc)?.id ?? null);
                 }}
               >
-                Duplicate screen
+                {m.label}: add one
               </button>
-            )}
-            {screen && (
-              <>
-                <h3>On this screen</h3>
-                <ul className="plain-list">
-                  {[...blocks].reverse().map((b) => (
-                    <li key={b.id}>
-                      <button type="button" className="link" aria-pressed={sel === b.id} onClick={() => setSel(b.id)}>
-                        {b.name || b.id}
+            ))}
+          </Notice>
+        )}
+        <ScreenDesigner
+          key={screen.id}
+          screen={screen}
+          onChange={(next) => commit(setScreen(screen.id, next))}
+          front={doc}
+          snap={snap}
+          cards={cards}
+          images={images}
+          host={designHost}
+          fields={properties}
+          tools={
+            <button type="button" onClick={() => setPicking(true)}>
+              Templates
+            </button>
+          }
+          before={
+            <aside className="panel stack tight" aria-label="Screens">
+              <h3>Screens</h3>
+              <ul className="plain-list screens-list">
+                {screens.map((s) => (
+                  <li key={s.id}>
+                    <ScreenThumb screen={s} front={doc} host={designHost} picked={screen.id === s.id} onPick={() => setScreenId(s.id)} />
+                    <div className="row">
+                      <button type="button" className="link" aria-pressed={screen.id === s.id} onClick={() => setScreenId(s.id)}>
+                        {s.name}
                       </button>
-                      <span className="muted small">
-                        {" "}
-                        {BLOCK_LABELS[b.kind].toLowerCase()}
-                        {b.hidden ? ", hidden" : ""}
-                        {b.kind === "button" ? `: ${describeAction(b.action, doc)}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </aside>
-          <div className="front-canvas">
-            {screen && shownScreen ? (
-              <FrontRoot front={styled}>
-                <ScreenView key={`${shownScreen.id}-${plays}`} screen={shownScreen} front={styled} host={designHost} overlay={handles} />
-              </FrontRoot>
-            ) : (
-              <div className="panel stack">
-                <p>No screens yet. Start from a preset, or add a screen and place blocks on it.</p>
+                      {(doc.startScreen || screens[0]?.id) === s.id && <span className="muted small"> start</span>}
+                      <span className="spacer" />
+                      <button type="button" className="icon" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => setRemoving(s)}>
+                        ×
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <div className="row wrap">
+                <button type="button" className="small" onClick={addScreen}>
+                  Add a screen
+                </button>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => {
+                    const s = { ...structuredClone(screen), id: newScreen(doc).id, name: `${screen.name} copy`.slice(0, 60) };
+                    commit({ ...doc, screens: [...screens, s] });
+                    setScreenId(s.id);
+                  }}
+                >
+                  Duplicate screen
+                </button>
               </div>
-            )}
-          </div>
-          {properties && <aside className="panel designer-properties">{properties}</aside>}
-        </div>
+            </aside>
+          }
+        />
+        {picking && (
+          <Modal title="Templates" onClose={() => setPicking(false)}>
+            {gallery}
+            <div className="modal-actions">
+              <button type="button" onClick={() => setPicking(false)}>
+                Cancel
+              </button>
+            </div>
+          </Modal>
+        )}
       </>
     );
   } else if (tab === "theme") {
@@ -687,7 +602,6 @@ export function FrontEndStudio() {
                 setPast([]);
                 setFuture([]);
                 setDirty(false);
-                setSel(null);
               }}
             >
               Discard changes
@@ -703,7 +617,7 @@ export function FrontEndStudio() {
         <input type="checkbox" checked={!!doc.enabled} onChange={(e) => commit({ ...doc, enabled: e.target.checked })} />
         Show this front end in Homebrew Player (off: the Player's plain screens)
       </label>
-      {doc.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Start from a preset or add a home screen before saving.</Notice>}
+      {doc.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Pick a template or add a home screen before saving.</Notice>}
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
       <div className="segmented" role="tablist" aria-label="Front end parts">
         {TABS.map((t) => (
@@ -725,7 +639,6 @@ export function FrontEndStudio() {
             commit({ ...doc, screens: rest, startScreen: doc.startScreen === removing.id ? rest[0]?.id : doc.startScreen });
             if (screenId === removing.id) setScreenId(rest[0]?.id ?? null);
             setRemoving(null);
-            setSel(null);
           }}
         />
       )}

@@ -1,7 +1,7 @@
 // What a screen's designers share: the handles that move and resize blocks,
 // and the fields of one block and of the screen's background. The Front End
 // tab and the campaign editor design their screens with these.
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Asset, Block, Card, FrontEnd, Screen, SetupSnapshot, TableBox } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { BoxFields, NumberField } from "../routes/TableDesigner";
@@ -10,39 +10,55 @@ import { boxStyle } from "../table/TableRenderer";
 import { ActionEditor, ButtonStyleEditor, CardPicker, MenuItemsEditor, col } from "./controls";
 import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor } from "./MotionEditors";
 import { BLOCK_LABELS, PART_HELP, PART_LABELS, clampBox } from "./model";
+import { useStoredState } from "./ScreenRenderer";
+import { pulled, type Grip } from "./snapping";
 
-/** Selection outline with a move area and a resize corner, on a 16:9 screen. */
-export function Handle({ box, label, selected, onSelect, onDrag }: { box: TableBox; label: string; selected: boolean; onSelect: () => void; onDrag: (b: TableBox, done: boolean) => void }) {
-  const start = useRef<{ px: number; py: number; box: TableBox; mode: "move" | "size"; w: number; h: number } | null>(null);
-  const down = (mode: "move" | "size") => (e: ReactPointerEvent<HTMLDivElement>) => {
+const GRIPS: Grip[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+/** Selection outline on a 16:9 screen: drag it to move the block, pull a side or corner to resize. */
+export function Handle({ box, label, selected, onSelect, onDrag, onOpen, shade }: { box: TableBox; label: string; selected: boolean; onSelect: () => void; onDrag: (b: TableBox, grip: Grip, done: boolean, free: boolean) => void; /** Double-click. */ onOpen?: () => void; /** Hidden from players, or locked. */ shade?: string }) {
+  const start = useRef<{ px: number; py: number; box: TableBox; grip: Grip; w: number; h: number; moved: boolean } | null>(null);
+  const down = (grip: Grip) => (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button > 0) return;
     e.stopPropagation();
     e.preventDefault();
     onSelect();
     const stage = (e.currentTarget.closest(".front-stage") as HTMLElement | null)?.getBoundingClientRect();
     if (!stage) return;
-    start.current = { px: e.clientX, py: e.clientY, box, mode, w: stage.width, h: stage.height };
+    start.current = { px: e.clientX, py: e.clientY, box, grip, w: stage.width, h: stage.height, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
-  const next = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const s = start.current!;
-    const dx = ((e.clientX - s.px) / s.w) * 100;
-    const dy = ((e.clientY - s.py) / s.h) * 100;
-    return { moved: dx !== 0 || dy !== 0, box: s.mode === "move" ? { ...s.box, x: s.box.x + dx, y: s.box.y + dy } : { ...s.box, w: s.box.w + dx, h: s.box.h + dy } };
-  };
-  const move = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (start.current) onDrag(next(e).box, false);
+  const report = (e: ReactPointerEvent<HTMLDivElement>, done: boolean) => {
+    const s = start.current;
+    if (!s) return;
+    const [px, py] = [e.clientX - s.px, e.clientY - s.py];
+    // A click that shakes a little is still a click.
+    if (!s.moved && Math.hypot(px, py) < 3) return;
+    s.moved = true;
+    onDrag(pulled(s.box, s.grip, (px / s.w) * 100, (py / s.h) * 100, e.shiftKey), s.grip, done, e.altKey);
   };
   const up = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (!start.current) return;
-    const n = next(e);
+    report(e, true);
     start.current = null;
-    if (n.moved) onDrag(n.box, true);
   };
+  const on = (grip: Grip) => ({ onPointerDown: down(grip), onPointerMove: (e: ReactPointerEvent<HTMLDivElement>) => report(e, false), onPointerUp: up });
   return (
-    <div className={`designer-handle${selected ? " selected" : ""}`} style={boxStyle(box)} role="button" aria-label={`Select ${label}`} aria-pressed={selected} tabIndex={0} onPointerDown={down("move")} onPointerMove={move} onPointerUp={up}>
+    <div className={`designer-handle${selected ? " selected" : ""}${shade ? ` ${shade}` : ""}`} style={boxStyle(box)} role="button" aria-label={`Select ${label}`} aria-pressed={selected} tabIndex={0} onDoubleClick={onOpen} onFocus={(e) => e.target.matches(":focus-visible") && onSelect()} {...on("move")}>
       <span className="designer-handle-label">{label}</span>
-      {selected && <div className="designer-resize" aria-label={`Resize ${label}`} onPointerDown={down("size")} onPointerMove={move} onPointerUp={up} />}
+      {selected && GRIPS.map((g) => <div key={g} className={`designer-grip ${g}`} aria-label={`Resize ${label}: ${g}`} {...on(g)} />)}
     </div>
+  );
+}
+
+/** Fields put away under a heading; whether it is open is remembered. */
+export function Fold({ title, children }: { title: string; children: ReactNode }) {
+  const key = `front-fold:${title}`;
+  const [open, setOpen] = useStoredState(key, false);
+  return (
+    <details className="fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{title}</summary>
+      {open && <div className="stack">{children}</div>}
+    </details>
   );
 }
 
@@ -53,12 +69,9 @@ export interface BlockEditorProps {
   snap: SetupSnapshot;
   cards: Card[];
   images: Asset[];
-  onMove: (by: number) => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
 }
 
-export function BlockProperties({ block: b, set, front, snap, cards, images, onMove, onDuplicate, onDelete }: BlockEditorProps) {
+export function BlockProperties({ block: b, set, front, snap, cards, images }: BlockEditorProps) {
   return (
     <div className="stack" role="group" aria-label="Block properties">
       <h3>{b.kind === "campaign" ? PART_LABELS[b.part] : BLOCK_LABELS[b.kind]}</h3>
@@ -136,7 +149,9 @@ export function BlockProperties({ block: b, set, front, snap, cards, images, onM
             <input aria-label="Button label" maxLength={60} value={b.label} onChange={(e) => set({ label: e.target.value } as Partial<Block>)} />
           </label>
           <ActionEditor value={b.action} onChange={(action) => set({ action } as Partial<Block>)} front={front} snap={snap} />
-          <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="This button's look" />
+          <Fold title="This button's look">
+            <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="This button's look" />
+          </Fold>
         </>
       )}
       {b.kind === "menu" && (
@@ -150,7 +165,9 @@ export function BlockProperties({ block: b, set, front, snap, cards, images, onM
           </label>
           <NumberField label="Space between items (% of screen)" value={b.gap ?? 2} step={0.5} min={0} max={20} onChange={(gap) => set({ gap: Math.min(20, Math.max(0, gap)) } as Partial<Block>)} />
           <MenuItemsEditor items={b.items} onChange={(items) => set({ items } as Partial<Block>)} front={front} snap={snap} />
-          <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="This menu's button look" />
+          <Fold title="This menu's button look">
+            <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="This menu's button look" />
+          </Fold>
         </>
       )}
       {b.kind === "title" && (
@@ -188,33 +205,27 @@ export function BlockProperties({ block: b, set, front, snap, cards, images, onM
               <input aria-label="Continue label" maxLength={60} placeholder="Fits the stop" value={b.label ?? ""} onChange={(e) => set({ label: e.target.value || undefined } as Partial<Block>)} />
             </label>
           )}
-          {b.part !== "name" && b.part !== "money" && <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="Its buttons' look" />}
+          {b.part !== "name" && b.part !== "money" && (
+            <Fold title="Its buttons' look">
+              <ButtonStyleEditor value={b.style} onChange={(style) => set({ style } as Partial<Block>)} images={images} title="Its buttons' look" />
+            </Fold>
+          )}
         </>
       )}
-      <BlockMotionEditor value={b.motion} onChange={(motion) => set({ motion })} />
-      <BoxFields box={b.box} onChange={(box) => set({ box: clampBox(box) })} />
-      <div className="row wrap">
-        <NumberField label="Rotation (degrees)" value={b.rotation ?? 0} min={-360} max={360} onChange={(rotation) => set({ rotation: Math.min(360, Math.max(-360, rotation)) })} />
-        <NumberField label="Opacity" value={b.opacity ?? 1} step={0.1} min={0} max={1} onChange={(opacity) => set({ opacity: Math.min(1, Math.max(0, opacity)) })} />
-      </div>
+      <Fold title="Movement">
+        <BlockMotionEditor value={b.motion} onChange={(motion) => set({ motion })} />
+      </Fold>
+      <Fold title="Place and size">
+        <BoxFields box={b.box} onChange={(box) => set({ box: clampBox(box) })} />
+        <div className="row wrap">
+          <NumberField label="Rotation (degrees)" value={b.rotation ?? 0} min={-360} max={360} onChange={(rotation) => set({ rotation: Math.min(360, Math.max(-360, rotation)) })} />
+          <NumberField label="Opacity" value={b.opacity ?? 1} step={0.1} min={0} max={1} onChange={(opacity) => set({ opacity: Math.min(1, Math.max(0, opacity)) })} />
+        </div>
+      </Fold>
       <label className="check">
         <input type="checkbox" checked={!!b.hidden} onChange={(e) => set({ hidden: e.target.checked })} />
         Hidden
       </label>
-      <div className="row wrap">
-        <button type="button" onClick={() => onMove(1)}>
-          Bring forward
-        </button>
-        <button type="button" onClick={() => onMove(-1)}>
-          Send backward
-        </button>
-        <button type="button" onClick={onDuplicate}>
-          Duplicate
-        </button>
-        <button type="button" className="danger" onClick={onDelete}>
-          Delete
-        </button>
-      </div>
     </div>
   );
 }

@@ -155,6 +155,7 @@ export function ShopWorkbench(p: WorkbenchProps) {
                 Add cards
               </button>
               <RewardsEditor
+              campaign={!!p.shop.campaign}
                 value={[]}
                 snap={snap}
                 cards={cards}
@@ -229,6 +230,7 @@ function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs,
       {open && (
         <div className="stack tight shop-details">
           <RewardsEditor
+              campaign={!!p.shop.campaign}
             value={[it.sells]}
             snap={snap}
             cards={cards}

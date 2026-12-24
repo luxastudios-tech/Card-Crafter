@@ -26,11 +26,12 @@ export function CardSelect({ label, value, cards, onChange, disabled }: { label:
   );
 }
 
-export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, quiet, single, addLabel = "Add a reward" }: { /** Exactly one: nothing can be added. */ single?: boolean; addLabel?: string; /** More about one reward, on its row. */ extra?: (i: number, r: Reward) => ReactNode; /** Rewards that work here although they would not elsewhere. */ quiet?: (r: Reward) => boolean; value: Reward[] | undefined; snap: SetupSnapshot; cards: Card[]; onChange: (r: Reward[]) => void; disabled?: boolean }) {
+export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, quiet, single, campaign, addLabel = "Add a reward" }: { /** Inside a campaign. */ campaign?: boolean; /** Exactly one: nothing can be added. */ single?: boolean; addLabel?: string; /** More about one reward, on its row. */ extra?: (i: number, r: Reward) => ReactNode; /** Rewards that work here although they would not elsewhere. */ quiet?: (r: Reward) => boolean; value: Reward[] | undefined; snap: SetupSnapshot; cards: Card[]; onChange: (r: Reward[]) => void; disabled?: boolean }) {
   const list = value ?? [];
   const rules = snap.rules;
   const money = currencies(rules);
-  const packs = rules.packs?.packs ?? [];
+  // A pack kept for campaigns can be given only there.
+  const packs = (rules.packs?.packs ?? []).filter((p) => campaign || !p.campaignOnly);
   const looks = rules.progression?.looks ?? [];
   const make: Record<Reward["type"], (() => Reward) | null> = {
     currency: money.length ? () => ({ type: "currency", ...(money[0].id ? { currency: money[0].id } : {}), amount: 50 }) : null,
