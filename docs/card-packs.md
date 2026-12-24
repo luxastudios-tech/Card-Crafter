@@ -194,7 +194,8 @@ of 0 never comes out, except through a guarantee (below). The Player opens with 
 With `earning.enabled`, players earn **pack points** by playing instead of
 opening packs freely, and spend them on packs: each pack costs `pointCost`
 points (1 when missing), or cannot be opened with points at all
-(`pointCost: null`, shop only). Older games' "packs to open" are pack points
+(`pointCost: null`, shop only; without pack points such a pack is not free
+either, as long as the shop is on and it has a price). Older games' "packs to open" are pack points
 at 1 point a pack, so nothing needs migrating; while every pack costs 1 and
 the points have no name of their own, players still see "packs to open".
 

@@ -9,6 +9,7 @@ import { LookArt } from "../progression/lookArt";
 import { currencies, priceText, rewardText } from "../progression/goals";
 import type { Money, Reward } from "../progression/goalTypes";
 import { CardFace } from "../render/CardFace";
+import { Storefront } from "../shop/Storefront";
 import { stopScreen } from "./model";
 import type { Shop, ShopItem, Step, Stop, StopView } from "./types";
 
@@ -56,13 +57,15 @@ export interface GoodsProps {
   busy?: boolean;
   onBuy: (i: ShopItem) => void;
   block?: CampaignBlock;
+  /** Only these of the shop's things: what stands in one tab. */
+  items?: ShopItem[];
 }
 
-export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block }: GoodsProps) {
-  if (!shop.items?.length) return <p className="camp-empty">Nothing is for sale here.</p>;
+export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, items = shop.items }: GoodsProps) {
+  if (!items?.length) return <p className="camp-empty">Nothing is for sale here.</p>;
   return (
-    <ul className="camp-goods" aria-label="For sale">
-      {shop.items.map((i) => {
+    <ul className="camp-goods" aria-label="For sale" style={shop.columns ? { gridTemplateColumns: `repeat(${shop.columns}, minmax(0, 1fr))` } : undefined}>
+      {items.map((i) => {
         const left = i.limit === undefined ? null : Math.max(0, i.limit - (bought[`${shop.id}/${i.id}`] ?? 0));
         const have = money?.find((m) => m.id === (i.price.currency ?? ""))?.amount ?? 0;
         const poor = money !== null && have < i.price.amount;
@@ -70,6 +73,7 @@ export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block }: 
         const price = i.price.amount ? priceText(snap.rules, i.price) : "Free";
         return (
           <li key={i.id} className={left === 0 ? "sold-out" : undefined}>
+            {i.badge && <span className="store-badge">{i.badge}</span>}
             <Prize reward={i.sells} snap={snap} cards={cards} />
             {(i.stays || left !== null) && <small>{[i.stays && "Only for this campaign", left !== null && (left === 0 ? "Sold out" : `${left} left`)].filter(Boolean).join(" · ")}</small>}
             <FrontButton label={price} style={block?.style} disabled={busy || left === 0 || poor} onClick={() => onBuy(i)} name={`Buy ${name} for ${price}`} />
@@ -202,7 +206,7 @@ export function StopScreenParts(p: PartsProps): (b: CampaignBlock) => ReactNode 
         );
       }
       case "goods":
-        return does.type === "shop" && shop ? <Goods shop={shop} bought={p.bought} money={p.money} snap={snap} cards={cards} busy={busy} block={b} onBuy={(i) => onStep({ type: "buy", stop: stop.id, item: i.id })} /> : null;
+        return does.type === "shop" && shop ? <Storefront status={null} shop={shop} bought={p.bought} money={p.money} snap={snap} cards={cards} busy={busy} block={b} onBuy={(i) => onStep({ type: "buy", stop: stop.id, item: i.id })} /> : null;
       case "continue": {
         if (does.type === "battle") {
           const retry = state.payAgain && does.retry ? does.retry : null;

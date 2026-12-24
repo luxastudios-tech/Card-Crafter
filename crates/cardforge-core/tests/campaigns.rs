@@ -475,7 +475,7 @@ fn with_packs(dir: &Path) -> Project {
         "shop": {"enabled": true, "currency": {"name": "Coins", "starting": 500}},
         "packs": [
             {"id": "base", "name": "Base", "cards": ids, "cardsPerPack": 3, "price": 100,
-             "look": {}},
+             "pointCost": null, "look": {}},
             {"id": "chest", "name": "Tide chest", "cards": ids, "cardsPerPack": 3, "price": 100,
              "look": {}, "campaignOnly": true},
         ],
@@ -518,6 +518,9 @@ fn a_campaign_pack_is_opened_in_the_campaign_only() {
             .to_string()
             .contains("only found in campaigns"));
     }
+    // Packs open freely in this game, but not one that is only sold.
+    let e = lib.open_packs(&game, &gp, "base", 1).unwrap_err();
+    assert!(e.to_string().contains("is sold in the shop"));
     lib.open_packs_paying(&game, &gp, "base", 1, PackPayment::Currency)
         .unwrap();
     assert!(lib.campaign_open(&game, &gp, "tide", "chest", 1).is_err());

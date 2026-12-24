@@ -213,6 +213,7 @@ export function Campaigns() {
         rules={doc}
         snap={now}
         cards={cards}
+        decks={decks}
         images={images}
         host={host}
         disabled={readOnly}

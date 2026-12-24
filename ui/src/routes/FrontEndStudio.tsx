@@ -749,7 +749,7 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
   if (page === "campaign" || page === "run" || page === "shop")
     return (
       <p>
-        In Homebrew Player this opens {page === "shop" ? "the shop" : page === "run" ? "the runs" : "the campaign's map"}. <Link to="/campaigns">Try it under Campaigns</Link>
+        In Homebrew Player this opens {page === "shop" ? "the shop" : page === "run" ? "the runs" : "the campaign's map"}. {page === "shop" ? <Link to="/shop">See it on the Shop page</Link> : <Link to="/campaigns">Try it under Campaigns</Link>}
       </p>
     );
   if (page === "stats") return <p>In Homebrew Player this shows the player&apos;s record: matches won and lost, by deck and opponent, and the cards they play most.</p>;

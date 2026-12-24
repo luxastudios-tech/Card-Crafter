@@ -1066,7 +1066,7 @@ export type FrontAction =
   | { type: "back" }
   | { type: "play"; mode?: PlayMode; opponent?: string }
   | { type: "decks" }
-  | { type: "packs" }
+  | { type: "packs"; /** Only these packs; missing: all of them. */ packs?: string[] }
   | { type: "limited" }
   | { type: "puzzles" }
   | { type: "tutorial" }
@@ -1423,6 +1423,8 @@ export interface CardPack {
   priceCurrency?: string;
   /** Rarities the pack promises, in each pack or within a number of packs. */
   guarantees?: PullGuarantee[];
+  /** Found only in campaigns: never in the pack shop. */
+  campaignOnly?: boolean;
 }
 
 export interface PackLook {

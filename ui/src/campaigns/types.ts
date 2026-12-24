@@ -1,5 +1,5 @@
 // Campaigns (mirrors the core's setup::campaigns and campaign).
-import type { LimitedDeckRules, LimitedView, Screen } from "../api/types";
+import type { LimitedDeckRules, LimitedView, PackOpening, Screen } from "../api/types";
 import type { Money, Price, Reward } from "../progression/goalTypes";
 import type { Run } from "../runs/types";
 
@@ -111,8 +111,22 @@ export interface Shop {
   /** A campaign shop: open only at this campaign's shop stops. */
   campaign?: string;
   items?: ShopItem[];
+  /** Missing: everything stands on one page. */
+  tabs?: ShopTab[];
+  /** Things next to each other; missing: as many as fit. */
+  columns?: number;
   screen?: Screen;
 }
+
+export interface ShopTab {
+  id: string;
+  label: string;
+  shows: TabShows;
+}
+
+/** An empty list of packs or decks shows all that players can get. */
+export type TabShows = { type: "items" } | { type: "packs"; packs?: string[] } | { type: "decks"; decks?: string[] } | { type: "collection" };
+export type TabKind = TabShows["type"];
 
 export interface ShopItem {
   id: string;
@@ -120,6 +134,10 @@ export interface ShopItem {
   price: Price;
   limit?: number;
   stays?: boolean;
+  /** The items tab it stands in; missing or gone: the first one. */
+  tab?: string;
+  /** A word on its corner, such as "New". */
+  badge?: string;
 }
 
 export type CampaignPart = "conversation" | "choices" | "rewards" | "goods" | "money" | "continue" | "name";
@@ -136,6 +154,7 @@ export interface Journey {
   bought?: Record<string, number>;
   given?: string[];
   deck?: unknown;
+  packs?: Record<string, number>;
 }
 
 export type Step =
@@ -165,6 +184,16 @@ export interface CampaignView {
   bought: Record<string, number>;
   deck?: LimitedView;
   money: Money[];
+  /** Packs the campaign gave that are still closed, by pack id. */
+  packs?: Record<string, number>;
+}
+
+/** Packs opened inside a campaign. */
+export interface Opened {
+  opening: PackOpening;
+  view: CampaignView;
+  /** The studio's test only. */
+  journey?: Journey;
 }
 
 export interface Stepped {

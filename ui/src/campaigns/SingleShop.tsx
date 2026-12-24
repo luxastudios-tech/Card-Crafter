@@ -2,15 +2,29 @@
 import type { FrontEnd } from "../api/types";
 import { FrontButton, FrontRoot, ScreenView, type CampaignBlock, type FrontHost } from "../frontend/ScreenRenderer";
 import type { Money } from "../progression/goalTypes";
-import { Goods, MoneyRow } from "./StopScreen";
+import { Storefront, type StorefrontProps } from "../shop/Storefront";
+import { MoneyRow } from "./StopScreen";
 import { stopScreen } from "./model";
 import type { Shop, ShopItem } from "./types";
 
-export function SingleShop({ shop, bought, money, front, host, busy, onBuy, onBack }: { shop: Shop; bought: Record<string, number>; money: Money[]; front: FrontEnd; host: FrontHost; busy?: boolean; onBuy: (i: ShopItem) => void; onBack?: () => void }) {
+export interface SingleShopProps extends Pick<StorefrontProps, "openPacks" | "buyDeck" | "tab" | "onTab" | "onPick"> {
+  shop: Shop;
+  bought: Record<string, number>;
+  money: Money[];
+  /** Missing: the game has no card packs. */
+  status?: StorefrontProps["status"];
+  front: FrontEnd;
+  host: FrontHost;
+  busy?: boolean;
+  onBuy: (i: ShopItem) => void;
+  onBack?: () => void;
+}
+
+export function SingleShop({ shop, bought, money, status = null, front, host, busy, onBuy, onBack, ...store }: SingleShopProps) {
   const renderPart = (b: CampaignBlock) => {
     if (b.part === "name") return <h2 className="heading">{shop.name}</h2>;
     if (b.part === "money") return money.length ? <MoneyRow money={money} /> : null;
-    if (b.part === "goods") return <Goods shop={shop} bought={bought} money={money} snap={host.snap} cards={host.cards} busy={busy} block={b} onBuy={onBuy} />;
+    if (b.part === "goods") return <Storefront {...store} status={status} shop={shop} bought={bought} money={money} snap={host.snap} cards={host.cards} busy={busy} block={b} onBuy={onBuy} />;
     if (b.part === "continue" && onBack) return <FrontButton label={b.label || "Leave"} style={b.style} onClick={onBack} />;
     return null;
   };

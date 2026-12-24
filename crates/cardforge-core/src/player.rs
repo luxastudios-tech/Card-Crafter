@@ -1501,6 +1501,12 @@ impl Library {
                 }
                 (need, 0)
             }
+            // Without pack points packs open freely, except those only sold.
+            PackPayment::Points
+                if pack.point_cost.is_none() && pack.price.is_some() && rules.shop.enabled =>
+            {
+                return Err(refuse(format!("\"{}\" is sold in the shop", pack.name)));
+            }
             PackPayment::Points => (0, 0),
             PackPayment::Currency => {
                 if !rules.shop.enabled || !rules.enabled {

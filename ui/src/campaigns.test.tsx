@@ -174,6 +174,7 @@ describe("the studio's Campaigns screen", () => {
     expect(screen.getByLabelText("Campaign shop")).toBeChecked();
     expect(screen.getByLabelText("Campaign shop")).toBeDisabled();
     expect(screen.queryByLabelText("Stays in this campaign")).toBeNull();
+    await user.click(screen.getByRole("button", { name: `Details of ${card.name}` }));
     await user.click(screen.getByLabelText("Found only in campaigns"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Campaigns saved.");

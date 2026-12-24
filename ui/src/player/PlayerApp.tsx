@@ -29,6 +29,8 @@ import { PlayerRewards } from "./PlayerRewards";
 import { PlayerRuns } from "./PlayerRuns";
 import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
 import { cardsCanBeLocked } from "../campaigns/model";
+import type { Shop } from "../campaigns/types";
+import { openShops } from "../shop/model";
 import { PlayerTournaments } from "./PlayerTournaments";
 import { amount, pointsName } from "../packs/ShopSettings";
 
@@ -291,6 +293,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           if (page === "packs")
             return (
               <PlayerPacks
+                only={action.type === "packs" ? action.packs : undefined}
                 onChange={(s) => setOwnership(s.cards)}
               />
             );
@@ -336,6 +339,25 @@ function TournamentSection({ gameId, playerName }: { gameId: string; playerName?
   return <PlayerTournaments playerName={playerName} onPlay={() => setPlaying(true)} />;
 }
 
+/** The shops of a game without a front end, one at a time. */
+function Shops({ shops, gameName }: { shops: Shop[]; gameName: string }) {
+  const [at, setAt] = useState(shops[0].id);
+  return (
+    <div className="stack">
+      {shops.length > 1 && (
+        <div className="segmented" role="group" aria-label="Shops">
+          {shops.map((s) => (
+            <button key={s.id} type="button" aria-pressed={s.id === at} onClick={() => setAt(s.id)}>
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <PlayerShop key={at} shopId={at} gameName={gameName} />
+    </div>
+  );
+}
+
 /** What the update just installed brought, once. */
 function AfterUpdate({ gameName, onClose }: { gameName: string; onClose: () => void }) {
   const { data } = useWhatsNew(playerApi.changes);
@@ -364,7 +386,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   const [checked, setChecked] = useState(false);
@@ -435,6 +457,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         {news}
       </>
     );
+  // Without a front end no button leads to the shops: they get a section.
+  const shops = openShops(rewards?.snap.rules.campaigns);
   const header = (
     <div className="row wrap player-game-header">
       {!standalone && (
@@ -509,6 +533,11 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             Runs
           </button>
         )}
+        {shops.length > 0 && (
+          <button type="button" aria-pressed={tab === "shop"} onClick={() => setTab("shop")}>
+            Shop
+          </button>
+        )}
         {(changes?.versions.length ?? 0) > 0 && (
           <button type="button" aria-pressed={tab === "whatsNew"} onClick={() => setTab("whatsNew")}>
             What&apos;s new
@@ -552,6 +581,8 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
             <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
           ) : tab === "runs" ? (
             <PlayerRuns gameId={opened.summary.id} gameName={g.name} afterMatch={rewardText} />
+          ) : tab === "shop" ? (
+            <Shops shops={shops} gameName={g.name} />
           ) : tab === "whatsNew" ? (
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "credits" && credits ? (
