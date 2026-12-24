@@ -1669,6 +1669,7 @@ pub fn fill(project: &Project) -> CoreResult<Vec<Spot>> {
         for p in r.packs.packs.iter_mut().filter(|p| empty.contains(&p.id)) {
             p.cards = pool.clone();
             p.set_id = None;
+            p.filter = None;
         }
         if r.packs.locked_cards.iter().all(|c| !f.cards.contains(c)) {
             r.packs.locked_cards = g.find.clone();

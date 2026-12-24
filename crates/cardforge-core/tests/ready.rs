@@ -194,8 +194,13 @@ fn without_any_demo_content_the_game_takes_the_creators_own() {
     assert_eq!(r.front_end, before.front_end);
 
     own_content(&p);
+    // A pack that looks for something no card has is empty too.
+    let mut r = rules(&p);
+    r.packs.packs[1].filter = Some(serde_json::from_value(json!({"tags": ["gone"]})).unwrap());
+    setup::save_rules(&p, &r).unwrap();
     assert_eq!(ready::fill(&p).unwrap(), []);
     let r = rules(&p);
+    assert!(r.packs.packs[1].filter.is_none());
     let own: Vec<String> = decks::list(p.db())
         .unwrap()
         .into_iter()
