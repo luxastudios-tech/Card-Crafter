@@ -14,6 +14,8 @@ import "../styles/matches.css";
 import "../styles/rules.css";
 import "../styles/looks.css";
 import "../styles/live.css";
+import "../styles/hub.css";
+import "../styles/hub-screens.css";
 import { PlayerApp } from "./PlayerApp";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));

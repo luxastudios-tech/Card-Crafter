@@ -289,9 +289,10 @@ export function CardPacks() {
                     </label>
                     <label>
                       Picture fills
-                      <select value={pack.look.imageFit} disabled={readOnly} onChange={(e) => setPack({ ...pack, look: { ...pack.look, imageFit: e.target.value as "cover" | "window" } })}>
+                      <select value={pack.look.imageFit} disabled={readOnly} onChange={(e) => setPack({ ...pack, look: { ...pack.look, imageFit: e.target.value as typeof pack.look.imageFit } })}>
                         <option value="window">A framed window under the name</option>
                         <option value="cover">The whole front</option>
+                        <option value="whole">It is the whole pack (no name or edges on top)</option>
                       </select>
                     </label>
                     <Check label="Foil shine" checked={pack.look.foil} disabled={readOnly} onChange={(foil) => setPack({ ...pack, look: { ...pack.look, foil } })} />

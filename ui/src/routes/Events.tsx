@@ -101,7 +101,7 @@ export function Events() {
 
   // A designed front end needs a button to these pages.
   const there = new Set(actionsOf(doc.frontEnd).map((a) => a.type));
-  const start = doc.frontEnd?.enabled ? startScreen(doc.frontEnd) : undefined;
+  const start = doc.frontEnd?.enabled && !doc.frontEnd.hub?.enabled ? startScreen(doc.frontEnd) : undefined;
   const missing = (
     [
       [hasEvents(rules), "Events", { type: "events" }],

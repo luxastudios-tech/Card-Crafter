@@ -1,7 +1,8 @@
 // The studio's pack points, shop and pack price settings. Pack points are
 // earned by playing and spent on packs; the shop's currency is earned the
 // same way and spent on packs that have a price and on premade decks.
-import type { CardPack, Currency, Deck, PackEarning, ShopRules } from "../api/types";
+import type { Asset, CardPack, Currency, Deck, PackEarning, ShopRules } from "../api/types";
+import { ImageSelect } from "../components/ImageSelect";
 import type { GameCurrency } from "../progression/goalTypes";
 import { DatesField } from "../shop/dates";
 import { Check, NumberInput } from "../setup/controls";
@@ -35,6 +36,7 @@ export function tidyShop(s: ShopRules | undefined): ShopRules | undefined {
   if (!s || (!s.enabled && !s.decks?.length && JSON.stringify(s.currency) === JSON.stringify(DEFAULT_CURRENCY))) return undefined;
   const out: ShopRules = { ...s, currency: { ...s.currency } };
   if (!out.currency.icon?.trim()) delete out.currency.icon;
+  if (!out.currency.iconAssetId) delete out.currency.iconAssetId;
   if (!out.decks?.length) delete out.decks;
   return out;
 }
@@ -107,7 +109,7 @@ export function PriceCurrency({ label, value, shop, others = [], onChange, disab
 }
 
 /** The shop's currency: what it is called and how players earn it. */
-export function CurrencyFields({ value, onChange, disabled }: { value: ShopRules; onChange: (s: ShopRules) => void; disabled?: boolean }) {
+export function CurrencyFields({ value, images = [], onChange, disabled }: { value: ShopRules; images?: Asset[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
   const c = value.currency;
   const setC = (patch: Partial<Currency>) => onChange({ ...value, currency: { ...c, ...patch } });
   const num = (key: "starting" | "perWin" | "perLoss" | "perMatch" | "minTurns", label: string, max: number) => (
@@ -123,6 +125,10 @@ export function CurrencyFields({ value, onChange, disabled }: { value: ShopRules
         <label>
           Symbol
           <input aria-label="Currency symbol" placeholder="none" maxLength={4} size={5} value={c.icon ?? ""} disabled={disabled} onChange={(e) => setC({ icon: e.target.value })} />
+        </label>
+        <label>
+          Picture
+          <ImageSelect label="Currency picture" kind="icons" value={c.iconAssetId ?? null} images={images} disabled={disabled} emptyLabel="None, the symbol shows" onChange={(id) => setC({ iconAssetId: id ?? undefined })} />
         </label>
       </div>
       <div className="row wrap">

@@ -30,8 +30,10 @@ use crate::project::{Project, APP_VERSION};
 use crate::scripting::{Sandbox, API_VERSION};
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::SetupKind;
+use crate::setup::opponents::DeckChoice;
 use crate::setup::ready;
 use crate::setup::refs::State;
+use crate::setup::ItemInput;
 use crate::whats_new::{self, CardChanges, VersionNotes, WhatsNew};
 use game::{
     Contents, DeckCard, DeckMode, DecksFile, FacesFile, GameCompatibility, GameManifest,
@@ -281,9 +283,11 @@ fn export_request(
     })
 }
 
-/// The game has its own front end, and nothing on it does `action`.
+/// The game has its own front end, and nothing on it does `action`. The
+/// ready-drawn screens lead to everything the game has.
 fn lacks_button(rules: &crate::setup::model::GameRules, action: &str) -> bool {
     rules.front_end.enabled
+        && !rules.front_end.hub.enabled
         && !serde_json::to_string(&rules.front_end)
             .unwrap_or_default()
             .contains(&format!(r#""type":"{action}""#))
@@ -675,6 +679,7 @@ fn build(
     let extra: Vec<String> = (campaigns.decks().into_iter())
         .filter(|d| !gone.contains(d))
         .map(String::from)
+        .chain(opponent_decks(project)?)
         .collect();
     for id in req.decks.iter().chain(&extra) {
         if !seen.insert(id) {
@@ -855,6 +860,44 @@ fn build(
     })
 }
 
+/// Decks the computer opponents always play. A deleted one is left out: such
+/// an opponent says so when a match starts.
+fn opponent_decks(project: &Project) -> CoreResult<Vec<String>> {
+    let state = State::load(&project.db().conn())?;
+    Ok((state.ai_opponents.iter())
+        .filter_map(|(_, d)| d.own_deck())
+        .filter(|d| decks::get(project.db(), d).is_ok())
+        .map(String::from)
+        .collect())
+}
+
+/// Point the computer opponents at the installed copies of their decks.
+fn rename_opponent_decks(project: &Project, ids: &HashMap<String, String>) -> CoreResult<()> {
+    let state = State::load(&project.db().conn())?;
+    for (item, mut data) in state.ai_opponents {
+        let mut changed = false;
+        if let DeckChoice::Always { deck_id } = &mut data.deck {
+            if let Some(id) = ids.get(deck_id) {
+                *deck_id = id.clone();
+                changed = true;
+            }
+        }
+        if let Some(id) = data.suggested_deck_id.as_deref().and_then(|d| ids.get(d)) {
+            data.suggested_deck_id = Some(id.clone());
+            changed = true;
+        }
+        if changed {
+            let input = ItemInput {
+                id: Some(item.id),
+                name: item.name,
+                data: serde_json::to_value(&data).map_err(|e| CoreError::Other(e.to_string()))?,
+            };
+            crate::setup::save_item(project, SetupKind::AiOpponent, input)?;
+        }
+    }
+    Ok(())
+}
+
 /// A published game installed as a project, ready for the engine.
 #[derive(Debug)]
 pub struct InstalledGame {
@@ -958,7 +1001,8 @@ pub fn install_game(
         // The shop and the decks' looks name decks by the publisher's ids: point it at the
         // installed decks, and drop decks the game did not include.
         let mut rules = crate::setup::get_rules(project.db())?;
-        if !rules.packs.shop.decks.is_empty()
+        if !battle_decks.is_empty()
+            || !rules.packs.shop.decks.is_empty()
             || !rules.progression.deck_styles.is_empty()
             || !rules.campaigns.is_default()
         {
@@ -982,6 +1026,7 @@ pub fn install_game(
                 });
             crate::setup::save_rules(&project, &rules)?;
         }
+        rename_opponent_decks(&project, &shop_ids)?;
         Ok(deck_ids)
     })();
     match result {

@@ -859,6 +859,7 @@ fn the_shop_sells_packs_and_premade_decks_for_a_currency_earned_by_playing() {
             per_loss: 5,
             per_match: 5,
             min_turns: 3,
+            icon_asset_id: None,
         },
         decks: vec![ShopDeck {
             deck_id: sold.id.clone(),

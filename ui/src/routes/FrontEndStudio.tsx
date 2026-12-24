@@ -28,6 +28,8 @@ import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
 import { BackdropEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { newBlock, newScreen, newTableLook, startScreen, withButton, withFrontEnd } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
+import { HubSettings } from "../hub/HubSettings";
+import { studioHub } from "../hub/studioHub";
 import { NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
 import { useUnsaved } from "../studio/unsaved";
@@ -159,6 +161,10 @@ export function FrontEndStudio() {
       .catch(() => setOwnership(null));
   }, [project, snap, tab]);
 
+  // The preview shows unsaved changes through the same pretend player.
+  const projectId = project?.summary.id ?? "";
+  const sampleHub = useMemo(() => (snap ? studioHub(projectId, snap) : undefined), [projectId, snap]);
+
   if (!project) return <Navigate to="/projects" replace />;
   if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
@@ -231,7 +237,39 @@ export function FrontEndStudio() {
       setScreenId(s.id);
     };
     const missing = doc.enabled && screen ? unreachable(doc, snap.rules) : [];
-    body = !screen ? (
+    const hub = !!doc.hub?.enabled;
+    const templates = picking && (
+      <Modal title="Templates" onClose={() => setPicking(false)}>
+        {gallery}
+        <div className="modal-actions">
+          <button type="button" onClick={() => setPicking(false)}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+    );
+    const realms = hub && (
+      <>
+        <HubSettings front={doc} images={images} onChange={commit} />
+        <div className="row wrap">
+          <button type="button" onClick={() => setPicking(true)}>
+            Use another template
+          </button>
+          <span className="small muted">{screen ? "The screens below are extra: a pop-up's button can open them." : "You can also add screens of your own, for a pop-up's button to open."}</span>
+          {!screen && (
+            <button type="button" onClick={addScreen}>
+              Add a screen
+            </button>
+          )}
+        </div>
+      </>
+    );
+    body = hub && !screen ? (
+      <div className="stack">
+        {realms}
+        {templates}
+      </div>
+    ) : !screen ? (
       <section className="panel stack" aria-label="Start">
         <h3>Start with a template</h3>
         <p>No screens yet. Pick a look and a layout, then change anything you like.</p>
@@ -245,6 +283,7 @@ export function FrontEndStudio() {
       </section>
     ) : (
       <>
+        {realms}
         {missing.length > 0 && (
           <Notice>
             No button leads to{" "}
@@ -317,16 +356,7 @@ export function FrontEndStudio() {
             </aside>
           }
         />
-        {picking && (
-          <Modal title="Templates" onClose={() => setPicking(false)}>
-            {gallery}
-            <div className="modal-actions">
-              <button type="button" onClick={() => setPicking(false)}>
-                Cancel
-              </button>
-            </div>
-          </Modal>
-        )}
+        {templates}
       </>
     );
   } else if (tab === "theme") {
@@ -554,7 +584,7 @@ export function FrontEndStudio() {
           Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. Play, Decks and Open packs open Homebrew's own screens in Homebrew Player.
           {dirty ? " The preview shows your unsaved changes." : ""}
         </p>
-        {(doc.screens ?? []).length === 0 ? (
+        {(doc.screens ?? []).length === 0 && !doc.hub?.enabled ? (
           <Notice>Add a screen first.</Notice>
         ) : (
           <div className="front-preview">
@@ -573,6 +603,7 @@ export function FrontEndStudio() {
               ownership={ownership}
               renderBuiltIn={(page, action) => <BuiltInStandIn page={page} action={action} />}
               music={false}
+              hub={sampleHub}
               onQuit={() => setStatus({ kind: "success", text: "Quit closes Homebrew Player. The preview stays open." })}
             />
           </div>
@@ -618,7 +649,7 @@ export function FrontEndStudio() {
         <input type="checkbox" checked={!!doc.enabled} onChange={(e) => commit({ ...doc, enabled: e.target.checked })} />
         Show this front end in Homebrew Player (off: the Player's plain screens)
       </label>
-      {doc.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Pick a template or add a home screen before saving.</Notice>}
+      {doc.enabled && !doc.hub?.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Pick a template or add a home screen before saving.</Notice>}
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
       <div className="segmented" role="tablist" aria-label="Front end parts">
         {TABS.map((t) => (

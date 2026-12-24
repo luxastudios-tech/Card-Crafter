@@ -1,0 +1,44 @@
+// The pictures the ready-drawn front end brings: backgrounds a creator can
+// pick by name (`Backing.scene`) and small icons. They are part of the app,
+// so they are there offline and in every published game.
+import { assetUrl } from "../api/client";
+import home from "../../../art/scenes/home.webp";
+import play from "../../../art/scenes/play.webp";
+import dawn from "../../../art/scenes/dawn.webp";
+import morning from "../../../art/scenes/morning.webp";
+import ember from "../../../art/scenes/ember.webp";
+import forest from "../../../art/scenes/forest.webp";
+import frost from "../../../art/scenes/frost.webp";
+import gloom from "../../../art/scenes/gloom.webp";
+import peak from "../../../art/scenes/peak.webp";
+import arcane from "../../../art/scenes/arcane.webp";
+import riftlands from "../../../art/scenes/riftlands.webp";
+import chest from "../../../art/icons/chest.webp";
+import star from "../../../art/icons/xp.webp";
+import type { Backing, HubTab } from "./types";
+
+export const SCENES: { id: string; name: string; url: string }[] = [
+  { id: "dawn", name: "Dawn", url: dawn },
+  { id: "morning", name: "Morning", url: morning },
+  { id: "ember", name: "Lava fields", url: ember },
+  { id: "forest", name: "Old forest", url: forest },
+  { id: "frost", name: "Frost", url: frost },
+  { id: "gloom", name: "Gloom", url: gloom },
+  { id: "peak", name: "High peaks", url: peak },
+  { id: "arcane", name: "Arcane night", url: arcane },
+  { id: "riftlands", name: "Riftlands", url: riftlands },
+  { id: "home", name: "Evening lake", url: home },
+  { id: "play", name: "Riverside", url: play },
+];
+
+export const CHEST = chest;
+export const STAR = star;
+
+/** What lies behind each screen when the creator picked nothing. */
+export const USUAL: Record<HubTab, string> = { home: "home", play: "play", shop: "arcane", decks: "forest", packs: "ember", events: "frost", profile: "forest" };
+
+/** The picture's address; a name this version does not know falls back. */
+export function backingUrl(b: Backing | undefined, usual: string): string {
+  if (b?.imageAssetId) return assetUrl(b.imageAssetId);
+  return (SCENES.find((s) => s.id === b?.scene) ?? SCENES.find((s) => s.id === usual) ?? SCENES[0]).url;
+}

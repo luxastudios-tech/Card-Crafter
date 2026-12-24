@@ -10,7 +10,9 @@
 //! so a creator who only wants "Super Healer" sets a staged goal and the
 //! winning intent and leaves the rest alone.
 
-use super::model::Condition;
+use super::model::{Condition, SetupKind};
+use crate::error::{CoreError, CoreResult};
+use crate::project::Project;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -550,6 +552,9 @@ pub struct AiOpponentData {
     /// Only for testing: not offered to players.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub hidden: bool,
+    /// Offered under "Against the computer" on the ready-drawn Play screen.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub freeplay: bool,
     pub base: BaseSkill,
     pub win: WinIntent,
     /// Off: it does not defend (for scripted tutorials).
@@ -596,6 +601,7 @@ impl Default for AiOpponentData {
             description: String::new(),
             icon_asset_id: None,
             hidden: false,
+            freeplay: false,
             base: BaseSkill::Normal,
             win: WinIntent::PlayToWin,
             avoid_losing: true,
@@ -774,4 +780,30 @@ pub fn validate(d: &AiOpponentData) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+impl AiOpponentData {
+    /// The deck this opponent always plays, if it brings one.
+    pub fn own_deck(&self) -> Option<&str> {
+        match &self.deck {
+            DeckChoice::Always { deck_id } if !deck_id.is_empty() => Some(deck_id),
+            _ => None,
+        }
+    }
+}
+
+/// For each seat of a match, whether its opponent brings a deck of its own.
+pub fn with_own_decks(project: &Project, seats: &[Option<String>]) -> CoreResult<Vec<bool>> {
+    let conn = project.db().conn();
+    let brings = |id: &String| -> CoreResult<bool> {
+        let Some(item) = super::get_item(&conn, SetupKind::AiOpponent, id)? else {
+            return Ok(false);
+        };
+        let data: AiOpponentData = serde_json::from_value(item.data)
+            .map_err(|e| CoreError::Validation(format!("{}: {e}", item.name)))?;
+        Ok(data.own_deck().is_some())
+    };
+    (seats.iter())
+        .map(|s| s.as_ref().map_or(Ok(false), brings))
+        .collect()
 }

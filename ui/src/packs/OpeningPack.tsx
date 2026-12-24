@@ -10,7 +10,10 @@ import { PackOpener } from "./PackOpener";
 import { openingScene } from "./scene";
 import { packRules, rarityLook } from "./model";
 
-export function OpeningPack({ pack, count, snap, cards, open, onDone, again }: { pack: CardPack; count: number; snap: SetupSnapshot; cards: Map<string, Card>; open: () => Promise<PackOpening>; onDone: () => void; /** The player can open as many once more. */ again?: boolean }) {
+/** As large as fits the stage without scrolling. */
+const bigCard = (n: number) => (n <= 5 ? 280 : n <= 10 ? 230 : 150);
+
+export function OpeningPack({ pack, count, snap, cards, open, onDone, again, big }: { pack: CardPack; count: number; snap: SetupSnapshot; cards: Map<string, Card>; open: () => Promise<PackOpening>; onDone: () => void; /** The player can open as many once more. */ again?: boolean; /** Drawn on the ready-drawn front end's large stage. */ big?: boolean }) {
   const [round, setRound] = useState(0);
   const foils = packRules(snap).foils ?? [];
   const face = (id: string, version?: CardVersion | null) => (cards.has(id) ? versionCard(cards.get(id)!, version ?? undefined) : undefined);
@@ -25,6 +28,8 @@ export function OpeningPack({ pack, count, snap, cards, open, onDone, again }: {
         key={round}
         pack={pack}
         count={count}
+        {...(big ? { width: 430, cardWidth: bigCard(count * pack.cardsPerPack) } : {})}
+        backUrl={snap.rules.table?.cardBackAssetId ? assetUrl(snap.rules.table.cardBackAssetId) : null}
         imageUrl={pack.look.imageAssetId ? assetUrl(pack.look.imageAssetId) : null}
         open={async () => {
           const o = await open();

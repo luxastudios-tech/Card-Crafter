@@ -41,6 +41,7 @@ import { FrontEndStudio } from "./routes/FrontEndStudio";
 import { GameSetup } from "./routes/GameSetup";
 import { Home } from "./routes/Home";
 import { ProjectWorkspace } from "./routes/ProjectWorkspace";
+import { Popups } from "./routes/Popups";
 import { Projects } from "./routes/Projects";
 import { SetPlanner } from "./routes/SetPlanner";
 import { Settings } from "./routes/Settings";
@@ -83,7 +84,7 @@ function ThemeSwitch() {
 
 function NavItemLink({ item }: { item: NavItem }) {
   return (
-    <li>
+    <li className={item.under ? "nav-under" : undefined}>
       <NavLink to={item.path} end={item.path === "/"} className={({ isActive }) => `nav-link${isActive ? " active" : ""}`}>
         <Icon name={item.icon} />
         {item.label}
@@ -233,6 +234,7 @@ function Shell() {
                 <Route path="/shop" element={<Shop />} />
                 <Route path="/themes" element={<Themes />} />
                 <Route path="/events" element={<Events />} />
+                <Route path="/popups" element={<Popups />} />
                 <Route path="/campaigns" element={<Campaigns />} />
                 <Route path="/pack-test" element={<PackTest />} />
                 <Route path="/limited-test" element={<LimitedTest />} />

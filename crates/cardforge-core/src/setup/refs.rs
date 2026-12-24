@@ -886,6 +886,19 @@ pub fn collect(s: &State) -> Vec<Ref> {
             });
         }
     }
+    let money = &s.rules.packs.shop.currency;
+    if let Some(a) = &money.icon_asset_id {
+        out.push(Ref {
+            from: usage(
+                "rules",
+                "rules",
+                "Game rules",
+                format!("currency \"{}\"", money.name),
+                true,
+            ),
+            target: Target::Asset(a.clone()),
+        });
+    }
     for foil in &s.rules.packs.foils {
         if let Some(a) = &foil.look.texture_asset_id {
             out.push(Ref {

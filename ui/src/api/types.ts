@@ -7,6 +7,7 @@ import type { LiveRules } from "../live/types";
 import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
 import type { DeckStyle, Money, ProgressionRules } from "../progression/goalTypes";
 import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
+import type { Hub, Popups } from "../hub/types";
 
 export interface CoreError {
   code: string;
@@ -1199,6 +1200,10 @@ export interface FrontEnd {
   tableLooks?: TableLook[];
   /** How screens change. Missing: at once. */
   transition?: Transition;
+  /** The ready-drawn screens ("Realms"). */
+  hub?: Hub;
+  /** The banners that take turns on its Home screen. */
+  popups?: Popups;
 }
 
 /** The player's profile in one game (Homebrew Player; a test profile in the preview). */
@@ -1287,6 +1292,8 @@ export interface Currency {
   name: string;
   /** A short symbol (an emoji or up to 4 letters). */
   icon?: string;
+  /** A picture, shown instead of the symbol where there is room. */
+  iconAssetId?: string | null;
   starting: number;
   perWin: number;
   perLoss: number;
@@ -1470,7 +1477,8 @@ export interface PackLook {
   color2: string;
   textColor: string;
   imageAssetId?: string | null;
-  imageFit: "cover" | "window";
+  /** "whole": the picture is the whole pack, with nothing drawn over it. */
+  imageFit: "cover" | "window" | "whole";
   tagline?: string;
   foil: boolean;
   /** Sparks, a burst of light and rarity glows while opening. Missing: on. */

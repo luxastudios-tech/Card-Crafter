@@ -154,6 +154,7 @@ export function PlayTable({
   autoStart = false,
   onAutoStarted,
   preset,
+  onEnded,
   defaultName,
   puzzles,
   tutorials,
@@ -165,7 +166,9 @@ export function PlayTable({
   /** Player 1's name when none was typed (the player's profile name). */
   defaultName?: string;
   /** A front end's play button: who plays the other side ("computer" with an optional creator-made opponent). */
-  preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string };
+  preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string; /** Both decks, picked already. */ decks?: [string, string]; /** A deck only the opponent has. */ rival?: Deck; /** Any choice for Player 2 (not only a creator-made opponent). */ computer?: SeatChoice };
+  /** The match was ended from the table; missing: the setup shows for another. */
+  onEnded?: () => void;
   projectId: string;
   player?: boolean;
   header?: ReactNode;
@@ -174,6 +177,8 @@ export function PlayTable({
   onAutoStarted?: () => void;
 }) {
   const autoRun = useRef<(() => void) | null>(null);
+  /** Starting by itself is tried once: a refused match shows why. */
+  const autoDone = useRef(false);
   const [game, setGame] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [allDecks, setDecks] = useState<Deck[]>([]);
@@ -220,11 +225,13 @@ export function PlayTable({
   const developer = table?.view.developerMode ?? false;
   const viewer: Viewer = developer && seeAll ? { type: "developer" } : { type: "player", player: seat };
 
+  /** The game's decks, and the one only the chosen opponent has. */
+  const listAll = async () => [...(await api.listDecks()), ...(preset?.rival ? [preset.rival] : [])];
   const load = useCallback(async () => {
     if (!projectId) return;
     setError(null);
     try {
-      const [s, c, saved] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
+      const [s, c, saved] = await Promise.all([api.getSetup(), api.listCards({}), listAll()]);
       setGame(s);
       setCards(c);
       setDecks(saved);
@@ -239,6 +246,13 @@ export function PlayTable({
           stored.deckIds = [stored.deckIds[0], its.id];
           stored.format = its.formatId ?? "";
         }
+      }
+      if (preset?.computer) stored.computer = asSeatChoice(preset.computer);
+      if (preset?.decks) {
+        stored.deckIds = preset.decks;
+        stored.format = saved.find((d) => d.id === preset.decks![0])?.formatId ?? "";
+        // A quick match: nothing from an earlier, more special setup.
+        Object.assign(stored, { mode: "hotseat", scenario: "", seed: "" });
       }
       if (defaultName && !stored.names[0].trim()) stored.names = [defaultName.slice(0, 40), stored.names[1]];
       setSetup(stored);
@@ -342,7 +356,8 @@ export function PlayTable({
   useMusic(snap?.rules.sound?.battleMusic, !!table);
 
   useEffect(() => {
-    if (!autoStart || !loaded || !snap) return;
+    if (!autoStart || !loaded || !snap || autoDone.current) return;
+    autoDone.current = true;
     const go = autoRun.current;
     autoRun.current = null;
     onAutoStarted?.();
@@ -371,7 +386,7 @@ export function PlayTable({
     const canStart = moreSeatsReady(more, decks, snap, !!scenario) && chosen.every((d, i) => brings[i] || (d && deckSize(d) > 0)) && (!!scenario || secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds)) && (!invalid || (testing && setup.allowInvalid));
     const start = () =>
       run(async () => {
-        const [rules, c, all] = await Promise.all([api.getSetup(), api.listCards({}), api.listDecks()]);
+        const [rules, c, all] = await Promise.all([api.getSetup(), api.listCards({}), listAll()]);
         const f = liveFormat(rules.rules, setup.format);
         const s = snapFor(rules, f);
         const saved = decksFor(rules.rules, all, f);
@@ -439,7 +454,7 @@ export function PlayTable({
                 <DeckChoice
                   key={i}
                   index={i}
-                  decks={decks}
+                  decks={i === 0 && preset?.rival ? decks.filter((d) => d.id !== preset.rival!.id) : decks}
                   cards={cardMap}
                   reports={reports}
                   value={setup.deckIds[i]}
@@ -659,6 +674,7 @@ export function PlayTable({
   const endMatch = () =>
     run(async () => {
       await conn.end();
+      onEnded?.();
       return null;
     });
 

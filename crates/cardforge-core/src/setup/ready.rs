@@ -13,12 +13,13 @@ use super::campaigns::{
     LimitEvery, Line, PathLook, PathStyle, Shop, ShopItem, ShopTab, Stop, StopKind, StopReward,
     TabShows,
 };
-use super::frontend::{Action, BlockKind, FrontEnd, Screen};
+use super::frontend::{Action, BlockKind, FrontEnd, Screen, TableLook};
 use super::goals::{Price, Reward};
-use super::model::{Card, CardPack, GameRules, SetupKind, ShopDeck};
+use super::model::{Card, CardPack, GameRules, PackImageFit, SetupKind, ShopDeck};
 use super::refs::State;
 use super::runs::{Foe, OfferCard, Run, RunPrize, Upgrade};
 use super::{demo, save_item_tx, studio, ItemInput};
+use crate::assets::{self, AssetKind, ImportOptions, ImportOutcome};
 use crate::decks::{self, Deck};
 use crate::error::{CoreError, CoreResult};
 use crate::packs;
@@ -77,7 +78,10 @@ impl Part {
             Part::Campaign => !r.campaigns.list.is_empty(),
             Part::Modes => !r.campaigns.runs.is_empty() || !r.progression.tournaments.is_empty(),
             Part::Events => !r.live.is_default(),
-            Part::FrontEnd => r.front_end.enabled || !r.front_end.screens.is_empty(),
+            Part::FrontEnd => {
+                let f = &r.front_end;
+                f.enabled || f.hub.enabled || !f.screens.is_empty()
+            }
         }
     }
 }
@@ -252,6 +256,15 @@ impl Game {
         }
     }
 
+    /// The demo's own painting, or for other games plain scenery.
+    fn scene(&self, demo: &'static str, plain: &'static str) -> &'static str {
+        if self.is_demo {
+            demo
+        } else {
+            plain
+        }
+    }
+
     /// 0 for the most common rarity, and for cards without one.
     fn rank(&self, id: &str) -> usize {
         (self.state.cards.iter())
@@ -372,9 +385,91 @@ fn title(t: &str) -> Reward {
     Reward::Title { title: t.into() }
 }
 
+// ------------------------------------------------------------------ pictures
+
+macro_rules! pictures {
+    ($($name:literal),* $(,)?) => {
+        &[$(($name, include_bytes!(concat!("../../../../art/", $name, ".webp")))),*]
+    };
+}
+
+/// Pictures the ready-made parts use. They are copied into the project when
+/// a part needs them, so they can be changed like the creator's own.
+const PICTURES: &[(&str, &[u8])] = pictures![
+    "icons/coin",
+    "icons/gem",
+    "icons/flake",
+    "scenes/arcane",
+    "scenes/dawn",
+    "scenes/ember",
+    "scenes/forest",
+    "scenes/frost",
+    "scenes/gloom",
+    "demo/avatars/aurelia",
+    "demo/avatars/golem",
+    "demo/avatars/malzeth",
+    "demo/avatars/morvane",
+    "demo/avatars/nerissa",
+    "demo/avatars/pyra",
+    "demo/avatars/solara",
+    "demo/avatars/velira",
+    "demo/avatars/warden",
+    "demo/avatars/zephyra",
+    "demo/figures/malzeth",
+    "demo/figures/nerissa",
+    "demo/figures/velira",
+    "demo/packs/explorer",
+    "demo/packs/premium",
+    "demo/packs/solara",
+    "demo/portraits/aurelia",
+    "demo/portraits/golem",
+    "demo/portraits/malzeth",
+    "demo/portraits/nerissa",
+    "demo/portraits/warden",
+    "demo/events/cup",
+    "demo/events/fair",
+    "demo/events/gauntlet",
+    "demo/sleeves/crimson",
+    "demo/sleeves/dawn",
+    "demo/sleeves/ember",
+    "demo/sleeves/golden",
+    "demo/sleeves/grove",
+    "demo/sleeves/plain",
+    "demo/sleeves/tide",
+];
+
+struct Pictures<'a>(&'a Project);
+
+impl Pictures<'_> {
+    /// The project's copy of a picture; one that is there already is used.
+    fn get(&self, name: &str) -> CoreResult<String> {
+        let (_, bytes) = (PICTURES.iter().find(|(n, _)| *n == name))
+            .ok_or_else(|| CoreError::Other(format!("ready-made game: no picture {name}")))?;
+        let (folder, file) = name.rsplit_once('/').unwrap_or(("", name));
+        let kind = match folder {
+            "icons" => AssetKind::Icons,
+            "scenes" => AssetKind::Backgrounds,
+            _ => AssetKind::Artwork,
+        };
+        // "avatars" becomes "malzeth-avatar.webp": the names sort by who.
+        let what = folder
+            .strip_prefix("demo/")
+            .map(|f| f.trim_end_matches('s'));
+        let file = match what {
+            Some(what) => format!("{file}-{what}.webp"),
+            None => format!("{file}.webp"),
+        };
+        let done = assets::import_bytes(self.0, &file, bytes, kind, ImportOptions::default())?;
+        Ok(match done {
+            ImportOutcome::Imported { asset } => asset.id,
+            ImportOutcome::Duplicate { existing } => existing.id,
+        })
+    }
+}
+
 // ----------------------------------------------------------------- the parts
 
-fn add_packs(r: &mut GameRules, g: &Game) -> CoreResult<()> {
+fn add_packs(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     let pool = if g.find.is_empty() { &g.cards } else { &g.find };
     let last = g.rarities.len().saturating_sub(1);
     let weights = |list: &[u32]| -> BTreeMap<String, u32> {
@@ -396,7 +491,7 @@ fn add_packs(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     };
     let foil = new_id();
     let pack = |v: Value| made::<CardPack>(v);
-    let list = vec![
+    let mut list = vec![
         pack(json!({
             "id": new_id(), "name": "Booster pack", "description": "Five cards, and every tenth pack has one of the rarest.",
             "cards": pool, "rarityWeights": weights(&[30, 12, 4, 2]), "noDuplicates": true, "foilChance": 6.0,
@@ -416,6 +511,13 @@ fn add_packs(r: &mut GameRules, g: &Game) -> CoreResult<()> {
             "look": { "color": "#2f5c38", "color2": "#b6803c", "tagline": "Campaign only", "foil": true, "specialRarities": top },
         }))?,
     ];
+    if g.is_demo {
+        list[0].name = "Dawnstorm Rising".into();
+        for (p, name) in list.iter_mut().zip(["solara", "premium", "explorer"]) {
+            p.look.image_asset_id = Some(pictures.get(&format!("demo/packs/{name}"))?);
+            p.look.image_fit = PackImageFit::Whole;
+        }
+    }
     let p = &mut r.packs;
     p.enabled = true;
     p.locked_cards = g.find.clone();
@@ -440,8 +542,8 @@ fn add_packs(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     Ok(())
 }
 
-fn add_rewards(r: &mut GameRules, g: &Game) -> CoreResult<()> {
-    add_gems(r)?;
+fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
+    add_gems(r, pictures)?;
     let coin = money(r).unwrap_or_default();
     let ids: Vec<String> = (0..8).map(|_| new_id()).collect();
     let priced = |amount: u32| json!({ "currency": coin, "amount": amount });
@@ -457,6 +559,49 @@ fn add_rewards(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     ]);
     for (l, id) in looks.as_array_mut().into_iter().flatten().zip(&ids) {
         l["id"] = json!(id);
+        if l["kind"] == "sleeve" {
+            let name = l["name"].as_str().unwrap_or_default().to_lowercase();
+            let name = name.trim_end_matches(" sleeves");
+            l["assetId"] = json!(pictures.get(&format!("demo/sleeves/{name}"))?);
+        }
+    }
+    if g.is_demo && r.table.card_back_asset_id.is_none() {
+        r.table.card_back_asset_id = Some(pictures.get("demo/sleeves/plain")?);
+    }
+    if g.is_demo && r.table.theme.background_asset_id.is_none() {
+        r.table.theme.background_asset_id = Some(pictures.get("scenes/dawn")?);
+    }
+    if g.is_demo && r.progression.looks.is_empty() {
+        let mut more = vec![
+            json!({ "name": "Dawnstorm sleeves", "kind": "sleeve", "color": "#c98a3a", "assetId": pictures.get("demo/sleeves/dawn")?, "price": priced(60) }),
+            json!({ "name": "Crimson sleeves", "kind": "sleeve", "color": "#6b1f2a", "assetId": pictures.get("demo/sleeves/crimson")?, "free": true }),
+        ];
+        for (name, file, price) in [
+            ("Moss Golem", "golem", 0),
+            ("Nerissa", "nerissa", 0),
+            ("Aurelia", "aurelia", 0),
+            ("Zephyra", "zephyra", 0),
+            ("Solara", "solara", 40),
+            ("Malzeth", "malzeth", 40),
+            ("Velira", "velira", 30),
+            ("Pyra", "pyra", 30),
+            ("Morvane", "morvane", 30),
+            ("The Warden", "warden", 30),
+        ] {
+            let mut look = json!({ "name": name, "kind": "avatar", "color": "#26405a", "assetId": pictures.get(&format!("demo/avatars/{file}"))? });
+            match price {
+                0 => look["free"] = json!(true),
+                n => look["price"] = priced(n),
+            }
+            more.push(look);
+        }
+        for l in &mut more {
+            l["id"] = json!(new_id());
+        }
+        looks
+            .as_array_mut()
+            .into_iter()
+            .for_each(|x| x.append(&mut more));
     }
     let gold = Reward::Look {
         look_id: ids[5].clone(),
@@ -509,7 +654,7 @@ fn add_rewards(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     Ok(())
 }
 
-fn add_shop(r: &mut GameRules, g: &Game) -> CoreResult<()> {
+fn add_shop(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     // Only packs come with a currency of the shop's own.
     if r.packs.enabled && !r.packs.shop.enabled {
         let sold: Vec<ShopDeck> = if g.decks.len() > STARTERS {
@@ -526,7 +671,7 @@ fn add_shop(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         let shop = &mut r.packs.shop;
         shop.enabled = true;
         shop.currency = made(
-            json!({ "name": "Coins", "icon": "🪙", "starting": 300, "perWin": 100, "perLoss": 30, "minTurns": 3 }),
+            json!({ "name": "Coins", "icon": "🪙", "iconAssetId": pictures.get("icons/coin")?, "starting": 300, "perWin": 100, "perLoss": 30, "minTurns": 3 }),
         )?;
         if shop.decks.is_empty() {
             shop.decks = sold;
@@ -675,7 +820,7 @@ fn scenery() -> Value {
     ])
 }
 
-fn add_campaign(r: &mut GameRules, g: &Game) -> CoreResult<()> {
+fn add_campaign(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     let story = if g.is_demo { &DEMO_STORY } else { &PLAIN_STORY };
     let id = new_id();
     let lines = |list: &[(&str, &str)]| StopKind::Conversation {
@@ -922,6 +1067,7 @@ fn add_campaign(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         id: id.clone(),
         name: story.name.into(),
         description: story.about.into(),
+        image_asset_id: Some(pictures.get("scenes/gloom")?),
         map,
         paths: PathLook {
             style: PathStyle::Dashed,
@@ -942,7 +1088,7 @@ fn add_campaign(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     Ok(())
 }
 
-fn add_modes(r: &mut GameRules, g: &Game) -> CoreResult<()> {
+fn add_modes(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     let night: Screen = made(json!({
         "id": "run", "name": "Run", "backgroundColor": "#0d1330",
         "backdrop": { "seconds": 40, "particles": { "kind": "stars", "count": 60 } },
@@ -969,6 +1115,7 @@ fn add_modes(r: &mut GameRules, g: &Game) -> CoreResult<()> {
             name: "The Gauntlet".into(),
             description: "Five fights in a row with a deck that grows after every win. Lose once and it is over.".into(),
             screen: Some(night),
+            image_asset_id: Some(pictures.get(g.scene("demo/events/gauntlet", "scenes/ember"))?),
             starters: match g.starters() {
                 [] => vec![String::new()],
                 list => list.iter().map(|d| d.id.clone()).collect(),
@@ -1009,6 +1156,7 @@ fn add_modes(r: &mut GameRules, g: &Game) -> CoreResult<()> {
             .collect();
         r.progression.tournaments = made(json!([{
             "id": new_id(), "name": "Open Cup", "description": "Eight players, three rounds. Bring your best deck.",
+            "imageAssetId": pictures.get(g.scene("demo/events/cup", "scenes/dawn"))?,
             "players": 8, "bestOf": 1,
             "prizes": [{ "place": 1, "rewards": first }, { "place": 4, "rewards": [title("Contender")] }],
         }]))?;
@@ -1017,10 +1165,11 @@ fn add_modes(r: &mut GameRules, g: &Game) -> CoreResult<()> {
 }
 
 /// A currency for prizes, if the game has none of its own yet.
-fn add_gems(r: &mut GameRules) -> CoreResult<()> {
+fn add_gems(r: &mut GameRules, pictures: &Pictures) -> CoreResult<()> {
     if r.progression.currencies.iter().all(|c| c.expires) {
+        let picture = pictures.get("icons/gem")?;
         r.progression.currencies.push(made(
-            json!({ "id": new_id(), "currency": { "name": "Gems", "icon": "◆", "starting": 20, "perWin": 5, "perLoss": 1 } }),
+            json!({ "id": new_id(), "currency": { "name": "Gems", "icon": "◆", "iconAssetId": picture, "starting": 20, "perWin": 5, "perLoss": 1 } }),
         )?);
     }
     Ok(())
@@ -1028,8 +1177,8 @@ fn add_gems(r: &mut GameRules) -> CoreResult<()> {
 
 /// A fair that comes back every winter, a week of login gifts and a path of
 /// prizes for playing.
-fn add_events(r: &mut GameRules, g: &Game) -> CoreResult<()> {
-    add_gems(r)?;
+fn add_events(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
+    add_gems(r, pictures)?;
     let gems = money(r).unwrap_or_default();
     let list = |x: Vec<Option<Reward>>| x.into_iter().flatten().collect::<Vec<_>>();
     let pay = |r: &GameRules, n: u32| some_money(r, n);
@@ -1037,7 +1186,7 @@ fn add_events(r: &mut GameRules, g: &Game) -> CoreResult<()> {
 
     let (flakes, shop) = (new_id(), new_id());
     r.progression.currencies.push(made(json!({
-        "id": flakes, "currency": { "name": "Snowflakes", "icon": "❄", "starting": 10, "perWin": 10, "perLoss": 3 },
+        "id": flakes, "currency": { "name": "Snowflakes", "icon": "❄", "iconAssetId": pictures.get("icons/flake")?, "starting": 10, "perWin": 10, "perLoss": 3 },
     }))?);
     let mut items = vec![];
     if let Some(p) = some_packs(r, false, 1) {
@@ -1067,7 +1216,7 @@ fn add_events(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         "events": [{
             "id": new_id(), "name": "Midwinter Fair", "description": "Win Snowflakes and spend them at the stall before the fair packs up.",
             "dates": { "from": "2026-12-15", "until": "2027-01-10", "yearly": true }, "announce": 7,
-            "banner": { "title": "Midwinter Fair", "text": "Snowflakes for every match, and a stall to spend them at.", "color": "#1c5d99" },
+            "banner": { "title": "Midwinter Fair", "text": "Snowflakes for every match, and a stall to spend them at.", "color": "#1c5d99", "imageAssetId": pictures.get(g.scene("demo/events/fair", "scenes/frost"))? },
             "shops": [shop], "currencies": [flakes], "items": ids,
             "leftover": { "type": "convert", "into": { "to": gems, "per": 10, "gives": 1 } },
             "quests": [
@@ -1091,124 +1240,70 @@ fn add_events(r: &mut GameRules, g: &Game) -> CoreResult<()> {
     Ok(())
 }
 
-fn add_front_end(r: &mut GameRules, g: &Game) -> CoreResult<()> {
-    let has_tutorial = (g.state.scenarios.iter()).any(|(_, d)| d.tutorial.is_some());
-    let item = |label: &str, action: Value| json!({ "label": label, "action": action });
-    let when = |yes: bool, v: Value| yes.then_some(v);
-    let shop = main_shop(r);
-    let campaign = !r.campaigns.list.is_empty();
-    let menu: Vec<Value> = [
-        Some(item("Decks", json!({ "type": "decks" }))),
-        when(r.packs.enabled, item("Packs", json!({ "type": "packs" }))),
-        shop.map(|s| item("Shop", json!({ "type": "shop", "shop": s.id }))),
-        Some(item("Collection", json!({ "type": "collection" }))),
-        when(
-            Part::Rewards.there(r),
-            item("Goals", json!({ "type": "goals" })),
-        ),
-        when(
-            !r.live.events.is_empty(),
-            item("Events", json!({ "type": "events" })),
-        ),
-        when(
-            !r.live.tracks.is_empty(),
-            item("Rewards", json!({ "type": "tracks" })),
-        ),
-        when(
-            !r.progression.looks.is_empty(),
-            item("Looks", json!({ "type": "looks" })),
-        ),
-        Some(item("Settings", json!({ "type": "settings" }))),
-        Some(item("Quit", json!({ "type": "quit" }))),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let play: Vec<Value> = [
-        when(
-            has_tutorial,
-            item("Learn to play", json!({ "type": "tutorial" })),
-        ),
-        Some(item(
-            "Against the computer",
-            json!({ "type": "play", "mode": "computer" }),
-        )),
-        Some(item(
-            "Two players, one device",
-            json!({ "type": "play", "mode": "hotseat" }),
-        )),
-        when(
-            !r.campaigns.runs.is_empty(),
-            item("The Gauntlet", json!({ "type": "run" })),
-        ),
-        when(
-            !r.progression.tournaments.is_empty(),
-            item("Tournaments", json!({ "type": "tournaments" })),
-        ),
-        when(
-            r.table.replays,
-            item("Replays", json!({ "type": "replays" })),
-        ),
-        Some(item("Back", json!({ "type": "back" }))),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    let to_play = json!({ "type": "screen", "screenId": "play" });
-    let mut home = vec![
-        json!({ "id": "fog", "name": "Fog", "kind": "scenery", "scene": "fog", "color": "#5a6bb5", "opacity": 0.35, "box": { "x": 0, "y": 56, "w": 100, "h": 44 } }),
-        json!({ "id": "title1", "name": "Game title", "kind": "title", "box": { "x": 4, "y": 8, "w": 44, "h": 24 }, "motion": { "enter": "fade", "enterMs": 700 } }),
-        json!({ "id": "cards1", "name": "Card showcase", "kind": "cards", "cardIds": g.wares(3), "fan": true, "box": { "x": 50, "y": 18, "w": 46, "h": 56 }, "motion": { "loop": "float", "loopSeconds": 6, "loopAmount": 40 } }),
-    ];
-    if campaign {
-        home.push(json!({ "id": "campaign", "name": "Campaign", "kind": "button", "label": "Campaign", "action": { "type": "campaign" }, "box": { "x": 9, "y": 38, "w": 34, "h": 14 }, "style": { "textSize": 5.5, "hoverMotion": "shine" } }));
+/// The ready-drawn screens, and pop-ups about what the game has. The other
+/// templates are in the Front End tab.
+fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
+    let tutorial = (g.state.scenarios.iter()).any(|(_, d)| d.tutorial.is_some());
+    let campaign = r.campaigns.list.first();
+    let first_pack = (r.packs.packs.iter()).find(|p| r.packs.enabled && !p.campaign_only);
+    let to_packs = main_shop(r).map_or(
+        json!({ "type": "packs" }),
+        |s| json!({ "type": "shop", "shop": s.id }),
+    );
+    let mut popups = vec![];
+    if let Some(p) = first_pack {
+        let mut popup = json!({
+            "id": new_id(), "kind": "set", "label": "New cards", "title": p.name, "button": "See the packs",
+            "text": "Open a few packs and see what you find.",
+            "go": to_packs, "background": { "scene": "dawn" }, "cards": g.wares(5), "pack": p.id,
+        });
+        if g.is_demo {
+            popup["label"] = json!("New set");
+            popup["text"] =
+                json!("Solara rides against the Veiled Lich. The first packs are in the shop now.");
+            popup["cards"] = json!(demo_cards(&[
+                "Solara, Dawnstorm Herald",
+                "Malzeth, the Veiled Lich",
+                "Ember Crag",
+                "Tidepool Grotto",
+                "Windswept Peak",
+            ])?);
+        }
+        popups.push(popup);
     }
-    let y = if campaign { 56 } else { 40 };
-    if r.live.login.on() {
-        home.push(json!({ "id": "gifts", "name": "Daily gifts", "kind": "button", "label": "Daily gift", "action": { "type": "gifts" }, "box": { "x": 58, "y": 4.5, "w": 14, "h": 7 }, "style": { "textSize": 2.6 } }));
+    if tutorial {
+        let mut popup = json!({
+            "id": new_id(), "kind": "custom", "label": "New here?", "title": "Learn to play", "button": "Start the lesson",
+            "text": "A short first match shows you the cards, the lands that pay for them, and how to win.",
+            "go": { "type": "tutorial" }, "background": { "scene": "arcane" }, "shows": "nothing",
+        });
+        if g.is_demo {
+            popup["shows"] = json!("picture");
+            popup["pictureAssetId"] = json!(pictures.get("demo/figures/velira")?);
+        }
+        popups.push(popup);
     }
-    home.extend([
-        json!({ "id": "play", "name": "Play", "kind": "button", "label": "Play", "action": to_play, "box": { "x": 9, "y": y, "w": 34, "h": 11 }, "style": { "textSize": 4.4 } }),
-        json!({ "id": "menu1", "name": "Main menu", "kind": "menu", "items": menu, "direction": "horizontal", "gap": 1, "box": { "x": 3, "y": 86, "w": 94, "h": 9 }, "style": { "textSize": 2.5 } }),
-        json!({ "id": "profile1", "name": "Player badge", "kind": "profile", "box": { "x": 74, "y": 3, "w": 24, "h": 10 } }),
-    ]);
-    let bar: Vec<Value> = [
-        Some(item(
-            "Home",
-            json!({ "type": "screen", "screenId": "home" }),
-        )),
-        Some(item("Play", to_play)),
-        Some(item("Decks", json!({ "type": "decks" }))),
-        when(r.packs.enabled, item("Packs", json!({ "type": "packs" }))),
-        shop.map(|s| item("Shop", json!({ "type": "shop", "shop": s.id }))),
-        Some(item("Collection", json!({ "type": "collection" }))),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+    if let Some(c) = campaign {
+        let title: String = c.name.chars().take(40).collect();
+        let mut popup = json!({
+            "id": new_id(), "kind": "campaign", "label": "Campaign", "title": title, "button": "Start the road",
+            "text": "Fight your way along the road, pick your path, and meet the champion at its end.",
+            "go": { "type": "campaign" }, "background": { "scene": "gloom" }, "shows": "nothing",
+        });
+        if g.is_demo {
+            popup["text"] = json!("The crown is gone and the realms are at each other's throats. Malzeth has it. Go and take it back.");
+            popup["shows"] = json!("picture");
+            popup["pictureAssetId"] = json!(pictures.get("demo/figures/malzeth")?);
+        }
+        popups.push(popup);
+    }
+
     // Looks, options and table designs the creator set already stay.
     let mut out: FrontEnd = std::mem::take(&mut r.front_end);
     out.enabled = true;
-    out.start_screen = "home".into();
-    out.screens = made(json!([
-        { "id": "home", "name": "Home", "blocks": home },
-        { "id": "play", "name": "Play", "showMenu": true, "blocks": [
-            { "id": "text1", "name": "Heading", "kind": "text", "text": "Choose how to play", "size": 7, "bold": true, "heading": true, "box": { "x": 20, "y": 11, "w": 60, "h": 13 } },
-            { "id": "menu1", "name": "Play menu", "kind": "menu", "items": play, "gap": 1.6, "box": { "x": 33, "y": 27, "w": 34, "h": 66 } }
-        ] }
-    ]))?;
-    if out.menu.is_none() {
-        out.menu = Some(made(json!({ "items": bar, "onBuiltIn": true }))?);
-    }
-    if out.theme.is_default() {
-        out.theme = made(json!({
-            "backgroundColor": "#10142a", "textColor": "#eef1ff", "accentColor": "#f0b429", "panelColor": "#1a2142", "panelBorderColor": "#6b5a2e",
-            "button": { "color": "#26305e", "textColor": "#ffffff", "borderColor": "#f0b429", "hoverColor": "#384691", "radius": 1.2, "hoverMotion": "grow", "pressMotion": "shrink" },
-            "backdrop": { "seconds": 60, "particles": { "kind": "stars", "count": 70 } }
-        }))?;
-    }
-    if out.transition.is_none() {
-        out.transition = Some(made(json!({ "kind": "fade", "ms": 350 }))?);
+    out.hub.enabled = true;
+    if out.popups.is_default() {
+        out.popups = made(json!({ "list": popups }))?;
     }
     if out.collection.is_default() {
         out.collection.binder = Some(Default::default());
@@ -1217,28 +1312,119 @@ fn add_front_end(r: &mut GameRules, g: &Game) -> CoreResult<()> {
         out.profile.titles = vec!["Beginner".into(), "Duelist".into()];
         out.profile.favorite_card = true;
     }
+    if g.is_demo && out.table_looks.is_empty() {
+        let price = money(r).map(|currency| Price {
+            currency,
+            amount: 60,
+        });
+        for (name, scene) in [
+            ("Old forest", "forest"),
+            ("Ember fields", "ember"),
+            ("Arcane night", "arcane"),
+        ] {
+            let mut table = r.table.clone();
+            table.theme.background_asset_id = Some(pictures.get(&format!("scenes/{scene}"))?);
+            out.table_looks.push(TableLook {
+                id: scene.into(),
+                name: name.into(),
+                table,
+            });
+            r.progression.looks.push(made(json!({
+                "id": new_id(), "name": name, "kind": "table", "color": "#26405a", "tableLookId": scene,
+                "assetId": pictures.get(&format!("scenes/{scene}"))?,
+                "free": scene == "forest" || price.is_none(),
+                "price": price.as_ref().filter(|_| scene != "forest"),
+            }))?);
+        }
+    }
     r.front_end = out;
     Ok(())
+}
+
+/// Ids of the demo's cards, by name.
+fn demo_cards(list: &[&str]) -> CoreResult<Vec<String>> {
+    let names = demo::card_names();
+    (list.iter())
+        .map(|name| {
+            (names.iter())
+                .find(|(_, n)| n == name)
+                .map(|(id, _)| id.clone())
+                .ok_or_else(|| CoreError::Other(format!("the demo has no card {name}")))
+        })
+        .collect()
+}
+
+/// Faces for the demo's opponents, and three more who bring a deck of their
+/// own. Demo content, so they go away with it.
+fn add_opponents(project: &Project) -> CoreResult<()> {
+    let pictures = Pictures(project);
+    let state = State::load(&project.db().conn())?;
+    let mut all: Vec<ItemInput> = vec![];
+    for (name, picture) in [("Fire Devotee", "warden"), ("Tutorial Bot", "golem")] {
+        if let Some((i, d)) = (state.ai_opponents.iter()).find(|(i, _)| i.is_demo && i.name == name)
+        {
+            let mut data = json!(d);
+            data["iconAssetId"] = json!(pictures.get(&format!("demo/portraits/{picture}"))?);
+            all.push(ItemInput {
+                id: Some(i.id.clone()),
+                name: name.into(),
+                data,
+            });
+        }
+    }
+    let decks = decks::list(project.db())?;
+    for (name, picture, deck, about) in [
+        (
+            "Aurelia",
+            "aurelia",
+            "Dawnstorm Crusade",
+            "Fast Units that strike first and protect each other.",
+        ),
+        (
+            "Nerissa",
+            "nerissa",
+            "Water demo deck",
+            "Draws cards and slows you down.",
+        ),
+        (
+            "Malzeth",
+            "malzeth",
+            "Veilborn Covenant",
+            "Raises Skeletons and outlasts you.",
+        ),
+    ] {
+        if let Some(d) = decks.iter().find(|d| d.is_demo && d.name == deck) {
+            all.push(ItemInput {
+                id: None,
+                name: name.into(),
+                data: json!({
+                    "description": about, "freeplay": true,
+                    "iconAssetId": pictures.get(&format!("demo/portraits/{picture}"))?,
+                    "deck": { "type": "always", "deckId": d.id },
+                }),
+            });
+        }
+    }
+    project.db().with_transaction(|tx| {
+        for input in all {
+            save_item_tx(tx, SetupKind::AiOpponent, input, true)?;
+        }
+        Ok(())
+    })
 }
 
 /// A few steps with the demo's own cards. Marked as demo content, so it goes
 /// away with the cards it is about.
 fn add_tutorial(project: &Project) -> CoreResult<()> {
-    let names = demo::card_names();
-    let id = |name: &str| {
-        (names.iter())
-            .find(|(_, n)| *n == name)
-            .map(|(id, _)| id.clone())
-            .ok_or_else(|| CoreError::Other(format!("the demo has no card {name}")))
-    };
-    let (crag, bolt, hollow) = (id("Ember Crag")?, id("Searing Bolt")?, id("Mossy Hollow")?);
+    let ids = demo_cards(&["Ember Crag", "Searing Bolt", "Mossy Hollow"])?;
+    let (crag, bolt, hollow) = (&ids[0], &ids[1], &ids[2]);
     let card = |id: &str, player: u32, zone: &str, copies: u32| json!({ "cardId": id, "player": player, "zone": zone, "copies": copies });
     let data = json!({
         "description": "Lands, a first spell and ending your turn.",
         "turn": 1, "activePlayer": 0, "phase": "main",
         "cards": [
-            card(&crag, 0, "hand", 1), card(&bolt, 0, "hand", 1), card(&hollow, 1, "hand", 1),
-            card(&crag, 0, "deck", 10), card(&hollow, 1, "deck", 10),
+            card(crag, 0, "hand", 1), card(bolt, 0, "hand", 1), card(hollow, 1, "hand", 1),
+            card(crag, 0, "deck", 10), card(hollow, 1, "deck", 10),
         ],
         "tutorial": {
             "steps": [
@@ -1307,6 +1493,7 @@ pub fn add(project: &Project, parts: &[Part]) -> CoreResult<Added> {
     let mut rules = g.state.rules.clone();
     let own_front = Part::FrontEnd.there(&rules);
     let mut added = Added::default();
+    let pictures = Pictures(project);
     for p in Part::ALL {
         let asked = parts.contains(&p)
             || (p == Part::Packs && parts.contains(&Part::Shop) && !Part::Shop.there(&rules));
@@ -1314,13 +1501,13 @@ pub fn add(project: &Project, parts: &[Part]) -> CoreResult<Added> {
             continue;
         }
         match p {
-            Part::Packs => add_packs(&mut rules, &g),
-            Part::Rewards => add_rewards(&mut rules, &g),
-            Part::Shop => add_shop(&mut rules, &g),
-            Part::Campaign => add_campaign(&mut rules, &g),
-            Part::Modes => add_modes(&mut rules, &g),
-            Part::Events => add_events(&mut rules, &g),
-            Part::FrontEnd => add_front_end(&mut rules, &g),
+            Part::Packs => add_packs(&mut rules, &g, &pictures),
+            Part::Rewards => add_rewards(&mut rules, &g, &pictures),
+            Part::Shop => add_shop(&mut rules, &g, &pictures),
+            Part::Campaign => add_campaign(&mut rules, &g, &pictures),
+            Part::Modes => add_modes(&mut rules, &g, &pictures),
+            Part::Events => add_events(&mut rules, &g, &pictures),
+            Part::FrontEnd => add_front_end(&mut rules, &g, &pictures),
         }?;
         added.parts.push(p);
         if own_front {
@@ -1339,6 +1526,7 @@ pub fn demo_game(project: &Project) -> CoreResult<()> {
     demo::add(project)?;
     decks::add_demo(project)?;
     add_tutorial(project)?;
+    add_opponents(project)?;
     add(project, &Part::ALL)?;
     // Still the demo's rules: removing the demo takes them back, except for
     // the parts.
@@ -1514,6 +1702,12 @@ fn visit(r: &mut GameRules, v: &mut impl Visit) {
                     v.card(Part::FrontEnd, &place, id);
                 }
             }
+        }
+    }
+    for p in &mut r.front_end.popups.list {
+        let place = format!("pop-up \"{}\"", p.title);
+        for id in p.cards.iter_mut().filter(|c| !c.is_empty()) {
+            v.card(Part::FrontEnd, &place, id);
         }
     }
 }

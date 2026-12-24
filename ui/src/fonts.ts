@@ -6,3 +6,8 @@ import "@fontsource/ibm-plex-sans/500.css";
 import "@fontsource/ibm-plex-sans/600.css";
 import "@fontsource/fraunces/500.css";
 import "@fontsource/fraunces/600.css";
+// The letters of the ready-drawn front end, where a game picks none of its own.
+import "@fontsource/grenze/600.css";
+import "@fontsource/grenze/700.css";
+import "@fontsource/alegreya-sans/500.css";
+import "@fontsource/alegreya-sans/700.css";

@@ -1,6 +1,6 @@
 // Words, defaults and tidying for currencies, looks, achievements and
 // quests. No React here, so it is easy to test.
-import type { FrontEnd, GameRules, SetupSnapshot } from "../api/types";
+import type { Currency, FrontEnd, GameRules, SetupSnapshot } from "../api/types";
 import { DEFAULT_CURRENCY, amount } from "../packs/ShopSettings";
 import type { CardPick, DeckStyle, Goal, GoalKind, Look, LookKind, Price, ProgressView, ProgressionRules, QuestRules, Reward } from "./goalTypes";
 import { tidyTournament } from "./tournaments";
@@ -44,11 +44,12 @@ export const newGoal = (name: string): Goal => ({ id: newId(), name, kind: "win"
 export const newLook = (kind: LookKind, name: string): Look => ({ id: newId(), name, kind, color: "#3b6fd4" });
 
 /** The game's currencies, the shop's (id "") first. */
-export function currencies(rules: GameRules): { id: string; name: string; icon?: string }[] {
-  const out: { id: string; name: string; icon?: string }[] = [];
+export function currencies(rules: GameRules): { id: string; name: string; icon?: string; iconAssetId?: string }[] {
+  const out: { id: string; name: string; icon?: string; iconAssetId?: string }[] = [];
+  const of = (id: string, c: Currency) => ({ id, name: c.name, icon: c.icon, ...(c.iconAssetId ? { iconAssetId: c.iconAssetId } : {}) });
   const shop = rules.packs?.shop;
-  if (rules.packs?.enabled && shop?.enabled) out.push({ id: "", name: shop.currency.name, icon: shop.currency.icon });
-  for (const c of rules.progression?.currencies ?? []) out.push({ id: c.id, name: c.currency.name, icon: c.currency.icon });
+  if (rules.packs?.enabled && shop?.enabled) out.push(of("", shop.currency));
+  for (const c of rules.progression?.currencies ?? []) out.push(of(c.id, c.currency));
   return out;
 }
 
@@ -179,6 +180,7 @@ export function tidyProgression(p: ProgressionRules | undefined): ProgressionRul
   const currencies = (p.currencies ?? []).map((c) => {
     const x = { ...c.currency, name: c.currency.name.trim() };
     if (!x.icon?.trim()) delete x.icon;
+    if (!x.iconAssetId) delete x.iconAssetId;
     return { ...c, currency: x };
   });
   const kindOf = new Map(looks.map((l) => [l.id, l.kind]));

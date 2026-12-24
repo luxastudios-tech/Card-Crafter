@@ -32,6 +32,7 @@ pub mod goals;
 pub mod grid;
 pub mod health;
 pub mod history;
+pub mod hub;
 pub mod kits;
 pub mod leader;
 pub mod linked;

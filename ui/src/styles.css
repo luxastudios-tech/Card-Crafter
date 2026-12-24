@@ -159,6 +159,7 @@ code, .mono { font-family: Consolas, "Cascadia Mono", monospace; }
 .nav-group { display: flex; flex-direction: column; gap: 2px; }
 .nav-group-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sidebar-muted); padding: 0 10px 3px; }
 .nav-link { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: var(--radius-small); color: inherit; text-decoration: none; }
+.nav-under { margin-left: 18px; padding-left: 4px; border-left: 2px solid color-mix(in srgb, currentColor 25%, transparent); }
 .nav-link .icon-svg { flex: none; opacity: 0.85; }
 .nav-link:hover { background: var(--sidebar-hover); }
 .nav-link.active { background: var(--sidebar-active); color: var(--sidebar-active-text); font-weight: 600; }
@@ -657,6 +658,11 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .pack-art { position: relative; aspect-ratio: 0.62; border-radius: 6px; overflow: hidden; flex: none; user-select: none;
   background: linear-gradient(160deg, var(--pack-c1), var(--pack-c2)); box-shadow: 0 6px 18px rgba(0,0,0,.35), inset 0 0 0 1px rgba(255,255,255,.18); }
 .pack-cover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* The picture is the whole pack: its own outline, nothing behind it. */
+.pack-art.whole { background: none; box-shadow: none; border-radius: 0; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
+.pack-art.whole .pack-cover { object-fit: contain; }
+.pack-art.whole.foil .pack-foil { inset: 0; mask-size: contain; mask-position: center; mask-repeat: no-repeat; background-size: 300% 100%; animation-name: pack-shine-whole; }
+@keyframes pack-shine-whole { 0% { background-position: 100% 0; } 55%, 100% { background-position: 0 0; } }
 .pack-crimp { position: absolute; left: 0; right: 0; height: 6%; z-index: 2;
   background: repeating-linear-gradient(90deg, rgba(0,0,0,.28) 0 3px, rgba(255,255,255,.22) 3px 6px); }
 .pack-crimp.top { top: 0; border-bottom: 1px solid rgba(0,0,0,.25); }
@@ -694,6 +700,7 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .pack-flip-back, .pack-flip-front { position: absolute; inset: 0; backface-visibility: hidden; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
 .pack-flip-back { background: linear-gradient(160deg, var(--pack-c1), var(--pack-c2)); box-shadow: 0 4px 12px rgba(0,0,0,.35), inset 0 0 0 4px rgba(255,255,255,.35); font-weight: 800; padding: 8px; text-align: center; }
 .pack-flip:not(.flipped):hover .pack-flip-back { box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 0 0 4px rgba(255,255,255,.7); }
+.pack-flip-back img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .pack-flip-front { transform: rotateY(180deg); }
 .pack-flip-front > :first-child { width: 100%; }
 .pack-new { position: absolute; top: -8px; right: -8px; background: #ffd43b; color: #2b2100; font-weight: 800; font-size: 12px; padding: 3px 8px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.35); animation: pack-pop .4s ease-out; }

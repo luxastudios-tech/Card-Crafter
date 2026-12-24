@@ -18,6 +18,8 @@ import "./styles/studio.css";
 import "./styles/looks.css";
 import "./styles/ready.css";
 import "./styles/live.css";
+import "./styles/hub.css";
+import "./styles/hub-screens.css";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));
 window.addEventListener("unhandledrejection", (e) =>

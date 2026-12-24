@@ -4,6 +4,13 @@ import type { PackLook } from "../api/types";
 
 export function PackArt({ look, name, imageUrl, width = 200, className = "", style }: { look: PackLook; name: string; imageUrl?: string | null; width?: number; className?: string; style?: CSSProperties }) {
   const cover = imageUrl && look.imageFit === "cover";
+  if (imageUrl && look.imageFit === "whole")
+    return (
+      <div className={`pack-art whole ${look.foil ? "foil" : ""} ${className}`} role="img" aria-label={`${name} pack`} style={{ width, ...style }}>
+        <img className="pack-cover" src={imageUrl} alt="" draggable={false} />
+        {look.foil && <div className="pack-foil" style={{ maskImage: `url("${imageUrl}")` }} />}
+      </div>
+    );
   return (
     <div
       className={`pack-art ${look.foil ? "foil" : ""} ${className}`}

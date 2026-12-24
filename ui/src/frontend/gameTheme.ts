@@ -87,7 +87,7 @@ export function restyle(rules: GameRules, l: Look, all = false): GameRules {
   }
   out.frontEnd = front;
   out.table = { ...rules.table, theme: paint(rules.table?.theme ?? {}, tableColors(l), tableColors, all) };
-  if (rules.packs?.packs) out.packs = { ...rules.packs, packs: rules.packs.packs.map((p) => ({ ...p, look: p.look.imageAssetId && p.look.imageFit === "cover" ? p.look : paintPack(p.look, l, all) })) };
+  if (rules.packs?.packs) out.packs = { ...rules.packs, packs: rules.packs.packs.map((p) => ({ ...p, look: p.look.imageAssetId && p.look.imageFit !== "window" ? p.look : paintPack(p.look, l, all) })) };
   if (all && rules.campaigns) {
     out.campaigns = {
       ...rules.campaigns,

@@ -145,6 +145,8 @@ export interface OpponentData {
   handicap?: Handicap;
   deck?: DeckChoice;
   suggestedDeckId?: string;
+  /** Players can pick it on the ready-drawn Play screen. */
+  freeplay?: boolean;
   cards?: { favorite?: CardFilter; avoid?: CardFilter; neverPlayAvoided?: boolean };
   opening?: OpeningHand;
   responses?: Responses;
@@ -386,6 +388,7 @@ export function tidy(d: OpponentData): OpponentData {
   }
   if (out.deck?.type === "always") delete out.suggestedDeckId;
   if (!out.suggestedDeckId) delete out.suggestedDeckId;
+  if (!out.freeplay) delete out.freeplay;
   return out;
 }
 
