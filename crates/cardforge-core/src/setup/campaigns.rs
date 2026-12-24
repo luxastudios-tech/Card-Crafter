@@ -5,7 +5,7 @@
 //! runs them.
 
 use super::frontend::{BlockKind, CampaignPart, FrontEnd, Screen};
-use super::goals::{check_price, check_rewards, Price, Reward};
+use super::goals::{check_outside_campaigns, check_price, check_rewards, Price, Reward};
 use super::model::{GameRules, LimitedDeckRules, SetupKind};
 use super::runs::Run;
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,8 @@ pub const MAX_STOPS: usize = 200;
 pub const MAX_SHOPS: usize = 60;
 const MAX_LINES: usize = 200;
 const MAX_OPTIONS: usize = 6;
-const MAX_ITEMS: usize = 60;
+const MAX_ITEMS: usize = 300;
+const MAX_TABS: usize = 12;
 const MAX_STARTERS: usize = 400;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -299,8 +300,43 @@ pub struct Shop {
     pub campaign: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<ShopItem>,
+    /// Pages of the shop, in order. Empty: one page with every item.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<ShopTab>,
+    /// Things next to each other, 2 to 8. Missing: as many as fit.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub screen: Option<Screen>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct ShopTab {
+    pub id: String,
+    pub label: String,
+    pub shows: TabShows,
+}
+
+/// What lies on a shop's tab.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TabShows {
+    /// The shop's items that name this tab.
+    #[default]
+    Items,
+    /// The game's card packs, to buy and open; empty: all of them.
+    Packs {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        packs: Vec<String>,
+    },
+    /// The decks for sale (`rules.packs.shop.decks`); empty: all of them.
+    Decks {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        decks: Vec<String>,
+    },
+    /// The player's own cards.
+    Collection,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -315,6 +351,12 @@ pub struct ShopItem {
     /// As [`StopReward::stays`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub stays: bool,
+    /// The tab it lies on. One that is gone: the first tab with items.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tab: String,
+    /// A few words on its corner, such as "New".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub badge: String,
 }
 
 impl CampaignRules {
@@ -423,6 +465,17 @@ impl CampaignRules {
         for r in &mut self.runs {
             r.rename_decks(ids);
         }
+        for t in self.shops.iter_mut().flat_map(|s| &mut s.tabs) {
+            if let TabShows::Decks { decks } = &mut t.shows {
+                // One that was not published stays unknown: an empty list
+                // would show every deck.
+                for d in decks {
+                    if let Some(new) = ids.get(d.as_str()) {
+                        d.clone_from(new);
+                    }
+                }
+            }
+        }
         for c in &mut self.list {
             if let Some(o) = &mut c.own_deck {
                 fix(&mut o.starter_deck);
@@ -493,7 +546,8 @@ impl CampaignRules {
             }
         }
         for s in &self.shops {
-            if s.items.is_empty() {
+            let other = (s.tabs.iter()).any(|t| t.shows != TabShows::Items);
+            if s.items.is_empty() && !other {
                 out.push(format!("shop \"{}\" sells nothing", s.name));
             }
         }
@@ -691,6 +745,25 @@ pub fn check(
         if s.items.len() > MAX_ITEMS {
             return Err(format!("{what}: it sells at most {MAX_ITEMS} things"));
         }
+        if s.columns.is_some_and(|n| !(2..=8).contains(&n)) {
+            return Err(format!("{what}: it shows 2 to 8 things next to each other"));
+        }
+        if s.tabs.len() > MAX_TABS {
+            return Err(format!("{what}: at most {MAX_TABS} tabs"));
+        }
+        let mut tabs = HashSet::new();
+        for t in &s.tabs {
+            named(&t.id, &t.label, "shop tab")?;
+            if !tabs.insert(t.id.as_str()) {
+                return Err(format!("{what}: two tabs have the id \"{}\"", t.id));
+            }
+            if s.campaign.is_some() && t.shows != TabShows::Items {
+                return Err(format!(
+                    "{what}: the tab \"{}\" is only for the game's own shops",
+                    t.label.trim()
+                ));
+            }
+        }
         let mut items = HashSet::new();
         for i in &s.items {
             if i.id.is_empty() || i.id.len() > 64 || !items.insert(i.id.as_str()) {
@@ -699,6 +772,10 @@ pub fn check(
             check_rewards(r, std::slice::from_ref(&i.sells), &what)?;
             check_price(r, &i.price, &what)?;
             stays(i.stays, &i.sells, own, &what)?;
+            if s.campaign.is_none() {
+                check_outside_campaigns(r, std::slice::from_ref(&i.sells), &what)?;
+            }
+            words(&i.badge, 20, &what)?;
             if i.limit.is_some_and(|n| !(1..=9999).contains(&n)) {
                 return Err(format!("{what}: a limit is 1 to 9999"));
             }

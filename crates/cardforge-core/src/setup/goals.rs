@@ -472,6 +472,26 @@ pub fn check_rewards(rules: &GameRules, list: &[Reward], what: &str) -> Result<(
     Ok(())
 }
 
+/// Things a campaign alone may give cannot be had anywhere else.
+pub fn check_outside_campaigns(
+    rules: &GameRules,
+    list: &[Reward],
+    what: &str,
+) -> Result<(), String> {
+    for r in list {
+        let Reward::Packs { pack_id, .. } = r else {
+            continue;
+        };
+        if let Some(p) = (rules.packs.packs.iter()).find(|p| &p.id == pack_id && p.campaign_only) {
+            return Err(format!(
+                "{what}: the pack \"{}\" is only for campaigns",
+                p.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn check_goal(rules: &GameRules, g: &Goal) -> Result<(), String> {
     check_name(&g.name, "each achievement and quest")?;
     let what = format!("\"{}\"", g.name.trim());
@@ -486,7 +506,8 @@ fn check_goal(rules: &GameRules, g: &Goal) -> Result<(), String> {
     if g.max_turns.is_some_and(|n| n == 0 || n > 1000) {
         return Err(format!("{what}: the last turn is 1 to 1000"));
     }
-    check_rewards(rules, &g.rewards, &what)
+    check_rewards(rules, &g.rewards, &what)?;
+    check_outside_campaigns(rules, &g.rewards, &what)
 }
 
 /// Structural checks; errors are plain sentences.

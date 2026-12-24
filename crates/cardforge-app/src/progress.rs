@@ -64,6 +64,18 @@ pub struct TestBattle {
     table: BenchView,
 }
 
+/// Open packs found while trying a campaign out.
+#[tauri::command]
+pub fn test_campaign_open(
+    state: State<'_, AppState>,
+    id: String,
+    journey: Journey,
+    pack: String,
+    count: u32,
+) -> Cmd<campaign::Opened> {
+    state.with_project(|p| campaign::test_open(p, &id, journey, &pack, count))
+}
+
 /// Start a battle of a campaign being tried out at the game table.
 #[tauri::command]
 pub fn test_campaign_battle(

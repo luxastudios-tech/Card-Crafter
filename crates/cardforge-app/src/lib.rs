@@ -208,6 +208,7 @@ pub fn run() {
             progress::changes_since_publish,
             progress::test_campaign,
             progress::test_campaign_battle,
+            progress::test_campaign_open,
             commands::test_campaign_fought,
             progress::test_run,
             progress::test_run_fight,

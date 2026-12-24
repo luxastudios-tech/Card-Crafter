@@ -1464,6 +1464,12 @@ impl Library {
             .iter()
             .find(|p| p.id == pack_id)
             .ok_or_else(|| CoreError::NotFound(format!("pack {pack_id}")))?;
+        if pack.campaign_only && pay != PackPayment::Granted {
+            return Err(refuse(format!(
+                "\"{}\" is only found in campaigns",
+                pack.name
+            )));
+        }
         // What this opening costs: (pack points, currency).
         let (points, money) = match pay {
             PackPayment::Points if earning => {

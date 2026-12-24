@@ -1527,6 +1527,10 @@ pub struct CardPack {
     /// Rarities the pack promises, in each pack or within a number of packs.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub guarantees: Vec<PullGuarantee>,
+    /// Only a campaign gives or sells this pack; it is not on the Packs
+    /// screen or in the game's shop, and is opened in the campaign.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub campaign_only: bool,
 }
 
 fn is_one_point(p: &Option<u32>) -> bool {
@@ -1558,6 +1562,7 @@ impl Default for CardPack {
             price: None,
             price_currency: String::new(),
             guarantees: vec![],
+            campaign_only: false,
         }
     }
 }

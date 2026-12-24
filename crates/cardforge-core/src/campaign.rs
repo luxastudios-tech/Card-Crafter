@@ -14,7 +14,7 @@ use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
 use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
 use crate::packs;
-use crate::player::{refuse, CollectionStore, Library};
+use crate::player::{refuse, CollectionStore, Library, PackPayment};
 use crate::progress::{self, Money};
 use crate::project::Project;
 use crate::setup::campaigns::{Battle, Campaign, Shop, Stop, StopKind};
@@ -64,6 +64,10 @@ pub struct Journey {
     /// ones it starts with) and the deck built from them.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deck: Option<LimitedEvent>,
+    /// The studio's test: packs found and not opened yet. Homebrew Player
+    /// keeps them with the player's collection.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub packs: BTreeMap<String, u32>,
 }
 
 /// Where the money comes from and the rewards go to.
@@ -72,15 +76,25 @@ pub trait Purse {
     fn grant(&mut self, state: &State, rewards: &[Reward]);
 }
 
-/// The studio's test: everything can be paid, rewards are only shown.
+/// The studio's test: everything can be paid, rewards are only shown. Packs
+/// are kept, to try opening them.
 #[derive(Debug, Default)]
-pub struct TestPurse;
+pub struct TestPurse {
+    pub packs: BTreeMap<String, u32>,
+}
 
 impl Purse for TestPurse {
     fn pay(&mut self, _: &State, _: &Price, _: &str) -> CoreResult<()> {
         Ok(())
     }
-    fn grant(&mut self, _: &State, _: &[Reward]) {}
+    fn grant(&mut self, _: &State, rewards: &[Reward]) {
+        for r in rewards {
+            if let Reward::Packs { pack_id, count } = r {
+                let n = self.packs.entry(pack_id.clone()).or_default();
+                *n = n.saturating_add(*count);
+            }
+        }
+    }
 }
 
 pub(crate) struct StorePurse<'a> {
@@ -178,6 +192,8 @@ pub struct CampaignView {
     pub deck: Option<LimitedView>,
     /// Every currency of the game, the shop's first.
     pub money: Vec<Money>,
+    /// Packs the player was given and has not opened, by id.
+    pub packs: BTreeMap<String, u32>,
 }
 
 /// A step's result: the campaign as it is now and what the player got.
@@ -284,6 +300,7 @@ pub fn view(
     j: &Journey,
     all: &[decks::Deck],
     money: Vec<Money>,
+    packs: BTreeMap<String, u32>,
 ) -> CampaignView {
     let leads_on: HashSet<&str> = (c.stops.iter())
         .flat_map(|s| s.after.iter().map(|a| a.stop.as_str()))
@@ -323,6 +340,7 @@ pub fn view(
         bought: j.bought.clone(),
         deck: own_deck(state, c, j, all).map(|ev| limited::view(state, &ev)),
         money,
+        packs,
     }
 }
 
@@ -657,12 +675,16 @@ pub fn test_step(
     let state = with_deck_rules(State::load(&project.db().conn())?, id);
     let all = decks::list(project.db())?;
     let c = find(&state, id)?;
+    let mut purse = TestPurse {
+        packs: std::mem::take(&mut j.packs),
+    };
     let got = match s {
-        Some(s) => step(&state, c, &mut j, &all, &mut TestPurse, &s, true)?,
+        Some(s) => step(&state, c, &mut j, &all, &mut purse, &s, true)?,
         None => vec![],
     };
+    j.packs = purse.packs;
     Ok(Tested {
-        view: view(&state, c, &j, &all, vec![]),
+        view: view(&state, c, &j, &all, vec![], j.packs.clone()),
         journey: j,
         got,
     })
@@ -687,7 +709,7 @@ pub fn test_fight(
         &all,
         stop,
         "",
-        &mut TestPurse,
+        &mut TestPurse::default(),
         true,
         &|| {
             (all.iter())
@@ -710,12 +732,76 @@ pub fn test_fought(
     let state = with_deck_rules(State::load(&project.db().conn())?, id);
     let all = decks::list(project.db())?;
     let c = find(&state, id)?;
+    let mut purse = TestPurse {
+        packs: std::mem::take(&mut j.packs),
+    };
     let got = crate::stats::facts(game)
-        .and_then(|f| fought(&state, c, &mut j, &all, &f.key, f.outcome, &mut TestPurse));
+        .and_then(|f| fought(&state, c, &mut j, &all, &f.key, f.outcome, &mut purse));
+    j.packs = purse.packs;
     Ok(Tested {
-        view: view(&state, c, &j, &all, vec![]),
+        view: view(&state, c, &j, &all, vec![], j.packs.clone()),
         journey: j,
         got: got.unwrap_or_default(),
+    })
+}
+
+/// Packs opened in a campaign, and the campaign as it is now.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Opened {
+    pub opening: packs::PackOpening,
+    pub view: CampaignView,
+    /// The studio's test.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub journey: Option<Journey>,
+}
+
+/// Cards pulled here also go to the campaign's own deck.
+fn pulled(
+    state: &State,
+    c: &Campaign,
+    j: &mut Journey,
+    all: &[decks::Deck],
+    opening: &packs::PackOpening,
+) {
+    let cards: Vec<(Reward, bool)> = (opening.cards.iter())
+        .map(|p| {
+            let card = Reward::Card {
+                card_id: p.card_id.clone(),
+                count: 1,
+            };
+            (card, false)
+        })
+        .collect();
+    give(state, c, j, all, &cards, false, &mut TestPurse::default());
+}
+
+/// Open packs found in a test; the cards are only shown.
+pub fn test_open(
+    project: &Project,
+    id: &str,
+    mut j: Journey,
+    pack: &str,
+    count: u32,
+) -> CoreResult<Opened> {
+    let state = with_deck_rules(State::load(&project.db().conn())?, id);
+    let all = decks::list(project.db())?;
+    let c = find(&state, id)?;
+    let have = j.packs.get(pack).copied().unwrap_or(0);
+    if have < count {
+        return Err(refuse("you do not have that many of these packs"));
+    }
+    let opening = packs::test_open(&state, &Default::default(), pack, count)?;
+    if have == count {
+        j.packs.remove(pack);
+    } else {
+        j.packs.insert(pack.to_string(), have - count);
+    }
+    pulled(&state, c, &mut j, &all, &opening);
+    Ok(Opened {
+        opening,
+        view: view(&state, c, &j, &all, vec![], j.packs.clone()),
+        journey: Some(j),
     })
 }
 
@@ -801,7 +887,14 @@ impl Library {
             keys: &keys,
         };
         let out = f(&state, c, j, &all, &mut purse)?;
-        let v = view(&state, c, j, &all, store.all_money(&state.rules));
+        let v = view(
+            &state,
+            c,
+            j,
+            &all,
+            store.all_money(&state.rules),
+            store.progress.packs.clone(),
+        );
         let moved = *j != untouched;
         if store != before {
             write_json_atomic(&self.collection_file(game)?, &store)?;
@@ -821,13 +914,21 @@ impl Library {
         let state = State::load(&project.db().conn())?;
         let all = decks::list(project.db())?;
         let s = self.load_campaigns(game, project)?;
-        let money = self.load_collection(game)?.all_money(&state.rules);
+        let store = self.load_collection(game)?;
+        let money = store.all_money(&state.rules);
         let fresh = Journey::default();
         (state.rules.campaigns.list.iter())
             .map(|c| {
                 let state = with_deck_rules(State::load(&project.db().conn())?, &c.id);
                 let j = s.journeys.get(&c.id).unwrap_or(&fresh);
-                Ok(view(&state, c, j, &all, money.clone()))
+                Ok(view(
+                    &state,
+                    c,
+                    j,
+                    &all,
+                    money.clone(),
+                    store.progress.packs.clone(),
+                ))
             })
             .collect()
     }
@@ -843,6 +944,29 @@ impl Library {
             step(state, c, j, all, purse, s, false)
         })?;
         Ok(Stepped { view, got })
+    }
+
+    /// Open packs the player was given, while in a campaign.
+    pub fn campaign_open(
+        &self,
+        game: &str,
+        project: &Project,
+        id: &str,
+        pack: &str,
+        count: u32,
+    ) -> CoreResult<Opened> {
+        // Before the packs are gone: the campaign has to be there.
+        find(&State::load(&project.db().conn())?, id)?;
+        let opening = self.open_packs_paying(game, project, pack, count, PackPayment::Granted)?;
+        let ((), view) = self.on_journey(game, project, id, |state, c, j, all, _| {
+            pulled(state, c, j, all, &opening);
+            Ok(())
+        })?;
+        Ok(Opened {
+            opening,
+            view,
+            journey: None,
+        })
     }
 
     /// Start a battle. `deck` and `secondary`: what the player brings, where

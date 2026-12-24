@@ -67,6 +67,7 @@ pub fn run() {
             progress::start_tournament_match,
             progress::campaigns,
             progress::campaign_step,
+            progress::campaign_open,
             progress::start_campaign_match,
             progress::runs,
             progress::run_step,
