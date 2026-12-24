@@ -184,6 +184,12 @@ export const playerApi = {
   importDeck: (file: string) => call<PlayerDeckImport>("import_deck", { file }),
   packStatus: () => call<PackStatus>("pack_status"),
   openPack: (packId: string, count = 1, pay: PackPayment = "points") => call<PackOpening>("open_pack", { packId, count, pay }),
+  /** Kept closed until the player opens them. */
+  /** Decks only the computer opponents have. */
+  rivalDecks: () => call<PlayerDeck[]>("rival_decks"),
+  buyPacks: (packId: string, count: number) => call<PackStatus>("buy_packs", { packId, count }),
+  /** The web page of a pop-up on Home, in the player's own browser. */
+  openPopupLink: (popup: string) => call<void>("open_popup_link", { popup }),
   buyDeck: (deckId: string) => call<DeckPurchase>("buy_deck", { deckId }),
   craft: (action: CraftAction) => call<CraftOutcome>("craft", { action }),
   stats: () => call<PlayerStats>("player_stats"),

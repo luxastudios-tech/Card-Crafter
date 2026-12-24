@@ -192,6 +192,21 @@ pub fn get_setup(state: State<'_, PlayerState>) -> Cmd<SetupSnapshot> {
     state.with_game(|_, p| setup::snapshot(p.db()))
 }
 
+/// Opens a pop-up's web page in the player's own browser. The page names the
+/// pop-up, never an address, so only what the game was published with opens.
+#[tauri::command]
+pub fn open_popup_link(
+    app: tauri::AppHandle,
+    state: State<'_, PlayerState>,
+    popup: String,
+) -> Cmd<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let rules = state.with_game(|_, p| setup::get_rules(p.db()))?;
+    let link = (rules.front_end.popups.link_of(&popup)).map_err(CoreError::Other)?;
+    (app.opener().open_url(link, None::<&str>))
+        .map_err(|e| CoreError::Other(format!("could not open the web page: {e}")))
+}
+
 #[tauri::command]
 pub fn list_cards(
     state: State<'_, PlayerState>,
@@ -239,6 +254,12 @@ pub fn list_decks(state: State<'_, PlayerState>) -> Cmd<Vec<PlayerDeck>> {
     state.with_game(|id, p| state.library.decks(id, p))
 }
 
+/// Decks only the computer opponents have.
+#[tauri::command]
+pub fn rival_decks(state: State<'_, PlayerState>) -> Cmd<Vec<PlayerDeck>> {
+    state.with_game(|id, p| state.library.rival_decks(id, p))
+}
+
 #[tauri::command]
 pub fn check_deck(state: State<'_, PlayerState>, id: String) -> Cmd<DeckReport> {
     state.with_game(|game, p| state.library.check_deck(game, p, &id))
@@ -282,6 +303,12 @@ pub fn delete_deck(state: State<'_, PlayerState>, id: String) -> Cmd<()> {
 #[tauri::command]
 pub fn pack_status(state: State<'_, PlayerState>) -> Cmd<PackStatus> {
     state.with_game(|game, p| state.library.pack_status(game, p))
+}
+
+/// Buy packs to open later.
+#[tauri::command]
+pub fn buy_packs(state: State<'_, PlayerState>, pack_id: String, count: u32) -> Cmd<PackStatus> {
+    state.with_game(|game, p| state.library.buy_packs(game, p, &pack_id, count))
 }
 
 #[tauri::command]
@@ -525,8 +552,18 @@ pub fn start_table_match(
     viewer: Viewer,
 ) -> Cmd<BenchView> {
     setup.developer = false;
-    // Games with card packs: only cards the player has unlocked.
+    // Games with card packs: only cards the player has unlocked. An opponent
+    // with a deck of its own plays that one, whatever was sent for it.
     state.with_game(|game, p| {
+        let own = cardforge_core::setup::opponents::with_own_decks(p, &setup.opponents)?;
+        for (i, _) in own.iter().enumerate().filter(|(_, own)| **own) {
+            if let Some(d) = setup.decks.get_mut(i) {
+                d.clear();
+            }
+            if let Some(l) = setup.leaders.get_mut(i) {
+                *l = None;
+            }
+        }
         state
             .library
             .check_match_decks(game, p, &setup.decks, &setup.leaders)?;

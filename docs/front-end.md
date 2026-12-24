@@ -1,6 +1,6 @@
 # The game's front end
 
-The **Front End** tab (`/front-end`, after Game Studio in the sidebar)
+The **Front End** tab (`/front-end`, first in the sidebar's Front end group)
 designs what players see around the match in Homebrew Player: the home
 screen, menus, extra pages, the look, the collection, player profiles,
 settings and extra table looks. A game without a front end, or with it
@@ -9,6 +9,18 @@ turned off, keeps the Player's plain screens.
 The front end is presentation only. The engine, match records, hidden
 information and the future online server never read it, so turning it on
 changes no rules and no rules version.
+
+## Two ways to make one
+
+- **Realms**, the default for new games: seven screens (Home, Play, Shop,
+  Decks, Packs, Events, Profile) that Homebrew draws from what the game has.
+  The creator picks backgrounds, which tabs show, the logo, the fonts and the
+  [pop-ups](#pop-ups), and may add screens of their own next to them.
+- **Screens to design yourself**: the templates Classic, Arcade, Minimal,
+  Adventure and Showcase, or an empty screen.
+
+**Use another template** switches between them. The designed screens stay in the
+file while Realms is on, and the other way around.
 
 ## Where it is stored
 
@@ -21,7 +33,9 @@ like every other id in the rules.
 
 | Part | What it holds |
 | --- | --- |
-| `enabled` | Homebrew Player shows the front end (needs at least one screen) |
+| `enabled` | Homebrew Player shows the front end (needs at least one screen, or `hub`) |
+| `hub` | The ready-drawn screens ("Realms"): `enabled`, `backgrounds` by tab, `hidden` tabs. See [Realms](#realms) |
+| `popups` | The banners on the Realms Home: `seconds` each one stays (missing: 7) and a `list` of up to 5. See [Pop-ups](#pop-ups) |
 | `theme` | Background color or image, text, highlight and panel colors, font files (body and heading) or an installed font's name, logo, and the button look |
 | `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
 | `startScreen` | The screen the game opens on (default: the first) |
@@ -33,6 +47,66 @@ like every other id in the rules.
 
 Positions are percent of a 16:9 screen that scales to the window, the same
 as the table designer, so a design looks the same on any screen size.
+
+## Realms
+
+The core stores only the few choices above (`setup/hub.rs`). The screens
+are in `ui/src/hub/`:
+
+| File | What it is |
+| --- | --- |
+| `HubShell.tsx` | The frame: tabs, money, player icon, backgrounds, and the pages that open over them |
+| `Home.tsx`, `Play.tsx`, `Shop.tsx`, `Decks.tsx`, `Packs.tsx`, `Events.tsx`, `Profile.tsx` | One tab each |
+| `driver.ts` | What the screens need from the program around them (`HubDriver`): the data, buying, opening packs, saving decks, the table |
+| `player/hubDriver.tsx`, `studioHub.tsx` | The two drivers: the real one in Homebrew Player, and one for **Preview as player** that shows everything and changes nothing |
+| `goods.ts`, `ways.ts`, `model.ts` | What is for sale, who can be fought, which pop-ups are of today. No React |
+
+Nothing here knows a certain game: every word, card, price and picture comes
+from the rules. A tab the game has nothing for (no packs, no shop, no events)
+stays away by itself. Home, Play and Decks are always there unless Decks is
+hidden.
+
+- **Home**: the pop-ups, up to three things that are on at the right, today's gift
+  and quests, the first reward track, and Play.
+- **Play**: Campaign, Play online, Against the computer, Split screen. **Play
+  online only says that it is in progress**; there is no online play yet. Against
+  the computer lists the opponents marked for free play
+  ([ai-opponents.md](ai-opponents.md)) and the two built-in levels. An opponent
+  that always plays its own deck brings it; for any other the player picks one.
+- **Events**: everything that is on, each with its quests and its own shop, then
+  the reward tracks and the daily gifts.
+- **Shop**: Featured, Events, Decks, Packs, Cards and Cosmetics, filled from every
+  shop that is open. A look sold by a shop at its own price is listed once.
+- Pages without a place of their own (campaign maps, runs, tournaments,
+  statistics, the creator's own screens, the match) open in a frame. Back leads to
+  the tab they were opened from.
+
+The screens are drawn at a height of 1080 and scaled to the window. They use the
+theme's logo and fonts; the theme's colors, background and buttons are for
+designed screens. The pictures Homebrew brings are in `art/`, drawn for it.
+The shimmer of foil packs is left out on these screens: with it a whole pack
+vanished when the screen was scaled in WebKit.
+
+## Pop-ups
+
+Up to five banners that take turns on Home, edited on the **Pop-ups** page under
+Events (`/popups`, `ui/src/routes/Popups.tsx`).
+
+| Field | What it is |
+| --- | --- |
+| `kind` | `set`, `video`, `campaign`, `event` or `custom`: what a new one is filled with, nothing more |
+| `label`, `title`, `text`, `button` | The words. Only the title is needed |
+| `go` or `link` | What the button does: an action of the game, or a web page (`https` only) |
+| `background` | `{ scene }`, one of the pictures Homebrew brings, or `{ imageAssetId }` |
+| `shows` | `cards` (with `cards`, five places, and `pack`), `picture` (with `pictureAssetId`), or `nothing` |
+| `off`, `dates` | Kept without being shown, or shown only on some days |
+
+A web page never opens by itself: the player sees the address and is asked,
+and then their own browser opens it. The Player is only told the pop-up's id and reads the
+address from the installed game, so a page cannot open anything else.
+Saving refuses a sixth pop-up, a missing title, and a link that is not a whole
+`https` address. Cards, packs and pictures of a pop-up are references like any
+other in the rules: importing and publishing map them.
 
 ## Blocks
 

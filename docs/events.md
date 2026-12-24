@@ -61,6 +61,10 @@ campaigns; tracks; the calendar), the day's gift when they open the game, and
 news in the corner. The front end has buttons for events, daily gifts and
 reward tracks; the Events screen offers to add one that is missing.
 
+The [Realms](front-end.md#realms) front end has all of this on its Events tab, with a shortcut
+to the first track, the gift and the quests on Home. The banners on Home are
+[pop-ups](front-end.md#pop-ups).
+
 Where a player is stands in `progress` of `collections/<game id>.json`, by id, so
 it survives updates and renames (`crates/cardforge-core/src/live.rs`).
 

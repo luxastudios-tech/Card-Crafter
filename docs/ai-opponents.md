@@ -34,6 +34,7 @@ Every setting is optional; one left out comes from the base skill. Weights are 1
 | `description` | text | Shown to players when they pick an opponent |
 | `iconAssetId` | asset id | Portrait |
 | `hidden` | bool | Only for testing, not offered to players |
+| `freeplay` | bool | Can be picked on the Play tab of the Realms front end, under Against the computer |
 | `base` | `easy`, `normal` | The level every other setting starts from |
 | `win` | `playToWin`, `goalsFirst`, `ignoreWin`, `avoidWin` | Play to win; its own goals first but always take a win; ignore the win; never make a move that wins |
 | `avoidLosing` | bool (default true) | Off: it does not defend (for tutorials) |

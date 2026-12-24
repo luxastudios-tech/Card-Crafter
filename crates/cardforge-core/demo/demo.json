@@ -362,13 +362,13 @@
       "kind": "template",
       "name": "Unit frame",
       "data": {
-        "description": "Example template: frame in the card's element color, artwork, rules text, and attack and health badges.",
+        "description": "Example template: dark frame tinted in the card's element color, artwork, rules text, and attack and health badges.",
         "width": 750,
         "height": 1050,
         "cornerRadius": 36,
         "background": {
           "type": "fixed",
-          "color": "#ffffff"
+          "color": "#12151c"
         },
         "components": [
           {
@@ -380,8 +380,8 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "elements",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#12151c"
             },
             "radius": 36
           },
@@ -394,10 +394,11 @@
             "w": 702,
             "h": 1002,
             "fill": {
-              "type": "fixed",
-              "color": "#fbfaf7"
+              "type": "elements",
+              "fallback": "#8a8f98"
             },
-            "radius": 24
+            "radius": 24,
+            "opacity": 0.62
           },
           {
             "id": "name_bar",
@@ -408,11 +409,16 @@
             "w": 670,
             "h": 84,
             "fill": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#1a202b"
             },
             "radius": 16,
-            "opacity": 0.92
+            "opacity": 1,
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 3
           },
           {
             "id": "name",
@@ -420,12 +426,12 @@
             "kind": "text",
             "x": 60,
             "y": 40,
-            "w": 400,
+            "w": 390,
             "h": 84,
             "field": "name",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 44,
               "weight": 700,
               "italic": false,
@@ -479,11 +485,11 @@
             "imageField": "art",
             "fill": {
               "type": "fixed",
-              "color": "#e9e6df"
+              "color": "#232b37"
             },
             "stroke": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#d8b070"
             },
             "strokeWidth": 4,
             "radius": 12
@@ -526,13 +532,13 @@
             "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
-              "color": "#eeeae2"
+              "color": "#1a202b"
             },
             "radius": 12,
             "padding": 18,
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 28,
               "weight": 600,
               "italic": false,
@@ -541,12 +547,36 @@
               "valign": "center",
               "color": {
                 "type": "fixed",
-                "color": "#3a3a3c"
+                "color": "#f3e6cc"
               },
               "autoShrink": true,
               "minSize": 18,
               "uppercase": false
-            }
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2
+          },
+          {
+            "id": "text_box",
+            "name": "Text box",
+            "kind": "shape",
+            "x": 40,
+            "y": 684,
+            "w": 670,
+            "h": 326,
+            "fill": {
+              "type": "fixed",
+              "color": "#efe3ca"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2,
+            "radius": 12
           },
           {
             "id": "keywords",
@@ -559,7 +589,7 @@
             "field": "keywords",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 28,
               "weight": 700,
               "italic": true,
@@ -568,7 +598,7 @@
               "valign": "start",
               "color": {
                 "type": "fixed",
-                "color": "#3a3a3c"
+                "color": "#241a10"
               },
               "autoShrink": true,
               "minSize": 16,
@@ -586,7 +616,7 @@
             "field": "text",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 32,
               "weight": 400,
               "italic": false,
@@ -595,7 +625,7 @@
               "valign": "start",
               "color": {
                 "type": "fixed",
-                "color": "#1d1d1f"
+                "color": "#241a10"
               },
               "autoShrink": true,
               "minSize": 16,
@@ -617,7 +647,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 5
           },
@@ -633,7 +663,7 @@
             "text": "{value}",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 46,
               "weight": 800,
               "italic": false,
@@ -664,7 +694,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 5
           },
@@ -680,7 +710,7 @@
             "text": "{value}",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 46,
               "weight": 800,
               "italic": false,
@@ -711,7 +741,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 3,
             "showWhen": [
@@ -735,7 +765,7 @@
         "cornerRadius": 36,
         "background": {
           "type": "fixed",
-          "color": "#ffffff"
+          "color": "#12151c"
         },
         "components": [
           {
@@ -747,8 +777,8 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "elements",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#12151c"
             },
             "radius": 36
           },
@@ -761,10 +791,11 @@
             "w": 702,
             "h": 1002,
             "fill": {
-              "type": "fixed",
-              "color": "#fbfaf7"
+              "type": "elements",
+              "fallback": "#8a8f98"
             },
-            "radius": 24
+            "radius": 24,
+            "opacity": 0.62
           },
           {
             "id": "name_bar",
@@ -775,11 +806,16 @@
             "w": 670,
             "h": 84,
             "fill": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#1a202b"
             },
             "radius": 16,
-            "opacity": 0.92
+            "opacity": 1,
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 3
           },
           {
             "id": "name",
@@ -787,12 +823,12 @@
             "kind": "text",
             "x": 60,
             "y": 40,
-            "w": 400,
+            "w": 390,
             "h": 84,
             "field": "name",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 44,
               "weight": 700,
               "italic": false,
@@ -846,11 +882,11 @@
             "imageField": "art",
             "fill": {
               "type": "fixed",
-              "color": "#e9e6df"
+              "color": "#232b37"
             },
             "stroke": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#d8b070"
             },
             "strokeWidth": 4,
             "radius": 12
@@ -893,13 +929,13 @@
             "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
-              "color": "#eeeae2"
+              "color": "#1a202b"
             },
             "radius": 12,
             "padding": 18,
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 28,
               "weight": 600,
               "italic": false,
@@ -908,12 +944,36 @@
               "valign": "center",
               "color": {
                 "type": "fixed",
-                "color": "#3a3a3c"
+                "color": "#f3e6cc"
               },
               "autoShrink": true,
               "minSize": 18,
               "uppercase": false
-            }
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2
+          },
+          {
+            "id": "text_box",
+            "name": "Text box",
+            "kind": "shape",
+            "x": 40,
+            "y": 684,
+            "w": 670,
+            "h": 326,
+            "fill": {
+              "type": "fixed",
+              "color": "#efe3ca"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2,
+            "radius": 12
           },
           {
             "id": "rules",
@@ -926,7 +986,7 @@
             "field": "text",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 32,
               "weight": 400,
               "italic": false,
@@ -935,7 +995,7 @@
               "valign": "start",
               "color": {
                 "type": "fixed",
-                "color": "#1d1d1f"
+                "color": "#241a10"
               },
               "autoShrink": true,
               "minSize": 16,
@@ -957,7 +1017,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 3,
             "showWhen": [
@@ -981,7 +1041,7 @@
         "cornerRadius": 36,
         "background": {
           "type": "fixed",
-          "color": "#ffffff"
+          "color": "#12151c"
         },
         "components": [
           {
@@ -993,8 +1053,8 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "elements",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#12151c"
             },
             "radius": 36
           },
@@ -1007,10 +1067,11 @@
             "w": 702,
             "h": 1002,
             "fill": {
-              "type": "fixed",
-              "color": "#fbfaf7"
+              "type": "elements",
+              "fallback": "#8a8f98"
             },
-            "radius": 24
+            "radius": 24,
+            "opacity": 0.62
           },
           {
             "id": "name_bar",
@@ -1021,11 +1082,16 @@
             "w": 670,
             "h": 84,
             "fill": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#1a202b"
             },
             "radius": 16,
-            "opacity": 0.92
+            "opacity": 1,
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 3
           },
           {
             "id": "name",
@@ -1033,12 +1099,12 @@
             "kind": "text",
             "x": 60,
             "y": 40,
-            "w": 400,
+            "w": 390,
             "h": 84,
             "field": "name",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 44,
               "weight": 700,
               "italic": false,
@@ -1092,11 +1158,11 @@
             "imageField": "art",
             "fill": {
               "type": "fixed",
-              "color": "#e9e6df"
+              "color": "#232b37"
             },
             "stroke": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#d8b070"
             },
             "strokeWidth": 4,
             "radius": 12
@@ -1139,13 +1205,13 @@
             "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
             "fill": {
               "type": "fixed",
-              "color": "#eeeae2"
+              "color": "#1a202b"
             },
             "radius": 12,
             "padding": 18,
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 28,
               "weight": 600,
               "italic": false,
@@ -1154,12 +1220,36 @@
               "valign": "center",
               "color": {
                 "type": "fixed",
-                "color": "#3a3a3c"
+                "color": "#f3e6cc"
               },
               "autoShrink": true,
               "minSize": 18,
               "uppercase": false
-            }
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2
+          },
+          {
+            "id": "text_box",
+            "name": "Text box",
+            "kind": "shape",
+            "x": 40,
+            "y": 684,
+            "w": 670,
+            "h": 326,
+            "fill": {
+              "type": "fixed",
+              "color": "#efe3ca"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2,
+            "radius": 12
           },
           {
             "id": "rules",
@@ -1172,7 +1262,7 @@
             "field": "text",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 32,
               "weight": 400,
               "italic": false,
@@ -1181,7 +1271,7 @@
               "valign": "start",
               "color": {
                 "type": "fixed",
-                "color": "#1d1d1f"
+                "color": "#241a10"
               },
               "autoShrink": true,
               "minSize": 16,
@@ -1203,7 +1293,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 5
           },
@@ -1219,7 +1309,7 @@
             "text": "+{value}",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 46,
               "weight": 800,
               "italic": false,
@@ -1250,7 +1340,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 3,
             "showWhen": [
@@ -2052,7 +2142,7 @@
         "cornerRadius": 36,
         "background": {
           "type": "fixed",
-          "color": "#ffffff"
+          "color": "#12151c"
         },
         "components": [
           {
@@ -2064,8 +2154,8 @@
             "w": 750,
             "h": 1050,
             "fill": {
-              "type": "elements",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#12151c"
             },
             "radius": 36
           },
@@ -2078,10 +2168,11 @@
             "w": 702,
             "h": 1002,
             "fill": {
-              "type": "fixed",
-              "color": "#fbfaf7"
+              "type": "elements",
+              "fallback": "#8a8f98"
             },
-            "radius": 24
+            "radius": 24,
+            "opacity": 0.62
           },
           {
             "id": "name_bar",
@@ -2092,11 +2183,16 @@
             "w": 670,
             "h": 84,
             "fill": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#1a202b"
             },
             "radius": 16,
-            "opacity": 0.92
+            "opacity": 1,
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 3
           },
           {
             "id": "name",
@@ -2109,7 +2205,7 @@
             "field": "name",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 44,
               "weight": 700,
               "italic": false,
@@ -2136,11 +2232,11 @@
             "imageField": "art",
             "fill": {
               "type": "fixed",
-              "color": "#e9e6df"
+              "color": "#232b37"
             },
             "stroke": {
-              "type": "element",
-              "fallback": "#8a8f98"
+              "type": "fixed",
+              "color": "#d8b070"
             },
             "strokeWidth": 4,
             "radius": 12
@@ -2183,13 +2279,13 @@
             "text": "[{supertype} ]{type}[  ·  {element}]",
             "fill": {
               "type": "fixed",
-              "color": "#eeeae2"
+              "color": "#1a202b"
             },
             "radius": 12,
             "padding": 18,
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 28,
               "weight": 600,
               "italic": false,
@@ -2198,12 +2294,36 @@
               "valign": "center",
               "color": {
                 "type": "fixed",
-                "color": "#3a3a3c"
+                "color": "#f3e6cc"
               },
               "autoShrink": true,
               "minSize": 18,
               "uppercase": false
-            }
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2
+          },
+          {
+            "id": "text_box",
+            "name": "Text box",
+            "kind": "shape",
+            "x": 40,
+            "y": 684,
+            "w": 670,
+            "h": 326,
+            "fill": {
+              "type": "fixed",
+              "color": "#efe3ca"
+            },
+            "stroke": {
+              "type": "fixed",
+              "color": "#d8b070"
+            },
+            "strokeWidth": 2,
+            "radius": 12
           },
           {
             "id": "rules",
@@ -2216,7 +2336,7 @@
             "field": "text",
             "font": {
               "assetId": null,
-              "family": "sans",
+              "family": "serif",
               "size": 32,
               "weight": 400,
               "italic": false,
@@ -2225,7 +2345,7 @@
               "valign": "start",
               "color": {
                 "type": "fixed",
-                "color": "#1d1d1f"
+                "color": "#241a10"
               },
               "autoShrink": true,
               "minSize": 16,
@@ -2247,7 +2367,7 @@
             },
             "stroke": {
               "type": "fixed",
-              "color": "#ffffff"
+              "color": "#d8b070"
             },
             "strokeWidth": 3,
             "showWhen": [
@@ -2349,6 +2469,7 @@
       "name": "Fire Devotee",
       "data": {
         "description": "A themed boss devoted to Fire. It plays Fire cards eagerly and keeps them on the table, and plays cards of other elements only when it has nothing better. Try it with the Fire demo deck.",
+        "freeplay": true,
         "base": "normal",
         "win": "playToWin",
         "avoidLosing": true,
@@ -2426,6 +2547,7 @@
       "name": "Tutorial Bot",
       "data": {
         "description": "A gentle practice partner for learning the rules. It plays simple moves and small slips, never goes for the win and does not defend, so a new player can finish the match.",
+        "freeplay": true,
         "base": "easy",
         "win": "avoidWin",
         "avoidLosing": false,

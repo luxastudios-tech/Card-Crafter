@@ -412,7 +412,16 @@ impl ProgressionRules {
                 t.image_asset_id.as_deref()?,
             ))
         });
-        looks.chain(goals).chain(tournaments).collect()
+        let currencies = self.currencies.iter().filter_map(|c| {
+            Some((
+                format!("currency \"{}\"", c.currency.name),
+                c.currency.icon_asset_id.as_deref()?,
+            ))
+        });
+        (looks.chain(goals))
+            .chain(tournaments)
+            .chain(currencies)
+            .collect()
     }
 }
 

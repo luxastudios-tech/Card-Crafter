@@ -101,7 +101,7 @@ export function Shop() {
   }
 
   const way = (s: ShopData) => {
-    if (s.campaign || !doc.frontEnd?.enabled || actionsOf(doc.frontEnd).some((a) => a.type === "shop" && a.shop === s.id)) return null;
+    if (s.campaign || !doc.frontEnd?.enabled || doc.frontEnd.hub?.enabled || actionsOf(doc.frontEnd).some((a) => a.type === "shop" && a.shop === s.id)) return null;
     const start = startScreen(doc.frontEnd);
     if (!start) return null;
     return (
@@ -154,12 +154,13 @@ export function Shop() {
         <div className="stack">
           {sells && (
             <fieldset className="stack tight" aria-label="The shop's own currency">
-              <CurrencyFields value={doc.packs!.shop ?? NO_SHOP} disabled={readOnly} onChange={(shop) => commit({ ...doc, packs: { ...doc.packs!, shop } })} />
+              <CurrencyFields value={doc.packs!.shop ?? NO_SHOP} images={images} disabled={readOnly} onChange={(shop) => commit({ ...doc, packs: { ...doc.packs!, shop } })} />
             </fieldset>
           )}
           <p className="small muted">Anything in a shop can cost any of these. An event currency is earned only on the days you choose, and can run out with the event.</p>
           <CurrencyEditor
             list={doc.progression?.currencies ?? []}
+            images={images}
             disabled={readOnly}
             onChange={(currencies) => commit({ ...doc, progression: { ...doc.progression, currencies } })}
             onRemove={(c) => {

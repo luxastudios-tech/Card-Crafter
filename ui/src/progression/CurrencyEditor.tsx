@@ -2,6 +2,8 @@
 // matches pay it, and whether it belongs to an event. The Rewards and Shop
 // pages both edit them here.
 import { useContext } from "react";
+import type { Asset } from "../api/types";
+import { ImageSelect } from "../components/ImageSelect";
 import { Check, NumberInput } from "../setup/controls";
 import { eventOf } from "../live/model";
 import { DatesField, EventDays, addDays, today } from "../shop/dates";
@@ -11,7 +13,7 @@ import { newCurrency } from "./goals";
 const MAX = 1_000_000;
 const clamp = (v: number | null, max: number) => Math.max(0, Math.min(max, Math.round(v ?? 0)));
 
-export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: GameCurrency[]; onChange: (l: GameCurrency[]) => void; onRemove: (c: GameCurrency) => void; disabled?: boolean }) {
+export function CurrencyEditor({ list, images = [], onChange, onRemove, disabled }: { list: GameCurrency[]; images?: Asset[]; onChange: (l: GameCurrency[]) => void; onRemove: (c: GameCurrency) => void; disabled?: boolean }) {
   const live = useContext(EventDays);
   const eventCurrency = (): GameCurrency => {
     const now = today();
@@ -34,6 +36,10 @@ export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: G
               <label>
                 Symbol
                 <input value={c.currency.icon ?? ""} placeholder="none" maxLength={4} size={5} disabled={disabled} onChange={(e) => setC({ icon: e.target.value })} />
+              </label>
+              <label>
+                Picture
+                <ImageSelect label={`Picture of ${c.currency.name || "the currency"}`} kind="icons" value={c.currency.iconAssetId ?? null} images={images} disabled={disabled} emptyLabel="None, the symbol shows" onChange={(id) => setC({ iconAssetId: id ?? undefined })} />
               </label>
               <button type="button" className="danger" disabled={disabled} aria-label={`Delete ${c.currency.name}`} onClick={() => onRemove(c)}>
                 Delete

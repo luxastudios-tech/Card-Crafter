@@ -46,6 +46,7 @@ export function PackOpener({
   renderCard,
   rarityOf,
   cardWidth,
+  backUrl,
   onDone,
   onAgain,
   againLabel = "Open more",
@@ -64,6 +65,8 @@ export function PackOpener({
   /** The card's rarity look, for glows and big reveals. */
   rarityOf?: (cardId: string, version?: CardVersion | null) => RarityLook | null;
   cardWidth?: number;
+  /** The game's card back, on cards not turned over yet. */
+  backUrl?: string | null;
   onDone: () => void;
   onAgain?: () => void;
   againLabel?: string;
@@ -188,7 +191,7 @@ export function PackOpener({
                     {up && fx && r?.special && <span className="pack-rays" aria-hidden />}
                     <span className="pack-flip-inner">
                       <span className="pack-flip-back" style={{ "--pack-c1": pack.look.color, "--pack-c2": pack.look.color2, color: pack.look.textColor } as CSSProperties}>
-                        <span>{pack.name}</span>
+                        {backUrl ? <img src={backUrl} alt="" draggable={false} /> : <span>{pack.name}</span>}
                       </span>
                       <span className="pack-flip-front">
                         {up && renderCard(c.cardId, c.foil, c.version)}

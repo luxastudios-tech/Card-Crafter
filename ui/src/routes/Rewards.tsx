@@ -184,7 +184,7 @@ export function Rewards() {
           <p className="small muted">
             The shop&apos;s own currency is set up on the Shop page. Add more here, such as gems that only quests give, or tokens that belong to one event. Packs, decks and looks can each be priced in any of them, and a match can pay each one a different amount.
           </p>
-          <CurrencyEditor list={draft.currencies ?? []} disabled={readOnly} onChange={(list) => set({ currencies: list })} onRemove={(c) => remove({ currency: c.id }, c.currency.name, () => set({ currencies: draft.currencies!.filter((x) => x.id !== c.id) }))} />
+          <CurrencyEditor list={draft.currencies ?? []} images={images} disabled={readOnly} onChange={(list) => set({ currencies: list })} onRemove={(c) => remove({ currency: c.id }, c.currency.name, () => set({ currencies: draft.currencies!.filter((x) => x.id !== c.id) }))} />
         </Section>
       )}
       {tab === "player" && (

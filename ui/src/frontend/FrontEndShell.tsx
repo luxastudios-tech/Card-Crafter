@@ -17,6 +17,8 @@ import type { Transition, TransitionKind } from "./motionTypes";
 import { CreditsView } from "./CreditsView";
 import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } from "./model";
 import { motionOn } from "./motion";
+import type { HubDriver } from "../hub/driver";
+import { HubShell } from "../hub/HubShell";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
 export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "events" | "gifts" | "tracks" | "whatsNew" | "settings" | "credits";
@@ -38,7 +40,7 @@ interface Leaving {
 /** The front end changes screens with movement somewhere. */
 const hasTransitions = (f: FrontEnd) => [f.transition, ...(f.screens ?? []).map((s) => s.transition)].some((t) => t && t.kind !== "none");
 
-const PAGE_TITLES: Record<BuiltInPage, string> = {
+export const PAGE_TITLES: Record<BuiltInPage, string> = {
   play: "Play",
   decks: "Decks",
   packs: "Open packs",
@@ -80,9 +82,25 @@ export interface ShellProps {
   corner?: ReactNode;
   /** Play the game's menu music (default true; off in the Front End tab's preview). */
   music?: boolean;
+  /** What the ready-drawn screens show and do; they are used when the front end turns them on. */
+  hub?: HubDriver;
 }
 
 export function FrontEndShell(props: ShellProps) {
+  const front = applyStyle(props.front, props.snap.rules.style);
+  if (props.hub && front.hub?.enabled)
+    return (
+      <GameSoundContext.Provider value={props.snap.rules.sound ?? null}>
+        <FrontRoot front={front} className="front-shell">
+          <HubShell {...props} front={front} hub={props.hub} />
+        </FrontRoot>
+      </GameSoundContext.Provider>
+    );
+  return <DesignedShell {...props} />;
+}
+
+/** The screens a creator drew. */
+function DesignedShell(props: ShellProps) {
   const { snap, cards, gameName } = props;
   const front = applyStyle(props.front, snap.rules.style);
   const first = startScreen(front);

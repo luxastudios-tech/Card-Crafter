@@ -783,6 +783,11 @@ export function AiOpponentEditor() {
               <input type="checkbox" checked={!!data.hidden} onChange={(e) => set({ hidden: e.target.checked })} />
               Hide from players (only the test bench lists it)
             </label>
+            <label className="check">
+              <input type="checkbox" checked={!!data.freeplay} onChange={(e) => set({ freeplay: e.target.checked || undefined })} />
+              Can be fought from Play, under Against the computer
+            </label>
+            {data.freeplay && <p className="small muted">{data.deck?.type === "always" ? "It brings its own deck." : "It has no deck of its own, so the player picks one for it. Give it one below, under Deck."}</p>}
           </Part>
 
           <Part title="Base skill" help="Where every setting you don't change comes from.">

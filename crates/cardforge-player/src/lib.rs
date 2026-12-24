@@ -15,6 +15,7 @@ pub fn run() {
     preview::begin();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let state = PlayerState::initialize(app.handle())?;
             app.manage(state);
@@ -37,6 +38,7 @@ pub fn run() {
             commands::current_game,
             commands::close_game,
             commands::get_setup,
+            commands::open_popup_link,
             commands::list_cards,
             commands::list_assets,
             commands::asset_data_url,
@@ -44,12 +46,14 @@ pub fn run() {
             commands::export_deck,
             commands::import_deck,
             commands::list_decks,
+            commands::rival_decks,
             commands::check_deck,
             commands::finish_deck,
             commands::save_deck,
             commands::delete_deck,
             commands::set_deck_prints,
             commands::pack_status,
+            commands::buy_packs,
             commands::open_pack,
             commands::buy_deck,
             progress::craft,

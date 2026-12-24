@@ -73,19 +73,37 @@ describe("Homebrew's ready-made game", () => {
   it("plays as a player", async () => {
     await nav("Front End");
     await press(await $('button[role="tab"]=Preview as player'));
-    await (await shell().$("button=Campaign")).waitForExist();
+    const tab = async (name) => press(await shell().$('nav[aria-label="Main"]').$(`button=${name}`));
+    const shows = (says) => browser.waitUntil(async () => (await shell().getProperty("textContent")).includes(says), { timeoutMsg: `shows ${says}` });
+    await (await shell().$("h2=Dawnstorm Rising")).waitForExist();
+    await shows("Midwinter Fair");
+    await shows("Path of cards");
     await snap("07-player-home");
-    await press(await shell().$("button=Play"));
+    await press(await shell().$(".hub-page").$("button=Play"));
     await (await shell().$("button=Learn to play")).waitForExist();
     await snap("08-player-play");
-    for (const [button, says] of [["Events", "Midwinter Fair"], ["Rewards", "Path of cards"], ["Daily gift", "Day 1"]]) {
-      await nav("Cards");
-      await nav("Front End");
-      await press(await $('button[role="tab"]=Preview as player'));
-      await press(await shell().$(`button=${button}`));
-      await browser.waitUntil(async () => (await shell().getText()).toLowerCase().includes(says.toLowerCase()), { timeoutMsg: `${button} shows ${says}` });
-      await snap(`08-player-${button.toLowerCase().replace(" ", "-")}`);
+    for (const [name, says] of [["Profile", "Pick your player icon"], ["Decks", "Fire demo deck"], ["Packs", "Dawnstorm Rising"], ["Shop", "Starter bundle"], ["Events", "Event shop"]]) {
+      await tab(name);
+      await snap(`08-player-${name.toLowerCase()}`);
+      await shows(says);
     }
+  });
+
+  it("saves a pop-up with the cards and the pack picked", async () => {
+    await nav("Pop-ups");
+    await heading("Pop-ups");
+    await press(await $('button[aria-label^="Place 3:"]'));
+    await press(await $('[aria-label="Choices"]').$('button[aria-label="Aurelia, Dawn Paladin"]'));
+    await press(await $('button[aria-label^="Pack:"]'));
+    await press(await $('[aria-label="Choices"]').$('button[aria-label="Premium pack"]'));
+    await snap("08-popups");
+    await press(await $("button=Save changes"));
+    await text("Pop-ups saved.");
+    const { rules } = await ok("get_setup");
+    const [first] = rules.frontEnd.popups.list;
+    const cards = await ok("list_cards", { query: {} });
+    assert.equal(cards.find((c) => c.id === first.cards[2]).name, "Aurelia, Dawn Paladin");
+    assert.equal(rules.packs.packs.find((k) => k.id === first.pack).name, "Premium pack");
   });
 
   it("keeps its places when the decks are deleted, and fills them again", async () => {

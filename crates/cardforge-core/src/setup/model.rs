@@ -1393,6 +1393,9 @@ pub struct Currency {
     /// A short symbol shown with the amount (an emoji or up to 4 letters).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub icon: String,
+    /// A picture of it, where there is room for one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_asset_id: Option<String>,
     /// What a new player has.
     pub starting: u32,
     /// For a match Player 1 wins.
@@ -1410,6 +1413,7 @@ impl Default for Currency {
         Self {
             name: "Coins".into(),
             icon: String::new(),
+            icon_asset_id: None,
             starting: 0,
             per_win: 100,
             per_loss: 0,
@@ -1594,8 +1598,9 @@ pub struct PackLook {
     /// Picture on the front of the pack.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub image_asset_id: Option<String>,
-    /// How the picture fills the front: "cover" (the whole front) or "window"
-    /// (a framed picture under the name).
+    /// How the picture fills the front: "cover" (the whole front), "window"
+    /// (a framed picture under the name) or "whole" (it is the whole pack:
+    /// no name, edges or colors are drawn).
     pub image_fit: PackImageFit,
     /// Short line under the name ("5 cards", "Booster"…).
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -1617,6 +1622,7 @@ pub enum PackImageFit {
     Cover,
     #[default]
     Window,
+    Whole,
 }
 
 impl Default for PackLook {

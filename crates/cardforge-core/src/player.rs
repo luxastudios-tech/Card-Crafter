@@ -33,6 +33,9 @@ use crate::fsutil::{now_iso, read_json, write_json_atomic};
 use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
 use crate::packs;
 pub use crate::packs::{PackOpening, PackStatus, PulledCard, MAX_OPEN_AT_ONCE};
+
+/// Most packs bought in one go.
+pub const MAX_BUY_AT_ONCE: u32 = 100;
 use crate::progress::Happening;
 use crate::project::{OpenOptions, Project};
 use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
@@ -1465,6 +1468,42 @@ impl Library {
         }))
     }
 
+    /// Buy `count` packs with the shop's currency and keep them closed; they
+    /// wait with the packs from rewards until the player opens them.
+    pub fn buy_packs(
+        &self,
+        game_id: &str,
+        project: &Project,
+        pack_id: &str,
+        count: u32,
+    ) -> CoreResult<PackStatus> {
+        let state = State::load(&project.db().conn())?;
+        let rules = &state.rules.packs;
+        if !rules.shop.enabled || !rules.enabled {
+            return Err(refuse("this game has no shop"));
+        }
+        if !(1..=MAX_BUY_AT_ONCE).contains(&count) {
+            return Err(refuse(format!(
+                "buy 1 to {MAX_BUY_AT_ONCE} packs at a time"
+            )));
+        }
+        let pack = (rules.packs.iter())
+            .find(|p| p.id == pack_id)
+            .ok_or_else(|| CoreError::NotFound(format!("pack {pack_id}")))?;
+        let Some(each) = pack.price.filter(|_| !pack.campaign_only) else {
+            return Err(refuse(format!("\"{}\" is not sold in the shop", pack.name)));
+        };
+        if !pack.dates.now() {
+            return Err(refuse(format!("\"{}\" cannot be had today", pack.name)));
+        }
+        let mut store = self.load_collection(game_id)?;
+        let cost = each as u64 * count as u64;
+        store.pay(&state.rules, &pack.price_currency, cost, "this")?;
+        *store.progress.packs.entry(pack_id.to_string()).or_insert(0) += count;
+        write_json_atomic(&self.collection_file(game_id)?, &store)?;
+        self.pack_status(game_id, project)
+    }
+
     /// Open one pack and add its cards to the player's collection.
     pub fn open_pack(
         &self,
@@ -1904,6 +1943,31 @@ impl Library {
             }
         }
         Ok(())
+    }
+
+    /// The decks the computer opponents bring themselves and the player does
+    /// not have: to show who plays what, never to play or copy.
+    pub fn rival_decks(&self, game_id: &str, project: &Project) -> CoreResult<Vec<PlayerDeck>> {
+        let have = self.decks(game_id, project)?;
+        let state = State::load(&project.db().conn())?;
+        let mut out: Vec<PlayerDeck> = vec![];
+        for id in (state.ai_opponents.iter()).filter_map(|(_, d)| d.own_deck()) {
+            if have.iter().chain(&out).any(|d| d.deck.id == id) {
+                continue;
+            }
+            let Ok(deck) = decks::get(project.db(), id) else {
+                continue;
+            };
+            out.push(PlayerDeck {
+                style: (state.rules.progression.deck_styles.get(&deck.id).cloned())
+                    .unwrap_or_default(),
+                deck,
+                premade: true,
+                missing_cards: 0,
+                chosen_prints: vec![],
+            });
+        }
+        Ok(out)
     }
 
     /// Premade decks first, then the player's own, by name. Decks the shop

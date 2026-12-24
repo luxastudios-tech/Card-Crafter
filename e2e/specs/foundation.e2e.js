@@ -246,7 +246,8 @@ describe("Homebrew foundation", () => {
     await snap("home-after-restart");
     const theme = await browser.execute(() => document.documentElement.dataset.theme);
     assert.equal(theme, "dark");
-    await recent.$("button=Open").click();
+    // The demo game of the first launch may stand above it.
+    await recent.$('//li[.//strong[text()="E2E Game"]]//button[text()="Open"]').click();
     await heading("E2E Game");
   });
 

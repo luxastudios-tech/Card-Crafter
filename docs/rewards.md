@@ -10,7 +10,7 @@ and published with the game.
 
 | Part | What it holds |
 | --- | --- |
-| `currencies` | Up to 20 currencies next to the shop's: name, icon, what a new player starts with, and what matches earn (as in the shop) |
+| `currencies` | Up to 20 currencies next to the shop's: name, icon, a picture (`iconAssetId`, shown by the Realms front end; the icon stays for places that are only text), what a new player starts with, and what matches earn (as in the shop) |
 | `looks` | Up to 300 looks: `avatar`, `deckBox`, `sleeve`, `cardBack`, `playmat` or `table` (one of the front end's table looks). Each is `free`, has a `price`, or is only given as a reward |
 | `deckStyles` | Premade deck id to the `box`, `sleeve`, `back` and `mat` it wears |
 | `achievements` | Goals a player reaches once |

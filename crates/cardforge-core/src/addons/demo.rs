@@ -37,6 +37,72 @@ const ELEMENT_ICONS: &[(&str, &str)] = &[
     ("Arcane", include_str!("../../demo/icons/arcane.svg")),
 ];
 
+/// Paintings for some of the demo cards, by card name, and scenery. They ship as
+/// `assets/artwork/<name>.webp`, like the icons.
+macro_rules! art {
+    ($($name:literal => $file:literal),* $(,)?) => {
+        &[$(($name, include_bytes!(concat!("../../../../art/demo/cards/", $file, ".webp")))),*]
+    };
+}
+const CARD_ART: &[(&str, &[u8])] = art![
+    "Solara, Dawnstorm Herald" => "solara",
+    "Malzeth, the Veiled Lich" => "malzeth",
+    "Archmage Velira" => "velira",
+    "Pyra, the Undying Flame" => "pyra",
+    "Nerissa, Tide Queen" => "nerissa",
+    "Zephyra, Queen of Storms" => "zephyra",
+    "Morvane, the Bone King" => "morvane",
+    "Aurelia, Dawn Paladin" => "aurelia",
+    "Moss Golem" => "moss-golem",
+    "Searing Bolt" => "searing-bolt",
+    "Flame Wave" => "flame-wave",
+    "Frost Bolt" => "frost-bolt",
+    "Arcane Barrage" => "arcane-barrage",
+    "Sunlance" => "sunlance",
+    "Dark Pact" => "dark-pact",
+    "Gust" => "gust",
+    "Ember Crag" => "ember-crag",
+    "Tidepool Grotto" => "tidepool-grotto",
+    "Mossy Hollow" => "mossy-hollow",
+    "Windswept Peak" => "windswept-peak",
+    "Gloomfen" => "gloomfen",
+    "Sunlit river" => "sunlit-river",
+    "Violet river" => "violet-river",
+    "Grey peaks" => "grey-peaks",
+];
+/// The scenery a card shows until it gets a painting of its own, by the last
+/// digit of its first element's id. Without an element: the last one.
+const SCENERY: [&str; 8] = [
+    "Ember Crag",
+    "Tidepool Grotto",
+    "Mossy Hollow",
+    "Windswept Peak",
+    "Gloomfen",
+    "Sunlit river",
+    "Violet river",
+    "Grey peaks",
+];
+
+fn scenery(values: &Value) -> &'static str {
+    let nth = values["element"][0]
+        .as_str()
+        .and_then(|id| id.chars().last()?.to_digit(10))
+        .and_then(|n| (n as usize).checked_sub(1));
+    SCENERY[nth.unwrap_or(7).min(7)]
+}
+
+fn art_path(card: &str) -> String {
+    format!("assets/artwork/{}.webp", slug(card))
+}
+
+/// Every asset the demo addon ships: path in the addon, and the file.
+fn asset_files() -> impl Iterator<Item = (String, &'static [u8])> {
+    let icons = ELEMENT_ICONS
+        .iter()
+        .map(|(name, svg)| (icon_path(name), svg.as_bytes()));
+    icons.chain(CARD_ART.iter().map(|(name, art)| (art_path(name), *art)))
+}
+
 fn icon_path(element: &str) -> String {
     format!("assets/icons/{}.svg", slug(element))
 }
@@ -129,6 +195,12 @@ fn content_from(demo_json: &str) -> CoreResult<(Value, Value)> {
                 "name": c["name"],
                 "values": c["values"],
             });
+            let name = c["name"].as_str().unwrap_or_default();
+            if card["values"]["art"].is_null() {
+                let own = CARD_ART.iter().any(|(n, _)| *n == name);
+                card["values"]["art"] =
+                    json!(art_path(if own { name } else { scenery(&orig["values"]) }));
+            }
             if let Some(t) = c.get("templateId").filter(|t| t.is_string()) {
                 card["template"] = t.clone();
             }
@@ -166,7 +238,7 @@ pub fn package_with(demo_json: &str, version: &str) -> CoreResult<Package> {
             .map(|a| a.len() as u64)
             .unwrap_or(0),
     );
-    counts.insert("assets".into(), ELEMENT_ICONS.len() as u64);
+    counts.insert("assets".into(), asset_files().count() as u64);
     let mut files = serde_json::Map::new();
     files.insert(
         "content/setup.json".into(),
@@ -176,8 +248,8 @@ pub fn package_with(demo_json: &str, version: &str) -> CoreResult<Package> {
         "content/cards.json".into(),
         json!(package::hash_bytes(&cards_bytes)),
     );
-    for (name, svg) in ELEMENT_ICONS {
-        files.insert(icon_path(name), json!(package::hash_bytes(svg.as_bytes())));
+    for (path, bytes) in asset_files() {
+        files.insert(path, json!(package::hash_bytes(bytes)));
     }
     let manifest = json!({
         "manifestVersion": 1,
@@ -205,9 +277,9 @@ pub fn package_with(demo_json: &str, version: &str) -> CoreResult<Package> {
         z.write_all(&setup_bytes).map_err(ioerr)?;
         z.start_file("content/cards.json", opts).map_err(zerr)?;
         z.write_all(&cards_bytes).map_err(ioerr)?;
-        for (name, svg) in ELEMENT_ICONS {
-            z.start_file(icon_path(name), opts).map_err(zerr)?;
-            z.write_all(svg.as_bytes()).map_err(ioerr)?;
+        for (path, bytes) in asset_files() {
+            z.start_file(path, opts).map_err(zerr)?;
+            z.write_all(bytes).map_err(ioerr)?;
         }
         z.finish().map_err(zerr)?;
     }

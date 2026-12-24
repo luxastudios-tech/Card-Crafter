@@ -1,6 +1,7 @@
 //! Card management: type changes, search, filters, sorting, bulk operations,
 //! trash, and JSON/CSV import and export.
 
+use cardforge_core::assets;
 use cardforge_core::project::Project;
 use cardforge_core::setup::card_io::{self, CardImportOptions, ConflictPolicy};
 use cardforge_core::setup::cards::{
@@ -82,7 +83,7 @@ fn changing_type_parks_values_that_have_no_field() {
     let spell = d.id(SetupKind::CardType, "Spell");
     // Carry over the fields the Spell type also has; leave the rest to the core.
     let mut values = serde_json::Map::new();
-    for k in ["cost", "element", "rarity", "text", "subtypes"] {
+    for k in ["cost", "element", "rarity", "text", "subtypes", "art"] {
         if let Some(v) = scout.values.get(k) {
             values.insert(k.into(), v.clone());
         }
@@ -564,6 +565,11 @@ fn json_export_round_trips_into_another_project_by_name() {
             ..Default::default()
         };
         setup::ruleset::import(&p, &setup::ruleset::read_file(&rules).unwrap(), opts).unwrap();
+        // Cards name their paintings by file, so the project needs the files.
+        for art in assets::list(&a.p).unwrap() {
+            let file = assets::resolve(&a.p, &art.id).unwrap().1;
+            assets::import(&p, &file, art.kind, assets::ImportOptions::default()).unwrap();
+        }
         (d, p)
     };
     let preview = card_io::import(&b.1, &file, CardImportOptions::default()).unwrap();
@@ -592,10 +598,20 @@ fn json_export_round_trips_into_another_project_by_name() {
         cards::list(b.1.db(), &CardQuery::default()).unwrap(),
     );
     assert_eq!(ca.len(), cb.len());
+    // The same painting has another id in each project; its name stays.
+    let named = |p: &Project, c: &setup::model::Card| {
+        let mut values = c.values.clone();
+        if let Some(art) = values.get_mut("art") {
+            if let Some(id) = art.as_str().map(String::from) {
+                *art = assets::get(p, &id).unwrap().original_filename.into();
+            }
+        }
+        values
+    };
     for (x, y) in ca.iter().zip(&cb) {
         assert_eq!(
-            (x.id.as_str(), &x.name, &x.values),
-            (y.id.as_str(), &y.name, &y.values),
+            (x.id.as_str(), &x.name, named(&a.p, x)),
+            (y.id.as_str(), &y.name, named(&b.1, y)),
             "lossless"
         );
         assert!(!y.is_demo, "imported cards are the user's own");

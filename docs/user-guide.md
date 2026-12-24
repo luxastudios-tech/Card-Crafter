@@ -1077,7 +1077,7 @@ The **Rewards** tab gives players of your published game something to reach for.
 - **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
 - **Tournaments**: brackets or leagues against computer rivals; see below.
 - **Looks**: avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
-- **Currencies**: more currencies next to the shop's, each with its own name, icon and match earnings. A pack or a deck in the shop can be sold for any of them.
+- **Currencies**: more currencies next to the shop's, each with its own name, icon, picture and match earnings. A pack or a deck in the shop can be sold for any of them.
 - **As a player** shows the pages the way players see them.
 
 In the published game, players find **Achievements** and **Looks** next to Play and Decks. On the Looks page they buy looks and give each of their decks a box, sleeves, a card back and a playmat, which both players see at the table. In a front end you designed, add buttons that open **Achievements and quests**, **Looks** and **Tournaments**. More detail: [rewards.md](rewards.md).
@@ -1093,6 +1093,17 @@ The **Events** page on the left gives players reasons to come back. Use only the
 - **As a player** shows the pages the way players see them.
 
 Days go by the player's own clock, without the internet. If no button in your front end leads to these pages yet, the page offers to add one. More detail: [events.md](events.md).
+
+### Pop-ups
+
+**Pop-ups**, under Events, are the banners that take turns on the Home tab of the Realms template: a new set, a video, a campaign, an event or anything else. Show up to five.
+
+1. Under **Add a pop-up about**, click what it is about. Its words, picture and cards are filled in from your game.
+2. Change the words, the button and the background. The button can open a part of your game or a web page, such as a video on YouTube. Players see the address and are asked before their browser opens it.
+3. Under **Cards and a pack**, click one of the five places and pick a card for it, then click **Pack** and pick the pack. **Fill all of them from a set or pack** picks the five rarest cards for you, which is the quickest way when a new set comes out. Instead of cards you can show a picture of your own, or nothing.
+4. The arrows change the order, the switch turns one off without losing it, and **Only on some days** shows it by itself on those days.
+
+The picture shows the banner as players will see it. Click **Save changes** when it looks right.
 
 ### Trying your game as a player
 
@@ -1479,7 +1490,15 @@ A standalone game zip opens straight into its game: the program inside is Homebr
 
 ### Designing what players see (Front End)
 
-The **Front End** tab on the left designs the screens players see in Homebrew Player, from the home screen to the menus. Tick **Show this front end in Homebrew Player** and save; until then the Player shows its standard screens.
+Everything players see around a match is under **Front end** in the menu on the left: **Front End**, **Events** with **Pop-ups**, **Shop**, **Rewards**, **Campaigns** and **Themes**. The **Front End** page decides which screens they are. Tick **Show this front end in Homebrew Player** and save; until then the Player shows its standard screens.
+
+New games use the **Realms** template. Its screens draw themselves from your game:
+
+- **Home** has your [pop-ups](#pop-ups), what is on right now, daily gifts and quests, a shortcut to the reward track and a big Play button.
+- **Play** offers the campaign, a match against the computer and a match on one device. **Play online** only says that it is in progress. To let players fight an opponent of yours here, tick **Can be fought from Play, under Against the computer** at that opponent. If it has no deck of its own, the player picks one for it.
+- **Decks**, **Packs**, **Shop**, **Events** and **Profile** show the player's cards and decks, their packs, everything for sale, everything that is on, and their icon, table, title and settings.
+
+Under **Screens** you choose the picture behind each tab and which tabs players see; a tab your game has nothing for stays away by itself. The logo and the fonts are under **Theme**. **Use another template** switches to screens you design piece by piece:
 
 - **Screens**: click **Templates** and pick a look and a layout to get a complete home screen and play screen, or add a screen of your own. Drag pieces from the strip above onto the screen: images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, and pull any side or corner to resize; lines show when something is centered or level with the rest (hold Alt to place it freely). Double-click a text or button to type in it. When a part of your game has no button yet, such as a new campaign, the page offers to add one. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs (every pack, or only some), a shop, a campaign, the collection, the profile, settings, credits or quit.
 - **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.

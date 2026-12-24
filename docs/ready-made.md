@@ -28,6 +28,18 @@ ordinary data in the game rules; nothing in the engine knows about it.
   `VERSION` when parts are added that older projects should hear about.
 - `ready_add` writes a safety backup first and is one step for Undo.
 
+## The front end it makes
+
+New games get **Realms** (`hub.enabled`, see [front-end.md](front-end.md)) with
+three pop-ups filled from the game: its first pack with five of its rarest cards,
+the tutorial, and the campaign. The demo game has paintings of its own for them, its events and
+its packs (`art/demo/`); other games get the plain scenes in `art/scenes/`.
+`Game::scene(demo, plain)` picks between the two. The campaign map, the runs' screen and the demo's
+table use scenes as well.
+
+A demo card without a painting of its own shows the scenery of its element
+(`SCENERY` in `addons/demo.rs`). 98 of the 119 demo cards do.
+
 ## When content goes away
 
 Decks and cards are named by id and are not checked references, so deleting

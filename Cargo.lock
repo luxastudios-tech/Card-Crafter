@@ -461,6 +461,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tauri-plugin-opener",
  "tracing",
  "tracing-appender",
  "tracing-subscriber",

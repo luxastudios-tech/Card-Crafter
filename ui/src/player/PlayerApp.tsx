@@ -1,11 +1,14 @@
 // Homebrew Player: a game library, and for each game its decks and the
 // table. A standalone export opens straight into its own game.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { ConfirmDialog, Notice, PageHeader, Section, formatDate } from "../components/ui";
 import { ReportButton } from "./ReportButton";
+import { showsFrontEnd } from "../hub/model";
+import type { SeatChoice } from "../opponents/model";
 import { PlayTable } from "../routes/GameTable";
+import { playerHub } from "./hubDriver";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo, type PreviewInfo } from "./api";
 import { PlayerCollection } from "./PlayerCollection";
 import { PlayerDecks } from "./PlayerDecks";
@@ -32,6 +35,7 @@ import { PreviewBar } from "./PreviewBar";
 import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
 import { cardsCanBeLocked } from "../campaigns/model";
 import type { Shop } from "../campaigns/types";
+import { hubOf } from "../hub/model";
 import { hasGifts, hasLive } from "../live/model";
 import { setAhead } from "../shop/dates";
 import { openShops } from "../shop/model";
@@ -241,6 +245,30 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
     cardsMayHaveCome();
     return t;
   };
+  const canBuild = g.deckMode === "builder";
+  // The ready-drawn screens: one driver for as long as the game is open.
+  const later = useRef({ afterMatch, name: profile.name });
+  later.current = { afterMatch, name: profile.name };
+  const hub = useMemo(() => {
+    const after = () => later.current.afterMatch();
+    return playerHub(data.snap, canBuild, (m, leave) => {
+      const { name } = later.current;
+      return (
+        <PlayTable
+          projectId={opened.summary.id}
+          player
+          header={<span />}
+          afterMatch={after}
+          preset={m ? { mode: m.mode, computer: m.computer as SeatChoice, decks: m.decks, rival: m.rival } : undefined}
+          autoStart={!!m?.start}
+          onEnded={leave}
+          defaultName={name}
+          puzzles={playerPuzzleHost(name, leave)}
+          tutorials={playerTutorialHost(name, leave)}
+        />
+      );
+    });
+  }, [data.snap, canBuild, opened.summary.id]);
   // The tutorial the game offered is on the table; closing it leads to the front end.
   const [learning, setLearning] = useState(false);
   if (learning) return <PlayTable projectId={opened.summary.id} player header={<span />} defaultName={profile.name} tutorials={playerTutorialHost(profile.name, () => setLearning(false))} />;
@@ -260,6 +288,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           return saved;
         }}
         ownership={ownership}
+        hub={hub}
         onQuit={() => void playerApi.quit()}
         corner={
           !standalone && (
@@ -305,7 +334,8 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           return <PlayerDecks canBuild={g.deckMode === "builder"} gameId={opened.summary.id} />;
         }}
       />
-      {mayAsk && hasGifts(data.snap.rules) && <GiftOffer snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
+      {/* The ready-drawn Home shows the gift itself. */}
+      {mayAsk && !hubOf(data.snap.rules.frontEnd).enabled && hasGifts(data.snap.rules) && <GiftOffer snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
       {(data.snap.rules.progression || data.snap.rules.campaigns || data.snap.rules.live) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
     </>
   );
@@ -429,7 +459,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
         setTutorials(hasTutorials(s));
         setReplays(!!s.rules.table?.replays);
         const f = s.rules.frontEnd;
-        if (f?.enabled && (f.screens?.length ?? 0) > 0) {
+        if (showsFrontEnd(f)) {
           const [cards, profile, progress, status] = await Promise.all([api.listCards({}), playerApi.profile().catch(() => ({ name: "" })), s.rules.progression || s.rules.live ? playerApi.progress().catch(() => null) : Promise.resolve(null), cardsCanBeLocked(s.rules) ? playerApi.packStatus() : Promise.resolve(null)]);
           setFront({ snap: s, cards, profile, ownership: status ? status.cards : null, progress });
         } else {

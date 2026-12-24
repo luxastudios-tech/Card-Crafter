@@ -28,6 +28,8 @@ import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
 import { BackdropEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { newBlock, newScreen, newTableLook, startScreen, withButton, withFrontEnd } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
+import { HubSettings } from "../hub/HubSettings";
+import { studioHub } from "../hub/studioHub";
 import { NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
 import { useUnsaved } from "../studio/unsaved";
@@ -123,6 +125,7 @@ export function FrontEndStudio() {
   }, [future, doc]);
 
   const screens = doc.screens ?? [];
+  const realmsOnly = !!doc.hub?.enabled && !screens.length;
   const screen = screens.find((s) => s.id === screenId) ?? screens[0];
 
   const setScreen = (id: string, patch: Partial<Screen>, base = doc): FrontEnd => ({ ...base, screens: (base.screens ?? []).map((s) => (s.id === id ? { ...s, ...patch } : s)) });
@@ -158,6 +161,10 @@ export function FrontEndStudio() {
       .then((s) => setOwnership(s.cards))
       .catch(() => setOwnership(null));
   }, [project, snap, tab]);
+
+  // The preview shows unsaved changes through the same pretend player.
+  const projectId = project?.summary.id ?? "";
+  const sampleHub = useMemo(() => (snap ? studioHub(projectId, snap) : undefined), [projectId, snap]);
 
   if (!project) return <Navigate to="/projects" replace />;
   if (!snap) return <p className="muted">{error ?? "Loading…"}</p>;
@@ -217,7 +224,7 @@ export function FrontEndStudio() {
   // ------------------------------------------------------------ tabs
 
   let body;
-  if (tab === "screens") {
+  if (tab === "screens" || (tab === "menu" && realmsOnly)) {
     const showcase = cards.filter((c) => !c.deletedAt).map((c) => c.id);
     const pickTemplate = (next: FrontEnd) => {
       commit(next);
@@ -231,7 +238,39 @@ export function FrontEndStudio() {
       setScreenId(s.id);
     };
     const missing = doc.enabled && screen ? unreachable(doc, snap.rules) : [];
-    body = !screen ? (
+    const hub = !!doc.hub?.enabled;
+    const templates = picking && (
+      <Modal title="Templates" onClose={() => setPicking(false)}>
+        {gallery}
+        <div className="modal-actions">
+          <button type="button" onClick={() => setPicking(false)}>
+            Cancel
+          </button>
+        </div>
+      </Modal>
+    );
+    const realms = hub && (
+      <>
+        <HubSettings front={doc} images={images} onChange={commit} />
+        <div className="row wrap">
+          <button type="button" onClick={() => setPicking(true)}>
+            Use another template
+          </button>
+          <span className="small muted">{screen ? "The screens below are extra: a pop-up's button can open them." : "You can also add screens of your own, for a pop-up's button to open."}</span>
+          {!screen && (
+            <button type="button" onClick={addScreen}>
+              Add a screen
+            </button>
+          )}
+        </div>
+      </>
+    );
+    body = hub && !screen ? (
+      <div className="stack">
+        {realms}
+        {templates}
+      </div>
+    ) : !screen ? (
       <section className="panel stack" aria-label="Start">
         <h3>Start with a template</h3>
         <p>No screens yet. Pick a look and a layout, then change anything you like.</p>
@@ -245,6 +284,7 @@ export function FrontEndStudio() {
       </section>
     ) : (
       <>
+        {realms}
         {missing.length > 0 && (
           <Notice>
             No button leads to{" "}
@@ -317,19 +357,13 @@ export function FrontEndStudio() {
             </aside>
           }
         />
-        {picking && (
-          <Modal title="Templates" onClose={() => setPicking(false)}>
-            {gallery}
-            <div className="modal-actions">
-              <button type="button" onClick={() => setPicking(false)}>
-                Cancel
-              </button>
-            </div>
-          </Modal>
-        )}
+        {templates}
       </>
     );
   } else if (tab === "theme") {
+    // Realms brings its own colors: only the logo and the fonts are its to
+    // take. The rest is for screens of the creator's own.
+    const only = realmsOnly;
     const t = doc.theme ?? {};
     const set = (patch: Partial<NonNullable<FrontEnd["theme"]>>) => {
       const next = { ...t, ...patch };
@@ -340,28 +374,33 @@ export function FrontEndStudio() {
       <div className="grid-2">
         <section className="panel stack" aria-label="Theme">
           <h3>Look</h3>
-          <div className="row wrap">
-            <ColorInput label="Background color" value={t.backgroundColor ?? ""} onChange={(v) => set({ backgroundColor: col(v) })} />
-            <ColorInput label="Text color" value={t.textColor ?? ""} onChange={(v) => set({ textColor: col(v) })} />
-            <ColorInput label="Highlight color" value={t.accentColor ?? ""} onChange={(v) => set({ accentColor: col(v) })} />
-          </div>
-          <div className="row wrap">
-            <ColorInput label="Panel color" value={t.panelColor ?? ""} onChange={(v) => set({ panelColor: col(v) })} />
-            <ColorInput label="Panel outline" value={t.panelBorderColor ?? ""} onChange={(v) => set({ panelBorderColor: col(v) })} />
-          </div>
-          <label>
-            Background image
-            <ImageSelect label="Theme background" kind="backgrounds" value={t.backgroundAssetId ?? null} images={images} onChange={(id) => set({ backgroundAssetId: id ?? undefined })} />
-          </label>
-          {t.backgroundAssetId && (
-            <label>
-              Fit
-              <select aria-label="Theme background fit" value={t.backgroundFit ?? "cover"} onChange={(e) => set({ backgroundFit: e.target.value as "cover" })}>
-                <option value="cover">Fill the window</option>
-                <option value="contain">Show the whole image</option>
-                <option value="tile">Repeat</option>
-              </select>
-            </label>
+          {doc.hub?.enabled && <p className="small muted">The Realms screens use the logo and the fonts. {only ? "Their backgrounds are under Screens." : "The colors, background and buttons are for the screens you added."}</p>}
+          {!only && (
+            <>
+              <div className="row wrap">
+                <ColorInput label="Background color" value={t.backgroundColor ?? ""} onChange={(v) => set({ backgroundColor: col(v) })} />
+                <ColorInput label="Text color" value={t.textColor ?? ""} onChange={(v) => set({ textColor: col(v) })} />
+                <ColorInput label="Highlight color" value={t.accentColor ?? ""} onChange={(v) => set({ accentColor: col(v) })} />
+              </div>
+              <div className="row wrap">
+                <ColorInput label="Panel color" value={t.panelColor ?? ""} onChange={(v) => set({ panelColor: col(v) })} />
+                <ColorInput label="Panel outline" value={t.panelBorderColor ?? ""} onChange={(v) => set({ panelBorderColor: col(v) })} />
+              </div>
+              <label>
+                Background image
+                <ImageSelect label="Theme background" kind="backgrounds" value={t.backgroundAssetId ?? null} images={images} onChange={(id) => set({ backgroundAssetId: id ?? undefined })} />
+              </label>
+              {t.backgroundAssetId && (
+                <label>
+                  Fit
+                  <select aria-label="Theme background fit" value={t.backgroundFit ?? "cover"} onChange={(e) => set({ backgroundFit: e.target.value as "cover" })}>
+                    <option value="cover">Fill the window</option>
+                    <option value="contain">Show the whole image</option>
+                    <option value="tile">Repeat</option>
+                  </select>
+                </label>
+              )}
+            </>
           )}
           <label>
             Logo
@@ -373,22 +412,28 @@ export function FrontEndStudio() {
             Installed font name (used when no font file is chosen)
             <input aria-label="Installed font name" maxLength={60} value={t.fontFamily ?? ""} onChange={(e) => set({ fontFamily: e.target.value || undefined })} />
           </label>
-          <ButtonStyleEditor value={t.button} onChange={(button) => set({ button })} images={images} title="Buttons" theme />
-          <h3>Movement</h3>
-          <TransitionEditor value={doc.transition} onChange={(transition) => commit({ ...doc, transition })} />
-          <BackdropEditor value={t.backdrop} images={images} hasPicture={!!t.backgroundAssetId} onChange={(backdrop) => set({ backdrop })} />
-          <p className="small muted">Players who turn animations off, or whose computer asks for less motion, see everything standing still. Blocks have their own movement on the Screens tab.</p>
+          {!only && (
+            <>
+              <ButtonStyleEditor value={t.button} onChange={(button) => set({ button })} images={images} title="Buttons" theme />
+              <h3>Movement</h3>
+              <TransitionEditor value={doc.transition} onChange={(transition) => commit({ ...doc, transition })} />
+              <BackdropEditor value={t.backdrop} images={images} hasPicture={!!t.backgroundAssetId} onChange={(backdrop) => set({ backdrop })} />
+              <p className="small muted">Players who turn animations off, or whose computer asks for less motion, see everything standing still. Blocks have their own movement on the Screens tab.</p>
+            </>
+          )}
         </section>
-        <section className="panel stack" aria-label="Theme preview">
-          <h3>Preview</h3>
-          <FrontRoot front={styled}>
-            <ScreenView
-              screen={shownScreen ?? { id: "sample", name: "Sample", blocks: [newBlock("title", { id: "s", name: "s" }, doc), { ...newBlock("menu", { id: "s", name: "s" }, doc), id: "menu" }] }}
-              front={styled}
-              host={designHost}
-            />
-          </FrontRoot>
-        </section>
+        {!only && (
+          <section className="panel stack" aria-label="Theme preview">
+            <h3>Preview</h3>
+            <FrontRoot front={styled}>
+              <ScreenView
+                screen={shownScreen ?? { id: "sample", name: "Sample", blocks: [newBlock("title", { id: "s", name: "s" }, doc), { ...newBlock("menu", { id: "s", name: "s" }, doc), id: "menu" }] }}
+                front={styled}
+                host={designHost}
+              />
+            </FrontRoot>
+          </section>
+        )}
       </div>
     );
   } else if (tab === "menu") {
@@ -551,10 +596,10 @@ export function FrontEndStudio() {
     body = (
       <div className="stack">
         <p className="muted small">
-          Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. Play, Decks and Open packs open Homebrew's own screens in Homebrew Player.
+          Click through the front end the way a player will. Your profile here is a test profile, and the collection is the one in Pack test. {doc.hub?.enabled ? "Nothing is bought or saved here." : "Play, Decks and Open packs open Homebrew's own screens in Homebrew Player."}
           {dirty ? " The preview shows your unsaved changes." : ""}
         </p>
-        {(doc.screens ?? []).length === 0 ? (
+        {(doc.screens ?? []).length === 0 && !doc.hub?.enabled ? (
           <Notice>Add a screen first.</Notice>
         ) : (
           <div className="front-preview">
@@ -573,6 +618,7 @@ export function FrontEndStudio() {
               ownership={ownership}
               renderBuiltIn={(page, action) => <BuiltInStandIn page={page} action={action} />}
               music={false}
+              hub={sampleHub}
               onQuit={() => setStatus({ kind: "success", text: "Quit closes Homebrew Player. The preview stays open." })}
             />
           </div>
@@ -618,10 +664,10 @@ export function FrontEndStudio() {
         <input type="checkbox" checked={!!doc.enabled} onChange={(e) => commit({ ...doc, enabled: e.target.checked })} />
         Show this front end in Homebrew Player (off: the Player's plain screens)
       </label>
-      {doc.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Pick a template or add a home screen before saving.</Notice>}
+      {doc.enabled && !doc.hub?.enabled && screens.length === 0 && <Notice kind="warning">The front end is on but has no screens. Pick a template or add a home screen before saving.</Notice>}
       {status && <Notice kind={status.kind}>{status.text}</Notice>}
       <div className="segmented" role="tablist" aria-label="Front end parts">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.id !== "menu" || !realmsOnly).map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
             {t.label}
           </button>

@@ -5,6 +5,7 @@
 //!
 //! Positions are percent of a 16:9 screen, like the table designer.
 
+use super::hub::{Hub, Popups};
 use super::model::{BackgroundFit, LayerShape, TableBox, TableLayout};
 use super::motion::is_hundred;
 use super::motion::{
@@ -54,6 +55,12 @@ pub struct FrontEnd {
     /// How screens change. Missing: at once.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transition: Option<Transition>,
+    /// The ready-drawn screens, used instead of `screens` while on.
+    #[serde(skip_serializing_if = "Hub::is_default")]
+    pub hub: Hub,
+    /// Banners that take turns on the ready-drawn Home screen.
+    #[serde(skip_serializing_if = "Popups::is_default")]
+    pub popups: Popups,
 }
 
 impl FrontEnd {
@@ -105,6 +112,8 @@ impl FrontEnd {
                 out.push((format!("table look \"{}\": {what}", l.name), a));
             }
         }
+        out.extend(self.hub.assets());
+        out.extend(self.popups.assets());
         out
     }
 
@@ -120,6 +129,7 @@ impl FrontEnd {
                 }
             }
         }
+        out.extend(self.popups.cards());
         out
     }
 
@@ -134,7 +144,7 @@ impl FrontEnd {
             .collect()
     }
 
-    /// Every button action: on screens and in the menu bar.
+    /// Every button action: on screens, in the menu bar and on pop-ups.
     pub fn actions(&self) -> Vec<&Action> {
         let mut out = vec![];
         for s in &self.screens {
@@ -149,6 +159,7 @@ impl FrontEnd {
         if let Some(m) = &self.menu {
             out.extend(m.items.iter().map(|i| &i.action));
         }
+        out.extend(self.popups.list.iter().filter_map(|p| p.go.as_ref()));
         out
     }
 
@@ -166,6 +177,7 @@ impl FrontEnd {
         if let Some(m) = &mut self.menu {
             out.extend(m.items.iter_mut().map(|i| &mut i.action));
         }
+        out.extend(self.popups.list.iter_mut().filter_map(|p| p.go.as_mut()));
         out
     }
 
@@ -933,7 +945,7 @@ pub fn validate(
             "a front end can have at most {MAX_SCREENS} screens"
         ));
     }
-    if f.enabled && f.screens.is_empty() {
+    if f.enabled && f.screens.is_empty() && !f.hub.enabled {
         return Err("the front end is turned on but has no screens; add a home screen".into());
     }
     let mut ids = HashSet::new();
@@ -967,6 +979,13 @@ pub fn validate(
             _ => Ok(()),
         }
     };
+    for p in &f.popups.list {
+        if let Some(a) = &p.go {
+            action(a, &format!("pop-up \"{}\"", p.title.trim()))?;
+        }
+    }
+    f.hub.check()?;
+    f.popups.check()?;
     let items = |items: &[MenuItem], what: &str| -> Result<(), String> {
         if items.len() > MAX_MENU_ITEMS {
             return Err(format!("{what} can have at most {MAX_MENU_ITEMS} items"));
