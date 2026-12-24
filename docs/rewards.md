@@ -27,7 +27,9 @@ only on those days. With `expires` too, nothing is left after the last day,
 rewards of it give nothing outside the event, and an event that begins after
 the last one ended starts anew. Making a running event longer keeps what players
 have. The amount's event is kept in the player's collection file
-(`progress.events`).
+(`progress.events`). `converts` turns what is left into another currency instead.
+Both are usually set by an event: see [events.md](events.md), which also covers
+login gifts and reward tracks.
 
 ## Goals
 

@@ -145,7 +145,7 @@ export function ShopList(p: ShopsProps): ReactNode {
           </div>
           {inUse(shop) && <p className="small muted">Stops on the map lead here, so it stays with this campaign.</p>}
           {p.about?.(shop)}
-          <ShopWorkbench key={shop.id} shop={shop} snap={p.snap} cards={p.cards} decks={p.decks} host={p.host} disabled={disabled} onChange={change} onlyCards={rules.onlyCards ?? []} onOnlyCards={(onlyCards) => p.onChange({ ...rules, onlyCards })} onPacks={p.onPacks} />
+          <ShopWorkbench key={shop.id} shop={shop} snap={p.snap} cards={p.cards} decks={p.decks} images={p.images} host={p.host} disabled={disabled} onChange={change} onlyCards={rules.onlyCards ?? []} onOnlyCards={(onlyCards) => p.onChange({ ...rules, onlyCards })} onPacks={p.onPacks} />
         </div>
       )}
     </div>

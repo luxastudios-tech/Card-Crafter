@@ -55,6 +55,8 @@ export interface PlayerInfo {
   dataDir: string;
   logDir: string;
   bundledGame: string | null;
+  /** Homebrew opened this Player to try a game. */
+  preview?: PreviewInfo | null;
 }
 
 export interface OpenedGame {
@@ -128,6 +130,14 @@ export interface KeptReplay {
   favorite: boolean;
 }
 
+export type Persona = "new" | "rich";
+export interface PreviewInfo {
+  persona: Persona;
+  day: string;
+  /** Days between the real today and `day`. */
+  ahead: number;
+}
+
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
@@ -197,7 +207,9 @@ export const playerApi = {
   campaignOpen: (id: string, pack: string, count: number) => call<Opened>("campaign_open", { id, pack, count }),
   startCampaignMatch: (id: string, stop: string, deckId: string | null, secondaryId: string | null, playerName: string) => call<BenchView>("start_campaign_match", { id, stop, deckId, secondaryId, playerName }),
   /** `item`: buy it; null: only look. */
-  singleShop: (shop: string, item: string | null) => call<ShopView>("single_shop", { shop, item }),
+  singleShop: (shop: string, item: string | null, deal = false) => call<ShopView>("single_shop", { shop, item, deal }),
+  takeGift: () => call<ProgressView>("take_gift"),
+  previewSet: (change: { day?: string; persona?: Persona }) => call<PreviewInfo>("preview_set", change),
   clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),
   profile: () => call<PlayerProfile>("get_profile"),

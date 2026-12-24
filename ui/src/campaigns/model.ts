@@ -1,5 +1,6 @@
 // Words, defaults, starting screens and tidying for campaigns. No React
 // here, so it is easy to test.
+import { tidyBanner } from "../live/model";
 import type { Block, GameRules, Screen } from "../api/types";
 import { newId } from "../progression/goals";
 import type { Reward } from "../progression/goalTypes";
@@ -192,7 +193,7 @@ export function packPlaces(r: CampaignRules | undefined, packId: string): string
   const gives = (x: Reward) => x.type === "packs" && x.packId === packId;
   return [
     ...(r?.list ?? []).flatMap((c) => (c.stops ?? []).filter((s) => s.rewards?.some((w) => gives(w.reward))).map((s) => `the stop "${s.name}" of ${c.name}`)),
-    ...(r?.shops ?? []).filter((s) => s.items?.some((i) => gives(i.sells))).map((s) => `the shop "${s.name}"`),
+    ...(r?.shops ?? []).filter((s) => s.items?.some((i) => [i.sells, ...(i.with ?? [])].some(gives))).map((s) => `the shop "${s.name}"`),
   ];
 }
 
@@ -256,9 +257,14 @@ export function tidyCampaigns(r: CampaignRules | undefined): CampaignRules | und
       const y = { ...i, badge: i.badge?.trim() };
       if (!y.badge) delete y.badge;
       if (!y.tab || !shelves.has(y.tab)) delete y.tab;
+      y.name = y.name?.trim();
+      for (const k of ["name", "imageAssetId", "dates"] as const) if (!y[k]) delete y[k];
+      for (const k of ["with", "decks"] as const) if (!y[k]?.length) delete y[k];
+      if (y.limit === undefined || y.limitEvery === "never") delete y.limitEvery;
       return y;
     });
     if (!x.items) delete x.items;
+    tidyExtras(x);
     return x;
   });
   out.list = list;
@@ -266,6 +272,27 @@ export function tidyCampaigns(r: CampaignRules | undefined): CampaignRules | und
   if (r.runs) out.runs = r.runs.map(tidyRun);
   for (const k of ["list", "shops", "onlyCards", "battleDecks", "runs"] as const) if (!out[k]?.length) delete out[k];
   return Object.keys(out).length ? out : undefined;
+}
+
+/** Banners and deals of what is still sold; campaign shops have none. */
+function tidyExtras(s: Shop) {
+  const sold = new Set(s.items?.map((i) => i.id));
+  const tabs = new Set(s.tabs?.map((t) => t.id));
+  s.featured = s.campaign
+    ? []
+    : s.featured?.map((f) => {
+        const x = { ...f, banner: tidyBanner(f.banner) };
+        if (!x.dates) delete x.dates;
+        if (!x.item || !sold.has(x.item)) delete x.item;
+        if (!x.tab || x.item || !tabs.has(x.tab)) delete x.tab;
+        return x;
+      });
+  if (!s.featured?.length) delete s.featured;
+  if (!s.daily || s.campaign) delete s.daily;
+  else {
+    const picks = s.daily.picks?.filter((p) => sold.has(p.item)).map((p) => ({ item: p.item, off: p.off, ...(p.only ? { only: true } : {}) }));
+    s.daily = { slots: s.daily.slots, ...(s.daily.title?.trim() ? { title: s.daily.title.trim() } : {}), ...(picks?.length ? { picks } : {}) };
+  }
 }
 
 function tidyStop(s: Stop): Stop {

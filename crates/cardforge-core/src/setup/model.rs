@@ -770,6 +770,9 @@ pub struct GameRules {
     /// through in the published game.
     #[serde(skip_serializing_if = "super::campaigns::CampaignRules::is_default")]
     pub campaigns: super::campaigns::CampaignRules,
+    /// Events, login gifts and reward tracks of the published game.
+    #[serde(skip_serializing_if = "super::live::LiveRules::is_default")]
+    pub live: super::live::LiveRules,
     /// Other ways to play the game (a quick mode, a leader mode), each with
     /// its own version of some of these rules. The rules themselves are the
     /// main format, called `main_format` ("Standard" when empty).
@@ -2298,6 +2301,7 @@ impl Default for GameRules {
             tokens_vanish: false,
             progression: ProgressionRules::default(),
             campaigns: Default::default(),
+            live: Default::default(),
             formats: vec![],
             main_format: String::new(),
             shared_abilities: vec![],

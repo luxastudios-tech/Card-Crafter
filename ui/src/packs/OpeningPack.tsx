@@ -7,6 +7,7 @@ import { playEvent } from "../audio/player";
 import { CardFace } from "../render/CardFace";
 import { versionCard, versionsOf } from "../render/versions";
 import { PackOpener } from "./PackOpener";
+import { openingScene } from "./scene";
 import { packRules, rarityLook } from "./model";
 
 export function OpeningPack({ pack, count, snap, cards, open, onDone, again }: { pack: CardPack; count: number; snap: SetupSnapshot; cards: Map<string, Card>; open: () => Promise<PackOpening>; onDone: () => void; /** The player can open as many once more. */ again?: boolean }) {
@@ -14,7 +15,7 @@ export function OpeningPack({ pack, count, snap, cards, open, onDone, again }: {
   const foils = packRules(snap).foils ?? [];
   const face = (id: string, version?: CardVersion | null) => (cards.has(id) ? versionCard(cards.get(id)!, version ?? undefined) : undefined);
   return (
-    <div className="pack-overlay" role="dialog" aria-label={`Opening ${pack.name}`}>
+    <div className="pack-overlay" style={openingScene(snap)} role="dialog" aria-label={`Opening ${pack.name}`}>
       <h2>
         {pack.name}
         {count > 1 ? ` × ${count}` : ""}

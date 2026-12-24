@@ -10,12 +10,13 @@ import { LookArt } from "../progression/lookArt";
 import { currencies, priceText, rewardText } from "../progression/goals";
 import type { Money, Reward } from "../progression/goalTypes";
 import { CardFace } from "../render/CardFace";
+import { itemName } from "../live/model";
 import { Storefront } from "../shop/Storefront";
 import { stopScreen } from "./model";
 import type { Shop, ShopItem, Step, Stop, StopView } from "./types";
 
 /** One reward or thing for sale: the card itself, or its name on a tile. */
-export function Prize({ reward: r, snap, cards }: { reward: Reward; snap: SetupSnapshot; cards: Map<string, Card> }) {
+export function Prize({ reward: r, snap, cards, quiet }: { /** Only the picture. */ quiet?: boolean; reward: Reward; snap: SetupSnapshot; cards: Map<string, Card> }) {
   const card = r.type === "card" ? cards.get(r.cardId) : undefined;
   const look = r.type === "look" ? snap.rules.progression?.looks?.find((l) => l.id === r.lookId) : undefined;
   const icon = r.type === "currency" ? currencies(snap.rules).find((c) => c.id === (r.currency ?? ""))?.icon : undefined;
@@ -34,8 +35,40 @@ export function Prize({ reward: r, snap, cards }: { reward: Reward; snap: SetupS
           {icon || { currency: "●", points: "★", packs: "▣", title: "❝", card: "?", look: "?" }[r.type]}
         </span>
       )}
-      <span>{rewardText(snap.rules, r, (id) => cards.get(id)?.name)}</span>
+      {!quiet && <span>{rewardText(snap.rules, r, (id) => cards.get(id)?.name)}</span>}
     </span>
+  );
+}
+
+/** A thing for sale: what it is, or its own name and picture, and what else is in the bundle. */
+export function ItemArt({ item: i, snap, cards, decks }: { item: ShopItem; snap: SetupSnapshot; cards: Map<string, Card>; /** Names of decks, by id. */ decks?: Record<string, string> }) {
+  const card = (id: string) => cards.get(id)?.name;
+  const goods = [i.sells, ...(i.with ?? [])].map((r) => rewardText(snap.rules, r, card));
+  const all = [...goods, ...(i.decks ?? []).flatMap((d) => (decks?.[d] ? [`The deck ${decks[d]}`] : []))];
+  return (
+    <>
+      {i.imageAssetId || i.name ? (
+        <span className="camp-prize">
+          {i.imageAssetId ? (
+            <span className="camp-prize-art picture">
+              <img src={assetUrl(i.imageAssetId)} alt="" draggable={false} />
+            </span>
+          ) : (
+            <Prize reward={i.sells} snap={snap} cards={cards} quiet />
+          )}
+          <span>{i.name || goods[0]}</span>
+        </span>
+      ) : (
+        <Prize reward={i.sells} snap={snap} cards={cards} />
+      )}
+      {(all.length > 1 || (i.name && all[0] !== i.name)) && (
+        <ul className="store-bundle" aria-label="In it">
+          {(i.name ? all : all.slice(1)).map((x, k) => (
+            <li key={k}>{x}</li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -62,7 +95,10 @@ export interface GoodsProps {
   snap: SetupSnapshot;
   cards: Map<string, Card>;
   busy?: boolean;
-  onBuy: (i: ShopItem) => void;
+  /** `deal`: at today's deal's price. */
+  onBuy: (i: ShopItem, deal?: boolean) => void;
+  /** Names of the decks in bundles, by id. */
+  decks?: Record<string, string>;
   block?: CampaignBlock;
   /** Only these of the shop's things: what stands in one tab. */
   items?: ShopItem[];
@@ -70,8 +106,14 @@ export interface GoodsProps {
   everyDay?: boolean;
 }
 
-export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, items: all = shop.items, everyDay }: GoodsProps) {
-  const items = everyDay ? all : all?.filter((i) => isOn(i.dates));
+const leftText = (left: number, every: ShopItem["limitEvery"]) => {
+  const span = every === "day" ? " today" : every === "week" ? " this week" : "";
+  return left ? `${left} left${span}` : `Sold out${span}`;
+};
+
+export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, items: all = shop.items, everyDay, decks }: GoodsProps) {
+  const dealOnly = new Set((shop.daily?.picks ?? []).filter((p) => p.only).map((p) => p.item));
+  const items = everyDay ? all : all?.filter((i) => isOn(i.dates) && !dealOnly.has(i.id));
   if (!items?.length) return <p className="camp-empty">Nothing is for sale here.</p>;
   return (
     <ul className="camp-goods" aria-label="For sale" style={shop.columns ? { gridTemplateColumns: `repeat(${shop.columns}, minmax(0, 1fr))` } : undefined}>
@@ -79,14 +121,15 @@ export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, it
         const left = i.limit === undefined ? null : Math.max(0, i.limit - (bought[`${shop.id}/${i.id}`] ?? 0));
         const have = money?.find((m) => m.id === (i.price.currency ?? ""))?.amount ?? 0;
         const poor = money !== null && have < i.price.amount;
-        const name = rewardText(snap.rules, i.sells, (id) => cards.get(id)?.name);
+        const name = itemName(snap.rules, i, (id) => cards.get(id)?.name);
         const price = i.price.amount ? priceText(snap.rules, i.price) : "Free";
         return (
           <li key={i.id} className={left === 0 || !isOn(i.dates) ? "sold-out" : undefined}>
             <TimeTag dates={i.dates} everyDay={everyDay} />
             {i.badge && <span className="store-badge">{i.badge}</span>}
-            <Prize reward={i.sells} snap={snap} cards={cards} />
-            {(i.stays || left !== null) && <small>{[i.stays && "Only for this campaign", left !== null && (left === 0 ? "Sold out" : `${left} left`)].filter(Boolean).join(" · ")}</small>}
+            <ItemArt item={i} snap={snap} cards={cards} decks={decks} />
+            {everyDay && dealOnly.has(i.id) && <small>Only as a daily deal</small>}
+            {(i.stays || left !== null) && <small>{[i.stays && "Only for this campaign", left !== null && leftText(left, i.limitEvery)].filter(Boolean).join(" · ")}</small>}
             <FrontButton label={price} style={block?.style} disabled={busy || left === 0 || poor} onClick={() => onBuy(i)} name={`Buy ${name} for ${price}`} />
           </li>
         );

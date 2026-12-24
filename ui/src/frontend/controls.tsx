@@ -34,7 +34,7 @@ export function ActionEditor({ value, onChange, front, snap, label = "Does" }: {
           }}
         >
           {(Object.keys(ACTION_LABELS) as FrontAction["type"][])
-            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && ((t !== "limited" && t !== "puzzles" && t !== "tutorial" && t !== "replays") || actionAvailable({ type: t }, snap) || value.type === t) && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "run" || runs.length > 0 || value.type === "run") && (t !== "shop" || openShops.length > 0 || value.type === "shop"))
+            .filter((t) => (t !== "packs" || snap.rules.packs?.enabled || value.type === "packs") && ((t !== "limited" && t !== "puzzles" && t !== "tutorial" && t !== "replays") || actionAvailable({ type: t }, snap) || value.type === t) && (t !== "campaign" || campaigns.length > 0 || value.type === "campaign") && (t !== "run" || runs.length > 0 || value.type === "run") && (t !== "shop" || openShops.length > 0 || value.type === "shop") && ((t !== "events" && t !== "gifts" && t !== "tracks") || actionAvailable({ type: t }, snap) || value.type === t))
             .map((t) => (
               <option key={t} value={t}>
                 {ACTION_LABELS[t]}

@@ -1175,7 +1175,8 @@ fn front_end(r: &GameRules) -> CoreResult<()> {
     let check =
         |f: &super::frontend::FrontEnd| super::frontend::validate(f, &color_check, &table_check);
     check(&r.front_end).map_err(bad)?;
-    super::campaigns::check(r, &check, &color_check).map_err(bad)
+    super::campaigns::check(r, &check, &color_check).map_err(bad)?;
+    super::live::check(r).map_err(bad)
 }
 
 fn table_theme(t: &TableTheme) -> CoreResult<()> {

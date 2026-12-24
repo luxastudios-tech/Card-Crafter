@@ -262,6 +262,7 @@ export const api = {
   checkDeckCards: (cards: DeckEntry[], leaderId?: string | null, kind?: DeckKind, formatId?: string | null) => call<DeckReport>("check_deck_cards", { cards, leaderId: leaderId ?? null, kind: kind ?? null, formatId: formatId ?? null }),
   testPackStatus: (collection: TestCollection) => call<PackStatus>("test_pack_status", { collection }),
   testOpenPacks: (collection: TestCollection, packId: string, count: number) => call<PackOpening>("test_open_packs", { collection, packId, count }),
+  previewAsPlayer: (start: { persona: "new" | "rich"; day: string }) => call<void>("preview_as_player", { start }),
   sampleProgress: () => call<ProgressView>("sample_progress"),
   testCampaign: (id: string, journey: Journey, step: Step | null) => call<Tested>("test_campaign", { id, journey, step }),
   testCampaignOpen: (id: string, journey: Journey, pack: string, count: number) => call<Opened>("test_campaign_open", { id, journey, pack, count }),

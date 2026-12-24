@@ -40,6 +40,9 @@ cardforge-core         player::Library, publish, engine
 - **Achievements** and **Looks**: goals, quests, and the looks a player has or
   can get, in games that have them (see [rewards.md](rewards.md)).
 
+- **Events**: what is on now, login gifts and reward tracks, in games that have
+  them (see [events.md](events.md)). The day's gift is offered when the game opens.
+
 - **Tournaments**: brackets and leagues against computer rivals, in games that
   have them (see [tournaments.md](tournaments.md)).
 

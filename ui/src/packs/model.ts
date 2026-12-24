@@ -17,13 +17,15 @@ function uuid(): string {
   return "xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx".replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
 }
 
+export const DEFAULT_PACK_LOOK: CardPack["look"] = { color: "#3b5bdb", color2: "#7048e8", textColor: "#ffffff", imageAssetId: null, imageFit: "window", tagline: "", foil: true, effects: true };
+
 export function newPack(name = "New pack"): CardPack {
   return {
     id: uuid(),
     name,
     cardsPerPack: 5,
     cards: [],
-    look: { color: "#3b5bdb", color2: "#7048e8", textColor: "#ffffff", imageAssetId: null, imageFit: "window", tagline: "", foil: true, effects: true },
+    look: { ...DEFAULT_PACK_LOOK },
   };
 }
 

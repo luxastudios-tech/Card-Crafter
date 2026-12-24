@@ -1856,7 +1856,7 @@ pub fn publish_game(
 /// Where CardForge Player is: `CARDFORGE_PLAYER_EXE`, then the copy installed
 /// with CardForge (`<resources>/player/`), then next to CardForge itself (a
 /// development build, where both programs land in `target/<profile>/`).
-fn player_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
+pub(crate) fn player_exe(app: &tauri::AppHandle) -> Option<PathBuf> {
     use tauri::Manager;
     let file = if cfg!(windows) {
         "cardforge-player.exe"
