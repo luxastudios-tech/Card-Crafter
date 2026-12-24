@@ -21,6 +21,14 @@ A currency id of `""` always means the shop's currency, which exists only when
 card packs and the shop are on. Packs (`priceCurrency`) and decks for sale
 (`currency`) can be priced in any of them.
 
+
+**Event currencies**: with `dates` (as on shop items), matches pay a currency
+only on those days. With `expires` too, nothing is left after the last day,
+rewards of it give nothing outside the event, and an event that begins after
+the last one ended starts anew. Making a running event longer keeps what players
+have. The amount's event is kept in the player's collection file
+(`progress.events`).
+
 ## Goals
 
 | Kind | Counts |

@@ -989,7 +989,8 @@ The **Shop** page on the left builds the shops players browse, with the real sho
 - **Card packs**: set the price of each pack and choose which packs the tab shows.
 - **Cards**: click **Add cards**, search or filter, pick as many as you like and give them one price. **Sell something** adds anything else the game can give, such as looks, titles or currency. Open a thing for sale to change its price, limit how often a player can buy it, or put a word such as "New" on its corner.
 - **Decks**: choose which decks are for sale, and their prices.
-- **Money** at the top names the currency and says what a match pays.
+- **Money** at the top has every currency: the shop's own, and as many others as you like. Anything in a shop can cost any of them. **Add an event currency** makes one that is earned only on the days you choose; leave **What is left is gone after the last day** ticked to start each event anew.
+- **Limited time** on a thing for sale, a pack or a deck sets its first and last day. Players see how long is left, and it leaves the shop by itself. Days go by the player's own clock.
 - **Design its screen** changes the background and everything around the shop.
 
 If no button in your front end leads to a shop yet, the page offers to add one. In a game without a front end, the shop stands next to Play and Decks.
