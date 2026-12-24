@@ -7,12 +7,14 @@ import { api, errorMessage } from "../api/client";
 import type { Asset, Card, Deck, GameRules, SetupSnapshot } from "../api/types";
 import { CampaignSettings } from "../campaigns/CampaignSettings";
 import { CampaignTest } from "../campaigns/CampaignTest";
-import { MapEditor } from "../campaigns/MapEditor";
+import { MapEditor, type StopPiece } from "../campaigns/MapEditor";
+import { NewCampaign } from "../campaigns/NewCampaign";
+import { packStop, tidyMap } from "../campaigns/ready";
 import { ScreenStart, sampleParts } from "../campaigns/ScreenStart";
 import { ShopList, newShop } from "../campaigns/ShopEditor";
 import { StopInspector } from "../campaigns/StopInspector";
 import { Paths, MapStops } from "../campaigns/CampaignMap";
-import { STOP_TYPES, cleanPaths, freshView, newCampaign, newStop, partsOf, placeFor, problemsOf, removeStop, tidyCampaigns } from "../campaigns/model";
+import { cleanPaths, freshView, newStop, partsOf, placeFor, problemsOf, removeStop, tidyCampaigns } from "../campaigns/model";
 import type { Campaign, CampaignRules, Shop, Stop } from "../campaigns/types";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
@@ -57,6 +59,8 @@ export function Campaigns() {
   const [shopOpen, setShopOpen] = useState<string | null>(null);
   const [from, setFrom] = useState<string | null>(null);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+  /** The dialog with ready-made maps. */
+  const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<{ what: string; then: () => void } | null>(null);
 
@@ -116,6 +120,7 @@ export function Campaigns() {
   const images = useMemo(() => assets.filter((a) => a.mime.startsWith("image/")), [assets]);
   /** The game with the unsaved changes. */
   const now = useMemo<SetupSnapshot | null>(() => snap && { ...snap, rules: { ...snap.rules, campaigns: doc } }, [snap, doc]);
+  const game = useMemo(() => ({ snap: now!, cards, decks }), [now, cards, decks]);
   const cardMap = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   const deckIds = useMemo(() => new Set(decks.map((d) => d.id)), [decks]);
   const list = doc.list ?? [];
@@ -179,17 +184,14 @@ export function Campaigns() {
     setFrom(at);
     setTab("test");
   };
-  const addStop = (type: Stop["does"]["type"]) => {
-    const near = stop ?? stops[stops.length - 1];
-    const s: Stop = { ...newStop(type), ...placeFor(stops, near), ...(near ? { after: [{ stop: near.id }] } : {}) };
+  const addStop = (piece: StopPiece, at?: { x: number; y: number }, from?: string | null) => {
+    const near = from ? stops.find((s) => s.id === from) : from === null ? undefined : (stop ?? stops[stops.length - 1]);
+    const made = piece === "pack" ? packStop(now)! : newStop(piece);
+    const s: Stop = { ...made, ...(at ?? placeFor(stops, near)), ...(near ? { after: [{ stop: near.id }] } : {}) };
     setStops([...stops, s]);
     setSel(s.id);
   };
-  const addCampaign = () => {
-    const c = newCampaign(list.length + 1);
-    commit({ ...doc, list: [...list, c] });
-    show(c.id);
-  };
+  const addCampaign = () => setStarting(true);
   const addRun = () => {
     const r = newRun(runs.length + 1, snap);
     commit({ ...doc, runs: [...runs, r] });
@@ -348,19 +350,6 @@ export function Campaigns() {
   } else
     body = (
       <>
-        <div className="designer-toolbar row wrap" role="toolbar" aria-label="Map tools">
-          {STOP_TYPES.map((t) => (
-            <button key={t.type} type="button" title={t.about} disabled={readOnly || stops.length >= 200} onClick={() => addStop(t.type)}>
-              Add {t.label.toLowerCase()}
-            </button>
-          ))}
-          <span className="small muted">{stops.length < 2 ? "A new stop follows the one you picked." : "Drag a stop to move it. Drag its → onto another stop to make a path, or to take one away. Double-click opens its screen."}</span>
-        </div>
-        {(problems.get("") ?? []).map((t) => (
-          <p key={t} className="small danger-text">
-            {t}
-          </p>
-        ))}
         <div className="camp-studio">
           <MapEditor
             campaign={campaign}
@@ -376,6 +365,12 @@ export function Campaigns() {
             problems={problems}
             disabled={readOnly}
             onRefused={(text) => setStatus({ kind: "error", text })}
+            onAdd={addStop}
+            onRemove={(id) => {
+              setStops(removeStop(stops, id));
+              setSel(null);
+            }}
+            packs={!!packStop(now)}
           />
           {stop ? (
             <StopInspector
@@ -419,7 +414,33 @@ export function Campaigns() {
           ) : (
             <div className="panel stack">
               <h3>{campaign.name}</h3>
-              <p className="small muted">Click a stop to change it, or add one with the buttons above.</p>
+              <p className="small muted">Click a stop to change it. Drag new ones onto the map, or double-click an empty place. Drag a stop&apos;s → to make paths.</p>
+              {problems.size > 0 ? (
+                <div className="stack tight" role="group" aria-label="Still to do">
+                  <h4>Still to do</h4>
+                  <ul className="plain-list camp-todo">
+                    {[...problems].flatMap(([id, texts]) =>
+                      texts.map((t) => (
+                        <li key={id + t}>
+                          {id ? (
+                            <button type="button" className="link" onClick={() => setSel(id)}>
+                              {stops.find((s) => s.id === id)?.name || "No name"}
+                            </button>
+                          ) : (
+                            <strong>The campaign</strong>
+                          )}
+                          <span className="small">{t}</span>
+                        </li>
+                      )),
+                    )}
+                  </ul>
+                </div>
+              ) : (
+                <p className="small camp-ready">Everything is in place. The campaign can be played from start to end.</p>
+              )}
+              <button type="button" disabled={readOnly || stops.length < 2} title="Spread the stops out in the order they open" onClick={() => setStops(tidyMap(stops))}>
+                Tidy up the map
+              </button>
               <button type="button" onClick={() => setTab("ground")}>
                 Draw what lies under the stops
               </button>
@@ -518,6 +539,19 @@ export function Campaigns() {
         </div>
       )}
       {body}
+      {starting && (
+        <NewCampaign
+          n={list.length + 1}
+          game={game}
+          host={host}
+          onClose={() => setStarting(false)}
+          onPick={(c, shops) => {
+            commit({ ...doc, list: [...list, c], shops: [...(doc.shops ?? []), ...shops] });
+            show(c.id);
+            setStarting(false);
+          }}
+        />
+      )}
       {removing && (
         <ConfirmDialog
           title="Delete"

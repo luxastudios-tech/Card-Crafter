@@ -60,10 +60,11 @@ describe("Homebrew front end movement", () => {
     await heading("Moving Game");
     await nav("Front End");
     await heading("Front End");
-    await (await $('select[aria-label="Start from a preset"]')).selectByAttribute("value", "classic");
-    await press(await $("button=Add animated scenery"));
-    await (await $('.front-stage .fm-scene-grass')).waitForExist();
-    assert.ok((await running(".front-stage .fm-scene-grass")) > 50, "the grass sways");
+    await press(await $('button[aria-label="Use the template Classic"]'));
+    await press(await $('button[aria-label="Add animated scenery"]'));
+    await (await $('.front-canvas .front-stage .fm-scene-grass')).waitForExist();
+    assert.ok((await running(".front-canvas .front-stage .fm-scene-grass")) > 50, "the grass sways");
+    await press(await $("summary=Movement"));
     await (await $('[aria-label="Movement"] select[aria-label="Appears"]')).selectByAttribute("value", "fromBottom");
     await press(await $('button[role="tab"]=Theme'));
     await (await $('select[aria-label="Screens change"]')).selectByAttribute("value", "slide");
@@ -87,8 +88,8 @@ describe("Homebrew front end movement", () => {
     await nav("Front End");
     for (const name of ["All scenery", ...kinds]) {
       await press(await (await $('aside[aria-label="Screens"]')).$(`button=${name}`));
-      await (await $(`.front-stage[aria-label="${name}"]`)).waitForExist();
-      assert.ok((await running(".front-stage")) >= 40, `${name} moves`);
+      await (await $(`.front-canvas .front-stage[aria-label="${name}"]`)).waitForExist();
+      assert.ok((await running(".front-canvas .front-stage")) >= 40, `${name} moves`);
       await snap(`2-${name.replace(" ", "-")}`);
     }
   });
@@ -104,8 +105,8 @@ describe("Homebrew front end movement", () => {
     await browser.execute(() => localStorage.setItem("table-animations", "off"));
     await nav("Cards");
     await nav("Front End");
-    await (await $(".front-stage")).waitForExist();
-    assert.equal(await running(".front-stage"), 0);
+    await (await $(".front-canvas .front-stage")).waitForExist();
+    assert.equal(await running(".front-canvas .front-stage"), 0);
     await browser.execute(() => localStorage.removeItem("table-animations"));
   });
 });

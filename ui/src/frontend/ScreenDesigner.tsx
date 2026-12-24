@@ -2,7 +2,7 @@
 // blocks, what is on the screen, and the fields of the block or background
 // picked. The Front End page, the campaign map, every stop's screen and the
 // shops are designed with it.
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Asset, Block, BlockKind, Card, FrontEnd, Screen, SetupSnapshot, TableBox } from "../api/types";
 import type { CampaignPart } from "../campaigns/types";
 import { Icon, type IconName } from "../components/icons";
@@ -12,6 +12,7 @@ import { BackgroundFields, BlockProperties, Handle } from "./BlockEditor";
 import { BLOCK_LABELS, PART_HELP, PART_LABELS, PLAIN_BLOCKS, clampBox, describeAction, newBlock } from "./model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "./ScreenRenderer";
 import { rest, type Grip, type Guides } from "./snapping";
+import { usePalette } from "./usePalette";
 
 const FULL: Partial<Record<CampaignPart, TableBox>> = {
   conversation: { x: 8, y: 58, w: 84, h: 36 },
@@ -175,43 +176,22 @@ export function ScreenDesigner({ screen, onChange, front, snap, cards, images, h
     const box = { ...b.box, x: ((x - s.left) / s.width) * 100 - b.box.w / 2, y: ((y - s.top) / s.height) * 100 - b.box.h / 2 };
     return rest(clampBox(box), "move", others(null), grid);
   };
-  const latest = useRef({ make, landing, add });
-  latest.current = { make, landing, add };
-  /** Dragged off the palette with the pointer; a plain click is left to the button. */
-  const pick = useCallback(
-    (piece: Piece) => (e: ReactPointerEvent) => {
-      if (e.button > 0) return;
-      const from = { x: e.clientX, y: e.clientY };
-      let off = false;
-      const move = (m: PointerEvent) => {
-        if (!off && Math.hypot(m.clientX - from.x, m.clientY - from.y) < 6) return;
-        off = true;
-        const { make, landing } = latest.current;
-        const l = landing(make(piece), m.clientX, m.clientY);
-        setGuides(l?.guides ?? null);
-        setFlying({ piece, x: m.clientX, y: m.clientY, over: !!l });
-      };
-      const stop = () => {
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", stop);
-        setFlying(null);
-        setGuides(null);
-      };
-      const up = (u: PointerEvent) => {
-        stop();
-        if (!off) return;
-        const { make, landing, add } = latest.current;
-        const b = make(piece);
-        const l = landing(b, u.clientX, u.clientY);
-        if (l) add({ ...b, box: l.box });
-      };
-      window.addEventListener("pointermove", move);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", stop);
+  const pick = usePalette<Piece>({
+    onMove: (piece, x, y) => {
+      const l = landing(make(piece), x, y);
+      setGuides(l?.guides ?? null);
+      setFlying({ piece, x, y, over: !!l });
     },
-    [],
-  );
+    onDrop: (piece, x, y) => {
+      const b = make(piece);
+      const l = landing(b, x, y);
+      if (l) add({ ...b, box: l.box });
+    },
+    onEnd: () => {
+      setFlying(null);
+      setGuides(null);
+    },
+  });
   const tile = (piece: Piece, icon: IconName, hint?: string, special = false) => (
     <button key={labelOf(piece)} type="button" className={`piece${special ? " special" : ""}`} title={hint} aria-label={`Add ${labelOf(piece).toLowerCase()}`} onPointerDown={pick(piece)} onClick={() => add(make(piece))}>
       <Icon name={icon} size={20} />

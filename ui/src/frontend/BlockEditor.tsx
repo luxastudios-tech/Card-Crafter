@@ -51,9 +51,9 @@ export function Handle({ box, label, selected, onSelect, onDrag, onOpen, shade }
 }
 
 /** Fields put away under a heading; whether it is open is remembered. */
-export function Fold({ title, children }: { title: string; children: ReactNode }) {
+export function Fold({ title, children, start = false }: { title: string; children: ReactNode; /** Open until the creator closes it. */ start?: boolean }) {
   const key = `front-fold:${title}`;
-  const [open, setOpen] = useStoredState(key, false);
+  const [open, setOpen] = useStoredState(key, start);
   return (
     <details className="fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{title}</summary>

@@ -30,6 +30,7 @@ key is written, so older rules stay byte for byte the same.
     "noDuplicates": true,
     "pointCost": 2,                // pack points per pack; missing: 1; null: not for points
     "price": 40,                   // price in the shop's currency; missing: not sold there
+    "campaignOnly": true,          // found only in campaigns and runs; missing: everywhere
     "look": { "color": "#c92a2a", "color2": "#f08c00", "textColor": "#ffffff",
               "imageAssetId": "<asset id>", "imageFit": "window", "tagline": "Booster", "foil": true,
               "effects": true,                       // missing: on

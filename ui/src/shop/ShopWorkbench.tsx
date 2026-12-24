@@ -155,7 +155,7 @@ export function ShopWorkbench(p: WorkbenchProps) {
                 Add cards
               </button>
               <RewardsEditor
-              campaign={!!p.shop.campaign}
+                campaign={!!p.shop.campaign}
                 value={[]}
                 snap={snap}
                 cards={cards}

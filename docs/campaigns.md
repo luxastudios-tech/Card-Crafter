@@ -47,6 +47,42 @@ Screens are made with the front end's blocks plus the campaign's own
 the player's money, the stop's name and the button to go on. Front-end buttons
 can open a campaign, the list of campaigns, or a shop that belongs to none.
 
+## Shops
+
+A shop (`shops`) is a storefront players scroll through (`ui/src/shop`). The
+**Shop** page builds the game's own shops; the Shops tab of **Campaigns** has
+all of them.
+
+| Field | What |
+| --- | --- |
+| `tabs` | Up to 12, each with an id, a `label` and what it `shows`: `packs` or `decks` (all of them, or a list), `items`, or `collection` (what the player has). Missing: one page with the items. A campaign's shop has only `items` tabs |
+| `columns` | Things side by side, 2 to 8. Missing: as many as fit |
+| `items` | Up to 300 things: any reward, a `price`, a `limit` per player, a `badge` such as "New", and the `tab` it stands on. An item whose tab is gone stands on the first items tab |
+| `screen` | What lies around it, made in the designer |
+
+Packs and decks on a tab keep the prices from `rules.packs` (see
+[card-packs.md](card-packs.md)), so they cost the same everywhere.
+
+## Card packs in a campaign
+
+A pack with `campaignOnly` is left out of Open packs, shops for the whole game,
+goals and tournaments; the core refuses rules that offer one there. Stops,
+campaign shops and runs may give it. Packs found in a campaign can be opened
+right away on the map: `campaign_open` in the Player, `test_campaign_open` in
+the studio, where the pulls are kept in the test journey only.
+
+## Making one
+
+- **Ready-made maps** (`ui/src/campaigns/ready.ts`): The road, Fork in the road,
+  The tower and Grand journey, on any scenery. They are filled with the game's
+  own decks, AI opponents, currency, packs and cards. Without a currency a
+  chest stands where a shop would be.
+- **Stops** come off the strip above the map by click or drag, from a
+  double-click on an empty place, or by dropping a stop's arrow there. **Card
+  pack** is a reward stop with a pack filled in.
+- **Still to do** lists what `problemsOf` finds, each with a way to its stop.
+- **Tidy up the map** spreads the stops out in the order they open.
+
 ## How one is run
 
 `crates/cardforge-core/src/campaign.rs` runs it; the screens only show it. The
@@ -66,9 +102,9 @@ Player data is in `campaigns/<game id>.json`: stops by id and cards by card key,
 so progress survives an update. A stop that an update takes away is forgotten,
 and a new one opens by the usual rule.
 
-Player commands: `campaigns`, `campaign_step`, `start_campaign_match`,
+Player commands: `campaigns`, `campaign_step`, `campaign_open`, `start_campaign_match`,
 `single_shop`. Studio commands: `test_campaign`, `test_campaign_battle`,
-`test_campaign_fought`.
+`test_campaign_fought`, `test_campaign_open`.
 
 Publishing includes the decks battles need, and refuses a game with a campaign
 that cannot work (a battle without a deck, a shop stop without a shop, a stop
@@ -77,6 +113,6 @@ nobody can reach).
 ## Tests
 
 - `crates/cardforge-core/tests/campaigns.rs`
-- `ui/src/campaigns.test.tsx`
+- `ui/src/campaigns.test.tsx`, `ui/src/ready.test.ts`
 - `e2e/specs/campaigns.e2e.js` (making and testing one) and
   `e2e/specs/player/player.e2e.js` (playing one)

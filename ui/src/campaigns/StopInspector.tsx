@@ -1,6 +1,8 @@
 // Everything about one stop: when it opens, what happens there, what it gives.
 import type { Asset, Card, Deck, SetupSnapshot } from "../api/types";
+import { Link } from "react-router-dom";
 import { ImageSelect } from "../components/ImageSelect";
+import { Fold } from "../frontend/BlockEditor";
 import { RewardsEditor } from "../progression/RewardsEditor";
 import { currencies, newId } from "../progression/goals";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
@@ -75,6 +77,17 @@ export function CardFate({ cardId, stays, canStay, onStays, onlyCards, onOnlyCar
       {canStay && <Check label="Stays in this campaign" checked={stays} disabled={disabled} onChange={onStays} />}
       <Check label="Found only in campaigns" checked={onlyCards.includes(cardId)} disabled={disabled} onChange={(on) => onOnlyCards(on ? [...onlyCards, cardId] : onlyCards.filter((x) => x !== cardId))} />
     </>
+  );
+}
+
+/** Where else players find a pack given here. */
+function PackFate({ packId, snap }: { packId: string; snap: SetupSnapshot }) {
+  const pack = snap.rules.packs?.packs?.find((x) => x.id === packId);
+  if (!pack) return null;
+  return (
+    <span className="small muted">
+      {pack.campaignOnly ? "Found only in campaigns." : "Also in Open packs and shops."} <Link to="/packs">Change under Card packs</Link>
+    </span>
   );
 }
 
@@ -161,7 +174,7 @@ export function StopInspector(p: InspectorProps) {
             onChange={(on) => setDoes({ retry: on ? { ...(money[0]?.id ? { currency: money[0].id } : {}), amount: 10 } : undefined })}
           />
           {does.retry && <PriceField label="Costs" value={does.retry} rules={snap.rules} min={1} disabled={disabled} onChange={(retry) => setDoes({ retry })} />}
-          {!money.length && <p className="small muted">The game has no currency yet. Add one under Rewards, or turn the shop on under Card packs.</p>}
+          {!money.length && <p className="small muted">The game has no currency yet. Add one under Rewards.</p>}
           {(does.everyWin ?? []).map((w, i) => (
             <div key={i} className="row wrap" role="group" aria-label={`Every win pays ${i + 1}`}>
               <PriceField label="Every win pays" value={w} rules={snap.rules} min={1} disabled={disabled} onChange={(x) => setDoes({ everyWin: does.everyWin!.map((y, j) => (j === i ? x : y)) })} />
@@ -296,7 +309,7 @@ export function StopInspector(p: InspectorProps) {
 
       <h4>{does.type === "reward" ? "What it gives" : "Reward the first time"}</h4>
       <RewardsEditor
-              campaign
+        campaign
         value={rewards.map((r) => r.reward)}
         snap={snap}
         cards={p.cards}
@@ -304,7 +317,9 @@ export function StopInspector(p: InspectorProps) {
         quiet={(r) => ownDeck && r.type === "card"}
         onChange={(next) => set({ rewards: mergeRewards(rewards, next) })}
         extra={(i, r) =>
-          r.type === "card" && (
+          r.type === "packs" ? (
+            <PackFate packId={r.packId} snap={snap} />
+          ) : r.type === "card" && (
             <CardFate
               cardId={r.cardId}
               stays={!!rewards[i]?.stays}
@@ -324,66 +339,69 @@ export function StopInspector(p: InspectorProps) {
         </div>
       )}
 
-      <h4>When it opens</h4>
-      {after.length === 0 && <p className="small">From the start.</p>}
-      {after.map((a, i) => {
-        const from = others.find((x) => x.id === a.stop);
-        const options = from?.does.type === "choice" ? from.does.options : null;
-        return (
-          <div key={i} className="row wrap" role="group" aria-label={`Condition ${i + 1}`}>
-            <span>{i === 0 ? "After" : s.needsAll ? "and" : "or"}</span>
-            <strong>{from?.name ?? "a missing stop"}</strong>
-            {options && (
-              <select
-                aria-label={`Condition ${i + 1}: which option`}
-                value={a.option ?? ""}
-                disabled={disabled}
-                onChange={(e) => setAfter(i, { stop: a.stop, ...(e.target.value ? { option: e.target.value } : {}) })}
-              >
-                <option value="">whatever is chosen</option>
-                {options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    when &quot;{o.label}&quot; is chosen
+      <Fold title="When it opens" start>
+        {after.length === 0 && <p className="small">From the start.</p>}
+        {after.map((a, i) => {
+          const from = others.find((x) => x.id === a.stop);
+          const options = from?.does.type === "choice" ? from.does.options : null;
+          return (
+            <div key={i} className="row wrap" role="group" aria-label={`Condition ${i + 1}`}>
+              <span>{i === 0 ? "After" : s.needsAll ? "and" : "or"}</span>
+              <strong>{from?.name ?? "a missing stop"}</strong>
+              {options && (
+                <select
+                  aria-label={`Condition ${i + 1}: which option`}
+                  value={a.option ?? ""}
+                  disabled={disabled}
+                  onChange={(e) => setAfter(i, { stop: a.stop, ...(e.target.value ? { option: e.target.value } : {}) })}
+                >
+                  <option value="">whatever is chosen</option>
+                  {options.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      when &quot;{o.label}&quot; is chosen
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button type="button" className="small danger" disabled={disabled} aria-label={`Remove condition ${i + 1}`} onClick={() => set({ after: after.filter((_, j) => j !== i) })}>
+                Remove
+              </button>
+            </div>
+          );
+        })}
+        <div className="row wrap">
+          <label>
+            Add a condition
+            <select value="" disabled={disabled} onChange={(e) => e.target.value && set({ after: [...after, { stop: e.target.value }] })}>
+              <option value="">After which stop…</option>
+              {others
+                .filter((x) => !after.some((a) => a.stop === x.id && !a.option))
+                .map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.name}
                   </option>
                 ))}
-              </select>
-            )}
-            <button type="button" className="small danger" disabled={disabled} aria-label={`Remove condition ${i + 1}`} onClick={() => set({ after: after.filter((_, j) => j !== i) })}>
-              Remove
-            </button>
-          </div>
-        );
-      })}
-      <div className="row wrap">
-        <label>
-          Add a condition
-          <select value="" disabled={disabled} onChange={(e) => e.target.value && set({ after: [...after, { stop: e.target.value }] })}>
-            <option value="">After which stop…</option>
-            {others
-              .filter((x) => !after.some((a) => a.stop === x.id && !a.option))
-              .map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        {after.length > 1 && <Check label="All of them are needed" checked={!!s.needsAll} disabled={disabled} onChange={(on) => set({ needsAll: on || undefined })} />}
-        {after.length > 0 && <Check label="Not on the map until it opens" checked={!!s.secret} disabled={disabled} onChange={(on) => set({ secret: on || undefined })} />}
-      </div>
+            </select>
+          </label>
+          {after.length > 1 && <Check label="All of them are needed" checked={!!s.needsAll} disabled={disabled} onChange={(on) => set({ needsAll: on || undefined })} />}
+          {after.length > 0 && <Check label="Not on the map until it opens" checked={!!s.secret} disabled={disabled} onChange={(on) => set({ secret: on || undefined })} />}
+        </div>
 
-      <h4>On the map</h4>
-      <div className="row wrap">
-        <label>
-          Picture
-          <ImageSelect label="Stop picture" kind="icons" value={s.iconAssetId ?? null} images={images} emptyLabel="Its symbol" disabled={disabled} onChange={(id) => set({ iconAssetId: id ?? undefined })} />
-        </label>
-        <ColorInput label="Color" value={s.color ?? ""} disabled={disabled} onChange={(v) => set({ color: v || undefined })} />
-        <label>
-          Size
-          <input type="range" min={4} max={30} value={s.size} disabled={disabled} onChange={(e) => set({ size: Number(e.target.value) })} />
-        </label>
-      </div>
+      </Fold>
+
+      <Fold title="How it looks on the map">
+        <div className="row wrap">
+          <label>
+            Picture
+            <ImageSelect label="Stop picture" kind="icons" value={s.iconAssetId ?? null} images={images} emptyLabel="Its symbol" disabled={disabled} onChange={(id) => set({ iconAssetId: id ?? undefined })} />
+          </label>
+          <ColorInput label="Color" value={s.color ?? ""} disabled={disabled} onChange={(v) => set({ color: v || undefined })} />
+          <label>
+            Size
+            <input type="range" min={4} max={30} value={s.size} disabled={disabled} onChange={(e) => set({ size: Number(e.target.value) })} />
+          </label>
+        </div>
+      </Fold>
       <div className="row wrap">
         <button type="button" disabled={disabled} onClick={p.onDuplicate}>
           Duplicate
