@@ -2,7 +2,7 @@
 // Events and Profile, drawn from what the game has. Everything else a game
 // offers opens in a frame of the same look. See docs/front-end.md.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { errorMessage } from "../api/client";
+import { assetUrl, errorMessage } from "../api/client";
 import type { Card, FrontAction, PlayerProfile } from "../api/types";
 import { useMusic } from "../audio/useGameSounds";
 import { CollectionView } from "../frontend/CollectionView";
@@ -109,6 +109,7 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   const [data, setData] = useState<HubData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ type: "tab", tab: "home" });
+  const from = useRef<View>({ type: "tab", tab: "home" });
   const [visit, setVisit] = useState(0);
   const [toast, setToast] = useState("");
   const [busy, setBusy] = useState(false);
@@ -146,6 +147,11 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
       stop();
     };
   }, [load]);
+  // Backgrounds are fetched ahead, so changing tabs never shows a dark page.
+  const backings = HUB_TABS.map((t) => backingUrl(hubOf(front).backgrounds?.[t.id], USUAL[t.id])).join("\n");
+  useEffect(() => {
+    for (const url of backings.split("\n")) new Image().src = url;
+  }, [backings]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(""), 3200);
@@ -168,6 +174,7 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
     );
 
   const show = (v: View) => {
+    if (v.type === "tab") from.current = v;
     setView(v);
     setVisit((n) => n + 1);
   };
@@ -231,9 +238,10 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   };
 
   const tab = view.type === "tab" ? view.tab : null;
+  /** Back to the tab a page was opened from. */
   const back = () => {
     void load();
-    home();
+    show(from.current);
   };
   const leaveTable = () => {
     void load();
@@ -260,10 +268,14 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   const header = (
     <header className="hub-head">
       <button type="button" className="hub-name" aria-label={`${props.gameName}, Home`} onClick={home}>
-        <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden>
-          <path d="M23 1l5 17 17 5-17 5-5 17-5-17-17-5 17-5z" fill="#f0c878" />
-          <path d="M23 1v44l-5-17-17-5 17-5z" fill="#a8641f" opacity=".75" />
-        </svg>
+        {front.theme?.logoAssetId ? (
+          <img src={assetUrl(front.theme.logoAssetId)} alt="" />
+        ) : (
+          <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden>
+            <path d="M23 1l5 17 17 5-17 5-5 17-5-17-17-5 17-5z" fill="#f0c878" />
+            <path d="M23 1v44l-5-17-17-5 17-5z" fill="#a8641f" opacity=".75" />
+          </svg>
+        )}
         <span className={props.gameName.length > 22 ? "long" : undefined}>{props.gameName}</span>
       </button>
       <nav aria-label="Main">

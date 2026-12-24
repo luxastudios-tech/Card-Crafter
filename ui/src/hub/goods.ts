@@ -124,15 +124,19 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
     const bundle = !!i.with?.length || !!i.decks?.length;
     const all = [i.sells, ...(i.with ?? [])].map((r) => rewardText(rules, r, cardName));
     const holds = bundle ? [...all, ...(i.decks ?? []).map((d) => `The deck ${view?.decks?.[d] ?? ""}`.trim())] : undefined;
+    const sold = i.sells.type === "look" && !bundle ? i.sells.lookId : null;
+    const look = rules.progression?.looks?.find((l) => l.id === sold);
+    // A look with the same price of its own is on the shelf already.
+    const twice = !!look?.price && look.price.amount === i.price.amount && (look.price.currency ?? "") === (i.price.currency ?? "");
     const left = i.limit === undefined ? null : Math.max(0, i.limit - (view?.bought[`${s.id}/${i.id}`] ?? 0));
     const base: Good = {
       id: `item:${s.id}/${i.id}`,
       shelf: shelfOf(i, bundle),
-      name: itemName(rules, i, cardName),
+      name: i.name?.trim() || look?.name || itemName(rules, i, cardName),
       line: lineOf(i, bundle, left, snap),
       art: i.imageAssetId ? { type: "picture", assetId: i.imageAssetId } : artOf(i.sells, snap),
       price: i.price,
-      state: i.sells.type === "look" && !bundle && looks.has(i.sells.lookId) ? "owned" : left === 0 ? "gone" : "sale",
+      state: sold && looks.has(sold) ? "owned" : left === 0 ? "gone" : "sale",
       buy: { type: "item", shop: s.id, item: i.id, deal: false },
       event: eventOf("items", `${s.id}/${i.id}`, i.price),
       ...(i.badge ? { badge: i.badge } : {}),
@@ -142,7 +146,7 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
     const today: Good | null = deal
       ? { ...base, id: `deal:${s.id}/${i.id}`, deal: true, badge: `${deal.off}% off`, was: i.price.amount, price: { ...i.price, amount: deal.price }, state: deal.taken ? "gone" : base.state, line: s.daily?.title || "Only today", buy: { type: "item", shop: s.id, item: i.id, deal: true } }
       : null;
-    return [...(today ? [today] : []), ...(dealOnly.has(i.id) ? [] : [base])];
+    return [...(today ? [today] : []), ...(dealOnly.has(i.id) || twice ? [] : [base])];
   });
 }
 

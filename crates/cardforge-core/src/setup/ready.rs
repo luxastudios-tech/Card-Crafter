@@ -554,8 +554,8 @@ fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<(
         { "name": "Tide sleeves", "kind": "sleeve", "color": "#1098ad", "price": priced(25) },
         { "name": "Grove sleeves", "kind": "sleeve", "color": "#2f9e44", "price": priced(25) },
         { "name": "Golden sleeves", "kind": "sleeve", "color": "#f0b429", "description": "For winning ten matches." },
-        { "name": "Forest playmat", "kind": "playmat", "color": "#1f3b28", "price": priced(60) },
-        { "name": "Champion's playmat", "kind": "playmat", "color": "#5f3dc4", "description": "For finishing the campaign's last fight or winning a tournament." },
+        { "name": "Forest playmat", "kind": "playmat", "color": "#1f3b28", "assetId": pictures.get("scenes/forest")?, "price": priced(60) },
+        { "name": "Champion's playmat", "kind": "playmat", "color": "#5f3dc4", "assetId": pictures.get("scenes/arcane")?, "description": "For finishing the campaign's last fight or winning a tournament." },
     ]);
     for (l, id) in looks.as_array_mut().into_iter().flatten().zip(&ids) {
         l["id"] = json!(id);
@@ -812,14 +812,6 @@ const PLAIN_STORY: Story = Story {
     boss: "The champion",
 };
 
-fn scenery() -> Value {
-    json!([
-        { "id": "sky", "name": "Clouds", "kind": "scenery", "scene": "clouds", "opacity": 0.8, "box": { "x": 0, "y": 0, "w": 100, "h": 36 } },
-        { "id": "trees", "name": "Trees", "kind": "scenery", "scene": "trees", "opacity": 0.7, "box": { "x": 0, "y": 26, "w": 100, "h": 50 } },
-        { "id": "grass", "name": "Swaying grass", "kind": "scenery", "scene": "grass", "box": { "x": 0, "y": 68, "w": 100, "h": 32 } }
-    ])
-}
-
 fn add_campaign(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     let story = if g.is_demo { &DEMO_STORY } else { &PLAIN_STORY };
     let id = new_id();
@@ -1059,8 +1051,9 @@ fn add_campaign(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<
         }
     }
     let map: Screen = made(json!({
-        "id": "map", "name": "Map", "backgroundColor": "#7fb6d9",
-        "backdrop": { "seconds": 40, "particles": { "kind": "petals", "count": 14 } }, "blocks": scenery(),
+        "id": "map", "name": "Map", "backgroundColor": "#0f2a26",
+        "backgroundAssetId": pictures.get("scenes/gloom")?,
+        "backdrop": { "seconds": 40, "particles": { "kind": "fireflies", "count": 24 } }, "blocks": [],
     }))?;
     let c: &mut CampaignRules = &mut r.campaigns;
     c.list.push(Campaign {
@@ -1091,8 +1084,8 @@ fn add_campaign(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<
 fn add_modes(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     let night: Screen = made(json!({
         "id": "run", "name": "Run", "backgroundColor": "#0d1330",
-        "backdrop": { "seconds": 40, "particles": { "kind": "stars", "count": 60 } },
-        "blocks": [{ "id": "trees", "name": "Trees", "kind": "scenery", "scene": "trees", "color": "#0a0f1c", "color2": "#101a2c", "box": { "x": 0, "y": 48, "w": 100, "h": 52 } }],
+        "backgroundAssetId": pictures.get("scenes/ember")?,
+        "backdrop": { "seconds": 40, "particles": { "kind": "embers", "count": 30 } }, "blocks": [],
     }))?;
     let prize = |wins: u32, amount: u32, packs: u32| {
         let more = (packs > 0).then(|| some_packs(r, false, packs)).flatten();

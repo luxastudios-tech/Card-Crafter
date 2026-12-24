@@ -1,12 +1,11 @@
 // Shows something drawn at a fixed size as wide as the room it gets.
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 
-/** The inner size of an element, kept up to date. */
+/** The inner size of an element, kept up to date, also when the element only appears later. */
 export function useSize<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
+  const [el, ref] = useState<T | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useLayoutEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const measure = () => setSize((s) => (s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight }));
     measure();
@@ -14,7 +13,7 @@ export function useSize<T extends HTMLElement>() {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [el]);
   return [ref, size] as const;
 }
 

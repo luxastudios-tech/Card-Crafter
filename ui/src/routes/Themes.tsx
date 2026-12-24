@@ -3,7 +3,7 @@
 // screens, drawn the way players see them.
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { Navigate } from "react-router-dom";
-import { api, errorMessage } from "../api/client";
+import { api, assetUrl, errorMessage } from "../api/client";
 import type { Card, Deck, FrontEnd, SetupSnapshot } from "../api/types";
 import { CampaignMap } from "../campaigns/CampaignMap";
 import { SingleShop } from "../campaigns/SingleShop";
@@ -107,6 +107,7 @@ export function Themes() {
       </div>
       <Check label="Also change what I colored by hand" checked={all} onChange={setAll} />
       <p className="small muted">{all ? "Screens, maps, stops, packs and the table lose the colors you chose for them. Pictures stay." : "Colors you chose yourself on single screens, maps, packs and the table stay."}</p>
+      {shown.rules.frontEnd?.hub?.enabled && <p className="small muted">The Realms screens keep their own colors. A theme changes the campaign map, pack opening and the table.</p>}
       <GamePictures snap={shown} cards={cards} decks={decks} gameName={project.summary.name} />
     </>
   );
@@ -126,9 +127,11 @@ function GamePictures({ snap, cards, decks, gameName }: { snap: SetupSnapshot; c
   const t = applyStyle(rules.table?.theme ?? {}, rules.style);
   return (
     <div className="theme-pictures" aria-label="Your game in this look">
-      <Picture title="Menus">
-        <ScreenThumb screen={startScreen(home)!} front={home} host={host} />
-      </Picture>
+      {!front.hub?.enabled && (
+        <Picture title="Menus">
+          <ScreenThumb screen={startScreen(home)!} front={home} host={host} />
+        </Picture>
+      )}
       {shop && (
         <Picture title="Shop">
           <div inert className="theme-screen">
@@ -145,7 +148,7 @@ function GamePictures({ snap, cards, decks, gameName }: { snap: SetupSnapshot; c
       )}
       <Picture title="Opening packs">
         <div className="theme-screen theme-packs" style={openingScene(snap)}>
-          <PackArt look={applyStyle(pack?.look ?? DEFAULT_PACK_LOOK, rules.style)} name={pack?.name ?? "Booster"} width={120} />
+          <PackArt look={applyStyle(pack?.look ?? DEFAULT_PACK_LOOK, rules.style)} name={pack?.name ?? "Booster"} imageUrl={pack?.look.imageAssetId ? assetUrl(pack.look.imageAssetId) : null} width={120} />
         </div>
       </Picture>
       <Picture title="Table">

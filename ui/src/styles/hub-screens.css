@@ -38,6 +38,7 @@
 .hub-name span { max-width: 200px; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .hub-name .long { font-size: 21px; }
 .hub-name svg { flex: none; }
+.hub-name img { flex: none; max-width: 110px; height: 60px; object-fit: contain; }
 .hub .hub-tab { position: relative; width: 112px; height: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #a9b7c2; font: 600 22px/1 var(--hub-head); transition: color 0.15s, background 0.15s; }
 .hub .hub-tab:hover { color: #fff; background: linear-gradient(#ffffff00, #ffffff14); }
 .hub .hub-tab[aria-current] { color: #fff3da; background: linear-gradient(#ffffff05, #f0a03c3d); }
@@ -136,6 +137,8 @@
 .hub-frame-head .hub-back svg { height: 17px; }
 .hub-frame-body { flex: 1; min-height: 0; overflow: auto; margin: 0 10px 10px; box-sizing: border-box; font: 400 15px/1.45 var(--front-font, var(--hub-text)); }
 .hub-frame-body .front-page { min-height: 0; }
+/* Maps and drawn screens are seen whole. */
+.hub-frame-body .front-stage { max-width: calc((100vh - 92px * var(--hub-scale) - 134px) * 16 / 9); margin-inline: auto; }
 .hub-frame-screen { flex: 1; min-height: 0; position: relative; }
 
 /* ------------------------------------------------------------------- Home */
@@ -499,14 +502,16 @@
 .profile-settings input[type="range"] { width: 360px; height: 30px; accent-color: #ff9d42; }
 .profile-settings .corner button { height: 46px; padding: 0 18px; border-radius: 8px; background: #22394c; box-shadow: inset 0 0 0 1.5px #8fa9bb66; font-size: 21px; }
 /* Pages in the frame keep the design's colors, whatever the theme. */
-.hub-frame { --front-panel: #101f2cf2; --front-panel-border: #c9984966; --front-text: #f6efe2; }
+.hub-frame { --front-font: var(--hub-text); --front-heading-font: var(--hub-head); --front-panel: #101f2cf2; --front-panel-border: #c9984966; --front-text: #f6efe2; }
 
 /* The app's own windows and controls, over the game or inside a frame. */
-[data-front-end="realms"] .modal, [data-front-end="realms"] .toast, .hub-frame {
+[data-front-end="realms"] :is(.modal, .toast, .news-toast), .hub-frame {
   --bg: #0b1722; --panel: #101f2c; --panel-raised: #16293a; --text: #f6efe2; --muted: #a9bac6; --border: #c9984955; --border-strong: #c9984999;
   --accent: #ffb04a; --accent-text: #2a1500; --action: #e8641c; --action-text: #fff8ea; --link: #ffd58a; --input-bg: #08121c; --highlight: #ffcf7d;
   color: var(--text); color-scheme: dark; font-family: "Alegreya Sans", "Segoe UI", sans-serif; font-size: 16px;
 }
+.hub-frame button.primary { color: var(--accent-text); }
+[data-front-end="realms"] .news-toast { background: #0c1823; border-color: #c99849; }
 [data-front-end="realms"] .modal-backdrop { --overlay: #04090ed0; }
 [data-front-end="realms"] .modal { box-shadow: 0 0 0 2px #05090e, 0 0 0 3.5px #c99849, 0 30px 80px #000c; }
 [data-front-end="realms"] .modal :is(h2, h3), .hub-frame :is(h2, h3) { font-family: "Grenze", Georgia, serif; letter-spacing: 0; }
