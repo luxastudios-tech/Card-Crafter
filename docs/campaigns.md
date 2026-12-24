@@ -58,10 +58,21 @@ all of them.
 | `tabs` | Up to 12, each with an id, a `label` and what it `shows`: `packs` or `decks` (all of them, or a list), `items`, or `collection` (what the player has). Missing: one page with the items. A campaign's shop has only `items` tabs |
 | `columns` | Things side by side, 2 to 8. Missing: as many as fit |
 | `items` | Up to 300 things: any reward, a `price`, a `limit` per player, a `badge` such as "New", the `tab` it stands on, and `dates` it is on sale. An item whose tab is gone stands on the first items tab |
+| `featured` | Up to 10 banners at the top that take turns: `banner` (title, text, picture, color), `dates` with a countdown, and a button that buys an `item` or opens a `tab` |
+| `daily` | `title`, `slots` a day and `picks` of `{ item, off, only }`: items at a lower price for one day. `only` keeps an item off the shelf |
 | `screen` | What lies around it, made in the designer |
 
-**Limited time**: `dates: { from, until }` on an item, a card pack or a deck
-for sale. Days are written `2026-12-31`, both count, and either may be missing.
+**Bundles**: `with` (more rewards) and `decks` (premade decks) on an item come
+with it for the same price, and `name` and `imageAssetId` say what it is called.
+**Limits**: `limitEvery: "day"` or `"week"` (from Monday) counts `limit` anew.
+
+**Daily deals** (`crates/cardforge-core/src/deals.rs`) are dealt from a list that
+is shuffled by the day, so every player gets the same ones without a server, and
+every pick has its turn before any comes back. Each can be taken once a day.
+`featured` and `daily` are for the game's own shops, not a campaign's.
+
+**Limited time**: `dates: { from, until, yearly }` on an item, a card pack, a deck
+for sale or a campaign, set by hand or by an event (see [events.md](events.md)). Days are written `2026-12-31`, both count, and either may be missing.
 They are the player's own days, by their own clock, like the daily quests
 (`setup/dates.rs`, `ui/src/shop/dates.tsx`), so no server is needed and a player
 who changes the clock can get around them. Players see how long is left and

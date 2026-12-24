@@ -36,7 +36,7 @@ export function LoginEditor({ value, snap, cards, disabled, onChange }: Props & 
   const set = (patch: Partial<LoginRules>) => onChange({ ...l, ...patch });
   return (
     <div className="stack">
-      <Check label="Players get a gift each day they open the game" checked={l.enabled} disabled={disabled} onChange={(enabled) => set({ enabled, days: enabled && !days.length ? sampleDays(snap.rules, 7) : days })} />
+      <Check label="Players get a gift each day they open the game" checked={l.enabled} disabled={disabled} onChange={(enabled) => set({ enabled, days: enabled && !days.length ? sampleDays(snap.rules, 7, cards) : days })} />
       <div className="row wrap">
         <label>
           Heading
@@ -64,7 +64,7 @@ export function LoginEditor({ value, snap, cards, disabled, onChange }: Props & 
           Add a day
         </button>
         {[7, 28].map((n) => (
-          <button key={n} type="button" disabled={disabled || days.length + n > MAX_LOGIN_DAYS} onClick={() => set({ days: [...days, ...sampleDays(snap.rules, n)] })}>
+          <button key={n} type="button" disabled={disabled || days.length + n > MAX_LOGIN_DAYS} onClick={() => set({ days: [...days, ...sampleDays(snap.rules, n, cards)] })}>
             Add {n} ready-made days
           </button>
         ))}

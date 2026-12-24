@@ -81,6 +81,8 @@ const TOPICS: [string, string][] = [
   ["/rewards", "Rewards"],
   ["/campaigns", "Campaigns"],
   ["/shop", "Shop"],
+  ["/events", "Events"],
+  ["/themes", "Themes"],
   ["/pack-test", "Card packs"],
   ["/limited-test", "Sealed and draft"],
   ["/scenarios", "Scenarios"],

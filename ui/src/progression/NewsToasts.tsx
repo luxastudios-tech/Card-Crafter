@@ -14,7 +14,7 @@ export const onNews = (f: () => void) => {
   return () => window.removeEventListener(EVENT, f);
 };
 
-const TITLES: Record<News["kind"], string> = { match: "Match reward", achievement: "Achievement reached", quest: "Quest done", tournament: "Tournament finished", campaign: "Battle won", run: "Run over", event: "Event quest done", track: "Reward track", gift: "Today's gift", leftover: "The event is over: your leftovers became" };
+const TITLES: Record<News["kind"], string> = { match: "Match reward", achievement: "Achievement reached", quest: "Quest done", tournament: "Tournament finished", campaign: "Battle won", run: "Run over", event: "Event quest done", track: "Reward track", gift: "Today's gift", leftover: "The event is over. You exchanged" };
 
 export function NewsToasts({ snap, cards, take }: { snap: SetupSnapshot; cards: Map<string, Card>; take: () => Promise<News[]> }) {
   const [shown, setShown] = useState<{ key: number; news: News }[]>([]);

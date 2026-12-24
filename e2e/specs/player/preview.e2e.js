@@ -67,7 +67,7 @@ describe("Trying a game as a player", () => {
     await browser.waitUntil(async () => (await $('section[aria-label="Featured"]').$(".live-banner").getText()).length > 0);
     await press(await $('button[aria-label^="Buy Starter bundle"]'));
     await $(".notice-success").waitForExist();
-    assert.match(await $(".notice-success").getText(), /You got Ember sleeves.*50 Gems.*the deck/);
+    assert.match(await $(".notice-success").getText(), /You got Ember sleeves.*50 ◆, the deck/);
     const view = (await invoke("single_shop", { shop: "market", item: "bundle", deal: false })).err;
     assert.match(view.message, /all there is/);
   });

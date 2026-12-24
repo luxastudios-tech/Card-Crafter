@@ -62,7 +62,7 @@ export function EventsView({ snap, cards, progress, run, onTracks }: LiveProps &
   );
 }
 
-export function GiftsView({ snap, cards, progress, onTake, busy }: LiveProps & { onTake?: () => void; busy?: boolean }) {
+export function GiftsView({ snap, cards, progress, onTake, busy, untitled }: LiveProps & { onTake?: () => void; busy?: boolean; /** The heading is somewhere else. */ untitled?: boolean }) {
   const rules = snap.rules.live?.login;
   const me = progress.live?.login;
   const days = rules?.days ?? [];
@@ -72,6 +72,7 @@ export function GiftsView({ snap, cards, progress, onTake, busy }: LiveProps & {
   const all = me.taken >= days.length && !me.ready;
   return (
     <div className="stack live-gifts" aria-label="Daily gifts">
+      {!untitled && <h3>{rules?.name || "Daily gifts"}</h3>}
       <ol className="gift-days" aria-label={rules?.name || "Daily gifts"}>
         {days.map((d, i) => {
           const state = i < me.taken ? "taken" : i === me.taken && me.ready ? "ready" : "later";

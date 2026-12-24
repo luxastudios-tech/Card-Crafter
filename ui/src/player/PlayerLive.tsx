@@ -82,6 +82,7 @@ export function GiftOffer({ snap, cards, onChange }: { snap: SetupSnapshot; card
         cards={cards}
         progress={progress}
         busy={busy}
+        untitled
         onTake={() => {
           setBusy(true);
           setError(null);

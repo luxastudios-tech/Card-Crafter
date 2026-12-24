@@ -14,7 +14,7 @@ import type { StorefrontProps } from "./Storefront";
 /** The day's deals for the studio, where no player's day decides: the first ones. */
 export function sampleDeals(shop: Shop): Deal[] {
   const picks = (shop.daily?.picks ?? []).flatMap((p) => (shop.items ?? []).filter((i) => i.id === p.item).map((i) => ({ p, i })));
-  return picks.slice(0, shop.daily?.slots ?? 0).map(({ p, i }) => ({ item: i.id, off: p.off, price: Math.ceil((i.price.amount * (100 - p.off)) / 100), taken: false }));
+  return picks.slice(0, shop.daily?.slots ?? 0).map(({ p, i }) => ({ item: i.id, off: p.off, price: Math.round((i.price.amount * (100 - p.off)) / 100), taken: false }));
 }
 
 const tomorrow = () => {

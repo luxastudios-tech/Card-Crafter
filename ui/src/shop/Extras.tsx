@@ -127,11 +127,11 @@ function Daily({ shop, snap, cards, disabled, onChange }: Props) {
               const p = pick(i.id);
               const name = itemName(snap.rules, i, card);
               return (
-                <li key={i.id} className="row wrap">
+                <li key={i.id} className="row wrap deal-pick">
                   <Check label={`${name}, ${i.price.amount ? priceText(snap.rules, i.price) : "free"}`} checked={!!p} disabled={disabled} onChange={(on) => set({ picks: on ? [...picks, { item: i.id, off: 25 }] : picks.filter((x) => x.item !== i.id) })} />
                   {p && (
                     <>
-                      <NumberInput label={`Percent off ${name}`} value={p.off} min={0} max={100} disabled={disabled} onChange={(v) => edit(i.id, { off: whole(v, 0, 100) })} />
+                      <NumberInput label="Percent off" name={`Percent off ${name}`} value={p.off} min={0} max={100} disabled={disabled} onChange={(v) => edit(i.id, { off: whole(v, 0, 100) })} />
                       <Check label="Only as a deal" checked={!!p.only} disabled={disabled} onChange={(only) => edit(i.id, { only: only || undefined })} />
                     </>
                   )}

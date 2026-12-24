@@ -1,6 +1,6 @@
 // Events, login gifts and reward tracks: ready-made ones, what belongs to an
 // event, and tidying. No React here, so it is easy to test.
-import type { Dates, GameRules } from "../api/types";
+import type { Card, Dates, GameRules } from "../api/types";
 import type { Shop, ShopItem } from "../campaigns/types";
 import { newCurrency, newId, rewardText, tidyGoal } from "../progression/goals";
 import type { GameCurrency, Goal, Reward } from "../progression/goalTypes";
@@ -142,7 +142,7 @@ export function readyEvent(rules: GameRules): { rules: GameRules; id: string } {
           {
             ...e,
             description: "Play matches to earn event tokens, finish the quests and climb the track before time runs out.",
-            banner: { title: e.name, text: "For a short time only" },
+            banner: { text: "For a short time only" },
             shops: (rules.campaigns?.shops ?? []).filter((s) => !s.campaign).map((s) => s.id),
             currencies: [coin.id],
             tracks: [track.id],
@@ -164,14 +164,14 @@ export function nextStep(steps: TrackStep[]): TrackStep {
 }
 
 /** Something small every day and something bigger at the end of each week. */
-export function sampleDays(rules: GameRules, days: number): { rewards: Reward[] }[] {
+export function sampleDays(rules: GameRules, days: number, cards: Card[] = []): { rewards: Reward[] }[] {
   const shop = !!rules.packs?.enabled && !!rules.packs.shop?.enabled;
   const other = rules.progression?.currencies?.find((c) => !c.dates);
   const coin = shop ? {} : other ? { currency: other.id } : null;
   const pack = rules.packs?.enabled ? rules.packs.packs?.find((p) => !p.campaignOnly) : undefined;
   return Array.from({ length: days }, (_, i) => {
     if (i % 7 === 6) return { rewards: pack ? [{ type: "packs", packId: pack.id, count: 1 }] : coin ? [{ type: "currency", ...coin, amount: 100 }] : [{ type: "title", title: "Loyal player" }] };
-    return { rewards: coin ? [{ type: "currency", ...coin, amount: 10 + 5 * (i % 7) }] : [] };
+    return { rewards: coin ? [{ type: "currency", ...coin, amount: 10 + 5 * (i % 7) }] : cards.length ? [{ type: "card", cardId: cards[(i * 5) % cards.length].id, count: 1 }] : [] };
   });
 }
 
