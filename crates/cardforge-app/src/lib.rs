@@ -305,7 +305,14 @@ pub fn run() {
             commands_rules::save_effect,
             commands_rules::try_effect,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
+        .map(|app| {
+            app.run(|_, event| {
+                if matches!(event, tauri::RunEvent::Exit) {
+                    preview::close();
+                }
+            });
+        })
         .unwrap_or_else(|e| {
             tracing::error!(error = %e, "CardForge failed to start");
             eprintln!("CardForge failed to start: {e}");

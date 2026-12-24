@@ -13,6 +13,7 @@ import { FrontButton } from "../frontend/ScreenRenderer";
 import { DeckOpener, type DeckCardView } from "../packs/DeckOpener";
 import { OpeningPack } from "../packs/OpeningPack";
 import { PackArt } from "../packs/PackArt";
+import { openingScene } from "../packs/scene";
 import { packsToday, payments, shopPacks } from "../packs/pay";
 import { packRules } from "../packs/model";
 import { amount } from "../packs/ShopSettings";
@@ -209,7 +210,7 @@ function Decks({ shop, snap, cards, status, shows, buyDeck, onPick, busy, block 
       </ul>
       {opened &&
         createPortal(
-          <DeckOpener name={opened.deck.name} cover={face(opened.deck.coverCardId, 150) ?? <span>{opened.deck.name}</span>} cards={opened.cards} renderCard={(id) => face(id, "100%")} onDone={() => setOpened(null)} />,
+          <DeckOpener style={openingScene(snap)} name={opened.deck.name} cover={face(opened.deck.coverCardId, 150) ?? <span>{opened.deck.name}</span>} cards={opened.cards} renderCard={(id) => face(id, "100%")} onDone={() => setOpened(null)} />,
           document.body,
         )}
     </>

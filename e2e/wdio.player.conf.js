@@ -47,9 +47,21 @@ export const config = {
       publishDemo(path.join(games, "next"), "1.1.0", path.join(games, "demo-key"), "--rewards", "--tester");
       publishDemo(path.join(games, "other"), "1.2.0");
     }
+    // The preview's own game.
+    const trial = path.join(playerRoot, "preview", "game");
+    publishDemo(trial, "1.0.0", path.join(playerRoot, "preview", "key"), "--rewards", "--live");
     fs.mkdirSync(bundle, { recursive: true });
     fs.copyFileSync(path.join(games, "five-realms-1.0.0.cfgame"), path.join(bundle, "five-realms-1.0.0.cfgame"));
     console.log(`Using isolated Player data root ${process.env.CARDFORGE_PLAYER_DATA_ROOT}`);
+  },
+  // The preview runs apart from the other tests, the way Homebrew opens it.
+  beforeSession: (_config, _caps, specs) => {
+    if (specs.some((s) => s.includes("preview"))) {
+      process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "preview");
+      process.env.CARDFORGE_PLAYER_BUNDLE_DIR = path.join(playerRoot, "preview", "game");
+      process.env.CARDFORGE_PREVIEW = JSON.stringify({ persona: "new", day: "2030-12-20" });
+    }
+    base.beforeSession();
   },
   onComplete: () => {
     if (!process.env.E2E_PRINT_LOGS) return;

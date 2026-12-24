@@ -31,6 +31,7 @@ import { Rewards } from "./routes/Rewards";
 import { Campaigns } from "./routes/Campaigns";
 import { Events } from "./routes/Events";
 import { Shop } from "./routes/Shop";
+import { Themes } from "./routes/Themes";
 import { PackTest } from "./routes/PackTest";
 import { LimitedTest } from "./routes/LimitedTest";
 import { GameTable } from "./routes/GameTable";
@@ -228,6 +229,7 @@ function Shell() {
                 <Route path="/bench" element={<TestBench />} />
                 <Route path="/rewards" element={<Rewards />} />
                 <Route path="/shop" element={<Shop />} />
+                <Route path="/themes" element={<Themes />} />
                 <Route path="/events" element={<Events />} />
                 <Route path="/campaigns" element={<Campaigns />} />
                 <Route path="/pack-test" element={<PackTest />} />

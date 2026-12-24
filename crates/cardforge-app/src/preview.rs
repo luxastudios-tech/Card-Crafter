@@ -16,7 +16,8 @@ use tauri::State;
 /// The preview that is open; a new one takes its place.
 static OPEN: Mutex<Option<Child>> = Mutex::new(None);
 
-fn close() {
+/// Close the preview that is open, if any.
+pub fn close() {
     if let Some(mut c) = (OPEN.lock().unwrap_or_else(PoisonError::into_inner)).take() {
         let _ = c.kill();
         let _ = c.wait();
@@ -61,8 +62,8 @@ pub async fn preview_as_player(
     let child = state
         .with_project(|p| publish::publish_trial(p, &reg, &sandbox, &game.join("preview.cfgame")))
         .and_then(|_| {
-            let told = serde_json::to_string(&start)
-                .map_err(|e| CoreError::Validation(e.to_string()))?;
+            let told =
+                serde_json::to_string(&start).map_err(|e| CoreError::Validation(e.to_string()))?;
             Command::new(&exe)
                 .env("CARDFORGE_PLAYER_DATA_ROOT", &dir)
                 .env("CARDFORGE_PLAYER_BUNDLE_DIR", &game)
