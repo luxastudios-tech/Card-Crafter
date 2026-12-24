@@ -39,9 +39,9 @@ export function Panel({ children, label, className, style }: { children: ReactNo
 }
 
 /** The big orange button. */
-export function Go({ children, onClick, disabled, style, small }: { children: ReactNode; onClick: () => void; disabled?: boolean; style?: CSSProperties; small?: boolean }) {
+export function Go({ children, onClick, disabled, style, small, label }: { children: ReactNode; /** Said by screen readers, when the words alone do not say enough. */ label?: string; onClick: () => void; disabled?: boolean; style?: CSSProperties; small?: boolean }) {
   return (
-    <button type="button" className={cx("hub-go", small && "small")} disabled={disabled} onClick={onClick} style={style}>
+    <button type="button" className={cx("hub-go", small && "small")} aria-label={label} disabled={disabled} onClick={onClick} style={style}>
       <span>{children}</span>
     </button>
   );

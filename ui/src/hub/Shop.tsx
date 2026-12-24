@@ -109,7 +109,7 @@ function Featured() {
             <h2 className={hero.name.length > 22 ? "long" : undefined}>{hero.name}</h2>
             <p className="hub-text">{hero.holds ? `${hero.holds.slice(0, 3).join(", ")}${hero.holds.length > 3 ? " and more" : ""}` : hero.line}</p>
           </div>
-          <Go small onClick={() => h.buy(hero)} style={{ width: 270, height: 88 }}>
+          <Go small label={`Buy ${hero.name}`} onClick={() => h.buy(hero)} style={{ width: 270, height: 88 }}>
             {hero.price.amount > 0 && <Coin id={hero.price.currency} size={44} />}
             {hero.price.amount ? num(hero.price.amount) : "Free"}
           </Go>

@@ -22,7 +22,13 @@ cardforge-core         player::Library, publish, engine
   decks for it.
 - **A game with a front end** (see [front-end.md](front-end.md)): opens on
   the creator's start screen; its buttons lead to the screens below, plus
-  Collection, Profile and Settings, all in the game's theme.
+  Collection, Profile and Settings, all in the game's theme. With the Realms
+  front end the Player's own things reach the screens through
+  `ui/src/player/hubDriver.tsx`.
+- **Decks of opponents**: an opponent that always plays a deck brings it in the
+  installed game, also when that deck is not one of the premade ones. Decks get new ids when a
+  game is published, and the opponents' decks are renamed with them. `rival_decks` lists
+  those only opponents have: players can see and fight them, not play or copy them.
 - **A game**: Play (the hotseat table with the hand-over screen, or against
   the computer at Easy or Normal, see [ai.md](ai.md); developer
   testing is not available) and Decks (premade decks, read-only, and, when
