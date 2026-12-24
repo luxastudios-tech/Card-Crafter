@@ -159,8 +159,8 @@ describe("movement in the front end", () => {
     const f = (mockApi.saveRules.mock.calls.at(-1)![0] as GameRules).frontEnd!;
     expect(f.transition).toEqual({ kind: "zoom", ms: 350 });
     expect(f.theme).toEqual({ backdrop: { seconds: 40, particles: { kind: "fireflies", count: 40 } } });
-    expect(f.screens![0].blocks!.at(-1)).toMatchObject({ kind: "scenery", scene: "trees", motion: { enter: "fromBottom", enterDelay: 250 } });
-    expect(f.screens![0].blocks!.at(-1)!.motion).toEqual({ enter: "fromBottom", enterDelay: 250 });
+    expect(f.screens![0].blocks![0]).toMatchObject({ kind: "scenery", scene: "trees", motion: { enter: "fromBottom", enterDelay: 250 } });
+    expect(f.screens![0].blocks![0].motion).toEqual({ enter: "fromBottom", enterDelay: 250 });
     expect(f.screens![0]).not.toHaveProperty("backdrop");
   });
 });

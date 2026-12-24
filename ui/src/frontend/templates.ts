@@ -20,11 +20,14 @@ export interface Look {
   transition: Transition;
 }
 
+/** A color part of the way from one to another; front ends save plain #rrggbb colors only. */
+const mix = (a: string, b: string, by: number) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - by) + parseInt(b.slice(i, i + 2), 16) * by).toString(16).padStart(2, "0")).join("")}`;
+
 const look = (id: string, name: string, bg: string, text: string, accent: string, panel: string, button: NonNullable<FrontTheme["button"]>, backdrop: FrontTheme["backdrop"], transition: Transition["kind"] = "fade"): Look => ({
   id,
   name,
   colors: [bg, button.color ?? panel, accent],
-  theme: { backgroundColor: bg, textColor: text, accentColor: accent, panelColor: panel, panelBorderColor: `${accent}55`, button: { hoverMotion: "grow", pressMotion: "shrink", ...button }, ...(backdrop ? { backdrop } : {}) },
+  theme: { backgroundColor: bg, textColor: text, accentColor: accent, panelColor: panel, panelBorderColor: mix(panel, accent, 1 / 3), button: { hoverMotion: "grow", pressMotion: "shrink", ...button }, ...(backdrop ? { backdrop } : {}) },
   transition: { kind: transition, ms: 350 },
 });
 

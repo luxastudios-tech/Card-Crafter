@@ -140,7 +140,11 @@ describe("the studio's Shop page", () => {
     await user.click(within(shelf).getByRole("button", { name: /^Add 2/ }));
     await user.clear(screen.getByLabelText("Tab name"));
     await user.type(screen.getByLabelText("Tab name"), "Singles");
+    await user.click(screen.getByRole("button", { name: `Details of ${cards[0].name}` }));
+    await user.click(within(screen.getByRole("group", { name: `Days of ${cards[0].name}` })).getByLabelText("Limited time"));
     await user.selectOptions(screen.getByLabelText("Add a tab"), "collection");
+    await user.click(screen.getByText(/^Money:/));
+    await user.click(screen.getByRole("button", { name: "Add an event currency" }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     await screen.findByText("Shop saved.");
     const saved = mockApi.saveRules.mock.calls[0][0] as GameRules;
@@ -148,7 +152,11 @@ describe("the studio's Shop page", () => {
     expect(shop.tabs!.map((t) => [t.label, t.shows.type])).toEqual([["Card packs", "packs"], ["Singles", "items"], ["Decks", "decks"], ["My cards", "collection"]]);
     expect(shop.items!.map((i) => i.tab)).toEqual([shop.tabs![1].id, shop.tabs![1].id]);
     expect(saved.packs).toMatchObject({ enabled: true, shop: { enabled: true } });
-    expect(saved.progression).toEqual(before);
+    expect(shop.items![0].dates).toEqual({ from: expect.stringMatching(/^\d{4}-\d\d-\d\d$/), until: expect.any(String) });
+    expect(shop.items![1].dates).toBeUndefined();
+    const [gems, event] = saved.progression!.currencies!;
+    expect({ ...saved.progression, currencies: [gems] }).toEqual(before);
+    expect(event).toMatchObject({ currency: { name: "Event tokens" }, dates: { until: expect.any(String) }, expires: true });
   });
 });
 
@@ -339,6 +347,16 @@ describe("campaigns in Homebrew Player", () => {
     await waitFor(() => expect(mockPlayer.campaignOpen).toHaveBeenCalledWith("tide", "deep", 1));
     await user.click(await screen.findByRole("button", { name: "Done" }, { timeout: 3000 }));
     expect(screen.queryByRole("button", { name: /Packs to open/ })).toBeNull();
+  });
+
+  it("sells an item only on its days", async () => {
+    const [item, other] = rules.shops![0].items!;
+    stored.rules.campaigns = { shops: [{ ...rules.shops![0], campaign: undefined, items: [{ ...item, dates: { until: "2020-01-01" } }, { ...other, dates: { until: "2999-01-01" } }] }] };
+    mockPlayer.singleShop.mockResolvedValue({ bought: {}, money: [{ id: "gem", name: "Gems", icon: "", amount: 9 }, { id: "old", name: "Old tokens", icon: "", amount: 0, closed: true }], got: [] });
+    render(<PlayerShop shopId="stall" gameName="Tide" />);
+    expect(await screen.findByText(/^Until /)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "For sale" })).getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText(/Old tokens/)).toBeNull();
   });
 
   it("sells single things in a shop of its own", async () => {

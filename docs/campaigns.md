@@ -57,8 +57,16 @@ all of them.
 | --- | --- |
 | `tabs` | Up to 12, each with an id, a `label` and what it `shows`: `packs` or `decks` (all of them, or a list), `items`, or `collection` (what the player has). Missing: one page with the items. A campaign's shop has only `items` tabs |
 | `columns` | Things side by side, 2 to 8. Missing: as many as fit |
-| `items` | Up to 300 things: any reward, a `price`, a `limit` per player, a `badge` such as "New", and the `tab` it stands on. An item whose tab is gone stands on the first items tab |
+| `items` | Up to 300 things: any reward, a `price`, a `limit` per player, a `badge` such as "New", the `tab` it stands on, and `dates` it is on sale. An item whose tab is gone stands on the first items tab |
 | `screen` | What lies around it, made in the designer |
+
+**Limited time**: `dates: { from, until }` on an item, a card pack or a deck
+for sale. Days are written `2026-12-31`, both count, and either may be missing.
+They are the player's own days, by their own clock, like the daily quests
+(`setup/dates.rs`, `ui/src/shop/dates.tsx`), so no server is needed and a player
+who changes the clock can get around them. Players see how long is left and
+nothing that is over or yet to come; the studio shows everything and says when.
+The core refuses a purchase on other days. Packs a player was given stay theirs.
 
 Packs and decks on a tab keep the prices from `rules.packs` (see
 [card-packs.md](card-packs.md)), so they cost the same everywhere.
