@@ -1677,42 +1677,28 @@ pub fn fill(project: &Project) -> CoreResult<Vec<Spot>> {
     Ok(spots(&Game::load(project)?))
 }
 
-/// A setup item is going away: its place in the parts around the matches
-/// goes back to the usual (a plain opponent, a board as always, no set).
-pub(crate) fn forget_item(r: &mut GameRules, kind: SetupKind, id: &str) {
-    let fight = |opponent: &mut String, scenario: &mut Option<String>| {
-        if kind == SetupKind::AiOpponent && opponent == id {
+/// A computer opponent is going away: whoever named it plays as a plain one,
+/// and tournaments do without.
+pub(crate) fn forget_opponent(r: &mut GameRules, id: &str) {
+    let clear = |opponent: &mut String| {
+        if opponent == id {
             opponent.clear();
-        }
-        if kind == SetupKind::Scenario && scenario.as_deref() == Some(id) {
-            *scenario = None;
         }
     };
     for s in r.campaigns.list.iter_mut().flat_map(|c| &mut c.stops) {
         if let StopKind::Battle { battle } = &mut s.does {
-            fight(&mut battle.opponent, &mut battle.scenario);
+            clear(&mut battle.opponent);
         }
     }
     for f in r.campaigns.runs.iter_mut().flat_map(|x| &mut x.foes) {
-        fight(&mut f.opponent, &mut f.scenario);
+        clear(&mut f.opponent);
     }
-    if kind == SetupKind::AiOpponent {
-        for t in &mut r.progression.tournaments {
-            t.opponents.retain(|o| o != id);
-        }
-        for a in r.front_end.actions_mut() {
-            if let Action::Play { opponent, .. } = a {
-                if opponent == id {
-                    opponent.clear();
-                }
-            }
-        }
+    for t in &mut r.progression.tournaments {
+        t.opponents.retain(|o| o != id);
     }
-    if kind == SetupKind::CardSet {
-        for p in &mut r.packs.packs {
-            if p.set_id.as_deref() == Some(id) {
-                p.set_id = None;
-            }
+    for a in r.front_end.actions_mut() {
+        if let Action::Play { opponent, .. } = a {
+            clear(opponent);
         }
     }
 }
