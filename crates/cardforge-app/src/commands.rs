@@ -1119,7 +1119,7 @@ pub fn update_demo_content(
 }
 
 /// Keeps project.json's list of addons in step with the database.
-fn sync_addons(p: &mut Project) {
+pub(crate) fn sync_addons(p: &mut Project) {
     if let Err(e) = p.sync_addons() {
         tracing::warn!(error = %e, "could not update the addons list in project.json");
     }

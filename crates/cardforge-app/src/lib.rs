@@ -8,6 +8,7 @@ mod look_commands;
 mod match_commands;
 mod progress;
 mod protocol;
+mod ready_commands;
 mod state;
 mod windows;
 
@@ -70,6 +71,12 @@ pub fn run() {
             commands::update_settings,
             commands::list_projects,
             commands::create_project,
+            ready_commands::create_demo_game,
+            ready_commands::first_launch_game,
+            ready_commands::ready_status,
+            ready_commands::ready_add,
+            ready_commands::ready_dismiss,
+            ready_commands::ready_fill,
             commands::create_project_from_addon,
             commands::inspect_addon,
             commands::plan_addon_install,
