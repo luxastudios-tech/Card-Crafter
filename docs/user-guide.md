@@ -991,6 +991,9 @@ The **Shop** page on the left builds the shops players browse, with the real sho
 - **Decks**: choose which decks are for sale, and their prices.
 - **Money** at the top has every currency: the shop's own, and as many others as you like. Anything in a shop can cost any of them. **Add an event currency** makes one that is earned only on the days you choose; leave **What is left is gone after the last day** ticked to start each event anew.
 - **Limited time** on a thing for sale, a pack or a deck sets its first and last day. Players see how long is left, and it leaves the shop by itself. Days go by the player's own clock.
+- **Banners at the top** puts a large picture at the top of the shop, with a countdown while it has a last day. Its button buys one thing or opens a tab.
+- **Daily deals** offers a few things cheaper, different ones each day. Choose what can be a deal and how much is taken off; tick **Only as a deal** to sell something in no other way.
+- **Bundles**: open a thing for sale, then **Bundle, name and picture**, to put more things and whole decks into it for one price. Its limit can be for good, per day or per week.
 - **Design its screen** changes the background and everything around the shop.
 
 If no button in your front end leads to a shop yet, the page offers to add one. In a game without a front end, the shop stands next to Play and Decks.
@@ -1040,6 +1043,22 @@ The **Rewards** tab gives players of your published game something to reach for.
 - **As a player** shows the pages the way players see them.
 
 In the published game, players find **Achievements** and **Looks** next to Play and Decks. On the Looks page they buy looks and give each of their decks a box, sleeves, a card back and a playmat, which both players see at the table. In a front end you designed, add buttons that open **Achievements and quests**, **Looks** and **Tournaments**. More detail: [rewards.md](rewards.md).
+
+### Events
+
+The **Events** page on the left gives players reasons to come back. Use only the parts you want.
+
+- **Events**: click **Add a ready-made event** for one with a currency, quests and a reward track, or start with an empty one. Write its name, days and banner once, then tick what comes and goes with it: currencies, things in the shop, card packs, decks, campaigns and reward tracks. All of it opens on the first day and closes after the last. Tick **Every year** for a holiday that comes back by itself. The picture on top shows the next twelve months.
+- **What is left when it ends**: the event's currency can be gone, stay for the next time, or turn into another currency at the rate you choose.
+- **Daily gifts**: a calendar with one gift for each day a player opens the game. It can start over after the last gift, and missing a day can cost nothing or go back to the first gift.
+- **Reward tracks**: points from matches and quests unlock one prize after another. Tick **Only for a season** to give a track its own days.
+- **As a player** shows the pages the way players see them.
+
+Days go by the player's own clock, without the internet. If no button in your front end leads to these pages yet, the page offers to add one. More detail: [events.md](events.md).
+
+### Trying your game as a player
+
+**Try as a player**, on the Events, Shop and Themes pages, opens your saved game in its own window, just as players will get it. Choose a **new player** who has nothing yet or a **rich player** who can buy everything, and the day it should be there. The bar at the top of that window goes to the next day, back to today, or swaps the player. Nothing you do there changes your project, your published versions or your own games, and it is all deleted when you close the window.
 
 ### Tournaments
 
@@ -1435,6 +1454,10 @@ The **Front End** tab on the left designs the screens players see in Homebrew Pl
 - **Preview as player** runs the whole front end with a test profile, without leaving CardForge.
 
 The player's name, avatar, title and favorite card are kept outside the game, so they survive updates. Full detail: [front-end.md](front-end.md).
+
+### Themes
+
+The **Themes** page changes the look of the whole game with one click: menus, shops, campaign maps, pack opening and the table. Click a theme to see your own game in it, then **Use it everywhere**. Pictures, layouts and texts stay, and so do colors you chose by hand, unless you tick **Also change what I colored by hand**. Undo at the top of the window brings the old look back.
 
 ---
 

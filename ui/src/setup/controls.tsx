@@ -5,6 +5,7 @@ import { ImageSelect } from "../components/ImageSelect";
 
 export function NumberInput({
   label,
+  name,
   value,
   onChange,
   allowEmpty,
@@ -13,6 +14,8 @@ export function NumberInput({
   disabled,
 }: {
   label: string;
+  /** For screen readers, when the label alone does not say what it is about. */
+  name?: string;
   value: number | null;
   onChange: (v: number | null) => void;
   allowEmpty?: boolean;
@@ -26,6 +29,7 @@ export function NumberInput({
       <input
         type="number"
         className="narrow"
+        aria-label={name}
         value={value ?? ""}
         min={min}
         max={max}

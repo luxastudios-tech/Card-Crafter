@@ -1,8 +1,10 @@
 // The game's currencies next to the shop's own: what each is called, how
 // matches pay it, and whether it belongs to an event. The Rewards and Shop
 // pages both edit them here.
+import { useContext } from "react";
 import { Check, NumberInput } from "../setup/controls";
-import { DatesField, addDays, today } from "../shop/dates";
+import { eventOf } from "../live/model";
+import { DatesField, EventDays, addDays, today } from "../shop/dates";
 import type { GameCurrency } from "./goalTypes";
 import { newCurrency } from "./goals";
 
@@ -10,7 +12,8 @@ const MAX = 1_000_000;
 const clamp = (v: number | null, max: number) => Math.max(0, Math.min(max, Math.round(v ?? 0)));
 
 export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: GameCurrency[]; onChange: (l: GameCurrency[]) => void; onRemove: (c: GameCurrency) => void; disabled?: boolean }) {
-  const event = (): GameCurrency => {
+  const live = useContext(EventDays);
+  const eventCurrency = (): GameCurrency => {
     const now = today();
     return { ...newCurrency(list.length), currency: { ...newCurrency(list.length).currency, name: "Event tokens" }, dates: { from: now, until: addDays(now, 13) }, expires: true };
   };
@@ -19,6 +22,7 @@ export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: G
       {list.map((c) => {
         const edit = (next: GameCurrency) => onChange(list.map((x) => (x.id === c.id ? next : x)));
         const setC = (patch: Partial<GameCurrency["currency"]>) => edit({ ...c, currency: { ...c.currency, ...patch } });
+        const event = eventOf(live, "currencies", c.id);
         const num = (key: "starting" | "perWin" | "perLoss" | "perMatch" | "minTurns", label: string, max: number) => <NumberInput label={label} value={c.currency[key] ?? 0} min={0} max={max} disabled={disabled} onChange={(v) => setC({ [key]: clamp(v, max) })} />;
         return (
           <fieldset key={c.id} className="stack tight" aria-label={c.currency.name || "Currency"}>
@@ -45,6 +49,8 @@ export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: G
             <DatesField
               label="Only for an event"
               of={c.currency.name || "the currency"}
+              member={["currencies", c.id]}
+              canRepeat
               value={c.dates}
               disabled={disabled}
               onChange={(dates) => {
@@ -52,7 +58,7 @@ export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: G
                 edit(dates ? { ...rest, dates, ...((c.dates ? expires : true) ? { expires: true } : {}) } : rest);
               }}
             />
-            {c.dates && (
+            {c.dates && !event && (
               <>
                 <Check label="What is left is gone after the last day" checked={!!c.expires} disabled={disabled} onChange={(on) => edit({ ...c, expires: on || undefined })} />
                 {c.expires && !c.dates.until && <p className="small danger-text">Choose the last day.</p>}
@@ -67,7 +73,7 @@ export function CurrencyEditor({ list, onChange, onRemove, disabled }: { list: G
         <button type="button" disabled={disabled || list.length >= 20} onClick={() => onChange([...list, newCurrency(list.length)])}>
           Add a currency
         </button>
-        <button type="button" disabled={disabled || list.length >= 20} onClick={() => onChange([...list, event()])}>
+        <button type="button" disabled={disabled || list.length >= 20} onClick={() => onChange([...list, eventCurrency()])}>
           Add an event currency
         </button>
       </div>

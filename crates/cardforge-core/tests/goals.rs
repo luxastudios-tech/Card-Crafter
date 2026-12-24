@@ -451,6 +451,7 @@ fn dates(from: i64, until: i64) -> Dates {
     Dates {
         from: day(from),
         until: day(until),
+        yearly: false,
     }
 }
 
@@ -477,6 +478,7 @@ fn an_events_currency_and_goods_are_there_only_on_their_days() {
                 },
                 dates: d.clone(),
                 expires: true,
+                converts: None,
             });
             r.packs.packs[0].price = Some(0);
             r.packs.packs[0].dates = d.clone();
@@ -518,7 +520,7 @@ fn an_events_currency_and_goods_are_there_only_on_their_days() {
     assert_eq!(stars(&project), (3, false));
     win(&project, 1);
     assert_eq!(stars(&project), (7, false));
-    let buy = |project: &Project| lib.single_shop(&id, project, "stall", Some("t"));
+    let buy = |project: &Project| lib.single_shop(&id, project, "stall", Some("t"), false);
     buy(&project).unwrap();
     assert_eq!(stars(&project), (5, false));
     let open = |project: &Project, pay| lib.open_packs_paying(&id, project, PACK, 1, pay);

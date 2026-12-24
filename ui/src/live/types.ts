@@ -1,0 +1,110 @@
+// Events, login gifts, reward tracks, banners and daily deals (mirrors the
+// core's setup::live, setup::campaigns, live and deals).
+import type { Dates } from "../api/types";
+import type { Exchange, Goal, GoalView, Reward } from "../progression/goalTypes";
+
+export interface LiveRules {
+  events?: LiveEvent[];
+  login?: LoginRules;
+  tracks?: Track[];
+}
+
+/** What it lists gets its days whenever the rules are saved. */
+export interface LiveEvent {
+  id: string;
+  name: string;
+  description?: string;
+  dates: Dates;
+  /** Players are told so many days ahead. */
+  announce?: number;
+  banner: Banner;
+  /** Shops with the banner. */
+  shops?: string[];
+  currencies?: string[];
+  /** Missing: what is left is gone. */
+  leftover?: Leftover;
+  /** `shop id/item id`. */
+  items?: string[];
+  packs?: string[];
+  decks?: string[];
+  campaigns?: string[];
+  tracks?: string[];
+  quests?: Goal[];
+}
+
+export type Leftover = { type: "expire" } | { type: "keep" } | { type: "convert"; into: Exchange };
+
+export interface Banner {
+  title?: string;
+  text?: string;
+  imageAssetId?: string;
+  /** Missing: the theme's highlight. */
+  color?: string;
+}
+
+/** A banner at the top of one shop. */
+export interface Feature {
+  id: string;
+  banner: Banner;
+  dates?: Dates;
+  /** One of the shop's items, or the tab a click opens. */
+  item?: string;
+  tab?: string;
+}
+
+export interface DailyDeals {
+  title?: string;
+  /** How many a day. */
+  slots: number;
+  picks?: DailyPick[];
+}
+export interface DailyPick {
+  item: string;
+  /** Percent. */
+  off: number;
+  /** Sold only as a deal. */
+  only?: boolean;
+}
+export interface Deal {
+  item: string;
+  off: number;
+  price: number;
+  taken: boolean;
+}
+
+export interface LoginRules {
+  enabled: boolean;
+  name?: string;
+  days?: { rewards?: Reward[] }[];
+  again?: boolean;
+  /** Missing a day goes back to the first gift. */
+  inARow?: boolean;
+}
+
+export interface Track {
+  id: string;
+  name: string;
+  description?: string;
+  /** A season. */
+  dates?: Dates;
+  perWin: number;
+  perLoss: number;
+  perMatch: number;
+  perQuest: number;
+  minTurns: number;
+  steps?: TrackStep[];
+}
+export interface TrackStep {
+  id: string;
+  points: number;
+  rewards?: Reward[];
+}
+
+// ------------------------------------------------------------- the player's
+
+export interface LiveView {
+  /** On, or announced. `dates`: this time's. */
+  events: { id: string; on: boolean; dates: Dates; quests: GoalView[] }[];
+  tracks: { id: string; dates: Dates; points: number; given: string[] }[];
+  login?: { taken: number; ready: boolean };
+}

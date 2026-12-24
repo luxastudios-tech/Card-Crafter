@@ -95,5 +95,5 @@ export const replaces = (front: FrontEnd) => (front.screens ?? []).filter((s) =>
 /** Parts of the game no button leads to yet. */
 export function unreachable(front: FrontEnd, rules: GameRules): { label: string; action: ReturnType<typeof mainMenu>[number]["action"] }[] {
   const there = actionsOf(front);
-  return mainMenu(rules).filter((i) => ["packs", "campaign", "run", "tournaments", "shop", "limited"].includes(i.action.type) && !there.some((a) => a.type === i.action.type));
+  return mainMenu(rules).filter((i) => ["packs", "campaign", "run", "tournaments", "shop", "limited", "events", "gifts", "tracks"].includes(i.action.type) && !there.some((a) => a.type === i.action.type));
 }

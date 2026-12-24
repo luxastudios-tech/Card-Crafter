@@ -1,13 +1,13 @@
 // Opening a deck bought in the shop: the box opens, its cards fan out face
 // down, then turn over one by one (click to turn them all at once).
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 
 export interface DeckCardView {
   cardId: string;
   isNew: boolean;
 }
 
-export function DeckOpener({ name, cover, cards, renderCard, cardBack, onDone }: { name: string; cover: ReactNode; cards: DeckCardView[]; renderCard: (cardId: string) => ReactNode; cardBack?: ReactNode; onDone: () => void }) {
+export function DeckOpener({ name, cover, cards, renderCard, cardBack, onDone, style }: { /** The scene's colors. */ style?: CSSProperties; name: string; cover: ReactNode; cards: DeckCardView[]; renderCard: (cardId: string) => ReactNode; cardBack?: ReactNode; onDone: () => void }) {
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   // 0: closed box; 1: open, cards face down; then cards turned so far.
   const [stage, setStage] = useState<"box" | "fan">(reduced ? "fan" : "box");
@@ -20,7 +20,7 @@ export function DeckOpener({ name, cover, cards, renderCard, cardBack, onDone }:
   const done = stage === "fan" && turned >= cards.length;
   const fresh = cards.filter((c) => c.isNew).length;
   return (
-    <div className="pack-overlay deck-opener" role="dialog" aria-label={`Opening ${name}`}>
+    <div className="pack-overlay deck-opener" style={style} role="dialog" aria-label={`Opening ${name}`}>
       <h2>{name}</h2>
       {stage === "box" ? (
         <button type="button" className="deck-box" aria-label="Open the deck box" onClick={() => setStage("fan")}>

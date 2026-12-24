@@ -19,7 +19,7 @@ import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } f
 import { motionOn } from "./motion";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "whatsNew" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "events" | "gifts" | "tracks" | "whatsNew" | "settings" | "credits";
 
 /** Pages the Player draws itself. */
 export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
@@ -55,6 +55,9 @@ const PAGE_TITLES: Record<BuiltInPage, string> = {
   campaign: "Campaigns",
   run: "Runs",
   shop: "Shop",
+  events: "Events",
+  gifts: "Daily gifts",
+  tracks: "Reward tracks",
   whatsNew: "What's new",
   settings: "Settings",
   credits: "Credits",
@@ -136,6 +139,9 @@ export function FrontEndShell(props: ShellProps) {
       case "campaign":
       case "run":
       case "shop":
+      case "events":
+      case "gifts":
+      case "tracks":
       case "whatsNew":
       case "settings":
       case "credits":
@@ -174,7 +180,7 @@ export function FrontEndShell(props: ShellProps) {
           {front.menu?.onBuiltIn && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}
           <div className="front-page-head row">
             <FrontButton label="← Back" onClick={back} disabled={stack.length < 2} className="front-back" />
-            <h2 className="heading">{PAGE_TITLES[page.page]}</h2>
+            <h2 className="heading">{(page.page === "gifts" && snap.rules.live?.login?.name) || PAGE_TITLES[page.page]}</h2>
           </div>
           <div className="front-page-body front-panel">{inner}</div>
         </div>

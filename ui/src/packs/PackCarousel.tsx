@@ -11,6 +11,7 @@ export function PackCarousel({
   actions,
   balances,
   onClose,
+  style,
 }: {
   packs: CardPack[];
   imageUrl: (p: CardPack) => string | null;
@@ -20,6 +21,8 @@ export function PackCarousel({
   actions: (p: CardPack) => ReactNode;
   balances?: ReactNode;
   onClose: () => void;
+  /** The scene's colors. */
+  style?: CSSProperties;
 }) {
   const [onlyOpenable, setOnlyOpenable] = useState(packs.some(canOpen));
   const shown = onlyOpenable ? packs.filter(canOpen) : packs;
@@ -37,6 +40,7 @@ export function PackCarousel({
     <div
       ref={box}
       className="pack-overlay pack-carousel"
+      style={style}
       role="dialog"
       aria-label="Choose a pack"
       tabIndex={-1}

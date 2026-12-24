@@ -196,6 +196,8 @@ export function DecksForSale({ value, decks, others, onChange, disabled }: { val
             {price !== undefined && (
               <DatesField
                 of={d.name}
+                member={["decks", d.id]}
+                canRepeat
                 value={listed.find((x) => x.deckId === d.id)?.dates}
                 disabled={disabled}
                 onChange={(dates) =>

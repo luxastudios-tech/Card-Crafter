@@ -20,7 +20,7 @@ interface UndoReport {
 }
 
 /** Screens with an undo of their own. A second one beside it would only confuse. */
-const OWN_UNDO = /^\/(bench|game|table-designer|front-end|campaigns|templates\/.+)$/;
+const OWN_UNDO = /^\/(bench|game|table-designer|front-end|campaigns|shop|events|templates\/.+)$/;
 
 /** True while the keys belong to a text box. */
 function typing(target: EventTarget | null): boolean {

@@ -54,6 +54,21 @@ pub struct GameCurrency {
     /// nothing outside the event.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub expires: bool,
+    /// What is left after the last day turns into another currency. Only for
+    /// one that `expires`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub converts: Option<Exchange>,
+}
+
+/// Every `per` of a currency give `gives` of the currency `to`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Exchange {
+    /// As in [`Price`].
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub to: String,
+    pub per: u32,
+    pub gives: u32,
 }
 
 /// An amount of a currency: `currency` is a [`GameCurrency`] id, or empty
@@ -401,15 +416,15 @@ impl ProgressionRules {
     }
 }
 
-fn id_ok(id: &str) -> bool {
+pub(super) fn id_ok(id: &str) -> bool {
     !id.trim().is_empty() && id.len() <= 64
 }
 
-fn color_ok(c: &str) -> bool {
+pub(super) fn color_ok(c: &str) -> bool {
     c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|x| x.is_ascii_hexdigit())
 }
 
-fn check_name(name: &str, what: &str) -> Result<(), String> {
+pub(super) fn check_name(name: &str, what: &str) -> Result<(), String> {
     let n = name.trim().chars().count();
     if n == 0 || n > MAX_NAME {
         return Err(format!("{what} needs a name of 1 to {MAX_NAME} characters"));
@@ -500,7 +515,7 @@ pub fn check_outside_campaigns(
     Ok(())
 }
 
-fn check_goal(rules: &GameRules, g: &Goal) -> Result<(), String> {
+pub(super) fn check_goal(rules: &GameRules, g: &Goal) -> Result<(), String> {
     check_name(&g.name, "each achievement and quest")?;
     let what = format!("\"{}\"", g.name.trim());
     if g.description.chars().count() > MAX_TEXT {

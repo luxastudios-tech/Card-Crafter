@@ -9,7 +9,7 @@ use crate::fsutil::{now_iso, write_json_atomic};
 use crate::player::{refuse, CollectionStore, Library, PlayerDeck};
 use crate::project::Project;
 use crate::setup::cards::refs_of_kind;
-use crate::setup::dates::today;
+use crate::setup::dates::{day_text, today, Dates, NO_END};
 use crate::setup::goals::{
     CardPick, DeckStyle, GameCurrency, Goal, GoalKind, Look, LookKind, ProgressionRules, Reward,
 };
@@ -61,6 +61,14 @@ pub enum NewsKind {
     Campaign,
     /// A run ended.
     Run,
+    /// An event's quest was done.
+    Event,
+    /// A prize on a reward track.
+    Track,
+    /// A login gift.
+    Gift,
+    /// An event is over and what was left of its currency turned into another.
+    Leftover,
 }
 
 /// Something the player was given, to tell them about.
@@ -98,6 +106,9 @@ pub(crate) struct ProgressStore {
     pub matches: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub news: Vec<News>,
+    /// Events, login gifts and reward tracks.
+    #[serde(skip_serializing_if = "crate::live::LiveStore::is_empty")]
+    pub live: crate::live::LiveStore,
 }
 
 impl ProgressStore {
@@ -133,12 +144,11 @@ impl CollectionStore {
     pub(crate) fn balance(&self, rules: &GameRules, id: &str) -> Option<u64> {
         let c = rules.currency(id)?;
         if let Some(e) = event(rules, id) {
-            if !e.dates.now() {
+            let Some(run) = e.dates.running(today()) else {
                 return Some(0);
-            }
+            };
             // An amount from an earlier event is gone, and this one starts anew.
-            let of = self.progress.events.get(id);
-            if !of.is_some_and(|last| *last >= e.dates.from) {
+            if !self.is_from(id, &run) {
                 return Some(c.starting as u64);
             }
         }
@@ -150,15 +160,78 @@ impl CollectionStore {
         Some(have.unwrap_or(c.starting as u64))
     }
 
+    /// Whether what the player has of an event's currency is from `run`.
+    fn is_from(&self, id: &str, run: &Dates) -> bool {
+        (self.progress.events.get(id)).is_some_and(|last| *last >= run.from)
+    }
+
+    /// Turn what is left of currencies whose event is over into what the
+    /// creator chose, and tell the player.
+    pub(crate) fn settle(&mut self, rules: &GameRules) {
+        let day = today();
+        for c in rules.progression.currencies.iter().filter(|c| c.expires) {
+            let (Some(x), Some(last)) = (&c.converts, self.progress.events.get(&c.id)) else {
+                continue;
+            };
+            let still_on = (c.dates.running(day)).is_some_and(|run| self.is_from(&c.id, &run));
+            if still_on || *last >= day_text(day) {
+                continue;
+            }
+            let left = self.progress.wallet.get(&c.id).copied().unwrap_or(0);
+            // A currency that is off now may come back: wait for it.
+            let Some(have) = self.balance(rules, &x.to) else {
+                continue;
+            };
+            self.progress.wallet.remove(&c.id);
+            self.progress.events.remove(&c.id);
+            let gives = (left / x.per.max(1) as u64).saturating_mul(x.gives as u64);
+            if gives > 0 {
+                self.set_balance(rules, &x.to, have.saturating_add(gives));
+                tell(
+                    self,
+                    News {
+                        kind: NewsKind::Leftover,
+                        name: format!("{left} {}", c.currency.name),
+                        rewards: vec![Reward::Currency {
+                            currency: x.to.clone(),
+                            amount: u32::try_from(gives).unwrap_or(u32::MAX),
+                        }],
+                    },
+                );
+            }
+        }
+    }
+
     fn set_balance(&mut self, rules: &GameRules, id: &str, amount: u64) {
-        if let Some(e) = event(rules, id) {
-            let last = e.dates.until.clone();
+        if let Some(run) = event(rules, id).and_then(|e| e.dates.running(today())) {
+            let last = if run.until.is_empty() {
+                NO_END.to_string()
+            } else {
+                run.until
+            };
             self.progress.events.insert(id.to_string(), last);
         }
         if id.is_empty() {
             self.currency = Some(amount);
         } else {
             self.progress.wallet.insert(id.to_string(), amount);
+        }
+    }
+
+    /// Have at least `amount` of everything the game counts.
+    pub(crate) fn fill_wallet(&mut self, rules: &GameRules, amount: u64) {
+        let ids: Vec<String> = self.all_money(rules).into_iter().map(|m| m.id).collect();
+        for id in ids {
+            if event(rules, &id).is_none_or(|e| e.dates.now()) {
+                let have = self.balance(rules, &id).unwrap_or(0);
+                self.set_balance(rules, &id, have.max(amount));
+            }
+        }
+        if rules.packs.enabled && rules.packs.earning.enabled {
+            self.packs_to_open = Some(self.packs_to_open.unwrap_or(0).max(amount));
+        }
+        if rules.packs.crafting.enabled {
+            self.dust = self.dust.max(amount);
         }
     }
 
@@ -170,6 +243,7 @@ impl CollectionStore {
         amount: u64,
         what: &str,
     ) -> CoreResult<()> {
+        self.settle(rules);
         let (Some(c), Some(have)) = (rules.currency(id), self.balance(rules, id)) else {
             return Err(refuse(format!(
                 "{what} is sold for a currency this game does not use"
@@ -188,6 +262,7 @@ impl CollectionStore {
     }
 
     fn earn(&mut self, rules: &GameRules, id: &str, amount: u64) {
+        self.settle(rules);
         if event(rules, id).is_some_and(|e| !e.dates.now()) {
             return;
         }
@@ -207,7 +282,7 @@ impl CollectionStore {
                 name: c.currency.name.clone(),
                 icon: c.currency.icon.clone(),
                 amount,
-                until: c.dates.until.clone(),
+                until: (c.dates.running(today())).map_or(String::new(), |r| r.until),
                 closed: amount == 0 && !c.dates.now(),
             })
             .collect()
@@ -422,8 +497,13 @@ pub(crate) fn happened(
     what: &Happening,
 ) {
     let p = &state.rules.progression;
-    if p.goals().next().is_none() {
+    let live = &state.rules.live;
+    let quests = live.events.iter().map(|e| e.quests.len()).sum::<usize>();
+    if p.goals().next().is_none() && quests == 0 && live.tracks.is_empty() {
         return;
+    }
+    if quests > 0 {
+        store.progress.live.begin_events(live);
     }
     if p.quests.enabled {
         refresh_board(p, store, today());
@@ -431,7 +511,7 @@ pub(crate) fn happened(
     advance(state, store, card_keys, what);
     // A reward can be the card a collection goal was waiting for, whose
     // reward can be another. Each round reaches at least one more goal.
-    for _ in 0..=p.goals().count() {
+    for _ in 0..=p.goals().count() + quests {
         if !advance(state, store, card_keys, &Happening::Cards) {
             break;
         }
@@ -491,6 +571,14 @@ fn advance(
         run(NewsKind::Quest, &p.quests.daily, &mut b.daily, false);
         run(NewsKind::Quest, &p.quests.weekly, &mut b.weekly, false);
     }
+    for e in &state.rules.live.events {
+        if let Some(at) = store.progress.live.event_goals(e) {
+            run(NewsKind::Event, &e.quests, at, true);
+        }
+    }
+    let quests = (reached.iter())
+        .filter(|(kind, _)| *kind != NewsKind::Achievement)
+        .count();
     for (kind, g) in &reached {
         grant(state, store, card_keys, &g.rewards);
         tell(
@@ -502,7 +590,10 @@ fn advance(
             },
         );
     }
-    !reached.is_empty()
+    let climbed = crate::live::climb(state, store, card_keys, |t| {
+        t.per_quest.saturating_mul(quests as u32)
+    });
+    climbed || !reached.is_empty()
 }
 
 pub(crate) fn tell(store: &mut CollectionStore, news: News) {
@@ -612,9 +703,12 @@ pub struct ProgressView {
     pub achievements: Vec<GoalView>,
     pub daily: Vec<GoalView>,
     pub weekly: Vec<GoalView>,
+    /// Events, login gifts and reward tracks (games that have them).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live: Option<crate::live::LiveView>,
 }
 
-fn goal_view(state: &State, g: &Goal, s: Option<&GoalState>) -> GoalView {
+pub(crate) fn goal_view(state: &State, g: &Goal, s: Option<&GoalState>) -> GoalView {
     let target = target(state, g);
     GoalView {
         id: g.id.clone(),
@@ -659,6 +753,7 @@ pub(crate) fn view(state: &State, store: &CollectionStore) -> ProgressView {
             .collect(),
         daily: board(&p.quests.daily, &b.daily),
         weekly: board(&p.quests.weekly, &b.weekly),
+        live: (!rules.live.is_default()).then(|| crate::live::view(state, store)),
     }
 }
 
@@ -699,8 +794,10 @@ impl Library {
         let mut store = self.load_collection(game_id)?;
         let before = store.progress.clone();
         let (_, by_id) = Self::card_maps(project, game_id)?;
+        let shop_money = store.currency;
+        store.settle(&state.rules);
         happened(&state, &mut store, &by_id, &Happening::Cards);
-        if store.progress != before {
+        if store.progress != before || store.currency != shop_money {
             write_json_atomic(&self.collection_file(game_id)?, &store)?;
         }
         Ok(view(&state, &store))
@@ -795,7 +892,7 @@ impl Library {
         f: &MatchFacts,
     ) -> CoreResult<()> {
         let state = State::load(&project.db().conn())?;
-        if state.rules.progression.is_default() {
+        if state.rules.progression.is_default() && state.rules.live.is_default() {
             return Ok(());
         }
         let mut store = self.load_collection(game_id)?;
@@ -832,6 +929,13 @@ impl Library {
                 },
             );
         }
+        crate::live::climb(&state, &mut store, &by_id, |t| {
+            if f.turns < t.min_turns {
+                return 0;
+            }
+            let won = f.outcome == Outcome::Won;
+            (if won { t.per_win } else { t.per_loss }).saturating_add(t.per_match)
+        });
         happened(&state, &mut store, &by_id, &Happening::Match(f));
         write_json_atomic(&self.collection_file(game_id)?, &store)
     }

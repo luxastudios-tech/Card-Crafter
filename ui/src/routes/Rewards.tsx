@@ -19,6 +19,7 @@ import { TournamentList } from "../progression/TournamentEditor";
 import { TournamentsPreview } from "../progression/TournamentsView";
 import { LookArt } from "../progression/lookArt";
 import { Check, ColorInput, NumberInput } from "../setup/controls";
+import { EventDays } from "../shop/dates";
 import { useApp } from "../state/AppContext";
 
 type Tab = "achievements" | "quests" | "tournaments" | "looks" | "currencies" | "player";
@@ -98,7 +99,7 @@ export function Rewards() {
   const quests = draft.quests ?? NO_QUESTS;
 
   return (
-    <>
+    <EventDays.Provider value={rules.live}>
       <Unsaved when={dirty} />
       <PageHeader
         title="Rewards"
@@ -202,7 +203,7 @@ export function Rewards() {
           )}
         </Section>
       )}
-    </>
+    </EventDays.Provider>
   );
 }
 

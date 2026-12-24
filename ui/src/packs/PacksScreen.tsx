@@ -4,6 +4,7 @@
 // pack test shows it with a pretend one, so both look and work the same.
 import { playEvent } from "../audio/player";
 import { useMemo, useState } from "react";
+import { openingScene } from "./scene";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, CardPack, DeckPurchase, PackOpening, PackPayment, PackStatus, SetupSnapshot, ShopDeckView } from "../api/types";
 import { notFoundYet } from "../campaigns/model";
@@ -409,7 +410,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
         />
       )}
 
-      {carousel && <PackCarousel packs={packs} imageUrl={imageUrl} canOpen={canOpen} actions={packButtons} balances={balances} onClose={() => setCarousel(false)} />}
+      {carousel && <PackCarousel style={openingScene(snap)} packs={packs} imageUrl={imageUrl} canOpen={canOpen} actions={packButtons} balances={balances} onClose={() => setCarousel(false)} />}
 
       {opening && (
         <OpeningPack
@@ -426,6 +427,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
 
       {deckOpening && (
         <DeckOpener
+          style={openingScene(snap)}
           name={deckOpening.deck.name}
           cover={deckOpening.deck.coverCardId && byId.get(deckOpening.deck.coverCardId) ? <CardFace card={byId.get(deckOpening.deck.coverCardId)!} snap={snap} width={150} /> : <span>{deckOpening.deck.name}</span>}
           cards={deckOpening.cards}
