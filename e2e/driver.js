@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 
@@ -20,8 +20,16 @@ export function startDriver(args, options) {
   };
   // Also when the tests are interrupted.
   if (group) process.once("exit", () => signal("SIGTERM"));
+  // The app and WebKit's own processes, which store what the page kept.
+  const busy = () =>
+    execFileSync("ps", ["-eo", "pgid=,stat=,comm="], { encoding: "utf8" })
+      .split("\n")
+      .map((l) => l.trim().split(/\s+/))
+      .some(([pgid, stat, name]) => Number(pgid) === driver.pid && !stat.startsWith("Z") && !/^(tauri-driver|WebKitWebDriver)/.test(name));
   const stop = async () => {
     if (!group) return void driver.kill();
+    // Usually they end by themselves, and the next spec finds all of it.
+    for (let i = 0; busy() && i < 50; i++) await new Promise((done) => setTimeout(done, 100));
     signal("SIGTERM");
     for (let i = 0; signal(0) && i < 100; i++) {
       if (i === 50) signal("SIGKILL");

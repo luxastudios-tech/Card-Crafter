@@ -55,7 +55,11 @@ export const config = {
     // New projects in these tests get the plain demo; ready.e2e.js makes the
     // whole game. The dialog remembers the last choice here.
     await browser.waitUntil(() => browser.execute(() => document.readyState === "complete" && !!document.querySelector("h1")), { timeout: 60000 });
-    await browser.execute(() => localStorage.setItem("cardforge.readyMade", "off"));
+    await browser.execute(() => {
+      localStorage.setItem("cardforge.readyMade", "off");
+      // The view of the card list an earlier spec ended with.
+      localStorage.removeItem("cards-view");
+    });
   },
   // On CI, show CardForge's own log to help diagnose sessions that fail to start.
   onComplete: () => {
