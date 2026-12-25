@@ -88,11 +88,15 @@ A small preview beside the settings shows the colors and images. The card back a
 
 `rules.table.mode`: `auto` (left out), `free` (the table designer) or `realms`. `realms` is drawn by `ui/src/table/RealmsTable.tsx` with sizes that follow the window, so the whole match is on one screen; `ready.rs` gives it to games made with the ready-made front end. An existing game keeps its layout. `theme.backgroundScene` names one of Homebrew's pictures (`ui/src/hub/scenes.ts`), used when there is no `backgroundAssetId`.
 
+`rules.table.realms` holds what the creator changed on it in the table designer: `zones` (zone id to `box` for the viewer's side and `opponentBox` for the other), `parts` (`you`, `opponent`, `actions`, `menu`, `log`, `banner`, each a box) and `layers` (images, text and shapes between the background and the cards, the same format as `rules.table.layers`). Boxes are percent of the match screen without the log. Only what was moved is stored; `ui/src/table/realmsPlaces.ts` works out the usual place of everything else, so zones added later get a place too. Once anything is moved, every piece is drawn in its own box and its cards are fitted to it. With several opponents, the other players share the area of the opponent's boxes side by side, and only the viewer's own pieces follow their boxes. The boxes of the free layout (`zones.*.box`) and its `layers` are kept apart, so switching between the layouts loses nothing.
+
 `tableBackground` (`{scene}` or `{imageAssetId}`) on a campaign, a battle, a run, a tournament or an event replaces the table's background for its matches. The core puts it in the match setup (`MatchSetup.background`), so a saved match and its replay keep it. An event's is added by the table when a match starts outside of the others.
 
 ### Table designer
 
 Rules > Table > **Open the table designer** (`/table-designer`) lays the table out on a canvas, the way the Template Designer lays out cards. The canvas is the real table renderer drawing a sample match with the project's own zones and cards, seen by Player 1 (so the other hand shows card backs).
+
+When the table is a **Realms** table the designer edits it in place: every zone, both players' info, the turn and buttons, the menu, the log button and the boss bar have a handle, presets are "The usual places", "Mirrored" and "Large play area", and "Back to its usual place" undoes a move. The rest of this list is about the designed layout; layers, selecting several pieces, snapping, undo and the 2 to 4 player preview work the same on both.
 
 - **Start from** a preset (Classic, Wide arena, Compact). A preset places every zone, adds a playmat for each side and a player info box, and keeps the look and any decorations.
 - **Zones**: drag a zone's box to move it, drag its corner to resize, or type Left, Top, Width and Height (percent of the table). Each zone can set how its cards show, the card height, a label shown instead of its name, frame fill, outline, corner rounding and opacity, and can hide its name or its frame. Zones not placed yet are listed under "Not placed yet" and sit below the table until placed.

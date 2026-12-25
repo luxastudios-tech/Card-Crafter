@@ -12,7 +12,7 @@
 }
 .table-layout.realms { flex: none; display: block; width: 100%; min-height: 0; }
 .rt { position: relative; width: 100%; height: 100%; min-height: 0; container-type: size; overflow: hidden; color: var(--t-text, #f6efe2); }
-.table-preview .rt, .theater-fit .rt, .table-editor .rt { height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
+.table-preview .rt, .theater-fit .rt, .table-editor .rt, .tdesigner-canvas .rt { height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
 .rt-in {
   --u: min(calc(100cqw / 1920), calc(100cqh / 1080));
   position: absolute; inset: 0; display: grid; overflow: hidden;
@@ -106,12 +106,51 @@
 .rt .board-grid .board-spaces { grid-template-columns: repeat(var(--board-columns, 5), minmax(0, calc(var(--card-h) * 1.1))); justify-content: center; }
 .rt .board-rest { position: absolute; right: 8px; bottom: 8px; --card-h: calc(var(--u) * 90); }
 
+.rt .table-zone:is(.frameless, .zone-image) { border-color: transparent; }
+
+/* A table arranged in the table designer: every piece in its own box, in percent of the table without the log. */
+.rt-stage { position: relative; grid-column: 1 / 4; grid-row: 1; z-index: 2; pointer-events: none; }
+.rt-stage[aria-hidden] { z-index: 1; overflow: hidden; }
+.rt-stage > * { pointer-events: auto; }
+.rt-stage[aria-hidden] > * { pointer-events: none; }
+.rt-place { position: absolute; z-index: 2; display: flex; }
+.rt-place > .rt-row { flex: 1; }
+.rt-place.rt-half { z-index: 5; flex-direction: column; }
+.rt .rt-place.rt-half > .rt-hands { flex: 1; height: auto; min-height: 0; margin: 0; }
+.rt-place.rt-rows { z-index: 1; }
+.rt-one-pile { z-index: 3; }
+.rt-one-pile .rt-piles { --card-h: min(var(--pile-h) - var(--u) * 6 - max(10px, var(--u) * 17) - 3px, var(--pile-w) * 1.4); flex: 1; }
+.rt-one-pile .rt-pile .table-zone-head { max-width: var(--pile-w); }
+.rt-one-pile .rt-pile.many .table-cards { max-width: var(--pile-w); }
+.rt-place.several > .rt-far { flex: 1; }
+.rt-fit { flex: 1; min-width: 0; min-height: 0; display: flex; justify-content: center; }
+.low > .rt-fit { align-items: flex-end; }
+.rt-fit > div { flex: none; min-width: 0; }
+.rt-fit > div > .rt-actions { height: 100%; justify-content: safe center; }
+.rt-place .talk-bubble { left: calc(var(--talk-x, 0%) + 8px); top: var(--talk-y, 0%); width: max-content; }
+.rt-bar-part { z-index: 20; }
+.rt-bar-part .rt-fit > div { display: flex; align-items: center; }
+.rt-bar-part .rt-fit > div > div { position: static; max-width: none; white-space: nowrap; }
+.rt-bar-part .rt-menu-box { white-space: normal; }
+.rt-bar-part.to-left .rt-menu-box { left: auto; right: 0; }
+.rt-bar-part.to-top .rt-menu-box { top: auto; bottom: calc(100% + 8px); }
+
+/* In the table designer: the table is drawn as in a window and scaled down; outlines show while the pointer is over it. */
+.realms-canvas { position: relative; overflow: hidden; border-radius: 10px; }
+.realms-canvas > .rt-stage.over { position: absolute; inset: 0; z-index: 50; pointer-events: auto; }
+.designer-properties :is(.table-editor, .table-editor > .stack) { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.designer-properties :is(fieldset, label, select) { min-width: 0; max-width: 100%; }
+.tdesigner-canvas.game-table.realms { padding: 0; }
+.tdesigner-canvas .rt-stage.over .designer-handle:not(.selected, :hover) { border-color: transparent; }
+.tdesigner-canvas:hover .rt-stage.over .designer-handle:not(.selected, :hover) { border-color: rgb(255 255 255 / 0.4); }
+.tdesigner-canvas .designer-handle[style*="top: 0%"] > .designer-handle-label { top: 0; transform: none; }
+
 /* Hands */
 .rt-hands { flex: none; display: flex; justify-content: center; gap: calc(var(--u) * 20); }
 .rt-hand { flex: 1; min-width: 0; display: flex; --card-h: calc(var(--u) * 252); }
 .rt-half.far .rt-hand { --card-h: calc(var(--u) * 148); }
-.rt-hands .table-zone { flex: 1; min-width: 0; border-color: transparent; background: none; }
-.rt-hands .table-zone::before { display: none; }
+.rt-hands .table-zone { flex: 1; min-width: 0; border-color: var(--zone-border, transparent); background: none; }
+.rt-hands .table-zone:not(.filled)::before { display: none; }
 .rt-hands .table-zone-head { position: absolute; z-index: 60; }
 .rt-half.near .rt-hands { height: calc(var(--u) * 203); margin-top: calc(var(--u) * 6); }
 .rt-half.near .rt-hands .table-zone-head { left: 0; top: 0; opacity: 0; pointer-events: none; }
@@ -136,8 +175,8 @@
 .rt-rail { grid-column: 3; grid-row: 1; z-index: 3; display: flex; flex-direction: column; justify-content: space-between; gap: calc(var(--u) * 12); padding: calc(var(--u) * 78) calc(var(--u) * 24) calc(var(--u) * 22) 0; }
 .rt-piles { --card-h: calc(var(--u) * 130 / (0.62 + 0.38 * var(--rows))); flex: none; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: calc(var(--u) * 10); justify-items: center; }
 .rt-piles { align-items: start; }
-.rt-pile .table-zone { display: flex; flex-direction: column-reverse; align-items: center; gap: calc(var(--u) * 6); min-width: calc(var(--card-h) * 5 / 7); border-color: transparent; }
-.rt-pile .table-zone::before { display: none; }
+.rt-pile .table-zone { display: flex; flex-direction: column-reverse; align-items: center; gap: calc(var(--u) * 6); min-width: calc(var(--card-h) * 5 / 7); border-color: var(--zone-border, transparent); }
+.rt-pile .table-zone:not(.filled)::before { display: none; }
 .rt-pile .table-zone-head { position: static; max-width: calc(var(--u) * 108); flex-wrap: wrap; justify-content: center; text-align: center; }
 .rt-pile .table-count { position: absolute; z-index: 4; right: calc(var(--u) * -8); top: calc(var(--u) * -10); display: grid; place-items: center; min-width: calc(var(--u) * 34); height: calc(var(--u) * 30); padding: 0 calc(var(--u) * 6); box-sizing: border-box; border-radius: 15px; background: #0b1722; box-shadow: 0 0 0 1.5px #d9a653; font: 700 max(10px, calc(var(--u) * 19)) / 1 var(--rt-text); color: #fff3da; opacity: 1; }
 .rt-pile .table-zone-head { opacity: 1; }

@@ -21,7 +21,7 @@ import { isPlaced } from "./secret";
 import { looksLike, PriceBadge } from "./market";
 import { TeamBadge } from "./seats";
 import { matchSides } from "../render/back";
-import { RealmsSurface } from "./RealmsTable";
+import { RealmsSurface, type RealmsParts } from "./RealmsTable";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
 // ------------------------------------------------------------ layout rules
@@ -420,7 +420,7 @@ export function TableZone({ z, ctx, style }: { z: MatchZoneView; ctx: TableCtx; 
     <section
       data-zone={z.zone}
       data-owner={z.owner ?? "shared"}
-      className={`table-zone${board && z.owner === null ? " board-whole" : ""} display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}${frame?.imageAssetId ? " zone-image" : ""}`}
+      className={`table-zone${board && z.owner === null ? " board-whole" : ""} display-${display} role-${z.role}${droppable ? " droppable" : ""}${over && droppable ? " over" : ""}${frame?.hideFrame ? " frameless" : ""}${frame?.imageAssetId ? " zone-image" : ""}${frame?.fill || frame?.imageAssetId ? " filled" : ""}`}
       aria-label={label}
       style={{ ...zoneStyle(zl), ...style }}
       ref={ref}
@@ -751,10 +751,14 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   );
 }
 
-/** The table surface for the current layout mode. `overlay` is drawn above a free table (the designer's handles). */
-export function TableSurface({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
+/**
+ * The table surface for the current layout mode. `overlay` is drawn above a
+ * designed table (the designer's handles); `parts` are what stands
+ * around the cards on a Realms table.
+ */
+export function TableSurface({ ctx, overlay, parts }: { ctx: TableCtx; overlay?: ReactNode; parts?: Pick<RealmsParts, "start" | "middle" | "end" | "actions"> }) {
   const { view, seat } = ctx;
-  if (ctx.layout?.mode === "realms") return <RealmsSurface ctx={ctx} />;
+  if (ctx.layout?.mode === "realms") return <RealmsSurface ctx={ctx} {...parts} />;
   if (ctx.layout?.mode === "free") return <FreeTable ctx={ctx} overlay={overlay} />;
   const zones = tableZones(view);
   const zonesOf = (owner: number | null) => zones.filter((z) => z.owner === owner);

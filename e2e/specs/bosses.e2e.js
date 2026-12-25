@@ -70,6 +70,7 @@ describe("Boss battles", () => {
   it("makes an opponent a boss with a phase", async () => {
     await heading("Welcome to Homebrew");
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const input = await $('[role="dialog"] input');
     await input.waitForDisplayed();

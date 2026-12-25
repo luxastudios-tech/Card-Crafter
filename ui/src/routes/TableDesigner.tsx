@@ -1,25 +1,28 @@
 // The table designer: place zones, playmats, pictures, text and shapes on the
 // game table, the way the Template Designer lays out cards. The canvas is the
 // real table renderer drawing a sample match; handles on top move and resize
-// what is selected. Saves `rules.table` (only that part of the rules).
+// what is selected. A Realms table is edited the same way: every piece starts
+// in its usual place, and only what was moved is stored. Saves `rules.table` (only that part of the rules).
 import { applyStyle, StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Asset, Card, GameRules, SetupSnapshot, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
+import type { Asset, Card, GameRules, RealmsPart, SetupSnapshot, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
 import { Notice, PageHeader } from "../components/ui";
+import { Scaled } from "../hub/Scaled";
 import { ColorInput } from "../setup/controls";
 import { TableEditor } from "../setup/TableEditor";
 import { PRESETS, clampBox, newLayer, newLayerId, presetLayout, sampleView, snapBox, withTable, type PresetId } from "../table/designModel";
 import { SpreadField, ZoneDrawSettings } from "../setup/BattleEditor";
 import { TableFontFace, TableSurface, boxStyle, mirrored, themeStyle, type TableCtx } from "../table/TableRenderer";
+import { PART_IDS, REALMS_PARTS, REALMS_PRESETS, realmsPlaces, realmsPreset, type RealmsPresetId } from "../table/realmsPlaces";
 import { useApp } from "../state/AppContext";
 import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
 
-type Selection = { type: "zone"; id: string; far?: boolean } | { type: "layer"; id: string } | { type: "info" } | null;
+type Selection = { type: "zone"; id: string; far?: boolean } | { type: "layer"; id: string } | { type: "info" } | { type: "part"; id: RealmsPart } | null;
 
 const DISPLAY_LABELS: Record<ZoneDisplay, string> = { auto: "By role", pile: "Pile", row: "Row", fan: "Fan", hand: "Held in a hand" };
 
@@ -53,7 +56,7 @@ function Handle({ box, label, selected, onSelect, onDrag }: { box: TableBox; lab
     onSelect(additive);
     // Shift/Ctrl-click only adds to (or takes from) the selection.
     if (additive && mode === "move") return;
-    const stage = (e.currentTarget.closest(".table-stage") as HTMLElement | null)?.getBoundingClientRect();
+    const stage = (e.currentTarget.closest(".table-stage, .rt-stage") as HTMLElement | null)?.getBoundingClientRect();
     if (!stage) return;
     start.current = { px: e.clientX, py: e.clientY, box, mode, w: stage.width, h: stage.height };
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -173,7 +176,9 @@ export function TableDesigner() {
   }, [future, doc]);
 
   const shown = drag ?? doc;
-  const freeShown: TableLayout = { ...shown, mode: "free" };
+  /** A Realms table is edited in place; every other table is edited as a designed one. */
+  const realms = doc.mode === "realms";
+  const edited: TableLayout = realms ? shown : { ...shown, mode: "free" };
   const view = useMemo(() => (snap ? sampleView(snap, cards, previewPlayers) : null), [snap, cards, previewPlayers]);
   const images = assets.filter((a) => a.mime.startsWith("image/"));
 
@@ -201,20 +206,33 @@ export function TableDesigner() {
   const zones = snap.rules.zones;
   const zoneLayout = (id: string): ZoneLayout => doc.zones?.[id] ?? {};
   const setZone = (id: string, patch: Partial<ZoneLayout>, base = doc) => ({ ...base, zones: { ...(base.zones ?? {}), [id]: { ...(base.zones?.[id] ?? {}), ...patch } } });
-  const setLayer = (id: string, patch: Partial<TableLayer>, base = doc): TableLayout => ({ ...base, layers: (base.layers ?? []).map((l) => (l.id === id ? ({ ...l, ...patch } as TableLayer) : l)) });
-  const layers = doc.layers ?? [];
+  // Each kind of table has its own decorations, so changing the kind mixes nothing up.
+  const layersOf = (d: TableLayout): TableLayer[] => (realms ? d.realms?.layers : d.layers) ?? [];
+  const withLayers = (list: TableLayer[], base = doc): TableLayout => (realms ? { ...base, realms: { ...base.realms, layers: list } } : { ...base, mode: "free", layers: list });
+  const setLayer = (id: string, patch: Partial<TableLayer>, base = doc): TableLayout => withLayers(layersOf(base).map((l) => (l.id === id ? ({ ...l, ...patch } as TableLayer) : l)), base);
+  const layers = layersOf(doc);
+  const duel = previewPlayers === 2 ? view : sampleView(snap, cards, 2);
+  const places = (d: TableLayout) => realmsPlaces(duel, 0, d);
+  /** The zone's own box on a Realms table, if it was moved. */
+  const movedBox = (s: Selection, d = doc) => (s?.type === "part" ? d.realms?.parts?.[s.id] : s?.type === "zone" ? d.realms?.zones?.[s.id]?.[s.far ? "opponentBox" : "box"] : undefined);
+  const usualPlace = (s: Selection) => commit(writeBox(s, undefined, doc));
 
   /** The box being edited for a selection, and how to write it back. */
   const boxOf = (s: Selection, d: TableLayout): TableBox | null => {
     if (!s) return null;
     if (s.type === "info") return d.playerInfo ?? null;
-    if (s.type === "layer") return d.layers?.find((l) => l.id === s.id)?.box ?? null;
+    if (s.type === "layer") return layersOf(d).find((l) => l.id === s.id)?.box ?? null;
+    if (s.type === "part") return places(d).parts[s.id];
+    if (realms) return places(d).zones.find((p) => p.z.zone === s.id && p.far === !!s.far)?.box ?? null;
     const zl = d.zones?.[s.id];
     if (s.far) return zl?.opponentBox ?? (zl?.box ? mirrored(zl.box) : null);
     return zl?.box ?? null;
   };
-  const writeBox = (s: Selection, b: TableBox, base: TableLayout): TableLayout => {
+  const writeBox = (s: Selection, b: TableBox | undefined, base: TableLayout): TableLayout => {
     if (!s) return base;
+    if (s.type === "part") return { ...base, realms: { ...base.realms, parts: { ...base.realms?.parts, [s.id]: b } } };
+    if (realms && s.type === "zone") return { ...base, realms: { ...base.realms, zones: { ...base.realms?.zones, [s.id]: { ...base.realms?.zones?.[s.id], [s.far ? "opponentBox" : "box"]: b } } } };
+    if (!b) return base;
     if (s.type === "info") return { ...base, playerInfo: b };
     if (s.type === "layer") return setLayer(s.id, { box: b }, base);
     return setZone(s.id, s.far ? { opponentBox: b } : { box: b }, base);
@@ -280,10 +298,10 @@ export function TableDesigner() {
     const made: NonNullable<Selection>[] = [];
     for (const o of selection) {
       if (o.type !== "layer") continue;
-      const l = next.layers?.find((x) => x.id === o.id);
+      const l = layersOf(next).find((x) => x.id === o.id);
       if (!l) continue;
-      const copy = { ...l, id: newLayerId(next, l.id), name: `${l.name || l.id} copy`, box: clampBox({ ...l.box, x: l.box.x + 2, y: l.box.y + 2 }) } as TableLayer;
-      next = { ...next, layers: [...(next.layers ?? []), copy] };
+      const copy = { ...l, id: newLayerId({ layers: layersOf(next) }, l.id), name: `${l.name || l.id} copy`, box: clampBox({ ...l.box, x: l.box.x + 2, y: l.box.y + 2 }) } as TableLayer;
+      next = withLayers([...layersOf(next), copy], next);
       made.push({ type: "layer", id: copy.id });
     }
     if (made.length === 0) return;
@@ -308,7 +326,7 @@ export function TableDesigner() {
     }
   };
 
-  const styledTable = applyStyle(freeShown, snap.rules.style);
+  const styledTable = applyStyle(edited, snap.rules.style);
   const ctx: TableCtx = {
     snap,
     cards: new Map(cards.map((c) => [c.id, c])),
@@ -318,17 +336,25 @@ export function TableDesigner() {
     choosing: null,
     onSelect: () => {},
     layout: styledTable,
-    hoverZoom: freeShown?.hoverZoom,
+    hoverZoom: edited?.hoverZoom,
     act: () => {},
     dragging: null,
     setDragging: () => {},
   };
 
+  /** A board made of both players' zones is one piece. */
+  const onGrid = (id: string) => view.board?.layout === "grid" && view.board.zone === id;
   const placedZone = (id: string) => !!doc.zones?.[id]?.box;
   /** Every piece on the stage that can be selected, with its box. */
   const pieces = (): { s: NonNullable<Selection>; box: TableBox }[] => {
     const out: { s: NonNullable<Selection>; box: TableBox }[] = [];
     for (const l of layers) out.push({ s: { type: "layer", id: l.id }, box: l.box });
+    if (realms) {
+      const at = places(doc);
+      for (const p of at.zones) out.push({ s: { type: "zone", id: p.z.zone, ...(p.far ? { far: true } : {}) }, box: p.box });
+      for (const id of PART_IDS) out.push({ s: { type: "part", id }, box: at.parts[id] });
+      return out;
+    }
     for (const z of zones.filter((z) => placedZone(z.id))) {
       const near = { type: "zone" as const, id: z.id };
       const b = boxOf(near, doc);
@@ -344,7 +370,7 @@ export function TableDesigner() {
   };
   /** Dragging a box over empty space selects every piece it touches. */
   const boxSelect = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const stage = (e.currentTarget.closest(".table-stage") as HTMLElement | null)?.getBoundingClientRect();
+    const stage = (e.currentTarget.closest(".table-stage, .rt-stage") as HTMLElement | null)?.getBoundingClientRect();
     if (!stage || stage.width === 0 || stage.height === 0) return setSel(null);
     const at = (ev: { clientX: number; clientY: number }) => ({ x: ((ev.clientX - stage.left) / stage.width) * 100, y: ((ev.clientY - stage.top) / stage.height) * 100 });
     const from = at(e);
@@ -379,6 +405,12 @@ export function TableDesigner() {
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
   };
+  const pieceName = (s: NonNullable<Selection>) => {
+    if (s.type === "part") return REALMS_PARTS[s.id].name;
+    if (s.type !== "zone") return "";
+    const z = zones.find((x) => x.id === s.id);
+    return !z ? s.id : z.shared || onGrid(z.id) ? z.name : `${z.name} (${s.far ? "opponent" : "yours"})`;
+  };
   const handles = (
     <div className="designer-overlay" onPointerDown={boxSelect}>
       {marquee && (
@@ -389,9 +421,13 @@ export function TableDesigner() {
         />
       )}
       {layers.map((l) => (
-        <Handle key={l.id} box={shown.layers?.find((x) => x.id === l.id)?.box ?? l.box} label={l.name || l.id} selected={isSelected({ type: "layer", id: l.id })} onSelect={(add) => pick({ type: "layer", id: l.id }, add)} onDrag={dragTo({ type: "layer", id: l.id })} />
+        <Handle key={l.id} box={layersOf(shown).find((x) => x.id === l.id)?.box ?? l.box} label={l.name || l.id} selected={isSelected({ type: "layer", id: l.id })} onSelect={(add) => pick({ type: "layer", id: l.id }, add)} onDrag={dragTo({ type: "layer", id: l.id })} />
       ))}
-      {zones
+      {realms &&
+        pieces()
+          .filter((p) => p.s.type !== "layer")
+          .map(({ s }) => <Handle key={JSON.stringify(s)} box={boxOf(s, shown)!} label={pieceName(s)} selected={isSelected(s)} onSelect={(add) => pick(s, add)} onDrag={dragTo(s)} />)}
+      {!realms && zones
         .filter((z) => placedZone(z.id))
         .flatMap((z) => {
           const near = { type: "zone" as const, id: z.id };
@@ -402,7 +438,7 @@ export function TableDesigner() {
           }
           return out;
         })}
-      {shown.playerInfo && <Handle box={shown.playerInfo} label="Player info" selected={isSelected({ type: "info" })} onSelect={(add) => pick({ type: "info" }, add)} onDrag={dragTo({ type: "info" })} />}
+      {!realms && shown.playerInfo && <Handle box={shown.playerInfo} label="Player info" selected={isSelected({ type: "info" })} onSelect={(add) => pick({ type: "info" }, add)} onDrag={dragTo({ type: "info" })} />}
     </div>
   );
 
@@ -414,7 +450,11 @@ export function TableDesigner() {
     if (i < 0 || j < 0 || j >= layers.length) return;
     const next = [...layers];
     [next[i], next[j]] = [next[j], next[i]];
-    commit({ ...doc, layers: next });
+    commit(withLayers(next));
+  };
+  const addLayer = (l: TableLayer) => {
+    commit(withLayers([...layers, l]));
+    setSel({ type: "layer", id: l.id });
   };
 
   let properties;
@@ -431,6 +471,11 @@ export function TableDesigner() {
           <button type="button" onClick={() => align("vcenter")}>Center up and down</button>
           <button type="button" onClick={() => align("bottom")}>Align bottom</button>
         </div>
+        {realms && selection.some((o) => movedBox(o)) && (
+          <button type="button" onClick={() => commit(selection.reduce<TableLayout>((d, o) => (movedBox(o) ? writeBox(o, undefined, d) : d), doc))}>
+            Back to their usual places
+          </button>
+        )}
         {selection.some((o) => o.type === "layer") && (
           <button type="button" onClick={duplicateLayers}>
             Duplicate selected layers
@@ -448,7 +493,7 @@ export function TableDesigner() {
     properties = (
       <div className="stack" aria-label="Zone properties" role="group">
         <h3>{selectedZone.name}{sel?.type === "zone" && sel.far ? " (opponent's side)" : ""}</h3>
-        {zl.box && (
+        {boxOf(sel, doc) && (
           <BoxFields box={boxOf(sel, doc)!} onChange={(b) => commit(writeBox(sel, b, doc))} />
         )}
         <label>
@@ -468,7 +513,15 @@ export function TableDesigner() {
             <ZoneDrawSettings name={selectedZone.name} zl={zl} snap={snap} onChange={(patch) => commit(setZone(selectedZone.id, patch))} />
           </div>
         )}
-        <NumberField label="Card height (% of table)" value={zl.cardSize ?? 16} min={2} max={60} onChange={(v) => commit(setZone(selectedZone.id, { cardSize: Math.min(60, Math.max(2, v)) }))} />
+        {realms && sel?.type === "zone" && !selectedZone.shared && !onGrid(selectedZone.id) && (
+          <button type="button" onClick={() => {
+            const b = boxOf(sel, doc);
+            if (b) commit(writeBox({ ...sel, far: !sel.far }, { ...b, y: Math.round((100 - b.y - b.h) * 100) / 100 }, doc));
+          }}>
+            Same place on the other side
+          </button>
+        )}
+        {!realms && <NumberField label="Card height (% of table)" value={zl.cardSize ?? 16} min={2} max={60} onChange={(v) => commit(setZone(selectedZone.id, { cardSize: Math.min(60, Math.max(2, v)) }))} />}
         <label>
           Label on the table
           <input aria-label="Label on the table" placeholder={selectedZone.name} maxLength={60} value={zl.label ?? ""} onChange={(e) => commit(setZone(selectedZone.id, { label: e.target.value }))} />
@@ -504,13 +557,17 @@ export function TableDesigner() {
             )}
           </>
         )}
-        <button type="button" className="danger" onClick={() => {
+        {realms ? (
+          <button type="button" disabled={!movedBox(sel)} onClick={() => usualPlace(sel)}>
+            Back to its usual place
+          </button>
+        ) : <button type="button" className="danger" onClick={() => {
           const next = setZone(selectedZone.id, { box: undefined, opponentBox: undefined });
           commit(next);
           setSel(null);
         }}>
           Take off the table
-        </button>
+        </button>}
       </div>
     );
   } else if (selectedLayer) {
@@ -581,19 +638,29 @@ export function TableDesigner() {
             Send backward
           </button>
           <button type="button" onClick={() => {
-            const copy = { ...l, id: newLayer(l.kind, doc).id, name: `${l.name || "Layer"} copy`, box: clampBox({ ...l.box, x: l.box.x + 2, y: l.box.y + 2 }) } as TableLayer;
-            commit({ ...doc, layers: [...layers, copy] });
-            setSel({ type: "layer", id: copy.id });
+            const copy = { ...l, id: newLayer(l.kind, { layers }).id, name: `${l.name || "Layer"} copy`, box: clampBox({ ...l.box, x: l.box.x + 2, y: l.box.y + 2 }) } as TableLayer;
+            addLayer(copy);
           }}>
             Duplicate
           </button>
           <button type="button" className="danger" onClick={() => {
-            commit({ ...doc, layers: layers.filter((x) => x.id !== l.id) });
+            commit(withLayers(layers.filter((x) => x.id !== l.id)));
             setSel(null);
           }}>
             Delete
           </button>
         </div>
+      </div>
+    );
+  } else if (sel?.type === "part" && realms) {
+    properties = (
+      <div className="stack" aria-label="Part properties" role="group">
+        <h3>{REALMS_PARTS[sel.id].name}</h3>
+        <p className="muted small">{REALMS_PARTS[sel.id].about}</p>
+        <BoxFields box={boxOf(sel, doc)!} onChange={(b) => commit(writeBox(sel, b, doc))} />
+        <button type="button" disabled={!movedBox(sel)} onClick={() => usualPlace(sel)}>
+          Back to its usual place
+        </button>
       </div>
     );
   } else if (sel?.type === "info" && doc.playerInfo) {
@@ -619,7 +686,45 @@ export function TableDesigner() {
     );
   }
 
-  const unplaced = zones.filter((z) => !placedZone(z.id));
+  const unplaced = realms ? [] : zones.filter((z) => !placedZone(z.id));
+  const presets: { id: string; name: string; description: string }[] = realms ? REALMS_PRESETS : PRESETS;
+  /** What stands around the cards in a match, for show. */
+  const phases = snap.rules.phases;
+  const around = realms && {
+    start: (
+      <>
+        <button type="button" className="rt-round" tabIndex={-1} aria-label="Match options (sample)">
+          ☰
+        </button>
+        <strong>Turn {view.turn}</strong>
+      </>
+    ),
+    end: (
+      <button type="button" className="rt-log-button" tabIndex={-1} aria-label="Log (sample)">
+        Log
+      </button>
+    ),
+    actions: (
+      <div className="rt-turn">
+        <span className="rt-whose yours">Your turn</span>
+        {phases.length > 1 && (
+          <ol className="table-phases">
+            {phases.map((p, i) => (
+              <li key={p.id} className={i === 0 ? "current" : ""}>
+                {p.name}
+              </li>
+            ))}
+          </ol>
+        )}
+        <button type="button" className="rt-go" tabIndex={-1} aria-label="Next phase (sample)">
+          <span>Next phase</span>
+        </button>
+        <button type="button" className="rt-second" tabIndex={-1} aria-label="End turn (sample)">
+          End turn
+        </button>
+      </div>
+    ),
+  };
 
   return (
     <StyleContext.Provider value={snap.rules.style}>
@@ -639,9 +744,14 @@ export function TableDesigner() {
         }
       />
       {error && <Notice kind="error">{error}</Notice>}
-      {doc.mode !== "free" && (
+      {realms && (
         <Notice kind="info">
-          The table uses {doc.mode === "realms" ? "the Realms layout" : "the automatic layout"}. Placing anything here switches it to this designed layout when you save.{" "}
+          This is the Realms table: the whole match on one screen. Drag any piece to move it, or its corner to resize it; what you leave alone keeps its usual place. To place everything from scratch instead, choose Designed layout in the panel at the right.
+        </Notice>
+      )}
+      {doc.mode !== "free" && !realms && (
+        <Notice kind="info">
+          The table uses the automatic layout. Placing anything here switches it to this designed layout when you save.{" "}
           <button type="button" className="link" onClick={() => commit({ ...doc, mode: "free" })}>
             Use the designed layout
           </button>
@@ -655,39 +765,39 @@ export function TableDesigner() {
             value=""
             onChange={(e) => {
               if (!e.target.value) return;
-              commit(presetLayout(e.target.value as PresetId, zones, doc));
+              commit(realms ? realmsPreset(e.target.value as RealmsPresetId, duel, doc) : presetLayout(e.target.value as PresetId, zones, doc));
               setSel(null);
             }}
           >
             <option value="">Choose a preset…</option>
-            {PRESETS.map((p) => (
+            {presets.map((p) => (
               <option key={p.id} value={p.id} title={p.description}>
                 {p.name}
               </option>
             ))}
           </select>
         </label>
-        <button type="button" onClick={() => { const l = newLayer("image", doc); commit({ ...doc, mode: "free", layers: [...layers, l] }); setSel({ type: "layer", id: l.id }); }}>
+        <button type="button" onClick={() => addLayer(newLayer("image", { layers }))}>
           Add image
         </button>
-        <button type="button" onClick={() => { const l = newLayer("text", doc); commit({ ...doc, mode: "free", layers: [...layers, l] }); setSel({ type: "layer", id: l.id }); }}>
+        <button type="button" onClick={() => addLayer(newLayer("text", { layers }))}>
           Add text
         </button>
-        <button type="button" onClick={() => { const l = newLayer("shape", doc); commit({ ...doc, mode: "free", layers: [...layers, l] }); setSel({ type: "layer", id: l.id }); }}>
+        <button type="button" onClick={() => addLayer(newLayer("shape", { layers }))}>
           Add shape
         </button>
-        {!doc.playerInfo && (
+        {!realms && !doc.playerInfo && (
           <button type="button" onClick={() => { commit({ ...doc, mode: "free", playerInfo: { x: 1, y: 50.5, w: 28, h: 4.5 } }); setSel({ type: "info" }); }}>
             Place player info
           </button>
         )}
-        <label>
+        {!realms && <label>
           Other player's side
           <select aria-label="Other player's side" value={doc.opponent ?? "mirror"} onChange={(e) => commit({ ...doc, opponent: e.target.value as "mirror" | "own" })}>
             <option value="mirror">Mirror of yours</option>
             <option value="own">Designed separately</option>
           </select>
-        </label>
+        </label>}
         <label>
           Side panel
           <select aria-label="Side panel" value={doc.panel ?? "right"} onChange={(e) => commit({ ...doc, panel: e.target.value as "right" | "left" })}>
@@ -731,7 +841,18 @@ export function TableDesigner() {
         <aside className="panel stack designer-layers" aria-label="Table layers">
           <h3>On the table</h3>
           <ul className="plain-list">
-            {zones.filter((z) => placedZone(z.id)).map((z) => (
+            {realms &&
+              pieces()
+                .filter((p) => p.s.type !== "layer")
+                .map(({ s }) => (
+                  <li key={JSON.stringify(s)}>
+                    <button type="button" className="link" aria-pressed={isSelected(s)} onClick={() => setSel(s)}>
+                      {pieceName(s)}
+                    </button>
+                    {movedBox(s) && <span className="muted small"> moved</span>}
+                  </li>
+                ))}
+            {!realms && zones.filter((z) => placedZone(z.id)).map((z) => (
               <li key={z.id}>
                 <button type="button" className="link" aria-pressed={sel?.type === "zone" && sel.id === z.id} onClick={() => setSel({ type: "zone", id: z.id })}>
                   {z.name}
@@ -747,7 +868,7 @@ export function TableDesigner() {
                 <span className="muted small"> {l.kind}{l.hidden ? ", hidden" : ""}</span>
               </li>
             ))}
-            {doc.playerInfo && (
+            {!realms && doc.playerInfo && (
               <li>
                 <button type="button" className="link" aria-pressed={sel?.type === "info"} onClick={() => setSel({ type: "info" })}>
                   Player info
@@ -775,9 +896,18 @@ export function TableDesigner() {
             </>
           )}
         </aside>
-        <div className="tdesigner-canvas game-table" style={themeStyle(styledTable)}>
+        <div className={`tdesigner-canvas game-table${realms ? " realms" : ""}`} style={themeStyle(styledTable)}>
           <TableFontFace layout={styledTable} />
-          <TableSurface ctx={ctx} overlay={previewPlayers === 2 ? handles : undefined} />
+          {around ? (
+            <div className="realms-canvas">
+              <Scaled width={1440} height={810}>
+                <TableSurface ctx={ctx} parts={around} />
+              </Scaled>
+              {previewPlayers === 2 && <div className="rt-stage over">{handles}</div>}
+            </div>
+          ) : (
+            <TableSurface ctx={ctx} overlay={previewPlayers === 2 ? handles : undefined} />
+          )}
         </div>
         <aside className="panel designer-properties">{properties}</aside>
       </div>
