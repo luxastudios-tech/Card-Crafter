@@ -15,7 +15,7 @@ import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 import { CollectionView } from "./CollectionView";
 import type { Transition, TransitionKind } from "./motionTypes";
 import { CreditsView } from "./CreditsView";
-import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen } from "./model";
+import { chosenTableLook, collectionEntries, setChosenTableLook, startScreen, hasWayOut } from "./model";
 import { motionOn } from "./motion";
 import type { HubDriver } from "../hub/driver";
 import { HubShell } from "../hub/HubShell";
@@ -38,7 +38,7 @@ interface Leaving {
 }
 
 /** The front end changes screens with movement somewhere. */
-const hasTransitions = (f: FrontEnd) => [f.transition, ...(f.screens ?? []).map((s) => s.transition)].some((t) => t && t.kind !== "none");
+const hasTransitions = (f: FrontEnd) => [f.transition, ...(f.screens ?? []).map((s) => s.transition), f.gifts?.transition].some((t) => t && t.kind !== "none");
 
 export const PAGE_TITLES: Record<BuiltInPage, string> = {
   play: "Play",
@@ -118,7 +118,7 @@ function DesignedShell(props: ShellProps) {
     return () => clearTimeout(timer);
   }, [leaving]);
   /** How this page opens; going back plays the way it opened in reverse. */
-  const wayOf = (p: NewPage): Transition | undefined => (p.type === "screen" ? front.screens?.find((s) => s.id === p.id)?.transition : undefined) ?? front.transition;
+  const wayOf = (p: NewPage): Transition | undefined => (p.type === "screen" ? front.screens?.find((s) => s.id === p.id)?.transition : p.page === "gifts" ? front.gifts?.transition : undefined) ?? front.transition;
   const leave = (t: Transition | undefined, goingBack: boolean) => setLeaving(t && t.kind !== "none" && motionOn() ? { page, kind: t.kind, ms: t.ms, back: goingBack } : null);
   const back = () => {
     if (stack.length < 2) return;
@@ -193,6 +193,14 @@ function DesignedShell(props: ShellProps) {
       else if (page.page === "settings") inner = <SettingsView front={front} gameKey={props.gameKey} hasSound={!!snap.rules.sound} />;
       else if (page.page === "credits") inner = <CreditsView snap={snap} cards={cardMap} />;
       else inner = props.renderBuiltIn(page.page, page.action, back, run);
+      // The creator drew the whole page; a way back is added if they left it out.
+      if (page.page === "gifts" && front.enabled && front.gifts)
+        return (
+          <div className="front-page gifts-page">
+            {!hasWayOut(front.gifts, front) && <FrontButton label="← Back" onClick={back} disabled={stack.length < 2} className="front-back" />}
+            {inner}
+          </div>
+        );
       return (
         <div className="front-page">
           {front.menu?.onBuiltIn && front.menu.items.length > 0 && <MenuBarView menu={front.menu} host={host} front={front} />}

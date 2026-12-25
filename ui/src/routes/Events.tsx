@@ -2,9 +2,9 @@
 // that switch their currency, goods, quests and campaigns together, a
 // calendar of daily gifts, and reward tracks.
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
-import type { Asset, Card, Deck, FrontAction, GameRules, SetupSnapshot } from "../api/types";
+import type { Asset, Card, Deck, FrontAction, FrontEnd, GameRules, SetupSnapshot } from "../api/types";
 import { tidyCampaigns } from "../campaigns/model";
 import { useAssetsRefresh } from "../components/ImageSelect";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
@@ -44,7 +44,8 @@ export function Events() {
   const [assets, setAssets] = useState<Asset[]>([]);
   useAssetsRefresh(setAssets);
   const { doc, commit, reset, undo, redo, canUndo, canRedo } = useDraft<Doc>({});
-  const [tab, setTab] = useState<Tab>("events");
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => TABS.find(([id]) => id === params.get("tab"))?.[0] ?? "events");
   const [at, setAt] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -196,6 +197,12 @@ export function Events() {
       {tab === "gifts" && (
         <section className="panel">
           <LoginEditor value={rules.live?.login} snap={now} cards={cards} disabled={readOnly} onChange={(login) => onRules(withLive(rules, { login }))} />
+          {hasGifts(rules) && (
+            <p>
+              <Link to="/front-end?tab=gifts">Design the page players see</Link>
+              {dirty && <span className="small muted"> Save your changes first.</span>}
+            </p>
+          )}
         </section>
       )}
       {tab === "tracks" && (
@@ -222,7 +229,8 @@ export function Events() {
 }
 
 /** What a new player sees today, from the saved game. */
-export function LivePreview({ page }: { page?: "events" | "gifts" | "tracks" }) {
+export function LivePreview({ page, run, front }: { run?: (a: FrontAction) => void; /** The front end with its unsaved changes. */ front?: FrontEnd; page?: "events" | "gifts" | "tracks" }) {
+  const { project } = useApp();
   const [data, setData] = useState<{ snap: SetupSnapshot; cards: Map<string, Card>; progress: ProgressView } | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -237,7 +245,7 @@ export function LivePreview({ page }: { page?: "events" | "gifts" | "tracks" }) 
   return (
     <div className="stack">
       {(page === "events" || (all && hasEvents(rules))) && <EventsView {...data} />}
-      {(page === "gifts" || (all && hasGifts(rules))) && <GiftsView {...data} />}
+      {(page === "gifts" || (all && hasGifts(rules))) && <GiftsView {...data} snap={front ? { ...data.snap, rules: { ...rules, frontEnd: front } } : data.snap} gameName={project?.summary.name} run={run} />}
       {(page === "tracks" || (all && hasTracks(rules))) && <TracksView {...data} />}
     </div>
   );

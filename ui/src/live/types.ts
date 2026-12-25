@@ -84,6 +84,26 @@ export interface LoginRules {
   inARow?: boolean;
 }
 
+/** The living parts of a daily gifts page the creator designed. */
+export type GiftPart = "name" | "days" | "note" | "take";
+/** The boxes of its calendar. Unset colors follow the theme. */
+export interface GiftDays {
+  /** Side by side, 1 to 14; missing: 7. */
+  columns?: number;
+  /** Percent of the screen's height, like `radius`. */
+  gap?: number;
+  radius?: number;
+  fill?: string;
+  border?: string;
+  /** The day whose gift can be taken now. */
+  readyFill?: string;
+  readyBorder?: string;
+  /** Behind the gift in every box. */
+  imageAssetId?: string;
+  /** Only the pictures of the gifts. */
+  noWords?: boolean;
+}
+
 export interface Track {
   id: string;
   name: string;
