@@ -13,6 +13,7 @@ import { CardGenerator } from "./routes/CardGenerator";
 import { CardPacks } from "./routes/CardPacks";
 import { PackGenerator } from "./routes/PackGenerator";
 import { Dashboard } from "./routes/Dashboard";
+import { DesignCheck } from "./routes/DesignCheck";
 import { DeckBuilder } from "./routes/DeckBuilder";
 import { Effects } from "./routes/Effects";
 import { Addons } from "./routes/Addons";
@@ -216,6 +217,7 @@ function Shell() {
                 <Route path="/cards/:id" element={<CardEditor />} />
                 <Route path="/templates" element={<Templates />} />
                 <Route path="/templates/:id" element={<TemplateDesigner />} />
+                <Route path="/design-check" element={<DesignCheck />} />
                 <Route path="/effects" element={<Effects />} />
                 <Route path="/packs" element={<CardPacks />} />
                 <Route path="/packs/generate" element={<PackGenerator />} />

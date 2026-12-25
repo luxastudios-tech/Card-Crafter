@@ -8,6 +8,7 @@ import type { SetupSnapshot, TemplateData } from "../api/types";
 import { CardSvg } from "./CardSvg";
 import { applyStyle } from "./gameStyle";
 import { embeddedFontCss, fontAssets } from "./fonts";
+import { livingAssets } from "./living";
 import { markupIcons } from "./markup";
 import { imageAsset, inlineIcon, rarityIconAsset, type CardLike } from "./resolve";
 
@@ -21,6 +22,7 @@ function assetsFor(t: TemplateData, card: CardLike, snap: SetupSnapshot): string
     const r = rarityIconAsset(c, card, snap);
     if (r) ids.add(r);
   }
+  for (const a of livingAssets(card)) ids.add(a);
   for (const e of snap.elements) if (e.data.iconAssetId) ids.add(e.data.iconAssetId);
   for (const r of snap.resources) if (r.data.iconAssetId) ids.add(r.data.iconAssetId);
   const texts = [...t.components.map((c) => c.text), ...Object.values(card.values), ...Object.values(card.layout ?? {}).map((o) => o?.text)];

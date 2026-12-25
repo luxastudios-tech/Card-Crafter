@@ -2846,6 +2846,22 @@ export interface CardVersion {
 }
 export const CARD_VERSIONS_KEY = "$versions";
 
+/** A picture on top of the one in a card's image field, for living cards. */
+export interface LivingLayer {
+  assetId: string;
+  /** Percent of the most it can move, -100 to 100; below zero it moves away from the pointer. */
+  move: number;
+}
+export interface LivingArt {
+  /** How far the field's own picture, the layer at the back, moves. */
+  move: number;
+  /** From back to front. */
+  layers: LivingLayer[];
+}
+/** Depth layers by image field, stored in a card's values (or those of its back side or a version) under CARD_LIVING_KEY. Looks only. */
+export type Living = Record<string, LivingArt>;
+export const CARD_LIVING_KEY = "$living";
+
 /** Rules text written from the card's abilities, stored in its values (or its back side's) under CARD_AUTO_TEXT_KEY. */
 export interface AutoText {
   /** The long text field that is filled. */

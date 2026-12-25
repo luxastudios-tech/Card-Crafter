@@ -5,6 +5,7 @@
 use super::auto_text::CARD_AUTO_TEXT_KEY;
 use super::back::{BackMode, CARD_BACK_KEY};
 use super::leader::CARD_LEADER_KEY;
+use super::living::CARD_LIVING_KEY;
 use super::model::*;
 use super::refs::{self, State};
 use super::validate;
@@ -640,6 +641,7 @@ fn check_values_opts(
             && key != CARD_BACK_KEY
             && key != CARD_VERSIONS_KEY
             && key != CARD_AUTO_TEXT_KEY
+            && key != CARD_LIVING_KEY
             && !ty.fields.iter().any(|f| &f.id == key)
         {
             problems.push(format!("\"{key}\" is not a field of this card type"));
@@ -673,6 +675,24 @@ fn check_values_opts(
         match super::auto_text::check(ty, v) {
             Ok(Some(a)) => {
                 values.insert(CARD_AUTO_TEXT_KEY.into(), a);
+            }
+            Ok(None) => {}
+            Err(e) => problems.push(e),
+        }
+    }
+    if let Some(v) = input.get(CARD_LIVING_KEY).filter(|v| !v.is_null()) {
+        match super::living::check(ty, v) {
+            Ok(Some(l)) => {
+                for layer in l.values().flat_map(|a| &a.layers) {
+                    let t = refs::Target::Asset(layer.asset_id.clone());
+                    if !state.resolves(&t) {
+                        problems.push(format!("living artwork: {}", state.describe_missing(&t)));
+                    }
+                }
+                values.insert(
+                    CARD_LIVING_KEY.into(),
+                    serde_json::to_value(l).unwrap_or_default(),
+                );
             }
             Ok(None) => {}
             Err(e) => problems.push(e),
@@ -811,8 +831,9 @@ fn check_back(state: &State, front: &CardTypeData, v: &Value) -> Result<Value, V
     }
     // Values for fields the back's type does not have (after the front's
     // type changed) are dropped rather than blocking the save.
-    b.values
-        .retain(|k, _| k == CARD_AUTO_TEXT_KEY || back_ty.fields.iter().any(|f| &f.id == k));
+    b.values.retain(|k, _| {
+        k == CARD_AUTO_TEXT_KEY || k == CARD_LIVING_KEY || back_ty.fields.iter().any(|f| &f.id == k)
+    });
     let require = b.mode == BackMode::Face;
     match check_values_opts(state, back_ty, &b.values, false, require) {
         Ok(vals) => b.values = vals,
@@ -855,8 +876,9 @@ fn check_versions(
             Err(CoreError::Validation(e)) => bad(e),
             Err(e) => bad(e.to_string()),
         }
-        x.values
-            .retain(|k, v| !v.is_null() && own.fields.iter().any(|f| &f.id == k));
+        x.values.retain(|k, v| {
+            !v.is_null() && (k == CARD_LIVING_KEY || own.fields.iter().any(|f| &f.id == k))
+        });
         match check_values_opts(state, &own, &x.values, false, false) {
             Ok(vals) => x.values = vals,
             Err(p) => p.into_iter().for_each(bad),
@@ -1091,6 +1113,7 @@ fn save_inner(
                 || k == CARD_BACK_KEY
                 || k == CARD_VERSIONS_KEY
                 || k == CARD_AUTO_TEXT_KEY
+                || k == CARD_LIVING_KEY
                 || is_empty_value(Some(v))
             {
                 continue;

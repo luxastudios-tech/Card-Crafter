@@ -31,6 +31,10 @@ vi.mock("./api/client", async (orig) => {
   const actual = await orig<typeof import("./api/client")>();
   return { ...actual, api: mockApi };
 });
+vi.mock("./api/looks", async (orig) => {
+  const { looksApi } = await orig<typeof import("./api/looks")>();
+  return { looksApi: { ...looksApi, listFrames: async () => ({ frames: [], problems: [] }), templateFamilies: async () => [], variationBase: async () => null } };
+});
 vi.mock("./api/dialogs", () => ({ dialogs: {} }));
 
 import { App } from "./App";

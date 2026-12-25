@@ -1,0 +1,12 @@
+/* Template families: variations in the template list and the designer. */
+.family-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 13px; }
+.family-start { margin: 0 0 8px; }
+.family-note { margin: 4px 0 0 24px; }
+.family-clashes { margin: 4px 0 0 24px; padding-left: 16px; }
+.template-tile.variation { border-left: 4px solid var(--accent); }
+
+/* The design checker. */
+.design-check-bar { margin-bottom: 12px; }
+.design-findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.design-findings li + li { border-top: 1px solid var(--border); padding-top: 12px; }
+.design-findings p { margin: 4px 0 0; }

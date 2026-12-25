@@ -147,7 +147,7 @@ export function CollectionView({
       {zoom && (
         <div className="front-zoom" role="dialog" aria-label={zoom.card.name} onClick={() => setZoom(null)}>
           <div className="front-zoom-card">
-            <CardFace {...printLook(zoom.card, zoom.print, foils)} snap={snap} />
+            <CardFace {...printLook(zoom.card, zoom.print, foils)} snap={snap} live />
           </div>
           {special.length > 0 && (
             <div className="segmented" role="group" aria-label="Show as" onClick={(e) => e.stopPropagation()}>

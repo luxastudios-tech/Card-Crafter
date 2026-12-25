@@ -375,7 +375,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
 
       {preview && byId.get(preview) && (
         <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
-          <CardFace {...printLook(byId.get(preview)!, previewPrint, foilKinds)} snap={snap} width={300} />
+          <CardFace {...printLook(byId.get(preview)!, previewPrint, foilKinds)} snap={snap} width={300} live />
           {!unlocked(preview) && <p className="muted">Locked: open packs{crafting && craftable.get(preview)?.makeable ? " or make it" : ""} to get this card.</p>}
           {printsOf(preview).length > 0 && (
             <div className="segmented" role="group" aria-label="Show as">
@@ -431,7 +431,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
           name={deckOpening.deck.name}
           cover={deckOpening.deck.coverCardId && byId.get(deckOpening.deck.coverCardId) ? <CardFace card={byId.get(deckOpening.deck.coverCardId)!} snap={snap} width={150} /> : <span>{deckOpening.deck.name}</span>}
           cards={deckOpening.cards}
-          renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" /> : null)}
+          renderCard={(id) => (byId.get(id) ? <CardFace card={byId.get(id)!} snap={snap} width="100%" live /> : null)}
           onDone={() => setDeckOpening(null)}
         />
       )}

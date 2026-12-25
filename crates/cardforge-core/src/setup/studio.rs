@@ -222,8 +222,11 @@ const MAX_DOCUMENT: usize = 1024 * 1024;
 
 /// A document of the creator's own tools, or `None` when it was never saved.
 pub fn document(db: &Database, key: &str) -> CoreResult<Option<Value>> {
-    Ok(db
-        .conn()
+    read_document(&db.conn(), key)
+}
+
+pub(crate) fn read_document(conn: &Connection, key: &str) -> CoreResult<Option<Value>> {
+    Ok(conn
         .query_row(
             "SELECT data FROM studio_documents WHERE key = ?1",
             [key],
@@ -239,7 +242,7 @@ pub fn save_document(project: &Project, key: &str, data: &Value) -> CoreResult<(
         .with_transaction(|tx| write_document(tx, key, data))
 }
 
-fn write_document(conn: &Connection, key: &str, data: &Value) -> CoreResult<()> {
+pub(crate) fn write_document(conn: &Connection, key: &str, data: &Value) -> CoreResult<()> {
     if !super::is_slug(key) {
         return Err(CoreError::Validation(format!(
             "\"{key}\" is not a document name"

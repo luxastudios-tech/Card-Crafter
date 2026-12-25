@@ -172,6 +172,9 @@ const CHANGES_RULES = new Set([
   "generator_undo_batch",
   "accept_effect_versions",
   "copy_effect_into_project",
+  "create_variation",
+  "follow_template",
+  "update_variations",
 ]);
 
 const gameListeners = new Set<() => void>();
