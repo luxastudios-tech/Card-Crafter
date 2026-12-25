@@ -192,7 +192,8 @@ describe("Homebrew's ready-made game", () => {
     if (await show.isExisting()) await press(show);
     await (await $(".rt-stage .rt-go")).waitForDisplayed();
     const at = await browser.execute(() => {
-      const r = document.querySelector(".table-layout.realms").getBoundingClientRect();
+      // Places are percent of the table without the log.
+      const r = document.querySelector(".rt-go").closest(".rt-stage").getBoundingClientRect();
       const b = document.querySelector(".rt-go").closest(".rt-place").getBoundingClientRect();
       return ((b.left - r.left) / r.width) * 100;
     });
@@ -262,6 +263,7 @@ describe("Homebrew's ready-made game", () => {
   it("is what New project makes, unless told otherwise", async () => {
     await browser.execute(() => localStorage.removeItem("cardforge.readyMade"));
     await nav("Projects");
+    await heading("Projects");
     await press(await $("button=New project"));
     const name = await $('[role="dialog"] input');
     await name.waitForDisplayed();
