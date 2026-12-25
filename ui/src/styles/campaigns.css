@@ -149,9 +149,9 @@
 .shop-thumb .camp-prize-art { flex: none; width: 40px; height: 56px; font-size: 20px; overflow: hidden; }
 .shop-thumb .camp-prize-art.coin { width: 40px; height: 40px; }
 .shop-details { padding: 8px 0 4px; border-top: 1px dashed var(--border); }
-.shop-pack { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
-.shop-pack.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.shop-pack .pack-swatch { display: inline-block; vertical-align: middle; }
+.shop-pack.stack { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.shop-pack.stack.picked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.shop-pack.stack .pack-swatch { display: inline-block; vertical-align: middle; }
 .modal:has(.shelf) { width: min(1000px, 94vw); }
 .shelf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; max-height: 50vh; overflow-y: auto; padding: 4px; }
 .shelf-grid li { display: grid; gap: 4px; align-content: start; text-align: center; }
