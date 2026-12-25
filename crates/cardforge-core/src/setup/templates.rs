@@ -28,7 +28,7 @@ pub fn latest_version(conn: &Connection, template_id: &str) -> CoreResult<Option
     Ok(v.map(|v| v as u32))
 }
 
-fn version_data(
+pub(crate) fn version_data(
     conn: &Connection,
     template_id: &str,
     version: u32,

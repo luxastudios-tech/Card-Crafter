@@ -105,7 +105,7 @@ pub struct ReportedGame<'a> {
 }
 
 /// Replace every id in `v` that `new_id` knows, wherever it stands.
-fn rename_ids(v: &mut Value, new_id: &dyn Fn(&str) -> Option<String>) {
+pub(crate) fn rename_ids(v: &mut Value, new_id: &dyn Fn(&str) -> Option<String>) {
     let rename = |s: &str| match back::front_of(s) {
         Some(front) => new_id(front).map(|n| format!("{n}{}", &s[front.len()..])),
         None => new_id(s),

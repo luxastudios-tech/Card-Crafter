@@ -908,7 +908,9 @@ pub struct InstalledGame {
 
 /// Turn a verified package into a fresh project under `parent_dir`: the
 /// game content, its cards with their layout adjustments, and the premade
-/// decks. Used by CardForge Player; nothing here edits the package.
+/// decks. Used by CardForge Player; nothing here edits the package. Every
+/// computer that installs the package gives its items the same ids, so a
+/// match can be played between them.
 pub fn install_game(
     game: &VerifiedGame,
     parent_dir: &Path,
@@ -924,7 +926,15 @@ pub fn install_game(
             names: BTreeMap::new(),
             confirmed: true,
         };
-        let report = install::install_as(&mut project, &game.addon, sandbox, &opts, false, false)?;
+        let report = install::install_as(
+            &mut project,
+            &game.addon,
+            sandbox,
+            &opts,
+            false,
+            false,
+            true,
+        )?;
         if !report.cards_skipped.is_empty() {
             return Err(refuse(format!(
                 "some cards could not be installed: {}",
@@ -960,7 +970,7 @@ pub fn install_game(
         let mut deck_ids = vec![];
         let mut battle_decks = vec![];
         let mut shop_ids: HashMap<String, String> = HashMap::new();
-        for d in &game.decks {
+        for (n, d) in game.decks.iter().enumerate() {
             let mut entries = vec![];
             for c in &d.cards {
                 entries.push(DeckEntry {
@@ -976,7 +986,7 @@ pub fn install_game(
             let deck = decks::save(
                 &project,
                 DeckInput {
-                    id: None,
+                    id: Some(install::shared_id(&m.id, &format!("deck {n} {}", d.name))),
                     prints,
                     name: d.name.clone(),
                     description: d.description.clone(),

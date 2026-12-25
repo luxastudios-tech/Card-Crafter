@@ -2,6 +2,7 @@
 // built from the back's card type, like the front's.
 import { CARD_AUTO_TEXT_KEY, type Asset, type CardBackSide, type FieldKind, type SetupSnapshot } from "../api/types";
 import { AutoTextSwitch, isAutoText } from "./AutoTextFields";
+import { LivingArtSection } from "./LivingArtSection";
 import { FieldInput, fieldProblem } from "./FieldInput";
 import { CardFindings } from "../effects/checker";
 import { backTypeId } from "../render/back";
@@ -132,6 +133,7 @@ export function BackSideSection({
           </div>
         ))}
       </div>
+      <LivingArtSection fields={fields} values={back.values ?? {}} assets={assets} disabled={disabled} prefix="Back: " onChange={(values) => onChange({ values })} />
       <CardFindings />
     </fieldset>
   );

@@ -14,6 +14,7 @@ const ALWAYS: HubTab[] = ["home", "play"];
 const CONTENT: { to: string; name: string; what: string }[] = [
   { to: "/popups", name: "Pop-ups", what: "the banners on Home" },
   { to: "/events", name: "Events", what: "events, daily gifts and the reward track" },
+  { to: "/front-end?tab=gifts", name: "Daily gifts page", what: "how the page with the gifts looks" },
   { to: "/shop", name: "Shop", what: "what is sold" },
   { to: "/rewards", name: "Rewards", what: "quests, currencies, icons, sleeves and titles" },
   { to: "/campaigns", name: "Campaigns", what: "the stories on Play" },

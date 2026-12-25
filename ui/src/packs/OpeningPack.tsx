@@ -43,7 +43,7 @@ export function OpeningPack({ pack, count, snap, cards, open, onDone, again, big
           );
         }}
         rarityOf={(id, version) => rarityLook(pack, face(id, version), snap)}
-        renderCard={(id, foil, version) => (face(id, version) ? <CardFace card={face(id, version)!} snap={snap} width="100%" foil={foil} /> : null)}
+        renderCard={(id, foil, version) => (face(id, version) ? <CardFace card={face(id, version)!} snap={snap} width="100%" foil={foil} live /> : null)}
         onDone={onDone}
         onAgain={again ? () => setRound((r) => r + 1) : undefined}
       />

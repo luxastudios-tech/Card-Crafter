@@ -12,7 +12,7 @@ import { playerApi } from "./api";
 
 export type LivePage = "events" | "gifts" | "tracks";
 
-export function PlayerLive({ page, run, onChange }: { /** Missing: everything the game has. */ page?: LivePage; run?: (a: FrontAction) => void; /** A gift may have brought cards. */ onChange?: () => void }) {
+export function PlayerLive({ page, run, onChange, gameName }: { gameName?: string; /** Missing: everything the game has. */ page?: LivePage; run?: (a: FrontAction) => void; /** A gift may have brought cards. */ onChange?: () => void }) {
   const [data, setData] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
   const [progress, setProgress] = useState<ProgressView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ export function PlayerLive({ page, run, onChange }: { /** Missing: everything th
   return (
     <div className="stack">
       {error && <Notice kind="error">{error}</Notice>}
-      {show("gifts", hasGifts(rules)) && <GiftsView {...props} busy={busy} onTake={() => void take()} />}
+      {show("gifts", hasGifts(rules)) && <GiftsView {...props} busy={busy} gameName={gameName} run={run} onTake={() => void take()} />}
       {show("events", hasEvents(rules)) && <EventsView {...props} run={run} onTracks={page && run ? () => run({ type: "tracks" }) : undefined} />}
       {show("tracks", hasTracks(rules)) && <TracksView {...props} />}
     </div>
@@ -54,7 +54,7 @@ export function PlayerLive({ page, run, onChange }: { /** Missing: everything th
 }
 
 /** Today's gift, offered by itself once: when the game opens, or after a match. */
-export function GiftOffer({ snap, cards, onChange }: { snap: SetupSnapshot; cards: Map<string, Card>; onChange?: () => void }) {
+export function GiftOffer({ snap, cards, onChange, gameName }: { gameName?: string; snap: SetupSnapshot; cards: Map<string, Card>; onChange?: () => void }) {
   const [progress, setProgress] = useState<ProgressView | null>(null);
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -83,6 +83,8 @@ export function GiftOffer({ snap, cards, onChange }: { snap: SetupSnapshot; card
         progress={progress}
         busy={busy}
         untitled
+        gameName={gameName}
+        onBack={() => setProgress(null)}
         onTake={() => {
           setBusy(true);
           setError(null);

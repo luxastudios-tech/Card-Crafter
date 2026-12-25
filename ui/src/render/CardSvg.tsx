@@ -26,8 +26,9 @@ import {
   type RenderContext,
 } from "./resolve";
 import { applyStyle } from "./gameStyle";
+import { layerStyle, livingArt } from "./living";
 import { CurvedText, CurvePaths } from "./curvedText";
-import { arcOf, layoutInBox, selfArrange } from "./componentLayout";
+import { arcOf, layoutInBox, placeText, selfArrange } from "./componentLayout";
 import { ICON_GAP, ICON_SIZE, type Line, type Measure, measureText } from "./textLayout";
 
 export interface CardSvgProps {
@@ -244,8 +245,6 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   if (!text) return null;
   const f = c.font;
   const family = fontFamily(f);
-  const pad = c.padding;
-  const h = c.h - pad * 2;
   const lay = layoutInBox(c, text, card, ctx.snap, measure, !!keywords);
   const textColors = paintColors(f.color, card, ctx.snap);
   const textGradId = `tc-${uid}-${c.id}`;
@@ -254,12 +253,8 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   const shadowColor = f.shadow ? resolvePaint(f.shadow.color, card, ctx.snap) : null;
   const shadowId = `ts-${uid}-${c.id}`;
   const arc = arcOf(c);
-  const total = lay.lines.length * lay.lineHeight + (arc?.sag ?? 0);
-  const top = c.y + pad + (f.valign === "center" ? (h - total) / 2 : f.valign === "end" ? h - total : 0);
   const anchor = f.align === "center" ? "middle" : f.align === "end" ? "end" : "start";
-  const x = f.align === "center" ? c.x + c.w / 2 : f.align === "end" ? c.x + c.w - pad : c.x + pad;
-  const lineBaseline = (i: number) => top + i * lay.lineHeight + (lay.lineHeight - lay.size) / 2 + lay.size * 0.8;
-  const lineStart = (line: Line) => (f.align === "center" ? x - line.width / 2 : f.align === "end" ? x - line.width : x);
+  const { x, baseline: lineBaseline, start: lineStart } = placeText(c, lay);
   const segmentSpan = (s: Line["segments"][number], key: number, at?: number) => {
     const deco = [s.underline && "underline", s.strike && "line-through"].filter(Boolean).join(" ");
     if (at === undefined && !s.bold && !s.italic && !deco && !s.font && !s.color) return s.text;
@@ -368,6 +363,12 @@ function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: 
   const y = c.y - (zh - c.h) * crop.y;
   const align = `x${crop.x < 0.34 ? "Min" : crop.x > 0.66 ? "Max" : "Mid"}Y${crop.y < 0.34 ? "Min" : crop.y > 0.66 ? "Max" : "Mid"}`;
   const par = c.fit === "stretch" ? "none" : `${align} ${c.fit === "cover" ? "slice" : "meet"}`;
+  const box = { x, y, width: zw, height: zh, preserveAspectRatio: par };
+  const cut = {
+    clipPath: c.shape !== "custom" && !soft ? `url(#${clip})` : undefined,
+    mask: soft ? `url(#${clip}-soft)` : c.shape === "custom" && c.shapeAssetId ? `url(#m-${uid}-${c.id})` : undefined,
+  };
+  const living = livingArt(c, card);
   return (
     <>
       {soft > 0 && (
@@ -391,16 +392,17 @@ function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: 
           <ShapeOutline shape={c.shape} x={c.x} y={c.y} w={c.w} h={c.h} radius={c.radius} />
         </clipPath>
       )}
-      <image
-        href={ctx.assetHref(asset)}
-        x={x}
-        y={y}
-        width={zw}
-        height={zh}
-        preserveAspectRatio={par}
-        clipPath={c.shape !== "custom" && !soft ? `url(#${clip})` : undefined}
-        mask={soft ? `url(#${clip}-soft)` : c.shape === "custom" && c.shapeAssetId ? `url(#m-${uid}-${c.id})` : undefined}
-      />
+      {living ? (
+        <g {...cut}>
+          {[{ assetId: asset, move: living.move }, ...living.layers].map((l, i) => (
+            <g key={i} className="living-layer" style={layerStyle(c, l.move)}>
+              <image href={ctx.assetHref(l.assetId)} {...box} />
+            </g>
+          ))}
+        </g>
+      ) : (
+        <image href={ctx.assetHref(asset)} {...box} {...cut} />
+      )}
     </>
   );
 }

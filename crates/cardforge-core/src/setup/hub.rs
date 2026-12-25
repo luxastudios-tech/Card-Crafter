@@ -273,8 +273,11 @@ pub fn check_link(link: &str) -> Result<(), String> {
 }
 
 pub(super) fn check_backing(b: &Backing, what: &str) -> Result<(), String> {
-    let ok =
-        b.scene.len() <= 40 && (b.scene.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-');
+    check_scene(&b.scene, what)
+}
+
+pub(super) fn check_scene(scene: &str, what: &str) -> Result<(), String> {
+    let ok = scene.len() <= 40 && scene.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
     if ok {
         Ok(())
     } else {

@@ -296,7 +296,7 @@ export function PackGenerator() {
 
       {preview && byId.get(preview) && (
         <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
-          <CardFace card={byId.get(preview)!} snap={snap} width={280} />
+          <CardFace card={byId.get(preview)!} snap={snap} width={280} live />
           <button type="button" onClick={() => setPreview(null)}>
             Close
           </button>

@@ -37,6 +37,9 @@ export const STAR = star;
 /** What lies behind each screen when the creator picked nothing. */
 export const USUAL: Record<HubTab, string> = { home: "home", play: "play", shop: "arcane", decks: "forest", packs: "ember", events: "frost", profile: "forest" };
 
+/** One of these pictures by name; undefined where this version has none of that name. */
+export const sceneUrl = (id: string | undefined) => SCENES.find((s) => s.id === id)?.url;
+
 /** The picture's address; a name this version does not know falls back. */
 export function backingUrl(b: Backing | undefined, usual: string): string {
   if (b?.imageAssetId) return assetUrl(b.imageAssetId);

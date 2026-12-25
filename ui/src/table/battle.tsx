@@ -166,14 +166,14 @@ export function ZoomPreview({ rect, card, foil, other, snap, size, name, prefer 
       {other ? (
         <>
           <div className="table-zoom-side" style={{ width: w, height: h }}>
-            <CardFace card={card} snap={snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} />
+            <CardFace card={card} snap={snap} foil={foil} live={rect} fallback={<span className="table-card-text">{name}</span>} />
           </div>
           <div className="table-zoom-side other" style={{ width: w, height: h }} aria-label={`Other side: ${other.name}`}>
-            <CardFace card={other} snap={snap} fallback={<span className="table-card-text">{other.name}</span>} />
+            <CardFace card={other} snap={snap} live={rect} fallback={<span className="table-card-text">{other.name}</span>} />
           </div>
         </>
       ) : (
-        <CardFace card={card} snap={snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} />
+        <CardFace card={card} snap={snap} foil={foil} live={rect} fallback={<span className="table-card-text">{name}</span>} />
       )}
     </div>,
     document.body,

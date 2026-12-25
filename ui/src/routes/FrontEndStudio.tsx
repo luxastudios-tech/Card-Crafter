@@ -5,7 +5,7 @@
 // (only that part of the rules).
 import { applyStyle, StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import type { Asset, Card, FrontAction, FrontEnd, PlayerProfile, Screen, SetupSnapshot } from "../api/types";
 import { ImageSelect, useAssetsRefresh } from "../components/ImageSelect";
@@ -31,6 +31,7 @@ import { newBlock, newScreen, newTableLook, startScreen, withButton, withFrontEn
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { CupChoices } from "../hub/Cups";
 import { useHubMaybe } from "../hub/HubPage";
+import { GiftsDesigner } from "../live/GiftsDesigner";
 import { HubSettings } from "../hub/HubSettings";
 import { Statistics } from "../hub/Statistics";
 import { studioHub } from "../hub/studioHub";
@@ -39,9 +40,10 @@ import { loadTestCollection } from "./PackTest";
 import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
-type Tab = "screens" | "theme" | "menu" | "options" | "looks" | "preview";
+type Tab = "screens" | "gifts" | "theme" | "menu" | "options" | "looks" | "preview";
 const TABS: { id: Tab; label: string }[] = [
   { id: "screens", label: "Screens" },
+  { id: "gifts", label: "Daily gifts" },
   { id: "theme", label: "Theme" },
   { id: "menu", label: "Menu bar" },
   { id: "options", label: "Collection, profile and settings" },
@@ -61,6 +63,13 @@ export function FrontEndStudio() {
   const [dirty, setDirty] = useState(false);
   useUnsaved(dirty);
   const [tab, setTab] = useState<Tab>("screens");
+  // Links from other pages, and from this one, name a tab.
+  const [params] = useSearchParams();
+  const { key: visit } = useLocation();
+  const wanted = TABS.find((t) => t.id === params.get("tab"))?.id;
+  useEffect(() => {
+    if (wanted) setTab(wanted);
+  }, [wanted, visit]);
   const [screenId, setScreenId] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -364,6 +373,8 @@ export function FrontEndStudio() {
         {templates}
       </>
     );
+  } else if (tab === "gifts") {
+    body = <GiftsDesigner front={doc} snap={snap} cards={cards} images={images} host={designHost} onChange={commit} />;
   } else if (tab === "theme") {
     // Realms brings its own colors: only the logo and the fonts are its to
     // take. The rest is for screens of the creator's own.
@@ -620,7 +631,7 @@ export function FrontEndStudio() {
                 return p;
               }}
               ownership={ownership}
-              renderBuiltIn={(page, action) => <BuiltInStandIn page={page} action={action} />}
+              renderBuiltIn={(page, action, _back, run) => <BuiltInStandIn page={page} action={action} front={doc} run={run} />}
               music={false}
               hub={sampleHub}
               onQuit={() => setStatus({ kind: "success", text: "Quit closes Homebrew Player. The preview stays open." })}
@@ -698,12 +709,12 @@ export function FrontEndStudio() {
   );
 }
 
-/** What Play, Decks and Open packs open in the Player, said in the preview. */
 /** Nothing played yet, as every player starts. */
 const NO_TALLY = { won: 0, lost: 0, drawn: 0 };
 const NO_STATS: PlayerStats = { total: NO_TALLY, first: NO_TALLY, second: NO_TALLY, streak: 0, bestStreak: 0, turns: 0, damage: 0, decks: {}, opponents: {}, cards: {}, recent: [] };
 
-function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontAction }) {
+/** What Play, Decks and Open packs open in the Player, said in the preview. */
+function BuiltInStandIn({ page, action, front, run }: { page: PlayerPage; action: FrontAction; front: FrontEnd; run: (a: FrontAction) => void }) {
   const hub = useHubMaybe();
   // The ready-drawn front end has its own pages for these.
   if (hub && page === "tournaments") return <CupChoices list={hub.snap.rules.progression?.tournaments ?? []} history={[]} onEnter={() => hub.say("This is a preview. Tournaments are played in Homebrew Player.")} />;
@@ -716,7 +727,7 @@ function BuiltInStandIn({ page, action }: { page: PlayerPage; action: FrontActio
         <WhatsNewPage load={changesAsPreview} />
       </div>
     );
-  if (page === "events" || page === "gifts" || page === "tracks") return <LivePreview page={page} />;
+  if (page === "events" || page === "gifts" || page === "tracks") return <LivePreview page={page} front={front} run={run} />;
   if (page === "tournaments")
     return <TournamentsPreview />;
   if (page === "campaign" || page === "run" || page === "shop")

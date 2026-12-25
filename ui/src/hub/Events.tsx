@@ -9,6 +9,8 @@ import { newsMayHaveCome } from "../progression/NewsToasts";
 import type { TournamentRules } from "../progression/tournamentTypes";
 import type { Run } from "../runs/types";
 import { timeLeft, whenText } from "../shop/dates";
+import { GiftsScreen } from "../live/GiftsScreen";
+import { ownGifts } from "../live/giftsDesign";
 import { hasGifts } from "../live/model";
 import { ArtBox, Bar, Coin, Cta, cx, Go, GoodTile, num, Panel, Pills, RewardArt, rewardsText, sceneFor } from "./bits";
 import { useHub } from "./context";
@@ -17,7 +19,7 @@ import { useOngoing, wins } from "./Home";
 import { SCENES } from "./scenes";
 import { onTrack } from "./ways";
 
-type Entry = { id: string; name: string; line: string; picture: string; news?: boolean; body: () => ReactNode };
+type Entry = { id: string; name: string; line: string; picture: string; news?: boolean; /** Drawn by the creator, to the edges. */ own?: boolean; body: () => ReactNode };
 
 export function Events({ at }: { at?: string }) {
   const h = useHub();
@@ -38,7 +40,7 @@ export function Events({ at }: { at?: string }) {
     const now = onTrack(t, v.points);
     list.push({ id: `track:${t.id}`, name: t.name, line: now.next ? `${num(now.next.points - v.points)} points to the next prize` : "Every prize is yours", picture: SCENES.find((s) => s.id === "peak")!.url, body: () => <TrackBody key={t.id} track={t} points={v.points} given={v.given} until={timeLeft(v.dates)} /> });
   }
-  if (live?.login && hasGifts(r)) list.push({ id: "gifts", name: r.live?.login?.name || "Daily gifts", line: live.login.ready ? "Today's gift is ready" : "Back tomorrow", picture: SCENES.find((s) => s.id === "morning")!.url, news: live.login.ready, body: () => <GiftsBody key="gifts" /> });
+  if (live?.login && hasGifts(r)) list.push({ id: "gifts", name: r.live?.login?.name || "Daily gifts", line: live.login.ready ? "Today's gift is ready" : "Back tomorrow", picture: SCENES.find((s) => s.id === "morning")!.url, news: live.login.ready, own: !!ownGifts(r), body: () => <GiftsBody key="gifts" /> });
 
   const wanted = at === "tracks" ? "track:" : at === "runs" ? (r.campaigns?.runs?.[0]?.id ?? "") : at === "tournaments" ? (r.progression?.tournaments?.[0]?.id ?? "") : at;
   const [id, setId] = useState(() => list.find((x) => wanted && (x.id === wanted || (wanted === "track:" && x.id.startsWith(wanted))))?.id ?? list[0]?.id);
@@ -60,7 +62,7 @@ export function Events({ at }: { at?: string }) {
               </button>
             ))}
           </div>
-          <Panel label={cur.name} className="event-panel">
+          <Panel label={cur.name} className={cx("event-panel", cur.own && "own")}>
             {cur.body()}
           </Panel>
         </div>
@@ -315,6 +317,8 @@ function GiftsBody() {
   const me = h.data.progress!.live!.login!;
   const days = login.days ?? [];
   const today = rewardsText(h, days[me.taken]?.rewards);
+  const take = () => void h.act(h.driver.takeGift, `${today}, for you.`).then((ok) => ok && newsMayHaveCome());
+  if (ownGifts(h.snap.rules)) return <GiftsScreen snap={h.snap} cards={h.cards} state={me} busy={h.busy} onTake={take} gameName={h.gameName} profile={h.profile} ownership={h.data.packs?.cards} run={h.run} />;
   return (
     <>
       <Top name={login.name || "Daily gifts"} text={login.inARow ? "A gift for every day you play. Missing a day starts again from the first." : "A gift for every day you play."} picture={SCENES.find((s) => s.id === "morning")!.url} />
@@ -331,7 +335,7 @@ function GiftsBody() {
       </div>
       <div className="event-foot">
         <p className="hub-text">{me.ready ? `Today: ${today || "nothing"}.` : me.taken >= days.length && !login.again ? "You have every gift." : `Tomorrow: ${today || rewardsText(h, days[0]?.rewards) || "nothing"}.`}</p>
-        <Go small disabled={!me.ready || h.busy} onClick={() => void h.act(h.driver.takeGift, `${today}, for you.`).then((ok) => ok && newsMayHaveCome())} style={{ width: 360, height: 100 }}>
+        <Go small disabled={!me.ready || h.busy} onClick={take} style={{ width: 360, height: 100 }}>
           {me.ready ? "Take it" : "Taken"}
         </Go>
       </div>

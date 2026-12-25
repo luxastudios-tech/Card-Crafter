@@ -16,6 +16,8 @@ import "./styles/matches.css";
 import "./styles/rules.css";
 import "./styles/studio.css";
 import "./styles/looks.css";
+import "./styles/living.css";
+import "./styles/families.css";
 import "./styles/ready.css";
 import "./styles/live.css";
 import "./styles/hub.css";

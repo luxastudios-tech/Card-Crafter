@@ -4,7 +4,7 @@ import type { Component, SetupSnapshot, TemplateData } from "../api/types";
 import { DEFAULT_TAG_SEPARATOR } from "../api/types";
 import { componentText, fontFamily, isVisible, keywordNames, keywordSegments, type CardLike } from "./resolve";
 import { applyStyle } from "./gameStyle";
-import { layoutText, measureText, type Measure, type TextLayout } from "./textLayout";
+import { layoutText, measureText, type Line, type Measure, type TextLayout } from "./textLayout";
 
 /** The circle a curved text follows: its ends sit at the box's sides. */
 export interface Arc {
@@ -48,8 +48,25 @@ export function layoutInBox(c: Component, text: string, card: CardLike, snap: Se
   );
 }
 
+/** Where laid out text stands in the component's box, before any rotation. */
+export function placeText(c: Component, lay: TextLayout) {
+  const { align, valign } = c.font;
+  const pad = c.padding;
+  const room = c.h - pad * 2;
+  const total = lay.lines.length * lay.lineHeight + (arcOf(c)?.sag ?? 0);
+  const top = c.y + pad + (valign === "center" ? (room - total) / 2 : valign === "end" ? room - total : 0);
+  /** The point every line is aligned to. */
+  const x = align === "center" ? c.x + c.w / 2 : align === "end" ? c.x + c.w - pad : c.x + pad;
+  return {
+    x,
+    baseline: (line: number) => top + line * lay.lineHeight + (lay.lineHeight - lay.size) / 2 + lay.size * 0.8,
+    /** The left end of a line. */
+    start: (line: Line) => (align === "center" ? x - line.width / 2 : align === "end" ? x - line.width : x),
+  };
+}
+
 /** The text a text or keywords component draws. */
-const textOf = (c: Component, card: CardLike, snap: SetupSnapshot, tagSeparator: string) =>
+export const textOf = (c: Component, card: CardLike, snap: SetupSnapshot, tagSeparator: string) =>
   c.kind === "text" ? componentText(c, card, snap, tagSeparator) : keywordNames(card, c.field, snap).join(", ");
 
 /** The height a growing box takes for this card. */
