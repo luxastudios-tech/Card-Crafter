@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameRules, SetupSnapshot } from "./api/types";
+import type { FrontEnd, GameRules, SetupSnapshot } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
@@ -30,6 +30,8 @@ import { leftUntil } from "./live/Banner";
 import { bannersOf, duplicateEvent, eventProblems, newEvent, readyEvent, removeEvent, removeTrack, setMember, tidyLive, withLive } from "./live/model";
 import type { LiveEvent } from "./live/types";
 import { PlayerShop } from "./player/PlayerCampaigns";
+import { FrontEndShell } from "./frontend/FrontEndShell";
+import { GIFT_LOOKS, giftsDesign, lacksTake } from "./live/giftsDesign";
 import { GiftOffer, PlayerLive } from "./player/PlayerLive";
 import { PreviewBar } from "./player/PreviewBar";
 import { tidyProgression, usesOf } from "./progression/goals";
@@ -253,6 +255,89 @@ describe("the Player", () => {
     await waitFor(() => expect(changed).toHaveBeenCalled());
     await user.click(screen.getByRole("button", { name: "Get rich" }));
     expect(mockPlayer.previewSet).toHaveBeenLastCalledWith({ persona: "rich" });
+  });
+});
+
+describe("a daily gifts page of the creator's own", () => {
+  const designed = (more: Partial<FrontEnd> = {}): FrontEnd => {
+    const front: FrontEnd = { enabled: true, screens: [{ id: "home", name: "Home", blocks: [{ id: "g", kind: "button", label: "Gifts", action: { type: "gifts" }, box: { x: 0, y: 0, w: 20, h: 10 } }] }], ...more };
+    const page = giftsDesign("realms", front, stored.rules);
+    page.blocks = page.blocks!.map((b) => (b.kind !== "gifts" ? b : b.part === "take" ? { ...b, label: "Claim it" } : b.part === "days" ? { ...b, label: "Login #" } : b));
+    page.blocks.push({ id: "shop", kind: "button", label: "To the shop", action: { type: "shop", shop: "s" }, box: { x: 0, y: 90, w: 10, h: 8 } });
+    return { ...front, gifts: page };
+  };
+  const all = new Map(cards.map((c) => [c.id, c]));
+
+  it("can start from every design, each with a way to take the gift", () => {
+    for (const l of GIFT_LOOKS) {
+      const s = giftsDesign(l.id, {}, stored.rules);
+      expect(lacksTake(s)).toBe(false);
+      expect(new Set(s.blocks!.map((b) => b.id)).size).toBe(s.blocks!.length);
+    }
+  });
+  it("is what the Player offers when the game opens, without buttons that lead away", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    stored.rules.frontEnd = designed();
+    mockPlayer.takeGift.mockResolvedValue(progress({ live: { events: [], tracks: [], login: { taken: 1, ready: false } } }));
+    render(<GiftOffer snap={stored} cards={all} gameName="Game" />);
+    expect(await screen.findByText("Login 1")).toBeInTheDocument();
+    expect(screen.getByText(/^Today: 5 gems/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "To the shop" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Claim it" }));
+    expect(await screen.findByRole("listitem", { name: "Day 1: taken" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Taken" })).toBeDisabled();
+  });
+  it("stays Homebrew's own while the front end is off", async () => {
+    vi.useRealTimers();
+    stored.rules.frontEnd = designed({ enabled: false });
+    render(<PlayerLive page="gifts" />);
+    expect(await screen.findByRole("button", { name: "Take today's gift" })).toBeInTheDocument();
+    expect(screen.queryByText("Login 1")).toBeNull();
+  });
+  it("fills the page of a designed front end, always with a way back", async () => {
+    vi.useRealTimers();
+    const user = userEvent.setup();
+    stored.rules.frontEnd = designed();
+    render(<FrontEndShell gameName="Game" gameKey="g" front={stored.rules.frontEnd} snap={stored} cards={cards} profile={null} ownership={null} saveProfile={async (p) => p} renderBuiltIn={(page, _a, _b, run) => (page === "gifts" ? <PlayerLive page="gifts" run={run} /> : <p>{page}</p>)} />);
+    await user.click(screen.getByRole("button", { name: "Gifts" }));
+    expect(await screen.findByRole("button", { name: "Claim it" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "To the shop" }));
+    expect(screen.getByText("shop")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "← Back" }));
+    await user.click(await screen.findByRole("button", { name: "← Back" }));
+    expect(screen.getByRole("button", { name: "Gifts" })).toBeInTheDocument();
+  });
+  it("loses its own colors with the rest when a theme takes over everything", () => {
+    stored.rules.frontEnd = designed();
+    expect(restyle(stored.rules, LOOKS[0]).frontEnd!.gifts).toEqual(stored.rules.frontEnd.gifts);
+    const days = restyle(stored.rules, LOOKS[0], true).frontEnd!.gifts!.blocks!.find((b) => b.id === "days");
+    expect(days).toMatchObject({ part: "days", label: "Login #", days: {} });
+  });
+  it("is designed in Front End, starting from the link beside the gifts", async () => {
+    stored.rules.frontEnd = { enabled: true, hub: { enabled: true } };
+    const user = await open("Events");
+    await user.click(await screen.findByRole("button", { name: "Daily gifts" }));
+    await user.click(screen.getByRole("link", { name: "Design the page players see" }));
+    await user.click(await screen.findByRole("button", { name: "Realms (morning)" }));
+    await user.click(screen.getByRole("button", { name: "Take button" }));
+    await user.type(screen.getByLabelText("Button label"), "Claim");
+    await user.click(screen.getByRole("button", { name: "Gift calendar" }));
+    await user.click(screen.getByLabelText("Say what each gift is"));
+    await user.click(screen.getByRole("button", { name: "Hide Take button" }));
+    expect(screen.getByText(/players cannot take their gift/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show Take button" }));
+    await user.selectOptions(screen.getByLabelText("Show the page"), "taken");
+    expect(screen.getByRole("button", { name: "Taken" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    const page = stored.rules.frontEnd!.gifts!;
+    expect(page.scene).toBe("morning");
+    expect(page.blocks!.find((b) => b.id === "take")).toMatchObject({ label: "Claim" });
+    expect(page.blocks!.find((b) => b.id === "days")).toMatchObject({ days: { noWords: true, fill: "#101f2c" } });
+    await user.click(await screen.findByRole("button", { name: "Use Homebrew's own page" }));
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    await waitFor(() => expect(stored.rules.frontEnd!.gifts).toBeUndefined());
   });
 });
 

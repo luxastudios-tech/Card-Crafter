@@ -9,8 +9,9 @@ import { ColorInput } from "../setup/controls";
 import { boxStyle } from "../table/TableRenderer";
 import { ActionEditor, ButtonStyleEditor, CardPicker, MenuItemsEditor, col } from "./controls";
 import { BackdropEditor, BlockMotionEditor, ImageMotionEditor, SceneryEditor } from "./MotionEditors";
-import { BLOCK_LABELS, PART_HELP, PART_LABELS, clampBox } from "./model";
-import { useStoredState } from "./ScreenRenderer";
+import { SCENES } from "../hub/scenes";
+import { BLOCK_LABELS, GIFT_HELP, GIFT_LABELS, PART_HELP, PART_LABELS, clampBox } from "./model";
+import { GIFT_SIZE, useStoredState, type GiftBlock } from "./ScreenRenderer";
 import { pulled, type Grip } from "./snapping";
 
 const GRIPS: Grip[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -74,7 +75,7 @@ export interface BlockEditorProps {
 export function BlockProperties({ block: b, set, front, snap, cards, images }: BlockEditorProps) {
   return (
     <div className="stack" role="group" aria-label="Block properties">
-      <h3>{b.kind === "campaign" ? PART_LABELS[b.part] : BLOCK_LABELS[b.kind]}</h3>
+      <h3>{b.kind === "campaign" ? PART_LABELS[b.part] : b.kind === "gifts" ? GIFT_LABELS[b.part] : BLOCK_LABELS[b.kind]}</h3>
       <label>
         Name
         <input aria-label="Block name" maxLength={60} value={b.name ?? ""} onChange={(e) => set({ name: e.target.value })} />
@@ -212,6 +213,7 @@ export function BlockProperties({ block: b, set, front, snap, cards, images }: B
           )}
         </>
       )}
+      {b.kind === "gifts" && <GiftFields block={b} set={(patch) => set(patch as Partial<Block>)} images={images} />}
       <Fold title="Movement">
         <BlockMotionEditor value={b.motion} onChange={(motion) => set({ motion })} />
       </Fold>
@@ -230,14 +232,81 @@ export function BlockProperties({ block: b, set, front, snap, cards, images }: B
   );
 }
 
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+function GiftFields({ block: b, set, images }: { block: GiftBlock; set: (patch: Partial<GiftBlock>) => void; images: Asset[] }) {
+  const d = b.days ?? {};
+  const setDays = (patch: Partial<typeof d>) => {
+    const next = Object.fromEntries(Object.entries({ ...d, ...patch }).filter(([, v]) => v !== undefined));
+    set({ days: Object.keys(next).length ? next : undefined });
+  };
+  return (
+    <>
+      <p className="small muted">{GIFT_HELP[b.part]}</p>
+      <div className="row wrap">
+        <NumberField label="Text size (% of screen)" value={b.size ?? GIFT_SIZE[b.part]} step={0.5} min={0.5} max={50} onChange={(size) => set({ size: clamp(size, 0.5, 50) })} />
+        {b.part !== "take" && <ColorInput label="Text color" value={b.color ?? ""} onChange={(color) => set({ color: col(color) })} />}
+      </div>
+      {b.part === "take" && (
+        <>
+          <label>
+            Label
+            <input aria-label="Button label" maxLength={60} placeholder="Take today's gift" value={b.label ?? ""} onChange={(e) => set({ label: e.target.value || undefined })} />
+          </label>
+          <ButtonStyleEditor value={b.style} onChange={(style) => set({ style })} images={images} title="This button's look" />
+        </>
+      )}
+      {b.part === "days" && (
+        <>
+          <label>
+            Heading of each day (# is its number)
+            <input aria-label="Day heading" maxLength={60} placeholder="Day #" value={b.label ?? ""} onChange={(e) => set({ label: e.target.value || undefined })} />
+          </label>
+          <NumberField label="Days side by side" value={d.columns ?? 7} min={1} max={14} onChange={(n) => setDays({ columns: clamp(Math.round(n), 1, 14) })} />
+          <label className="check">
+            <input type="checkbox" checked={!d.noWords} onChange={(e) => setDays({ noWords: e.target.checked ? undefined : true })} />
+            Say what each gift is
+          </label>
+          <Fold title="The boxes' look" start>
+            <div className="row wrap">
+              <ColorInput label="Box color" value={d.fill ?? ""} onChange={(v) => setDays({ fill: col(v) })} />
+              <ColorInput label="Box outline" value={d.border ?? ""} onChange={(v) => setDays({ border: col(v) })} />
+              <ColorInput label="Today's color" value={d.readyFill ?? ""} onChange={(v) => setDays({ readyFill: col(v) })} />
+              <ColorInput label="Today's outline" value={d.readyBorder ?? ""} onChange={(v) => setDays({ readyBorder: col(v) })} />
+            </div>
+            <label>
+              Picture in every box
+              <ImageSelect label="Box picture" kind="backgrounds" value={d.imageAssetId ?? null} images={images} emptyLabel="None" onChange={(id) => setDays({ imageAssetId: id ?? undefined })} />
+            </label>
+            <NumberField label="Space between days" value={d.gap ?? 1.6} step={0.2} min={0} max={20} onChange={(gap) => setDays({ gap: clamp(gap, 0, 20) })} />
+            <NumberField label="Corner rounding" value={d.radius ?? 1.2} step={0.2} min={0} max={50} onChange={(radius) => setDays({ radius: clamp(radius, 0, 50) })} />
+          </Fold>
+        </>
+      )}
+    </>
+  );
+}
+
 export function BackgroundFields({ screen: s, set, front, images }: { screen: Screen; set: (patch: Partial<Screen>) => void; front: FrontEnd; images: Asset[] }) {
   return (
     <>
       <ColorInput label="Background color" value={s.backgroundColor ?? ""} onChange={(v) => set({ backgroundColor: col(v) })} />
       <label>
         Background image
-        <ImageSelect label="Screen background" kind="backgrounds" value={s.backgroundAssetId ?? null} images={images} emptyLabel="The theme's background" onChange={(id) => set({ backgroundAssetId: id ?? undefined })} />
+        <ImageSelect label="Screen background" kind="backgrounds" value={s.backgroundAssetId ?? null} images={images} emptyLabel={s.scene ? "The picture below" : "The theme's background"} onChange={(id) => set({ backgroundAssetId: id ?? undefined })} />
       </label>
+      {!s.backgroundAssetId && (
+        <Fold title="Homebrew's pictures">
+          <div className="popups-scenes" role="group" aria-label="Homebrew's pictures">
+            <button type="button" className="usual" aria-pressed={!s.scene} onClick={() => set({ scene: undefined })}>
+              None
+            </button>
+            {SCENES.map((x) => (
+              <button key={x.id} type="button" aria-label={x.name} title={x.name} aria-pressed={s.scene === x.id} style={{ backgroundImage: `url("${x.url}")` }} onClick={() => set({ scene: x.id })} />
+            ))}
+          </div>
+        </Fold>
+      )}
       {s.backgroundAssetId && (
         <label>
           Fit
@@ -248,7 +317,7 @@ export function BackgroundFields({ screen: s, set, front, images }: { screen: Sc
           </select>
         </label>
       )}
-      <BackdropEditor own value={s.backdrop} images={images} hasPicture={!!(s.backgroundAssetId || front.theme?.backgroundAssetId)} onChange={(backdrop) => set({ backdrop })} />
+      <BackdropEditor own value={s.backdrop} images={images} hasPicture={!!(s.backgroundAssetId || s.scene || front.theme?.backgroundAssetId)} onChange={(backdrop) => set({ backdrop })} />
     </>
   );
 }

@@ -10,7 +10,7 @@ import { useApp } from "../state/AppContext";
 import { claimScreen, isSideWindow, nameWindow, onOtherWindow, onWentBack, openWindow } from "./windows";
 
 /** Screens without anything to lose: shown afresh by themselves. */
-const LISTS = new Set(["/", "/dashboard", "/cards/trash", "/project", "/templates"]);
+const LISTS = new Set(["/", "/dashboard", "/cards/trash", "/project", "/templates", "/design-check"]);
 /** Screens that take care of it themselves. */
 const OWN = new Set(["/cards"]);
 /** Where notes and plans are worked on. */

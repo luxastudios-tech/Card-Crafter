@@ -10,6 +10,7 @@ import { CardFace } from "../render/CardFace";
 import { ensureFonts } from "../render/fonts";
 import { parseMarkup } from "../render/markup";
 import { inlineIcon } from "../render/resolve";
+import { sceneUrl } from "../hub/scenes";
 import { boxStyle } from "../table/TableRenderer";
 import { CollectionView } from "./CollectionView";
 import { BackdropView, ImageView, Moving, Scenery, ThemeButton, motionOn, useButtonMotion } from "./motion";
@@ -30,7 +31,10 @@ export interface FrontHost {
   designing?: boolean;
   /** Draws the living parts of a campaign's stop; elsewhere they stay empty. */
   renderPart?: (b: CampaignBlock) => ReactNode;
+  /** Draws the living parts of the daily gifts page; elsewhere they stay empty. */
+  renderGift?: (b: GiftBlock) => ReactNode;
 }
+export type GiftBlock = Extract<Block, { kind: "gifts" }>;
 export type CampaignBlock = Extract<Block, { kind: "campaign" }>;
 
 const BUILTIN: Record<string, string> = {
@@ -177,6 +181,9 @@ function MenuButtons({ items, host, style, direction = "vertical", gap = 2, fron
   );
 }
 
+/** Text sizes of the gift parts until the creator picks others. */
+export const GIFT_SIZE = { name: 7, days: 2.6, note: 3.2, take: 3.6 };
+
 function BlockView({ block: b, host, front }: { block: Block; host: FrontHost; front: FrontEnd }) {
   const style: CSSProperties = { ...boxStyle(b.box, b.rotation ?? 0), opacity: b.opacity ?? 1 };
   const label = b.name || b.id;
@@ -269,6 +276,15 @@ function BlockView({ block: b, host, front }: { block: Block; host: FrontHost; f
         </div>
       );
     }
+    case "gifts": {
+      const inner = host.renderGift?.(b);
+      if (!inner) return null;
+      return (
+        <div className={`front-block camp-part gift-part part-${b.part}`} style={{ ...style, fontSize: `${b.size ?? GIFT_SIZE[b.part]}cqh`, color: b.color }}>
+          {inner}
+        </div>
+      );
+    }
     case "collection":
       return (
         <div className="front-block front-panel front-collection-block" style={style}>
@@ -297,11 +313,13 @@ export function ScreenView({ screen, front, host, overlay }: { screen: Screen; f
     bg.backgroundRepeat = fit === "tile" ? "repeat" : "no-repeat";
     bg.backgroundPosition = "center";
   }
+  const scene = screen.backgroundAssetId ? undefined : sceneUrl(screen.scene);
+  if (scene) Object.assign(bg, { backgroundImage: `url("${scene}")`, backgroundSize: "cover", backgroundPosition: "center" });
   const backdrop = screen.backdrop ?? front.theme?.backdrop;
-  const picture = screen.backgroundAssetId ?? (screen.backgroundColor ? undefined : front.theme?.backgroundAssetId);
+  const picture = screen.backgroundAssetId ?? (screen.backgroundColor || scene ? undefined : front.theme?.backgroundAssetId);
   return (
     <div className={`front-stage${host.designing ? " designing" : ""}`} style={bg} aria-label={screen.name} role="region">
-      <BackdropView value={backdrop} assetId={picture} fit={screen.backgroundAssetId ? screen.backgroundFit : front.theme?.backgroundFit} />
+      <BackdropView value={backdrop} assetId={picture} scene={scene} fit={screen.backgroundAssetId ? screen.backgroundFit : front.theme?.backgroundFit} />
       {(screen.blocks ?? [])
         .filter((b) => !b.hidden)
         .map((b) => (

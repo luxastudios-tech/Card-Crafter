@@ -6,6 +6,7 @@ import type { Card, LayoutOverride, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
 import { CardSvg } from "../render/CardSvg";
 import { screenCtx } from "../render/CardFace";
+import { LivingCard } from "../render/LivingCard";
 import { exportCardPng } from "../render/exportPng";
 import { cardType, templateForCard, type CardLike } from "../render/resolve";
 
@@ -166,12 +167,18 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
     </>
   );
 
+  const face = t && (
+    <LivingCard template={t.data} card={preview}>
+      <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
+    </LivingCard>
+  );
+
   if (mode === "simple") {
     return (
       <aside className="panel stack card-preview" aria-label="Card preview">
         {t ? (
           <>
-            <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
+            {face}
             <div className="row wrap small">
               <span className="muted">
                 {sideLabel && `${sideLabel}: `}
@@ -218,7 +225,7 @@ export function CardPreview({ snap, draft, card, templateChoice, onTemplateChoic
       </label>
       {t ? (
         <>
-          <CardSvg template={t.data} card={preview} ctx={screenCtx(snap)} width="100%" className="preview-face" />
+          {face}
           <div className="row wrap small">
             <span className="muted">
               {sideLabel && `${sideLabel}: `}

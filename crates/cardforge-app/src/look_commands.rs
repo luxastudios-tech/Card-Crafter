@@ -6,6 +6,8 @@ use cardforge_core::assets::{self, Asset, AssetCredit};
 use cardforge_core::exports;
 use cardforge_core::frames::{self, FrameField, FrameLibrary};
 use cardforge_core::setup::artwork::{self, ArtFolder, ArtPick, ArtReport, ImageChange};
+use cardforge_core::setup::families::{self, FamilyLink, VariationUpdate};
+use cardforge_core::setup::model::{SetupItem, TemplateVersion};
 use cardforge_core::CoreError;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -110,5 +112,54 @@ pub fn save_edited_asset(
 pub fn set_card_images(state: State<'_, AppState>, changes: Vec<ImageChange>) -> Cmd<ArtReport> {
     state.change("Change artwork", "cards", |p| {
         artwork::set_images(p, &changes)
+    })
+}
+
+// Template families.
+
+#[tauri::command]
+pub fn template_families(state: State<'_, AppState>) -> Cmd<Vec<FamilyLink>> {
+    state.with_project(|p| families::list(p.db()))
+}
+
+/// The base's version a variation last took, or nothing for other templates.
+#[tauri::command]
+pub fn variation_base(state: State<'_, AppState>, id: String) -> Cmd<Option<TemplateVersion>> {
+    state.with_project(|p| families::base_of(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn create_variation(
+    state: State<'_, AppState>,
+    base_id: String,
+    like: Option<String>,
+    name: String,
+    data: serde_json::Value,
+) -> Cmd<SetupItem> {
+    state.change("Create template variation", "templates", |p| {
+        families::create(p, &base_id, like.as_deref(), &name, data)
+    })
+}
+
+#[tauri::command]
+pub fn follow_template(state: State<'_, AppState>, id: String, base_id: Option<String>) -> Cmd<()> {
+    state.change("Change what a template follows", "templates", |p| {
+        families::follow(p, &id, base_id.as_deref())
+    })
+}
+
+#[tauri::command]
+pub fn variation_updates(state: State<'_, AppState>, id: String) -> Cmd<Vec<VariationUpdate>> {
+    state.with_project(|p| families::preview(p.db(), &id))
+}
+
+#[tauri::command]
+pub fn update_variations(
+    state: State<'_, AppState>,
+    id: String,
+    ids: Option<Vec<String>>,
+) -> Cmd<Vec<String>> {
+    state.change("Update template variations", "templates", |p| {
+        families::update(p, &id, ids.as_deref())
     })
 }

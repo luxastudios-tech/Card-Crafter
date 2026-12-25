@@ -1219,6 +1219,15 @@ fn card_value_refs(
     from: &dyn Fn(String) -> Usage,
     out: &mut Vec<Ref>,
 ) {
+    for layer in super::living::of_values(values)
+        .values()
+        .flat_map(|a| &a.layers)
+    {
+        out.push(Ref {
+            from: from("living artwork".into()),
+            target: Target::Asset(layer.asset_id.clone()),
+        });
+    }
     for f in &t.fields {
         if let Some(v) = values.get(&f.id) {
             for target in field_value_targets(f, v) {

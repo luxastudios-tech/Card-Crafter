@@ -2,7 +2,7 @@
 // the card canvas in the middle, properties on the right.
 import { StyleContext } from "../render/gameStyle";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, Component, SetupItem, SetupSnapshot, TemplateData, VersionSummary } from "../api/types";
 import { ConfirmDialog, Modal, Notice, PageHeader, formatDate } from "../components/ui";
@@ -14,6 +14,7 @@ import { cloneInto, clipboardCount, copyToClipboard, freshGroup, pasteInto, read
 import { ADD_BUTTONS, fieldOptions, newComponent, sampleCard, type AddKind } from "../templates/model";
 import { ComponentProperties, MultiProperties, TemplateProperties } from "../templates/Properties";
 import { UpdateDialog } from "../templates/UpdateDialog";
+import { FamilyBar } from "../templates/FamilyBar";
 import { SaveFrameDialog } from "../templates/FrameLibrary";
 import { WorstCaseNote } from "../templates/WorstCaseNote";
 import { selfArrange } from "../render/componentLayout";
@@ -27,6 +28,9 @@ const HISTORY = 100;
 export function TemplateDesigner() {
   const { project } = useApp();
   const { id } = useParams();
+  /** The layer a link here is about (the design checker). */
+  const [query] = useSearchParams();
+  const asked = query.get("layer");
   const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -55,6 +59,9 @@ export function TemplateDesigner() {
   const [publishing, setPublishing] = useState(false);
   const [note, setNote] = useState("");
   const [updateVersion, setUpdateVersion] = useState<number | null>(null);
+  /** Published just now: ask about the variations once the cards are dealt with. */
+  const [askFamily, setAskFamily] = useState(false);
+  const familyAsked = useCallback(() => setAskFamily(false), []);
   const [versions, setVersions] = useState<VersionSummary[] | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState<number | null>(null);
@@ -81,6 +88,7 @@ export function TemplateDesigner() {
         setPast([]);
         setFuture([]);
         setDirty(false);
+        if (asked && t.data.components.some((c) => c.id === asked)) setSelection([asked]);
         const users = s.cardTypes.filter((ty) => ty.data.templateId === t.id).map((ty) => ty.id);
         const page = await api.queryCards({ limit: 200, sort: { by: "name", descending: false } });
         if (off) return;
@@ -93,7 +101,7 @@ export function TemplateDesigner() {
     return () => {
       off = true;
     };
-  }, [project, load]);
+  }, [project, load, asked]);
 
   // Warn before closing the window with unsaved changes.
   useEffect(() => {
@@ -102,6 +110,12 @@ export function TemplateDesigner() {
     window.addEventListener("beforeunload", h);
     return () => window.removeEventListener("beforeunload", h);
   }, [dirty]);
+
+  // A link to a layer: the list may be longer than its room.
+  const shown = !!doc && !!asked && selectedId === asked;
+  useEffect(() => {
+    if (shown) document.querySelector('.layers [aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [shown]);
 
   const fields = useMemo(() => (snap ? fieldOptions(snap, id ?? null) : []), [snap, id]);
   const previewType = useMemo(() => {
@@ -295,6 +309,22 @@ export function TemplateDesigner() {
       const info = s.templateInfo.find((i) => i.id === item.id);
       setStatus(`Published version ${v}.`);
       if (info && info.outdatedCount > 0) setUpdateVersion(v);
+      setAskFamily(true);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
+
+  /** The variation got its base's changes: show it as it is stored now. */
+  async function takeStored() {
+    try {
+      const { t } = await load();
+      if (!t) return;
+      setDoc(t.data);
+      setPast([]);
+      setFuture([]);
+      setDirty(false);
+      setSelection([]);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -448,6 +478,19 @@ export function TemplateDesigner() {
           </button>
         </Notice>
       )}
+      <FamilyBar
+        item={item}
+        doc={doc}
+        snap={snap}
+        selection={selection}
+        dirty={dirty}
+        readOnly={readOnly}
+        asked={askFamily && updateVersion === null}
+        onAsked={familyAsked}
+        onPick={setSelectedId}
+        onReset={updateMany}
+        onUpdated={() => void takeStored()}
+      />
       <div className="designer-grid">
         <aside className="panel designer-left" aria-label="Components and layers">
           <h3>Add</h3>

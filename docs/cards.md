@@ -103,7 +103,7 @@ Cards also carry `templateId` (null when following the type default) and `layout
 
 ### CSV
 
-Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader`, `$back` and `$versions` (JSON) when a card has them. In `$versions`, templates, rarities and pictures are written by name. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
+Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader`, `$back`, `$versions` and `$living` (JSON) when a card has them. In `$versions`, templates, rarities and pictures are written by name. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
 
 ### Other spreadsheets
 
@@ -134,6 +134,19 @@ Other looks of a card (a full art, a promo) are a list in `values` under `$versi
 ```
 
 Only looks can differ. Values for other field kinds are dropped on save, and the engine, deck rules, filters and searches read the main card. A copy's look is its **print**, a short text: a foil kind id, `v:<version id>`, or `v:<version id>+<foil kind id>`; no print is a plain copy. A print the card or game no longer has is drawn plain. A version with its own template is listed on its own when a template is updated (`<card id>#v:<version id>`).
+
+## Living artwork
+
+Pictures in depth layers are kept in `values` under `$living`, by image field (code in `setup/living.rs`, drawing in `ui/src/render/living.ts`):
+
+```jsonc
+"$living": { "art": {
+  "move": -30,                  // the field's own picture, the layer at the back: percent of the most it can move
+  "layers": [{ "assetId": "<asset id>", "move": 40 }]   // up to 3 on top of it, from back to front
+} }
+```
+
+`move` runs from -100 to 100; 100 is 6% of the picture box's shorter side, and below zero a layer goes against the pointer. A back side (`$back.values`) and a version (`values` of an entry in `$versions`) hold their own `$living` for their own pictures; layers never appear over a picture they were not made for. The engine never reads any of it. Every drawing of the card stacks the layers; they only move inside `LivingCard`, which screens put around an enlarged card (`<CardFace live>`).
 
 ## Where the data is
 

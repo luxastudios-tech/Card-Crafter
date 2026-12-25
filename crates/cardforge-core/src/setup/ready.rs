@@ -1705,7 +1705,7 @@ fn visit(r: &mut GameRules, v: &mut impl Visit) {
     for d in &mut r.packs.shop.decks {
         v.deck(Part::Shop, "decks for sale", &mut d.deck_id);
     }
-    for s in &mut r.front_end.screens {
+    for s in r.front_end.drawn_mut() {
         let place = format!("screen \"{}\"", s.name);
         for b in &mut s.blocks {
             if let BlockKind::Cards { card_ids, .. } = &mut b.kind {
@@ -1857,7 +1857,7 @@ pub fn fill(project: &Project) -> CoreResult<Vec<Spot>> {
                 .collect();
         }
     }
-    for s in &mut r.front_end.screens {
+    for s in r.front_end.drawn_mut() {
         for b in &mut s.blocks {
             if let BlockKind::Cards { card_ids, .. } = &mut b.kind {
                 let mut seen = HashSet::new();

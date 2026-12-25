@@ -74,11 +74,11 @@ function ParticlesView({ value: p }: { value: Particles }) {
 }
 
 /** What moves behind a screen's blocks: its picture and its particles. */
-export function BackdropView({ value, assetId, fit = "cover" }: { value: Backdrop | undefined; assetId?: string; fit?: BackgroundFit }) {
+export function BackdropView({ value, assetId, scene, fit = "cover" }: { value: Backdrop | undefined; assetId?: string; /** The address of a picture Homebrew brings. */ scene?: string; fit?: BackgroundFit }) {
   if (!value) return null;
   const motion = value.motion ?? "none";
   const scroll = motion === "scrollLeft" || motion === "scrollRight";
-  const url = assetId ? `url("${assetUrl(assetId)}")` : undefined;
+  const url = scene ? `url("${scene}")` : assetId ? `url("${assetUrl(assetId)}")` : undefined;
   const look: CSSProperties = { backgroundImage: url, backgroundSize: fit === "tile" ? "auto" : fit, backgroundRepeat: fit === "tile" ? "repeat" : "no-repeat" };
   return (
     <div className="fm-backdrop" aria-hidden>

@@ -336,7 +336,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk, openOther }: {
           if (page === "tournaments") return <TournamentSection gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "campaign") return <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "campaign" ? action.campaign : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
           if (page === "run") return <PlayerRuns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "run" ? action.run : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
-          if (page === "events" || page === "gifts" || page === "tracks") return <PlayerLive key={page} page={page} run={run} onChange={cardsMayHaveCome} />;
+          if (page === "events" || page === "gifts" || page === "tracks") return <PlayerLive gameName={g.name} key={page} page={page} run={run} onChange={cardsMayHaveCome} />;
           if (page === "shop") return <PlayerShop shopId={action.type === "shop" ? action.shop : ""} gameName={g.name} run={run} onBack={back} onChange={cardsMayHaveCome} />;
           if (page === "puzzles") return <DesignedPuzzles gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "tutorial") return <DesignedTutorials gameId={opened.summary.id} playerName={profile.name} />;
@@ -353,7 +353,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk, openOther }: {
         }}
       />
       {/* The ready-drawn Home shows the gift itself. */}
-      {mayAsk && !hubOf(data.snap.rules.frontEnd).enabled && hasGifts(data.snap.rules) && <GiftOffer snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
+      {mayAsk && !hubOf(data.snap.rules.frontEnd).enabled && hasGifts(data.snap.rules) && <GiftOffer gameName={g.name} snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
       {(data.snap.rules.progression || data.snap.rules.campaigns || data.snap.rules.live) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
     </PlayerFace.Provider>
   );
@@ -672,7 +672,7 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
         </>
       )}
       {news}
-      {rewards && mayAsk && hasGifts(rewards.snap.rules) && <GiftOffer snap={rewards.snap} cards={rewards.cards} />}
+      {rewards && mayAsk && hasGifts(rewards.snap.rules) && <GiftOffer gameName={g.name} snap={rewards.snap} cards={rewards.cards} />}
       {rewards && <NewsToasts snap={rewards.snap} cards={rewards.cards} take={takeNews} />}
     </div>
   );

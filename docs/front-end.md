@@ -35,6 +35,7 @@ like every other id in the rules.
 | --- | --- |
 | `enabled` | Homebrew Player shows the front end (needs at least one screen, or `hub`) |
 | `hub` | The ready-drawn screens ("Realms"): `enabled`, `backgrounds` by tab, `hidden` tabs. See [Realms](#realms) |
+| `gifts` | The creator's own daily gifts page, a screen with gift parts. Missing: Homebrew draws it. See [The daily gifts page](#the-daily-gifts-page) |
 | `popups` | The banners on the Realms Home: `seconds` each one stays (missing: 7) and a `list` of up to 5. See [Pop-ups](#pop-ups) |
 | `theme` | Background color or image, text, highlight and panel colors, font files (body and heading) or an installed font's name, logo, and the button look |
 | `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
@@ -88,6 +89,29 @@ designed screens. The pictures Homebrew brings are in `art/`, drawn for it.
 The shimmer of foil packs is left out on these screens: with it a whole pack
 vanished when the screen was scaled in WebKit.
 
+## The daily gifts page
+
+The **Daily gifts** tab designs the page where players take their gift
+(`ui/src/live/GiftsDesigner.tsx`), stored as a `Screen` in `rules.frontEnd.gifts`.
+Its designs to start from are in `ui/src/live/giftsDesign.ts`. What each day gives,
+and the heading, stay with the calendar in `rules.live.login` ([events.md](events.md)).
+
+Its blocks are those of any screen, but for the player badge and the collection,
+and four `gifts` blocks:
+
+| `part` | What it draws | Its own fields |
+| --- | --- | --- |
+| `name` | The calendar's heading | |
+| `days` | A box for each day; more than fit scroll, with today in sight | `label` (each day's heading, `#` is its number) and `days: { columns, gap, radius, fill, border, readyFill, readyBorder, imageAssetId, noWords }` |
+| `note` | Today's gift, or the next one and when it comes | |
+| `take` | The button that takes the gift | `label`, `style` |
+
+Players see it (`ui/src/live/GiftsScreen.tsx`) under Events in Realms, as the whole
+page in a designed front end, and in the window that offers the gift when a game
+opens. In that window buttons that lead elsewhere stay away. Saving refuses a page
+without a visible `take`, and a page without a way back gets a Back button. While
+the front end is off, players get Homebrew's own page.
+
 ## Pop-ups
 
 Up to five banners that take turns on Home, edited on the **Pop-ups** page under
@@ -121,7 +145,11 @@ other in the rules: importing and publishing map them.
 | Game title | The logo from the theme, or the game's name in the heading font |
 | Card showcase | Up to 20 cards drawn with the card renderer, optionally fanned |
 | Player badge | The player's avatar, name and title; opens the profile |
+| Daily gifts part | Only on the [daily gifts page](#the-daily-gifts-page) |
 | Collection | The player's collection, with search and filters, inside the box |
+
+A screen's background is a color, an image of the game (`backgroundAssetId`), or one
+of the pictures Homebrew brings (`scene`); the image goes first.
 
 Every block has a box, rotation, opacity, a name and can be hidden.
 

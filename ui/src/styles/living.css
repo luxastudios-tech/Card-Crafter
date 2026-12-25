@@ -1,0 +1,20 @@
+/* Living cards: picture layers that drift with the pointer. Only an enlarged
+   card is wrapped in .living-card; everywhere else the layers lie still. */
+.living-card { --living-x: 0; --living-y: 0; --living-on: 0; max-width: 100%; perspective: 1100px; }
+.living-card > svg { transform: rotateX(calc(var(--living-y) * -4deg)) rotateY(calc(var(--living-x) * 4deg)); transition: transform 0.18s ease-out; }
+.living-card .living-layer {
+  transform: translate(calc(var(--living-x) * var(--living-move)), calc(var(--living-y) * var(--living-move))) scale(calc(1 + var(--living-on) * var(--living-grow)));
+  transition: transform 0.18s ease-out;
+}
+.designer-preview > .living-card { grid-column: 1; grid-row: 1 / span 8; position: sticky; top: 0; }
+@media (max-width: 1000px) { .designer-preview > .living-card { grid-row: auto; position: static; } }
+/* The app's own switch is read before a card is wrapped; this is for the
+   system's, when it changes while a card is open. */
+@media (prefers-reduced-motion: reduce) {
+  .living-card > svg, .living-card .living-layer { transform: none; transition: none; }
+}
+
+/* The layers in the card editor. */
+.living-section .living-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.living-section .living-row .grow { flex: 1 1 220px; min-width: 0; }
+.living-section .living-row img { width: 40px; height: 40px; object-fit: contain; border-radius: 4px; }

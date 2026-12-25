@@ -4,6 +4,7 @@
 import { applyStyle } from "../render/gameStyle";
 import type { Block, BlockKind, CardOwnership, FrontAction, FrontEnd, GameRules, MenuItem, Screen, SetupSnapshot, TableBox, TableLook, TableLayout } from "../api/types";
 import type { CampaignPart } from "../campaigns/types";
+import type { GiftPart } from "../live/types";
 import { hasEvents, hasGifts, hasTracks } from "../live/model";
 import { hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import { hasPuzzles } from "../puzzles/model";
@@ -52,10 +53,11 @@ export const BLOCK_LABELS: Record<BlockKind["kind"], string> = {
   profile: "Player badge",
   collection: "Collection",
   campaign: "Campaign part",
+  gifts: "Daily gifts part",
 };
 
-/** Blocks for any screen; campaign parts are only for a campaign's stops. */
-export const PLAIN_BLOCKS = (Object.keys(BLOCK_LABELS) as BlockKind["kind"][]).filter((k) => k !== "campaign");
+/** Blocks for any screen; campaign parts are only for a campaign's stops, gift parts for the daily gifts page. */
+export const PLAIN_BLOCKS = (Object.keys(BLOCK_LABELS) as BlockKind["kind"][]).filter((k) => k !== "campaign" && k !== "gifts");
 
 export const PART_LABELS: Record<CampaignPart, string> = {
   name: "Stop's name",
@@ -74,6 +76,15 @@ export const PART_HELP: Record<CampaignPart, string> = {
   goods: "Everything the shop sells, with its price and a button to buy it.",
   money: "What the player has of each currency.",
   continue: "Starts the battle, takes the rewards or leaves the shop. For a battle played with the player's own decks it also asks for the deck.",
+};
+
+export const GIFT_PARTS: GiftPart[] = ["days", "take", "note", "name"];
+export const GIFT_LABELS: Record<GiftPart, string> = { name: "Page's heading", days: "Gift calendar", note: "Next gift", take: "Take button" };
+export const GIFT_HELP: Record<GiftPart, string> = {
+  name: "The heading set under Events, Daily gifts.",
+  days: "A box for each day with its gift. Taken days get a tick, and today's box lights up. Many days scroll.",
+  note: "Says what today's gift is, or what comes next and when.",
+  take: "Takes today's gift. Players cannot take gifts without it.",
 };
 
 /** A short description of an action, for lists. */
@@ -152,6 +163,8 @@ export function newBlock(kind: BlockKind["kind"], screen: Screen, front: FrontEn
     case "collection":
       return { ...base, kind, box: { x: 5, y: 15, w: 90, h: 80 } };
     case "campaign":
+      return { ...base, kind, part: "name", box: { x: 20, y: 6, w: 60, h: 12 } };
+    case "gifts":
       return { ...base, kind, part: "name", box: { x: 20, y: 6, w: 60, h: 12 } };
   }
 }
@@ -248,6 +261,13 @@ export function presetFrontEnd(preset: FrontPresetId, keep: FrontEnd, rules: Gam
     startScreen: "home",
     menu: keep.menu ?? (preset === "minimal" ? undefined : { items: [item("Home", { type: "screen", screenId: "home" }), item("Decks", { type: "decks" }), item("Collection", { type: "collection" })], onBuiltIn: true }),
   };
+}
+
+/** Whether a player can leave a screen by what is on it. */
+export function hasWayOut(screen: Screen, front: FrontEnd): boolean {
+  const leads = (a: FrontAction) => a.type === "back" || a.type === "screen";
+  const items = screen.showMenu ? (front.menu?.items ?? []) : [];
+  return items.some((i) => leads(i.action)) || (screen.blocks ?? []).some((b) => !b.hidden && (b.kind === "button" ? leads(b.action) : b.kind === "menu" && b.items.some((i) => leads(i.action))));
 }
 
 /** Every action behind a button, menu item or menu bar entry of the front end. */

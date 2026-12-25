@@ -15,6 +15,7 @@ use super::auto_text::CARD_AUTO_TEXT_KEY;
 use super::back::CARD_BACK_KEY;
 use super::cards::{self, CardInput, CardQuery};
 use super::leader::{LeaderStats, CARD_LEADER_KEY};
+use super::living::{self, CARD_LIVING_KEY};
 use super::model::*;
 use super::refs::State;
 use super::versions::CARD_VERSIONS_KEY;
@@ -325,6 +326,13 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         serde_json::to_string(&ls).unwrap_or_default()
     };
+    // Living artwork: one JSON column, with the pictures by file name.
+    let by_file = |v: &Value| {
+        living::map_assets(v, |id| {
+            Some(assets.get(id).cloned().unwrap_or_else(|| id.to_string()))
+        })
+        .0
+    };
     // Back sides: one JSON column, card type and template by name.
     let with_back = list.iter().any(|c| c.values.contains_key(CARD_BACK_KEY));
     let back_cell = |c: &Card| -> String {
@@ -344,6 +352,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
                     *id = n.to_string();
                 }
             }
+        }
+        if let Some(v) = b.values.get_mut(CARD_LIVING_KEY) {
+            *v = by_file(v);
         }
         // Values that name setup items are written by name, so another
         // project matches them (CSV files carry no name table).
@@ -400,6 +411,9 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
             return String::new();
         }
         for v in &mut all {
+            if let Some(l) = v.values.get_mut(CARD_LIVING_KEY) {
+                *l = by_file(l);
+            }
             if let Some(n) = v
                 .template_id
                 .as_ref()
@@ -443,6 +457,10 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
     if with_auto_text {
         header.push(CARD_AUTO_TEXT_KEY.into());
     }
+    let with_living = list.iter().any(|c| c.values.contains_key(CARD_LIVING_KEY));
+    if with_living {
+        header.push(CARD_LIVING_KEY.into());
+    }
     w.write_record(&header).map_err(csv_err)?;
     for c in &list {
         let ty = state.card_type(&c.card_type_id);
@@ -478,6 +496,13 @@ pub fn export_csv(project: &Project, q: &CardQuery, dest: &Path) -> CoreResult<u
         }
         if with_auto_text {
             let cell = c.values.get(CARD_AUTO_TEXT_KEY).map(Value::to_string);
+            row.push(cell.unwrap_or_default());
+        }
+        if with_living {
+            let cell = c
+                .values
+                .get(CARD_LIVING_KEY)
+                .map(|v| by_file(v).to_string());
             row.push(cell.unwrap_or_default());
         }
         w.write_record(&row).map_err(csv_err)?;
@@ -822,6 +847,19 @@ impl Resolver<'_> {
         (serde_json::to_value(cv).unwrap_or_default(), lost)
     }
 
+    /// Living artwork with this project's pictures. How many it lacks is
+    /// returned as something to name.
+    fn remap_living(&self, v: &Value) -> (Value, Option<String>) {
+        let (v, lost) = living::map_assets(v, |t| self.resolve_asset(t));
+        let lost = (lost > 0).then(|| {
+            format!(
+                "{lost} living artwork layer{}",
+                if lost == 1 { "" } else { "s" }
+            )
+        });
+        (v, lost)
+    }
+
     /// Leader stats in this project's terms: resources and deck rule
     /// filters by id. Resources and rules naming things the project does
     /// not have are dropped; what was dropped is returned.
@@ -859,6 +897,12 @@ impl Resolver<'_> {
                 values.insert(k, v);
                 continue;
             }
+            if k == CARD_LIVING_KEY {
+                let (v, gone) = self.remap_living(&v);
+                values.insert(k, v);
+                lost.extend(gone);
+                continue;
+            }
             match ty.and_then(|t| t.fields.iter().find(|f| f.id == k)) {
                 Some(f) => match self.remap_json(f, &v) {
                     Ok(v) => {
@@ -893,6 +937,12 @@ impl Resolver<'_> {
             x.template_version = None;
             let fields = self.state.card_type(type_id).map(|t| &t.fields);
             for (k, v) in std::mem::take(&mut x.values) {
+                if k == CARD_LIVING_KEY {
+                    let (v, gone) = self.remap_living(&v);
+                    x.values.insert(k, v);
+                    lost.extend(gone.map(|g| format!("{}: {g}", x.name)));
+                    continue;
+                }
                 let Some(f) = fields.and_then(|l| l.iter().find(|f| f.id == k)) else {
                     lost.push(format!("{}: field \"{k}\"", x.name));
                     continue;
@@ -1354,6 +1404,17 @@ fn import_tx(
                     values.insert(k.clone(), v.clone());
                     continue;
                 }
+                if k == CARD_LIVING_KEY {
+                    let (v, lost) = resolver.remap_living(v);
+                    if let Some(lost) = lost {
+                        report.warnings.push(format!(
+                            "\"{}\": pictures not in this project were left out: {lost}",
+                            inc.name
+                        ));
+                    }
+                    values.insert(k.clone(), v);
+                    continue;
+                }
                 if k == CARD_BACK_KEY {
                     let (v, lost) = resolver.remap_back(v, &type_id);
                     if !lost.is_empty() {
@@ -1431,6 +1492,25 @@ fn import_tx(
                             values.insert(CARD_AUTO_TEXT_KEY.into(), v);
                         }
                         Err(e) => errors.push(format!("text written from the abilities: {e}")),
+                    }
+                    continue;
+                }
+                if header == CARD_LIVING_KEY {
+                    if cell.trim().is_empty() {
+                        continue;
+                    }
+                    match serde_json::from_str::<Value>(cell) {
+                        Ok(v) => {
+                            let (v, lost) = resolver.remap_living(&v);
+                            if let Some(lost) = lost {
+                                report.warnings.push(format!(
+                                    "\"{}\": pictures not in this project were left out: {lost}",
+                                    inc.name
+                                ));
+                            }
+                            values.insert(CARD_LIVING_KEY.into(), v);
+                        }
+                        Err(e) => errors.push(format!("living artwork: {e}")),
                     }
                     continue;
                 }
