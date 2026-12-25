@@ -691,3 +691,68 @@ fn a_front_end_travels_with_the_game_and_the_profile_survives_an_update() {
     assert!(after.avatar_asset_id.is_some());
     assert!(after.favorite_card_id.is_some());
 }
+
+/// Two computers that install the same file name everything alike, so they
+/// can play a match with each other.
+#[test]
+fn every_computer_gives_a_games_items_the_same_ids() {
+    let mut author = Author::new();
+    let file = author.publish("1.0.0", DeckMode::Builder);
+    let installed = || {
+        let data = tempfile::tempdir().unwrap();
+        let lib = Library::new(data.path());
+        let g = lib.install(&file, &sandbox()).unwrap();
+        let project = lib.open(&g.id).unwrap();
+        let state = State::load(&project.db().conn()).unwrap();
+        let def = GameDef::from_state(&state)
+            .unwrap()
+            .with_scripts(&registry(&project));
+        let mut decks: Vec<_> = decks::list(project.db()).unwrap();
+        for d in &mut decks {
+            d.created_at.clear();
+            d.updated_at.clear();
+        }
+        (def.fingerprint(), decks)
+    };
+    let (a, b) = (installed(), installed());
+    assert_eq!(a.0, b.0);
+    assert_eq!(a.1, b.1);
+    // The project it was made from has its own ids.
+    let state = State::load(&author.project.db().conn()).unwrap();
+    assert_ne!(GameDef::from_state(&state).unwrap().fingerprint(), a.0);
+}
+
+/// A game installed by an older Player has ids only that computer knows.
+#[test]
+fn an_older_install_gets_the_shared_ids_and_keeps_its_match() {
+    let mut author = Author::new();
+    let file = author.publish("1.0.0", DeckMode::Builder);
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let g = lib.install(&file, &sandbox()).unwrap();
+    assert!(!lib.share_ids(&g.id, &sandbox()).unwrap());
+
+    let own = "0b0e7a52-5f0c-4c55-9d3e-3f6f0a3c1b11";
+    let project = lib.open(&g.id).unwrap();
+    let shared = card_id(&project, "Fireball");
+    {
+        let conn = project.db().conn();
+        conn.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+        for (table, column) in [("cards", "id"), ("addon_items", "item_id")] {
+            let sql = format!("UPDATE {table} SET {column} = '{own}' WHERE {column} = '{shared}'");
+            assert_eq!(conn.execute(&sql, []).unwrap(), 1, "{table}");
+        }
+    }
+    let table = project.root().join("matches").join("table.json");
+    std::fs::create_dir_all(table.parent().unwrap()).unwrap();
+    std::fs::write(&table, format!(r#"{{"setup":{{"decks":[["{own}"]]}}}}"#)).unwrap();
+    drop(project);
+
+    assert!(lib.share_ids(&g.id, &sandbox()).unwrap());
+    let project = lib.open(&g.id).unwrap();
+    assert_eq!(card_id(&project, "Fireball"), shared);
+    let kept = std::fs::read_to_string(&table).unwrap();
+    assert!(kept.contains(&shared) && !kept.contains(own), "{kept}");
+    drop(project);
+    assert!(!lib.share_ids(&g.id, &sandbox()).unwrap());
+}

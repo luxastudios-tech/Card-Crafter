@@ -58,6 +58,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
 | Publishing (signed `.cfgame` games, publisher key) | [docs/publishing.md](docs/publishing.md) |
 | Homebrew Player and standalone game zips | [docs/player.md](docs/player.md) |
+| Online play (how a match between computers works, and what is safe) | [docs/online.md](docs/online.md) |
 | Card packs (unlocking cards by opening packs in published games) | [docs/card-packs.md](docs/card-packs.md) |
 | Lua scripting API and security (technical) | [docs/scripting.md](docs/scripting.md) |
 | Development, testing, packaging | [docs/development.md](docs/development.md) |

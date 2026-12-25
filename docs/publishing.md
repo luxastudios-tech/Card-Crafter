@@ -87,6 +87,10 @@ The game content then goes through every check of the addon reader.
 Homebrew Player plays. The Player's library, its update rules and
 standalone zips are described in [player.md](player.md).
 
+Every computer gives the installed game's items the same ids, worked out from
+the game's id and each item's key, so that two computers can play a match with
+each other ([online.md](online.md)).
+
 `publish::check_update` decides whether a newer package may replace an
 installed game: same game id, same publisher key, and a newer version.
 

@@ -451,6 +451,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "cardforge-net"
+version = "0.1.0"
+dependencies = [
+ "cardforge-core",
+ "getrandom 0.4.3",
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "cardforge-player"
 version = "0.1.0"
 dependencies = [
