@@ -100,6 +100,8 @@ button.can-use { box-shadow: 0 0 0 2px var(--accent); }
 
 /* ------------------------------------------------------------ tester reports */
 .report-button { position: fixed; z-index: 70; right: 16px; bottom: 16px; padding: 8px 16px; background: #a8480c; border-color: #a8480c; color: #fff; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+/* Screens that fill the window use the bottom right corner themselves: there it is a tab on the edge. */
+body:has(.hub-window, .rt, .theater) .report-button { right: 0; bottom: auto; top: 24%; padding: 12px 4px; border-radius: 8px 0 0 8px; writing-mode: vertical-rl; font-size: 13px; line-height: 1.2; }
 .report-saved { position: fixed; z-index: 71; right: 16px; bottom: 64px; width: min(420px, 92vw); overflow-wrap: anywhere; }
 .report-note { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-done { opacity: 0.7; }

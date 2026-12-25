@@ -41,10 +41,11 @@ export function Play({ at, deck }: { at?: string; deck?: string }) {
   const [p, setP] = useState<Picks>(() => {
     const was = remember(h.gameKey);
     const wanted = at?.startsWith("opp:") ? "computer" : (at as Mode | undefined);
-    const mode = wanted && MODES.includes(wanted) ? wanted : deck ? (was.mode === "split" ? "split" : "computer") : was.mode && MODES.includes(was.mode) && (was.mode !== "campaign" || campaigns.length) ? was.mode : campaigns.length ? "campaign" : "computer";
+    const there = (m: Mode | undefined): m is Mode => !!m && MODES.includes(m) && (m !== "campaign" || campaigns.length > 0);
+    const mode = there(wanted) ? wanted : deck ? (was.mode === "split" ? "split" : "computer") : there(was.mode) ? was.mode : campaigns.length ? "campaign" : "computer";
     const known = (id: string | undefined, or: number) => (id && decks.some((d) => d.id === id) ? id : (decks[Math.min(or, decks.length - 1)]?.id ?? ""));
     const foe = at?.startsWith("opp:") ? at : was.foe;
-    return { mode, foe: foes.some((f) => f.id === foe) ? foe! : foes[0].id, mine: known(deck ?? was.mine, 0), theirs: known(was.theirs, 1), camp: campaigns.some((c) => c.id === was.camp) ? was.camp! : (campaigns[0]?.id ?? "") };
+    return { mode, foe: foes.some((f) => f.id === foe) ? foe! : foes[0].id, mine: known(deck ?? was.mine, 0), theirs: known((at?.startsWith("opp:") && foes.find((f) => f.id === at)?.suggested) || was.theirs, 1), camp: campaigns.some((c) => c.id === was.camp) ? was.camp! : (campaigns[0]?.id ?? "") };
   });
   useEffect(() => {
     try {

@@ -54,6 +54,8 @@ impl Library {
     /// player's progress is gone.
     pub fn become_player(&self, game: &str, project: &Project, p: Persona) -> CoreResult<()> {
         if p == Persona::New {
+            // The match they left belongs to the player who was.
+            crate::engine::bench::Bench::clear_saved(project);
             return self.forget_player(game);
         }
         let rules = State::load(&project.db().conn())?.rules;

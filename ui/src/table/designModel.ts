@@ -17,9 +17,11 @@ export function clampBox(b: TableBox): TableBox {
   return { x: round(Math.min(100 - w, Math.max(0, b.x))), y: round(Math.min(100 - h, Math.max(0, b.y))), w: round(w), h: round(h) };
 }
 
-export function snapBox(b: TableBox, grid: number): TableBox {
+/** `moved`: only its place changed, so its size stays. */
+export function snapBox(b: TableBox, grid: number, moved = false): TableBox {
   if (grid <= 0) return clampBox(b);
   const s = (v: number) => Math.round(v / grid) * grid;
+  if (moved) return clampBox({ ...b, x: s(b.x), y: s(b.y) });
   return clampBox({ x: s(b.x), y: s(b.y), w: Math.max(grid, s(b.w)), h: Math.max(grid, s(b.h)) });
 }
 
@@ -90,6 +92,9 @@ export function newLayer(kind: "image" | "text" | "shape", layout: TableLayout |
   return { id: newLayerId(layout, "shape"), name: "Shape", kind: "shape", shape: "rectangle", fill: "#000000", radius: 2, box, opacity: 0.4 };
 }
 
+/** A cleared color is no color. */
+const cleanLayers = (layers: TableLayer[]) => layers.map((l) => Object.fromEntries(Object.entries(l).filter(([k, v]) => !(v === "" && (k === "color" || k === "fill" || k === "border")))) as unknown as TableLayer);
+
 /** Drop empty and default values so an untouched table stays out of the rules file. */
 export function cleanTable(t: TableLayout): TableLayout | undefined {
   const theme: Record<string, string> = {};
@@ -118,7 +123,7 @@ export function cleanTable(t: TableLayout): TableLayout | undefined {
   if (Object.keys(theme).length) out.theme = theme;
   if (t.mode === "free" || t.mode === "realms") out.mode = t.mode;
   if (t.opponent === "own") out.opponent = "own";
-  if (t.layers?.length) out.layers = t.layers;
+  if (t.layers?.length) out.layers = cleanLayers(t.layers);
   if (t.playerInfo) out.playerInfo = t.playerInfo;
   if (t.panel === "left") out.panel = "left";
   if (t.hoverZoom) out.hoverZoom = t.hoverZoom;
@@ -151,7 +156,7 @@ function cleanRealms(d: RealmsDesign | undefined): RealmsDesign | undefined {
   if (Object.keys(zones).length) out.zones = zones;
   const parts = Object.fromEntries(Object.entries(d?.parts ?? {}).filter(([, b]) => b));
   if (Object.keys(parts).length) out.parts = parts;
-  if (d?.layers?.length) out.layers = d.layers;
+  if (d?.layers?.length) out.layers = cleanLayers(d.layers);
   return Object.keys(out).length ? out : undefined;
 }
 

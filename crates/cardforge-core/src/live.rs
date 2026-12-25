@@ -170,9 +170,10 @@ fn login(l: &LoginRules, s: Option<&LoginStore>, day: NaiveDate) -> LoginView {
     let waiting = since.is_some_and(|n| (-CLOCK_SLIP_DAYS..=0).contains(&n));
     let mut taken = s.taken.min(l.days.len() as u32);
     if !waiting {
+        let all = taken as usize >= l.days.len();
         let missed = l.in_a_row && since != Some(1);
-        let round = l.again && taken as usize >= l.days.len();
-        if missed || round {
+        // A calendar taken to its end is over, unless it starts again.
+        if if all { l.again } else { missed } {
             taken = 0;
         }
     }
@@ -334,8 +335,10 @@ mod tests {
         l.in_a_row = true;
         assert_eq!(at(&l, &one, "2026-12-25"), (1, true));
         assert_eq!(at(&l, &one, "2026-12-26"), (0, true));
-        l.in_a_row = false;
         let all = had(3, "2026-12-24");
+        // Missing a day after the last gift does not give them all again.
+        assert_eq!(at(&l, &all, "2026-12-26"), (3, false));
+        l.in_a_row = false;
         assert_eq!(at(&l, &all, "2026-12-25"), (3, false));
         l.again = true;
         assert_eq!(at(&l, &all, "2026-12-24"), (3, false));

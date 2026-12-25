@@ -18,7 +18,7 @@ export function Shop({ at }: { at?: string }) {
   const events = (snap.rules.live?.events ?? []).filter((e) => goods.some((g) => g.event === e.id));
   const on = (shelf: Good["shelf"]) => goods.filter((g) => g.shelf === shelf && !g.event);
   const parts: { id: Part; name: string; there: boolean }[] = [
-    { id: "main", name: "Featured", there: true },
+    { id: "main", name: "Featured", there: !!featured(goods, snap.rules.live?.events ?? []).hero },
     { id: "events", name: "Events", there: events.length > 0 },
     { id: "decks", name: "Decks", there: on("decks").length > 0 },
     { id: "packs", name: "Packs", there: goods.some((g) => g.shelf === "packs") },
@@ -26,7 +26,8 @@ export function Shop({ at }: { at?: string }) {
     { id: "looks", name: "Cosmetics", there: on("looks").length > 0 },
   ];
   const shown = parts.filter((p) => p.there);
-  const [part, setPart] = useState<Part>(shown.find((p) => p.id === at)?.id ?? "main");
+  const [picked, setPart] = useState(at);
+  const part = (shown.find((p) => p.id === picked) ?? shown[0])?.id ?? "main";
   return (
     <>
       <div className="hub-title-row">
@@ -183,7 +184,7 @@ function PackTile({ good: g }: { good: Good }) {
 }
 
 function Looks({ goods }: { goods: Good[] }) {
-  const kindOf = (g: Good): LookKind | "title" => (g.art.type === "look" ? g.art.look.kind : "title");
+  const kindOf = (g: Good): LookKind | "title" => g.cosmetic ?? "title";
   const kinds = [...LOOK_KINDS.map((k) => ({ id: k.kind as LookKind | "title", name: k.many })), { id: "title" as const, name: "Titles" }].filter((k) => goods.some((g) => kindOf(g) === k.id));
   const [kind, setKind] = useState(kinds.find((k) => k.id === "sleeve")?.id ?? kinds[0].id);
   const wide = kind === "table" || kind === "playmat";

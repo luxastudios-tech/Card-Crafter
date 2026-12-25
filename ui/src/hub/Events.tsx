@@ -15,7 +15,7 @@ import { hasGifts } from "../live/model";
 import { ArtBox, Bar, Coin, Cta, cx, Go, GoodTile, num, Panel, Pills, RewardArt, rewardsText, sceneFor } from "./bits";
 import { useHub } from "./context";
 import { rewardArt } from "./goods";
-import { useOngoing, wins } from "./Home";
+import { giftTaken, useOngoing, wins } from "./Home";
 import { SCENES } from "./scenes";
 import { onTrack } from "./ways";
 
@@ -40,7 +40,7 @@ export function Events({ at }: { at?: string }) {
     const now = onTrack(t, v.points);
     list.push({ id: `track:${t.id}`, name: t.name, line: now.next ? `${num(now.next.points - v.points)} points to the next prize` : "Every prize is yours", picture: SCENES.find((s) => s.id === "peak")!.url, body: () => <TrackBody key={t.id} track={t} points={v.points} given={v.given} until={timeLeft(v.dates)} /> });
   }
-  if (live?.login && hasGifts(r)) list.push({ id: "gifts", name: r.live?.login?.name || "Daily gifts", line: live.login.ready ? "Today's gift is ready" : "Back tomorrow", picture: SCENES.find((s) => s.id === "morning")!.url, news: live.login.ready, own: !!ownGifts(r), body: () => <GiftsBody key="gifts" /> });
+  if (live?.login && hasGifts(r)) list.push({ id: "gifts", name: r.live?.login?.name || "Daily gifts", line: live.login.ready ? "Today's gift is ready" : live.login.taken >= (r.live?.login?.days?.length ?? 0) && !r.live?.login?.again ? "All taken" : "Back tomorrow", picture: SCENES.find((s) => s.id === "morning")!.url, news: live.login.ready, own: !!ownGifts(r), body: () => <GiftsBody key="gifts" /> });
 
   const wanted = at === "tracks" ? "track:" : at === "runs" ? (r.campaigns?.runs?.[0]?.id ?? "") : at === "tournaments" ? (r.progression?.tournaments?.[0]?.id ?? "") : at;
   const [id, setId] = useState(() => list.find((x) => wanted && (x.id === wanted || (wanted === "track:" && x.id.startsWith(wanted))))?.id ?? list[0]?.id);
@@ -316,8 +316,10 @@ function GiftsBody() {
   const login = h.snap.rules.live!.login!;
   const me = h.data.progress!.live!.login!;
   const days = login.days ?? [];
-  const today = rewardsText(h, days[me.taken]?.rewards);
-  const take = () => void h.act(h.driver.takeGift, `${today}, for you.`).then((ok) => ok && newsMayHaveCome());
+  const all = me.taken >= days.length;
+  // After the last gift the first is next, where the calendar starts again.
+  const today = rewardsText(h, days[all ? 0 : me.taken]?.rewards);
+  const take = () => void h.act(h.driver.takeGift, giftTaken(today)).then((ok) => ok && newsMayHaveCome());
   if (ownGifts(h.snap.rules)) return <GiftsScreen snap={h.snap} cards={h.cards} state={me} busy={h.busy} onTake={take} gameName={h.gameName} profile={h.profile} ownership={h.data.packs?.cards} run={h.run} />;
   return (
     <>
@@ -334,7 +336,7 @@ function GiftsBody() {
         </ol>
       </div>
       <div className="event-foot">
-        <p className="hub-text">{me.ready ? `Today: ${today || "nothing"}.` : me.taken >= days.length && !login.again ? "You have every gift." : `Tomorrow: ${today || rewardsText(h, days[0]?.rewards) || "nothing"}.`}</p>
+        <p className="hub-text">{me.ready ? `Today: ${today || "nothing"}.` : all && !login.again ? "You have every gift." : `Tomorrow: ${today || "nothing"}.`}</p>
         <Go small disabled={!me.ready || h.busy} onClick={take} style={{ width: 360, height: 100 }}>
           {me.ready ? "Take it" : "Taken"}
         </Go>

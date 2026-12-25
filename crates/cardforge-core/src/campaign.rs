@@ -1047,6 +1047,7 @@ impl Library {
         player_name: &str,
     ) -> CoreResult<BenchSetup> {
         let (setup, _) = self.on_journey(game, project, id, |state, c, j, all, purse| {
+            open_now(c)?;
             fight(state, c, j, all, stop, player_name, purse, false, &|| {
                 let deck = deck.ok_or_else(|| refuse("choose the deck you play"))?;
                 self.own_side(game, project, state, deck, secondary)

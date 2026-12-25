@@ -301,7 +301,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     if tester {
         add_puzzles(&project, &reg)?;
-        add_tutorial(&project)?;
+        // The complete demo game has a tutorial of its own.
+        if !ready {
+            add_tutorial(&project)?;
+        }
         let mut rules = setup::snapshot(project.db())?.rules;
         rules.table.replays = true;
         setup::save_rules(&project, &rules)?;

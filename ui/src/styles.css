@@ -266,6 +266,7 @@ button.icon { padding: 2px 6px; font-size: 12px; }
 .field-row { border: 1px solid var(--border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
 .key-input { width: 130px; }
 .table.compact th, .table.compact td { padding: 4px; vertical-align: middle; }
+.table-scroll { min-width: 0; overflow-x: auto; }
 .table.clickable tbody tr { cursor: pointer; }
 .table.clickable tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .condition { border-left: 3px solid var(--accent); padding: 6px 0 6px 10px; display: flex; flex-direction: column; gap: 8px; }
