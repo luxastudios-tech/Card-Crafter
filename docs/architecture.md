@@ -20,6 +20,10 @@ Homebrew Player (`crates/cardforge-player`, `ui/player.html`) is a second
 Tauri shell over the same core. It plays published games and cannot change
 projects; see [player.md](player.md).
 
+Online matches are a crate of their own, `crates/cardforge-net`, on top of the
+core: the host's side, a player's side and the messages between them. The core
+knows nothing about it; see [online.md](online.md).
+
 ## Rules the code follows
 
 - **The core has no UI dependency.** `cardforge-core` does not depend on Tauri. It is tested headlessly and can later run inside a multiplayer server.
@@ -58,5 +62,5 @@ projects; see [player.md](player.md).
 ## Future compatibility
 
 - **Game engine:** the `engine` module (Phase 5, milestone 1) uses a command and event model with a seeded generator. Effects (milestone 2) run as engine actions inside the same command, the model the scripting API uses. The Phase 7 game table builds on its commands and views.
-- **Multiplayer (Phase 8):** the core can be linked into a server binary unchanged. Hidden information will be enforced by the engine filtering state per player, not by the UI.
+- **Multiplayer (Phase 8):** milestone 1 is built, see [online.md](online.md). Hidden information is enforced by the engine filtering state per player, not by the UI.
 - **Effect library growth:** effect ids are namespaced and permanent. An official effect can declare `replaces` to take over a custom effect's id without breaking cards.

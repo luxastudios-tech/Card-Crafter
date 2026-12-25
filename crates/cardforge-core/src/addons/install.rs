@@ -474,6 +474,7 @@ pub fn plan_using(
                 opts: &opts,
                 demo: false,
                 preview: true,
+                shared_ids: false,
                 created: vec![],
             };
             if let Err(e) = install_tx(tx, &mut ctx, &setup, &cards) {
@@ -606,6 +607,7 @@ fn chain_tx(
             opts: &dep_opts,
             demo: false,
             preview,
+            shared_ids: false,
             created: vec![],
         };
         let r = install_tx(tx, &mut ctx, &setup, &cards);
@@ -626,6 +628,7 @@ fn chain_tx(
         opts,
         demo: false,
         preview,
+        shared_ids: false,
         created: vec![],
     };
     let r = install_tx(tx, &mut ctx, &setup, &cards);
@@ -688,6 +691,7 @@ pub fn preview(
             opts,
             demo: false,
             preview: true,
+            shared_ids: false,
             created: vec![],
         };
         captured = Some(install_tx(tx, &mut ctx, &setup, &cards)?);
@@ -708,11 +712,13 @@ pub fn install(
     sandbox: &Sandbox,
     opts: &InstallOptions,
 ) -> CoreResult<InstallReport> {
-    install_as(project, pkg, sandbox, opts, false, true)
+    install_as(project, pkg, sandbox, opts, false, true, false)
 }
 
 /// `demo`: items are flagged as demo content (the built-in demo addon).
 /// `backup`: write a `pre-addon-…` backup first (skipped for brand-new projects).
+/// `shared_ids`: new items get ids worked out from the addon and their keys,
+/// so every computer that installs it names them alike (published games).
 pub(crate) fn install_as(
     project: &mut Project,
     pkg: &Package,
@@ -720,6 +726,7 @@ pub(crate) fn install_as(
     opts: &InstallOptions,
     demo: bool,
     backup: bool,
+    shared_ids: bool,
 ) -> CoreResult<InstallReport> {
     if project.is_read_only() {
         return Err(refuse("project is open read-only"));
@@ -739,6 +746,7 @@ pub(crate) fn install_as(
         opts,
         demo,
         preview: false,
+        shared_ids,
         created: vec![],
     };
     let result = project
@@ -773,8 +781,32 @@ struct Ctx<'a> {
     opts: &'a InstallOptions,
     demo: bool,
     preview: bool,
+    /// See [`install_as`].
+    shared_ids: bool,
     /// Files and folders copied by this install, removed again if it fails.
     created: Vec<PathBuf>,
+}
+
+impl Ctx<'_> {
+    fn new_id(&self, key: &str) -> String {
+        if self.shared_ids {
+            shared_id(&self.pkg.manifest.id, key)
+        } else {
+            uuid::Uuid::new_v4().to_string()
+        }
+    }
+}
+
+/// The id of an addon's item that is the same on every computer. Keys (and
+/// asset paths) are unique within an addon.
+pub(crate) fn shared_id(addon: &str, key: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(format!("homebrew shared id\n{addon}\n{key}"));
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&hash[..16]);
+    uuid::Builder::from_custom_bytes(bytes)
+        .into_uuid()
+        .to_string()
 }
 
 pub(crate) fn base_of(name: &str, data: &Value) -> (String, String) {
@@ -956,7 +988,7 @@ fn install_tx(
             atomic_write(&dest, &bytes)?;
             ctx.created.push(dest);
         }
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = ctx.new_id(&e.path);
         tx.execute(
             "INSERT INTO assets(id, kind, relative_path, original_filename, sha256, size_bytes, mime, imported_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
@@ -991,7 +1023,7 @@ fn install_tx(
                     Some(id) if valid_free_id(tx, id)? && !ids.values().any(|v| v == id) => {
                         id.clone()
                     }
-                    _ => uuid::Uuid::new_v4().to_string(),
+                    _ => ctx.new_id(&it.key),
                 };
                 ids.insert(it.key.clone(), id.clone());
                 Plan::Insert(id)
@@ -1050,7 +1082,7 @@ fn install_tx(
                         it.name
                     ));
                     item.name = new_name;
-                    let id = uuid::Uuid::new_v4().to_string();
+                    let id = ctx.new_id(&it.key);
                     ids.insert(it.key.clone(), id.clone());
                     Plan::Insert(id)
                 }
@@ -1097,7 +1129,7 @@ fn install_tx(
             }
             _ => None,
         };
-        let id = kept.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let id = kept.unwrap_or_else(|| ctx.new_id(&c.key));
         ids.insert(c.key.clone(), id);
         new_cards.insert(c.key.clone());
     }
@@ -1652,6 +1684,7 @@ pub(crate) fn install_demo(
             opts,
             demo: true,
             preview: false,
+            shared_ids: false,
             created: vec![],
         };
         install_tx(tx, &mut ctx, &setup, &cards)

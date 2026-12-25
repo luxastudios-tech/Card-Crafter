@@ -357,7 +357,11 @@ impl Runner<'_> {
                     ));
                 }
             } else {
-                let total: i64 = input.pool_split.values().sum();
+                // The player's own numbers: they may be anything.
+                let total = input
+                    .pool_split
+                    .values()
+                    .fold(0i64, |t, n| t.saturating_add(*n));
                 if total != any {
                     fails.push(format!("the chosen pool payment adds up to {total}, but {any} from any element is needed"));
                 }

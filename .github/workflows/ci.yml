@@ -103,7 +103,7 @@ jobs:
           cd ../e2e
           npm ci
       - name: Core tests on Windows
-        run: cargo test -p cardforge-core --locked --no-fail-fast
+        run: cargo test -p cardforge-core -p cardforge-net --locked --no-fail-fast
       - name: UI tests
         working-directory: ui
         run: npm test

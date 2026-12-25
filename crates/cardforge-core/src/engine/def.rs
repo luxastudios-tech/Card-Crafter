@@ -219,6 +219,58 @@ impl GameDef {
         self
     }
 
+    /// SHA-256 of everything a match depends on. Two computers with the same
+    /// fingerprint play the same setup and commands to the same match.
+    pub fn fingerprint(&self) -> String {
+        use sha2::{Digest, Sha256};
+        fn put(h: &mut Sha256, what: &str, v: &impl serde::Serialize) {
+            // Through a value with sorted keys, so no map's order matters.
+            fn sorted(v: Value) -> Value {
+                match v {
+                    Value::Array(a) => a.into_iter().map(sorted).collect(),
+                    Value::Object(m) => {
+                        let m: BTreeMap<String, Value> =
+                            m.into_iter().map(|(k, v)| (k, sorted(v))).collect();
+                        Value::Object(m.into_iter().collect())
+                    }
+                    v => v,
+                }
+            }
+            let v = sorted(serde_json::to_value(v).unwrap_or_default());
+            h.update(format!("{what}\n{v}\n"));
+        }
+        let mut h = Sha256::new();
+        put(&mut h, "engine", &super::ENGINE_RULES_VERSION);
+        put(&mut h, "rules", &self.rules);
+        put(&mut h, "card types", &self.card_types);
+        let cards: BTreeMap<_, _> = self
+            .cards
+            .iter()
+            .map(|(id, c)| (id, (&c.name, &c.card_type_id, &c.values)))
+            .collect();
+        put(&mut h, "cards", &cards);
+        let resources: Vec<_> = self
+            .resources
+            .iter()
+            .map(|r| (&r.id, &r.name, &r.data))
+            .collect();
+        put(&mut h, "resources", &resources);
+        put(&mut h, "elements", &self.elements);
+        put(&mut h, "requirements", &self.requirements);
+        put(&mut h, "element data", &self.element_data);
+        put(&mut h, "keywords", &self.keywords);
+        put(&mut h, "leaders", &self.leader_stats);
+        let flipped: std::collections::BTreeSet<_> = self.stays_flipped.iter().collect();
+        put(&mut h, "stays flipped", &flipped);
+        let scripts: BTreeMap<_, _> = self
+            .scripts
+            .iter()
+            .map(|(id, s)| (id, (&s.id, &s.version, &s.entry, &s.source)))
+            .collect();
+        put(&mut h, "scripts", &scripts);
+        hex::encode(h.finalize())
+    }
+
     /// Add one custom effect, also under the ids it replaces (unless those
     /// ids are effects of their own).
     pub fn add_script(&mut self, script: Script, replaces: &[String]) {
