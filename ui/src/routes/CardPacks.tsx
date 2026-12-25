@@ -185,7 +185,7 @@ export function CardPacks() {
       </section>
 
       <Section title="Shop" actions={<Link to="/shop" className="button-link">Build the shop</Link>}>
-        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} others={snap.rules.progression?.currencies} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
+        <ShopSettings value={draft.shop ?? NO_SHOP} decks={decks} images={images} others={snap.rules.progression?.currencies} disabled={readOnly} onChange={(shop) => setDraft({ ...draft, shop })} />
       </Section>
 
       <div className="grid-2" style={{ gridTemplateColumns: "minmax(220px, 1fr) 3fr" }}>

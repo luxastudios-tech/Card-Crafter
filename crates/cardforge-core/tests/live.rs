@@ -232,6 +232,10 @@ fn an_event_switches_everything_on_and_off_and_comes_back_next_year() {
     assert!(
         message(p.lib.campaign_step(&p.id, &p.game, "sleigh", &step)).contains("not open today")
     );
+    let fight = p
+        .lib
+        .campaign_fight(&p.id, &p.game, "sleigh", "x", None, None, "Ada");
+    assert!(message(fight).contains("not open today"));
 
     // A year on it starts anew.
     clock.set("2027-12-24");
@@ -385,10 +389,16 @@ fn login_gifts_and_other_players() {
     }
     assert_eq!((p.money("gems"), login().taken), (102, 1));
 
+    // A match on the table stays with the player who has it.
+    let table = Bench::saved_path(&p.game);
+    std::fs::create_dir_all(table.parent().unwrap()).unwrap();
+    std::fs::write(&table, "{}").unwrap();
     p.lib.become_player(&p.id, &p.game, Persona::Rich).unwrap();
+    assert!(table.exists());
     assert_eq!((p.money("gems"), login().taken), (RICH, 1));
     p.lib.become_player(&p.id, &p.game, Persona::New).unwrap();
     assert_eq!((p.money("gems"), login().taken), (0, 0));
+    assert!(!table.exists());
 }
 
 #[test]

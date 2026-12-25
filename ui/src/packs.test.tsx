@@ -245,6 +245,16 @@ describe("card packs: pack points and the shop", () => {
     expect(saved.packs![0].price).toBe(40);
   });
 
+  it("shows the picture picked for the shop's currency", async () => {
+    mockApi.listAssets.mockResolvedValue([{ id: "coin-1", kind: "icons", originalFilename: "coin.webp", mime: "image/webp" }]);
+    const base = stored.rules.packs ?? { enabled: true };
+    stored = { ...stored, rules: { ...stored.rules, packs: { ...base, enabled: true, shop: { enabled: true, currency: { name: "Gold", iconAssetId: "coin-1", starting: 0, perWin: 1, perLoss: 0, perMatch: 0, minTurns: 1 } } } } };
+    go("#/packs");
+    const picture = await screen.findByLabelText("Currency picture");
+    expect(picture).toHaveDisplayValue("coin.webp");
+    expect(screen.queryByText("(missing asset)")).not.toBeInTheDocument();
+  });
+
   it("warns about a pack players can never get", async () => {
     const user = userEvent.setup();
     stored = { ...stored, rules: { ...stored.rules, packs: { enabled: true, earning: { enabled: true, startingPacks: 1, perWin: 1, perLoss: 0, minTurns: 0 } } } };

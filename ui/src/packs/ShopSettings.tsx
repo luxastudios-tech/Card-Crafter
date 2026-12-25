@@ -143,7 +143,7 @@ export function CurrencyFields({ value, images = [], onChange, disabled }: { val
   );
 }
 
-export function ShopSettings({ value, decks, others, onChange, disabled }: { value: ShopRules; decks: Deck[]; /** The game's other currencies. */ others?: GameCurrency[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
+export function ShopSettings({ value, decks, images, others, onChange, disabled }: { value: ShopRules; decks: Deck[]; /** For the currency's picture. */ images: Asset[]; /** The game's other currencies. */ others?: GameCurrency[]; onChange: (s: ShopRules) => void; disabled?: boolean }) {
   return (
     <div className="stack" role="group" aria-label="Shop">
       <Check label="Players have a shop" checked={value.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...value, enabled })} />
@@ -152,7 +152,7 @@ export function ShopSettings({ value, decks, others, onChange, disabled }: { val
       </p>
       {value.enabled && (
         <>
-          <CurrencyFields value={value} onChange={onChange} disabled={disabled} />
+          <CurrencyFields value={value} images={images} onChange={onChange} disabled={disabled} />
           <h3>Decks for sale</h3>
           <DecksForSale value={value} decks={decks} others={others} onChange={onChange} disabled={disabled} />
         </>

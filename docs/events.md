@@ -43,8 +43,10 @@ event without a last day never ends, so nothing is lost or exchanged.
 
 `login: { enabled, name, days, again, inARow }`: up to 62 days of rewards. The
 player takes one gift a day; without `inARow` a missed day costs nothing. With
-`again` the calendar starts over after the last gift. Setting the clock back
-brings no second gift. Creators can design the page:
+`again` the calendar starts over after the last gift; without it the calendar is
+over then, also with `inARow`. Setting the clock back brings no second gift.
+Neither a gift nor a step of a track can give a
+[campaign only](card-packs.md) pack. Creators can design the page:
 [front-end.md](front-end.md#the-daily-gifts-page).
 
 ## Reward tracks

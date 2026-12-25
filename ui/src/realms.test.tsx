@@ -3,7 +3,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Card, FrontEnd, GameRules, SetupSnapshot } from "./api/types";
+import type { Card, FrontEnd, GameRules, PlayerProfile, SetupSnapshot } from "./api/types";
 import type { Shop } from "./campaigns/types";
 import type { HubData, HubDriver } from "./hub/driver";
 import type { PlayerDeck } from "./player/api";
@@ -21,6 +21,7 @@ const mockApi = vi.hoisted(() => ({
   listDecks: vi.fn(),
   saveRules: vi.fn(),
   testPackStatus: vi.fn(),
+  checkDeckCards: vi.fn(),
   customEffectReport: vi.fn(),
   logFrontendError: vi.fn(),
 }));
@@ -62,6 +63,7 @@ beforeEach(() => {
   mockApi.listCards.mockResolvedValue(cards);
   mockApi.listAssets.mockResolvedValue([]);
   mockApi.listDecks.mockResolvedValue([]);
+  mockApi.checkDeckCards.mockResolvedValue({ valid: true, problems: [], rules: [], elements: [] });
   mockApi.saveRules.mockResolvedValue(undefined);
   mockApi.customEffectReport.mockResolvedValue({ dependencies: [], warnings: [] });
   mockApi.logFrontendError.mockResolvedValue(undefined);
@@ -144,6 +146,18 @@ describe("what the screens work out", () => {
     expect(goodsOf(snap, data({ progress: { ...progress, looks: ["l1"] } }), () => undefined).every((g) => g.state === "owned")).toBe(true);
   });
 
+  it("knows what a cosmetic is when it has a picture of its own", () => {
+    const items = [
+      { id: "i1", sells: { type: "look", lookId: "l2" }, imageAssetId: "pic", price: { currency: "gem", amount: 5 } },
+      { id: "i2", sells: { type: "title", title: "Champion" }, imageAssetId: "pic", price: { currency: "gem", amount: 5 } },
+    ];
+    const snap = withRules({ progression, campaigns: { shops: [{ id: "s", name: "Shop", items }] as unknown as Shop[] } as never });
+    expect(goodsOf(snap, data(), () => undefined).filter((g) => g.buy.type === "item").map((g) => [g.cosmetic, g.title])).toEqual([
+      ["sleeve", undefined],
+      ["title", "Champion"],
+    ]);
+  });
+
   it("counts as a front end without any screens", () => {
     expect(showsFrontEnd({ enabled: true, hub: { enabled: true } })).toBe(true);
     expect(showsFrontEnd({ enabled: true })).toBe(false);
@@ -156,7 +170,7 @@ describe("the screens", () => {
   const snap = withRules({ frontEnd: front, progression, packs: { enabled: false } as never });
   const driver = (d: Partial<HubDriver> = {}, more: Partial<HubData> = {}) =>
     ({ canBuild: true, load: vi.fn(async () => data(more)), table: vi.fn((m) => <p>Table: {m ? `${m.mode} ${m.computer ?? ""} ${m.decks.join(" ")}` : "goes on"}</p>), endMatch: vi.fn(async () => undefined), buyLook: vi.fn(async () => undefined), openLink: vi.fn(async () => undefined), ...d }) as unknown as HubDriver;
-  const show = (hub: HubDriver, f = front) => render(<FrontEndShell gameName="Shattered Realms" gameKey="g" front={f} snap={{ ...snap, rules: { ...snap.rules, frontEnd: f } }} cards={cards} profile={null} ownership={null} saveProfile={async (p) => p} renderBuiltIn={() => null} hub={hub} />);
+  const show = (hub: HubDriver, f = front, rules: Partial<GameRules> = {}, save = async (p: PlayerProfile) => p) => render(<FrontEndShell gameName="Shattered Realms" gameKey="g" front={f} snap={{ ...snap, rules: { ...snap.rules, ...rules, frontEnd: f } }} cards={cards} profile={null} ownership={null} saveProfile={save} renderBuiltIn={() => null} hub={hub} />);
   const tab = (name: string) => within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name });
 
   it("opens on Home and leaves out tabs the game has nothing for", async () => {
@@ -245,6 +259,82 @@ describe("the screens", () => {
   });
 });
 
+describe("the screens, in games out of the ordinary", () => {
+  const front: FrontEnd = { enabled: true, hub: { enabled: true } };
+  const hub = (d: Partial<HubDriver> = {}, more: Partial<HubData> = {}) => ({ canBuild: true, load: async () => data(more), table: () => null, ...d }) as unknown as HubDriver;
+  const show = (h: HubDriver, rules: Partial<GameRules> = {}, f = front, save = async (p: PlayerProfile) => p) => render(<FrontEndShell gameName="Game" gameKey="g" front={f} snap={withRules({ frontEnd: f, progression, packs: { enabled: false } as never, ...rules })} cards={cards} profile={null} ownership={null} saveProfile={save} renderBuiltIn={() => null} hub={h} />);
+  const tab = async (name: string) => within(await screen.findByRole("navigation", { name: "Main" })).getByRole("button", { name });
+  const login = (days: object[], more: object = {}) => ({ live: { login: { enabled: true, days, ...more } } }) as unknown as Partial<GameRules>;
+  const at = (taken: number, ready: boolean) => ({ progress: { ...progress, live: { events: [], tracks: [], login: { taken, ready } } } as ProgressView });
+  const gems = (amount: number) => ({ rewards: [{ type: "currency", currency: "gem", amount }] });
+
+  it("opens the shop on the events' things when nothing else is for sale", async () => {
+    const user = userEvent.setup();
+    const live = { events: [{ id: "e", name: "Fair", dates: {}, banner: {}, items: ["s/i"] }] };
+    const shops = [{ id: "s", name: "Shop", items: [{ id: "i", name: "Lantern", sells: { type: "title", title: "Lantern" }, price: { currency: "gem", amount: 5 } }] }];
+    show(hub(), { live, campaigns: { shops }, progression: { currencies: (progression as { currencies: object[] }).currencies } } as never);
+    await user.click(await tab("Shop"));
+    expect(await screen.findByRole("region", { name: "Fair" })).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing is for sale/)).toBeNull();
+  });
+
+  it("names the first gift for tomorrow when the calendar starts again", async () => {
+    show(hub({}, at(2, false)), login([gems(5), gems(80)], { again: true }));
+    expect(await screen.findByText(/^Tomorrow: 5/)).toBeInTheDocument();
+  });
+
+  it("says when every gift is taken", async () => {
+    const user = userEvent.setup();
+    show(hub({}, at(2, false)), login([gems(5), gems(80)]));
+    await user.click(await tab("Events"));
+    expect(await screen.findByText("All taken")).toBeInTheDocument();
+    expect(screen.getByText("You have every gift.")).toBeInTheDocument();
+  });
+
+  it("has words for a day without a gift", async () => {
+    const user = userEvent.setup();
+    const takeGift = vi.fn(async () => undefined);
+    show(hub({ takeGift }, at(0, true)), login([{}, gems(5)]));
+    await user.click(await tab("Events"));
+    await user.click(await screen.findByRole("button", { name: "Take it" }));
+    expect(await screen.findByText(/there is no gift today/)).toBeInTheDocument();
+  });
+
+  it("does not open Play on a campaign when none is open", async () => {
+    const user = userEvent.setup();
+    const popups = { list: [popup({ button: "Travel", go: { type: "play", mode: "campaign" } as never })] };
+    const list = [{ id: "c", name: "Tide", map: { id: "m", name: "M" }, stops: [], dates: { from: "2001-01-01", until: "2001-02-01" } }];
+    show(hub(), { campaigns: { list } } as never, { ...front, popups });
+    localStorage.setItem("hub-play:g", JSON.stringify({ mode: "campaign" }));
+    await user.click(await screen.findByRole("button", { name: "Play" }));
+    expect(screen.getByRole("button", { name: "Start match" })).toBeEnabled();
+  });
+
+  it("takes cards out of a deck that holds more than the player owns", async () => {
+    const user = userEvent.setup();
+    const own = named("Ember Scout");
+    show(hub({}, { packs: { enabled: true, cards: [{ cardId: own.id, allowed: 1, pulled: 1 }] } as never, decks: [{ ...decks[0], premade: false }] }));
+    await user.click(await tab("Decks"));
+    await user.click(await screen.findByRole("button", { name: /^Edit/ }));
+    await user.click(screen.getByRole("button", { name: `Add ${own.name}, 2 in the deck` }));
+    expect(await screen.findByText(/^You have 1 copy/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: `Take out one ${own.name}` }));
+    expect(screen.getByRole("button", { name: `Add ${own.name}, 1 in the deck` })).toBeInTheDocument();
+  });
+
+  it("keeps a new name when an icon is picked right after it", async () => {
+    const user = userEvent.setup();
+    const answers: (() => void)[] = [];
+    const save = vi.fn((p: PlayerProfile) => new Promise<PlayerProfile>((done) => answers.push(() => done(p))));
+    show(hub(), {}, { ...front, profile: { enabled: true, titles: ["Rookie"] } as never }, save);
+    await user.click(await tab("Profile"));
+    await user.type(await screen.findByRole("textbox", { name: "Your player name" }), "Mira{Enter}");
+    await user.click(screen.getByRole("button", { name: "Title" }));
+    await user.click(screen.getByRole("button", { name: /Rookie/ }));
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Mira", title: "Rookie" }));
+  });
+});
+
 describe("the creator's pages", () => {
   const open = async (hash: string, title: string) => {
     window.location.hash = hash;
@@ -278,6 +368,27 @@ describe("the creator's pages", () => {
     expect(saved().theme).toEqual({ textColor: "#ffffff" });
     expect(saved().popups!.list![0]).toMatchObject({ title: "Dawnstorm", shows: "cards" });
     expect(saved().popups!.list![0].cards![1]).toBe(named("Ember Scout").id);
+  });
+
+  it("gives a pop-up's button something to do", async () => {
+    const user = userEvent.setup();
+    mockApi.getSetup.mockResolvedValue(withRules({ frontEnd: { enabled: true, hub: { enabled: true }, popups: { list: [popup({ shows: "nothing" })] } } }));
+    await open("#/popups", "Pop-ups");
+    await user.type(await screen.findByRole("textbox", { name: "Button" }), "Go");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(saved().popups!.list![0]).toMatchObject({ button: "Go", go: { type: "play" } });
+  });
+
+  it("forgets the old part of the game when a button opens a web page", async () => {
+    const user = userEvent.setup();
+    mockApi.getSetup.mockResolvedValue(withRules({ frontEnd: { enabled: true, hub: { enabled: true }, popups: { list: [popup({ shows: "nothing", button: "Go", go: { type: "decks" } })] } } }));
+    await open("#/popups", "Pop-ups");
+    await user.click(await screen.findByRole("button", { name: "A web page" }));
+    expect(screen.getByText(/no button until there is an address/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(saved().popups!.list![0].go).toBeUndefined();
   });
 
   it("offers no sixth pop-up", async () => {

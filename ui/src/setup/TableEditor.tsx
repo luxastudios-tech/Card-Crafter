@@ -164,49 +164,51 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
         </div>}
       </div>
       {rules.zones.length > 0 && !inDesigner && (
-        <table className="table compact" aria-label="Zone placement">
-          <thead>
-            <tr>
-              <th>Zone</th>
-              <th>Where on the table</th>
-              <th>Cards shown as</th>
-              <th>Cards drawn from here</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rules.zones.map((z) => {
-              const l = table.zones?.[z.id];
-              return (
-                <tr key={z.id}>
-                  <td>
-                    {z.name}
-                    {z.shared && <span className="muted small"> (shared: middle of the table)</span>}
-                  </td>
-                  <td>
-                    <select aria-label={`Where ${z.name} sits`} value={l?.area ?? "auto"} disabled={disabled || z.shared} onChange={(e) => setZone(z.id, { area: e.target.value as TableArea })}>
-                      {Object.entries(AREA_LABELS).map(([k, label]) => (
-                        <option key={k} value={k}>
-                          {k === "auto" ? `${label} (${AREA_LABELS[zoneArea({ zone: z.id, role: z.role }, undefined)].toLowerCase()})` : label}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <select aria-label={`How ${z.name} is shown`} value={l?.display ?? "auto"} disabled={disabled} onChange={(e) => setZone(z.id, { display: e.target.value as ZoneDisplay })}>
-                      {Object.entries(DISPLAY_LABELS).map(([k, label]) => (
-                        <option key={k} value={k}>
-                          {k === "auto" ? `${label} (${DISPLAY_LABELS[zoneDisplay({ zone: z.id, role: looksLike(z.id, z.role, rules) }, undefined)].toLowerCase()})` : label}
-                        </option>
-                      ))}
-                    </select>
-                    {zoneDisplay({ zone: z.id, role: looksLike(z.id, z.role, rules) }, table) === "hand" && <SpreadField name={z.name} zl={l} disabled={disabled} onChange={(spread) => setZone(z.id, { spread })} />}
-                  </td>
-                  <td>{z.role === "hand" ? <span className="muted small">(a hand)</span> : <ZoneDrawSettings name={z.name} zl={l} snap={snap} disabled={disabled} onChange={(patch) => setZone(z.id, patch)} />}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-scroll">
+          <table className="table compact" aria-label="Zone placement">
+            <thead>
+              <tr>
+                <th>Zone</th>
+                <th>Where on the table</th>
+                <th>Cards shown as</th>
+                <th>Cards drawn from here</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rules.zones.map((z) => {
+                const l = table.zones?.[z.id];
+                return (
+                  <tr key={z.id}>
+                    <td>
+                      {z.name}
+                      {z.shared && <span className="muted small"> (shared: middle of the table)</span>}
+                    </td>
+                    <td>
+                      <select aria-label={`Where ${z.name} sits`} value={l?.area ?? "auto"} disabled={disabled || z.shared} onChange={(e) => setZone(z.id, { area: e.target.value as TableArea })}>
+                        {Object.entries(AREA_LABELS).map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {k === "auto" ? `${label} (${AREA_LABELS[zoneArea({ zone: z.id, role: z.role }, undefined)].toLowerCase()})` : label}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>
+                      <select aria-label={`How ${z.name} is shown`} value={l?.display ?? "auto"} disabled={disabled} onChange={(e) => setZone(z.id, { display: e.target.value as ZoneDisplay })}>
+                        {Object.entries(DISPLAY_LABELS).map(([k, label]) => (
+                          <option key={k} value={k}>
+                            {k === "auto" ? `${label} (${DISPLAY_LABELS[zoneDisplay({ zone: z.id, role: looksLike(z.id, z.role, rules) }, undefined)].toLowerCase()})` : label}
+                          </option>
+                        ))}
+                      </select>
+                      {zoneDisplay({ zone: z.id, role: looksLike(z.id, z.role, rules) }, table) === "hand" && <SpreadField name={z.name} zl={l} disabled={disabled} onChange={(spread) => setZone(z.id, { spread })} />}
+                    </td>
+                    <td>{z.role === "hand" ? <span className="muted small">(a hand)</span> : <ZoneDrawSettings name={z.name} zl={l} snap={snap} disabled={disabled} onChange={(patch) => setZone(z.id, patch)} />}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       <BattleSettings table={table} snap={snap} assets={assets} disabled={disabled} set={set} />
     </div>
