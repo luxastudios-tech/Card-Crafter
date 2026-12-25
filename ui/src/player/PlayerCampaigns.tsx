@@ -60,7 +60,7 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
             ← {campaign?.name ?? "Campaign"}
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} />
       </div>
     );
   if (!campaign || !view) return <CampaignList list={list} views={views} host={host} onOpen={setOpen} />;

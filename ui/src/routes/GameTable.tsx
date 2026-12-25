@@ -8,9 +8,9 @@ import { DressProvider, dressOf } from "../progression/lookArt";
 import { deckStyleOf } from "../progression/goals";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { StatesBar } from "../table/states";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { api, errorMessage } from "../api/client";
+import { api, assetUrl, errorMessage } from "../api/client";
 import type {
   BenchSetup,
   BenchView,
@@ -29,6 +29,7 @@ import { SecretPanel } from "../table/secret";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
+import { FullHeight, MatchMenu, PlayerFace, RealmsSurface, tableBackdrop, useLogOpen, withBackdrop } from "../table/RealmsTable";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { PuzzleBar } from "../puzzles/PuzzleBar";
@@ -76,6 +77,7 @@ import { TableArrows } from "../table/Arrows";
 import { useMatchTools } from "../table/MatchPanel";
 import { bringsDeck, type Scenario } from "../scenarios/model";
 import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
+import { running } from "../shop/dates";
 import { FormatSelect } from "../setup/FormatSelect";
 import { decksFor, formatName, liveFormat, snapFor } from "../setup/formats";
 
@@ -155,6 +157,7 @@ export function PlayTable({
   onAutoStarted,
   preset,
   onEnded,
+  onLeave,
   defaultName,
   puzzles,
   tutorials,
@@ -169,6 +172,8 @@ export function PlayTable({
   preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string; /** Both decks, picked already. */ decks?: [string, string]; /** A deck only the opponent has. */ rival?: Deck; /** Any choice for Player 2 (not only a creator-made opponent). */ computer?: SeatChoice };
   /** The match was ended from the table; missing: the setup shows for another. */
   onEnded?: () => void;
+  /** Away from the table; a match that is not over waits. */
+  onLeave?: () => void;
   projectId: string;
   player?: boolean;
   header?: ReactNode;
@@ -288,6 +293,16 @@ export function PlayTable({
     if (projectId) localStorage.setItem(storageKey(projectId), JSON.stringify(s));
   };
 
+  // On the Realms table the details lie over the board, so they go away once
+  // the card has left where it was.
+  const spot = useRef<{ card: number | null; zone?: string }>({ card: null });
+  useEffect(() => {
+    const at = table?.view.zones.find((z) => z.cards?.some((c) => c.instance === selected));
+    const zone = at && `${at.owner}:${at.zone}`;
+    const was = spot.current;
+    spot.current = { card: selected, zone };
+    if (selected !== null && was.card === selected && was.zone !== zone && snap && tableLookFor(snap.rules, chosenTableLook(projectId))?.mode === "realms") setSelected(null);
+  }, [table, selected]);
   const run = useCallback(
     async (f: () => Promise<BenchView | null>) => {
       setBusy(true);
@@ -350,6 +365,8 @@ export function PlayTable({
   const [animations, setAnimations] = useState(animationsEnabled);
   const [hoverZoomOn, setHoverZoomOn] = useState(hoverZoomEnabled);
   // Pop-ups the player sent to the side panel (by what they were showing).
+  const [logOpen, setLogOpen] = useLogOpen();
+  const face = useContext(PlayerFace);
   const [popupAside, setPopupAside] = useState<string | null>(null);
   useTableVisuals(tableRef, table?.view, snap, cardMap, animations);
   useTableSounds(table?.view, snap, cardMap);
@@ -399,6 +416,8 @@ export function PlayTable({
         if (ds.some((d, i) => !d && !brings[i])) throw new Error("A chosen deck no longer exists. Pick the decks again.");
         const [a, b] = ds;
         if (!scenario && !secondaryReady(setup.secondaryIds, saved, s, setup.deckIds)) throw new Error(`Pick a ${s.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.`);
+        // An event that is on dresses the table, unless the player picked a table of their own.
+        const evening = chosenTableLook(projectId) ? undefined : (s.rules.live?.events ?? []).find((e) => running(e.dates) && (e.tableBackground?.scene || e.tableBackground?.imageAssetId))?.tableBackground;
         const seconds = setup.secondaryIds.map((id) => secondaryOf(id, saved, s)).filter((d): d is Deck => !!d);
         const others = moreSeats(setup.more, withBossSeats(s, ["", setup.computer], setup.fighters).rules.players, scenarioDecks);
         const broken = [...[a, b, ...seconds].filter((d): d is Deck => !!d && !!rs[d.id] && !rs[d.id].valid), ...brokenDecks(others, saved, rs, s)];
@@ -417,7 +436,7 @@ export function PlayTable({
         const level = who.levels[1];
         const seats: NonNullable<BenchSetup["seats"]> = setup.names.map((name, i) => ({ name: name.trim() || (i === 1 && level ? "Computer" : ""), ...(i === 1 && level ? { ai: level } : {}), ...deckStyleOf(ds[i], s.rules), ...deckLooks([a, b][i], secondaryOf(setup.secondaryIds[i], saved, s)) }));
         return conn.start(
-          withMoreSeats({ decks: decksIds, leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.style || x.prints || x.secondaryPrints) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}) }, others, saved, c, s),
+          withMoreSeats({ decks: decksIds, leaders: [a, b].map((d) => (d ? leaderOf(d, c, s) : null)), ...(scenario ? { scenario: scenario.id } : {}), ...(secondary.length > 0 ? { secondary } : {}), seed, firstPlayer, developer: testing, alwaysAsk: setup.alwaysAsk, seats: seats.some((x) => x.name || x.ai || x.style || x.prints || x.secondaryPrints) ? seats : [], ...(who.opponents ? { opponents: who.opponents } : {}), ...(f ? { format: f } : {}), ...(evening ? { background: evening } : {}) }, others, saved, c, s),
           { type: "player", player: 0 },
         );
       });
@@ -705,8 +724,292 @@ export function PlayTable({
       return null;
     });
 
+  // The parts of the screen, placed by the table that is drawn.
+  const phases = (
+    <ol className="table-phases" aria-label="Phases">
+      {snap.rules.phases.map((p, i) => (
+        <li key={p.id} className={i === view.phase.index ? "current" : undefined} aria-current={i === view.phase.index ? "step" : undefined}>
+          {p.name}
+        </li>
+      ))}
+    </ol>
+  );
+  const drawButton = view.draw?.mode === "manual" && view.draw.left > 0 && (developer || can?.draw) && (
+  <button type="button" data-tutorial-button="draw" className="primary" disabled={busy || !!finished} onClick={() => act({ type: "drawCard" }, view.activePlayer)} title="Or click your deck">
+    Draw ({view.draw.left} left)
+  </button>
+);
+  const handOverButtons = <HandOverButtons view={view} disabled={busy || !!finished || (!developer && seat !== view.activePlayer)} nameOf={nameOf} onHandOver={(p) => act({ type: "handOver", player: p }, view.activePlayer)} />;
+  const matchButtons = !puzzle && !tutorial && (
+  <>
+    <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
+      Concede
+    </button>
+    <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
+      Restart
+    </button>
+    <button type="button" disabled={busy} onClick={() => void endMatch()}>
+      New match
+    </button>
+  </>
+);
+  const switches = (
+    <>
+      <label className="check" title="Play visual effects when cards are played, act or are destroyed">
+        <input
+          type="checkbox"
+          checked={animations}
+          onChange={(e) => {
+            setAnimations(e.target.checked);
+            setAnimationsEnabled(e.target.checked);
+          }}
+        />
+        Animations
+      </label>
+      <SoundToggle />
+      <label className="check" title="Show a card large when the pointer rests on it, so it is easy to read">
+        <input
+          type="checkbox"
+          checked={hoverZoomOn}
+          onChange={(e) => {
+            setHoverZoomOn(e.target.checked);
+            setHoverZoomEnabled(e.target.checked);
+          }}
+        />
+        Enlarge on hover
+      </label>
+    </>
+  );
+  const lessons = (
+    <>
+      {tutorial && tutorials && <TutorialGuide tutorial={tutorial} host={{ ...tutorials, leave: leaveTutorial }} busy={busy} onNext={() => void run(() => tutorials.next(viewer))} onStart={startTutorial} />}
+      {puzzle && puzzles && <PuzzleBar puzzle={puzzle} host={{ ...puzzles, leave: leavePuzzle }} busy={busy} onStart={startPuzzle} />}
+    </>
+  );
+  const devBar = developer && (
+  <div className="table-bar table-dev" role="group" aria-label="Developer testing">
+    <span>Acting as</span>
+    <div className="segmented" role="group" aria-label="Acting player">
+      {view.players.map((p) => (
+        <button key={p.index} type="button" aria-pressed={seat === p.index} onClick={() => setSeat(p.index)}>
+          {playerName(p.index)}
+        </button>
+      ))}
+    </div>
+    <label className="check">
+      <input type="checkbox" checked={followTurn} onChange={(e) => setFollowTurn(e.target.checked)} />
+      Follow the turn
+    </label>
+    <label className="check">
+      <input type="checkbox" checked={seeAll} onChange={(e) => setSeeAll(e.target.checked)} />
+      {view.players.length > 2 ? "See every hand" : "See both hands"}
+    </label>
+    <span className="muted small">seed {table.seed}</span>
+  </div>
+);
+  const waiting = (
+    <WaitingScreen
+      mode="handover"
+      player={nameOf(table.toAct)}
+      reason={view.choice ? "choice" : view.priority ? "respond" : view.fight?.step === "blockers" ? "block" : view.secret?.picking.length ? "place" : "turn"}
+      away={table.toAct !== seat ? nameOf(seat) : null}
+      onReady={() => {
+        setSeat(table.toAct);
+        setRevealed(true);
+      }}
+    />
+  );
+  const arrowsAndChoice = (
+    <>
+      {tools.help.arrows && <TableArrows root={tableRef} view={view} picked={choice ? picked : null} />}
+      {centerChoice && choice && (
+        <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy || tools.paused} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>
+          {choicePanel}
+        </DecisionOverlay>
+      )}
+    </>
+  );
+  const recapRow = (
+    <div className="row recap-row">
+      <RecapButton key={table.seed} place="table" />
+      {!player && <WatchButton source={{ type: "match", place: "table" }} projectId={projectId} seat={seat} title={view.players.map((p) => nameOf(p.index)).join(" vs ")} />}
+    </div>
+  );
+
+  if (layout?.mode === "realms") {
+    const mine = humanSeat(table);
+    const yours = !developer && view.activePlayer === (mine ?? seat);
+    const next = snap.rules.phases[view.phase.index + 1]?.name;
+    const winners = finished?.winners ?? [];
+    const result = !finished ? "" : mine === null || developer ? (winners.length ? winnersWords(view, winners, nameOf) : "No winner") : winners.includes(mine) ? "Victory" : winners.length ? "Defeat" : "Draw";
+    const resultKey = `end:${table.seed}`;
+    const foe = (p: number) => {
+      const name = table.ai?.find((a) => a.player === p)?.name;
+      return name ? (snap.aiOpponents.find((o) => o.name === name)?.data as OpponentData | undefined)?.iconAssetId : undefined;
+    };
+    const portraits: Record<number, ReactNode> = {};
+    for (const p of view.players) {
+      const picture = foe(p.index);
+      if (picture) portraits[p.index] = <img src={assetUrl(picture)} alt="" draggable={false} />;
+      else if (face && p.index === (mine ?? 0)) portraits[p.index] = face;
+    }
+    const passing = !!view.priority && !view.choice;
+    const canPass = passing && !busy && (developer || !!can?.pass);
+    const big = passing ? "pass" : !canNext && canEnd ? "end" : "next";
+    const nextButton = (cls: string) => (
+      <button type="button" className={cls} data-tutorial-button="nextPhase" aria-label="Next phase" disabled={busy || !!finished || !canNext} onClick={() => act({ type: "nextPhase" }, developer ? view.activePlayer : seat)}>
+        <span>Next phase</span>
+        {next && canNext && <small>{next}</small>}
+      </button>
+    );
+    const endButton = (cls: string) => (
+      <button type="button" className={cls} data-tutorial-button="endTurn" disabled={busy || !!finished || !canEnd} onClick={() => act({ type: "endTurn" }, developer ? view.activePlayer : seat)}>
+        <span>End turn</span>
+      </button>
+    );
+    const leaveMatch = onLeave && (
+      <button type="button" disabled={busy} onClick={onLeave}>
+        {finished ? "Leave the table" : "Leave, and go on later"}
+      </button>
+    );
+    return (
+      <div className={`game-table realms${player ? " for-players" : ""}`} style={themeStyle(layout)}>
+        <TableFontFace layout={layout} />
+        {playAsk && playAsk.instance && view.actions?.play.some((p) => p.instance === playAsk.instance) && <PlayPick ask={playAsk} view={view} act={act} onClose={() => setPlayAsk(null)} />}
+        {devBar}
+        <FullHeight rootRef={tableRef}>
+          {handOver ? (
+            <div className="rt-handover" style={{ backgroundImage: `url("${tableBackdrop(layout, table.background) ?? ""}")` }}>
+              {waiting}
+              {onLeave && (
+                <button type="button" className="rt-round" aria-label="Leave the table" title="Leave the table" onClick={onLeave}>
+                  ✕
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <DressProvider dresses={view.players.map((p) => dressOf(snap.rules, p.style))}>
+                <RealmsSurface
+                  ctx={{ ...ctx, portraits }}
+                  backdrop={table.background}
+                  onAway={() => setSelected(null)}
+                  start={
+                    <>
+                      <MatchMenu>
+                        {leaveMatch}
+                        {matchButtons}
+                        <hr />
+                        {switches}
+                        <hr />
+                        {tools.bar}
+                      </MatchMenu>
+                      <strong>{view.mulligan !== undefined ? "Before the first turn" : `Turn ${view.turn}`}</strong>
+                    </>
+                  }
+                  middle={
+                    <>
+                      <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
+                      <StatesBar view={view} />
+                    </>
+                  }
+                  end={
+                    <button type="button" className="rt-log-button" aria-expanded={logOpen} onClick={() => setLogOpen(!logOpen)}>
+                      {logOpen ? "Hide log" : "Log"}
+                    </button>
+                  }
+                  actions={
+                    <>
+                      <ComputerStatus table={table} busy={busy} name={nameOf} failed={!!error} onRetry={() => void run(() => conn.aiStep(viewer))} />
+                      <StackList view={view} />
+                      {passing && !popup ? null : prompts}
+                      {view.priority && passing && (
+                        <p className="rt-ask" role="region" aria-label="Respond">
+                          <strong>{nameOf(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}
+                        </p>
+                      )}
+                      <div className="rt-turn" role="toolbar" aria-label="Turn">
+                        <span className={`rt-whose${yours ? " yours" : ""}`}>{view.mulligan !== undefined ? `${nameOf(view.mulligan)} is deciding whether to mulligan` : yours ? "Your turn" : turnWords(view, nameOf)}</span>
+                        {phases}
+                        {drawButton}
+                        {big === "pass" ? (
+                          <button type="button" className="rt-go" data-tutorial-button="pass" disabled={!canPass} onClick={() => act({ type: "pass" }, view.priority!.player)}>
+                            <span>Pass</span>
+                          </button>
+                        ) : big === "end" ? (
+                          endButton("rt-go")
+                        ) : (
+                          nextButton("rt-go")
+                        )}
+                        {big === "next" && endButton("rt-second")}
+                        {handOverButtons}
+                      </div>
+                    </>
+                  }
+                  notes={
+                    <>
+                      {table.error && <Notice kind="error">{table.error}</Notice>}
+                      {error && <Notice kind="error">{error}</Notice>}
+                      {tools.panel}
+                    </>
+                  }
+                  float={
+                    (tutorial || puzzle || selectedCard) && (
+                      <>
+                        {lessons}
+                        {selectedCard && (
+                          <div className="rt-card">
+                            <button type="button" className="rt-round rt-close" aria-label="Close the card details" onClick={() => setSelected(null)}>
+                              ✕
+                            </button>
+                            <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} />
+                          </div>
+                        )}
+                      </>
+                    )
+                  }
+                  log={
+                    logOpen && (
+                      <>
+                        <MatchLog view={view} talk={table.aiTalk} />
+                        {tools.list}
+                        {!player && <ComputerStudy table={table} />}
+                      </>
+                    )
+                  }
+                />
+              </DressProvider>
+              {arrowsAndChoice}
+              {finished && !puzzle && popupAside !== resultKey && (
+                <div className={`rt-result ${result.toLowerCase()}`} role="dialog" aria-label="Match over">
+                  <div>
+                    <h2>{result}</h2>
+                    <p>{finished.reason.charAt(0).toUpperCase() + finished.reason.slice(1)}</p>
+                    {afterText && afterText.seed === table.seed && <p aria-label="Match reward">{afterText.text}</p>}
+                    <div className="rt-result-buttons">
+                      {!tutorial && (
+                        <button type="button" className="rt-go" disabled={busy} onClick={() => (onLeave ? onLeave() : void endMatch())}>
+                          <span>Continue</span>
+                        </button>
+                      )}
+                      <button type="button" className="rt-second" onClick={() => setPopupAside(resultKey)}>
+                        Look at the table
+                      </button>
+                    </div>
+                    {recapRow}
+                    <LossReportPanel table={table} />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </FullHeight>
+      </div>
+    );
+  }
+
   return (
-    <div className={`game-table${layout?.theme?.buttonAssetId ? " button-images" : ""}`} style={themeStyle(layout)}>
+    <div className={`game-table${layout?.theme?.buttonAssetId ? " button-images" : ""}`} style={{ ...themeStyle(layout), ...withBackdrop(layout, table.background) }}>
       <TableFontFace layout={layout} />
       {playAsk && playAsk.instance && view.actions?.play.some((p) => p.instance === playAsk.instance) && <PlayPick ask={playAsk} view={view} act={act} onClose={() => setPlayAsk(null)} />}
       <div className="table-bar" role="toolbar" aria-label="Turn">
@@ -721,89 +1024,24 @@ export function PlayTable({
             <span>{turnWords(view, nameOf)}</span>
           </>
         )}
-        <ol className="table-phases" aria-label="Phases">
-          {snap.rules.phases.map((p, i) => (
-            <li key={p.id} className={i === view.phase.index ? "current" : undefined} aria-current={i === view.phase.index ? "step" : undefined}>
-              {p.name}
-            </li>
-          ))}
-        </ol>
+        {phases}
         <span className="spacer" />
-        {view.draw?.mode === "manual" && view.draw.left > 0 && (developer || can?.draw) && (
-          <button type="button" data-tutorial-button="draw" className="primary" disabled={busy || !!finished} onClick={() => act({ type: "drawCard" }, view.activePlayer)} title="Or click your deck">
-            Draw ({view.draw.left} left)
-          </button>
-        )}
+        {drawButton}
         <button type="button" data-tutorial-button="nextPhase" disabled={busy || !!finished || !canNext} onClick={() => act({ type: "nextPhase" }, developer ? view.activePlayer : seat)}>
           Next phase
         </button>
         <button type="button" data-tutorial-button="endTurn" disabled={busy || !!finished || !canEnd} onClick={() => act({ type: "endTurn" }, developer ? view.activePlayer : seat)}>
           End turn
         </button>
-        <HandOverButtons view={view} disabled={busy || !!finished || (!developer && seat !== view.activePlayer)} nameOf={nameOf} onHandOver={(p) => act({ type: "handOver", player: p }, view.activePlayer)} />
-        {!puzzle && !tutorial && (
-          <>
-            <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
-              Concede
-            </button>
-            <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
-              Restart
-            </button>
-            <button type="button" disabled={busy} onClick={() => void endMatch()}>
-              New match
-            </button>
-          </>
-        )}
-        <label className="check" title="Play visual effects when cards are played, act or are destroyed">
-          <input
-            type="checkbox"
-            checked={animations}
-            onChange={(e) => {
-              setAnimations(e.target.checked);
-              setAnimationsEnabled(e.target.checked);
-            }}
-          />
-          Animations
-        </label>
-        <SoundToggle />
-        <label className="check" title="Show a card large when the pointer rests on it, so it is easy to read">
-          <input
-            type="checkbox"
-            checked={hoverZoomOn}
-            onChange={(e) => {
-              setHoverZoomOn(e.target.checked);
-              setHoverZoomEnabled(e.target.checked);
-            }}
-          />
-          Enlarge on hover
-        </label>
+        {handOverButtons}
+        {matchButtons}
+        {switches}
         {tools.bar}
       </div>
       <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
       <StatesBar view={view} />
-      {tutorial && tutorials && <TutorialGuide tutorial={tutorial} host={{ ...tutorials, leave: leaveTutorial }} busy={busy} onNext={() => void run(() => tutorials.next(viewer))} onStart={startTutorial} />}
-      {puzzle && puzzles && <PuzzleBar puzzle={puzzle} host={{ ...puzzles, leave: leavePuzzle }} busy={busy} onStart={startPuzzle} />}
-      {developer && (
-        <div className="table-bar table-dev" role="group" aria-label="Developer testing">
-          <span>Acting as</span>
-          <div className="segmented" role="group" aria-label="Acting player">
-            {view.players.map((p) => (
-              <button key={p.index} type="button" aria-pressed={seat === p.index} onClick={() => setSeat(p.index)}>
-                {playerName(p.index)}
-              </button>
-            ))}
-          </div>
-          <label className="check">
-            <input type="checkbox" checked={followTurn} onChange={(e) => setFollowTurn(e.target.checked)} />
-            Follow the turn
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={seeAll} onChange={(e) => setSeeAll(e.target.checked)} />
-            {view.players.length > 2 ? "See every hand" : "See both hands"}
-          </label>
-          <span className="muted small">seed {table.seed}</span>
-        </div>
-      )}
+      {lessons}
+      {devBar}
       {finished && !puzzle && (
         <Notice kind="success">
           Match over: {winnersWords(view, finished.winners, nameOf)} ({finished.reason}).
@@ -813,10 +1051,7 @@ export function PlayTable({
               <span aria-label="Match reward">{afterText.text}</span>
             </>
           )}
-          <div className="row recap-row">
-            <RecapButton key={table.seed} place="table" />
-            {!player && <WatchButton source={{ type: "match", place: "table" }} projectId={projectId} seat={seat} title={view.players.map((p) => nameOf(p.index)).join(" vs ")} />}
-          </div>
+          {recapRow}
           <LossReportPanel table={table} />
         </Notice>
       )}
@@ -826,27 +1061,13 @@ export function PlayTable({
 
       {tools.panel}
       {handOver ? (
-        <WaitingScreen
-          mode="handover"
-          player={nameOf(table.toAct)}
-          reason={view.choice ? "choice" : view.priority ? "respond" : view.fight?.step === "blockers" ? "block" : view.secret?.picking.length ? "place" : "turn"}
-          away={table.toAct !== seat ? nameOf(seat) : null}
-          onReady={() => {
-            setSeat(table.toAct);
-            setRevealed(true);
-          }}
-        />
+        waiting
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
             <DressProvider dresses={view.players.map((p) => dressOf(snap.rules, p.style))}>
               <TableSurface ctx={ctx} />
             </DressProvider>
-          {tools.help.arrows && <TableArrows root={tableRef} view={view} picked={choice ? picked : null} />}
-          {centerChoice && choice && (
-            <DecisionOverlay title="Choice" seconds={timerSeconds} paused={busy || tools.paused} decisionKey={`${view.version}:${choice.prompt}`} onTimeout={() => act({ type: "timeOut" }, choice.player)}>
-              {choicePanel}
-            </DecisionOverlay>
-          )}
+          {arrowsAndChoice}
           {popup && (
             <div className="table-popup" role="dialog" aria-label={finished ? "Match over" : "Respond"}>
               {finished ? (

@@ -84,6 +84,7 @@ fn play(game: &Project, moves: usize) -> Bench {
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();

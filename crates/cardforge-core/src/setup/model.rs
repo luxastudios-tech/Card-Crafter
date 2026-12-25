@@ -1876,6 +1876,9 @@ pub enum TableMode {
     #[default]
     Auto,
     Free,
+    /// The whole match on one screen, drawn by Homebrew ("Realms"): zones
+    /// keep their areas, and everything scales to the window.
+    Realms,
 }
 
 fn is_auto_mode(m: &TableMode) -> bool {
@@ -2043,6 +2046,9 @@ pub struct TableTheme {
     /// Image behind everything (a wooden table, a coffee shop...).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub background_asset_id: Option<String>,
+    /// A picture Homebrew brings, by name, when there is no image.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_scene: Option<String>,
     #[serde(skip_serializing_if = "is_cover")]
     pub background_fit: BackgroundFit,
     /// Playmat drawn under each player's side.

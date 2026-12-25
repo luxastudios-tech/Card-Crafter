@@ -127,6 +127,7 @@ fn a_game_installs_opens_and_plays() {
             seats: vec![],
             always_ask: false,
             leaders: vec![ds[0].deck.leader_id.clone(), ds[1].deck.leader_id.clone()],
+            background: Default::default(),
         },
     );
     assert!(game.is_ok(), "{:?}", game.err());

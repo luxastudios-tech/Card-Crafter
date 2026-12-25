@@ -790,6 +790,10 @@ impl Library {
             }
         };
         setup.seed = t.game_seed();
+        setup.background = (state.rules.progression.tournaments.iter())
+            .find(|r| r.id == t.id)
+            .map(|r| r.table_background.clone())
+            .unwrap_or_default();
         if let Some(key) = &e.opponent {
             // One an update removed leaves an ordinary rival behind.
             let (ids, _) = Self::key_maps(project, game, "aiOpponent")?;

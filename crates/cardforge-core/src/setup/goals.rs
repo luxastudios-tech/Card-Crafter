@@ -406,11 +406,10 @@ impl ProgressionRules {
         let goals = self
             .goals()
             .filter_map(|g| Some((format!("goal \"{}\"", g.name), g.icon_asset_id.as_deref()?)));
-        let tournaments = self.tournaments.iter().filter_map(|t| {
-            Some((
-                format!("tournament \"{}\"", t.name),
-                t.image_asset_id.as_deref()?,
-            ))
+        let tournaments = self.tournaments.iter().flat_map(|t| {
+            [&t.image_asset_id, &t.table_background.image_asset_id]
+                .into_iter()
+                .filter_map(|a| Some((format!("tournament \"{}\"", t.name), a.as_deref()?)))
         });
         let currencies = self.currencies.iter().filter_map(|c| {
             Some((

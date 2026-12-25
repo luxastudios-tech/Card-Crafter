@@ -1,4 +1,5 @@
 // Types mirroring the Rust core's serialized structures (camelCase).
+import type { Backing } from "../hub/types";
 import type { PuzzleView } from "../puzzles/model";
 import type { TutorialView } from "../tutorials/model";
 
@@ -1565,6 +1566,8 @@ export type TableLayer = LayerKind & {
 export interface TableTheme {
   backgroundColor?: string;
   backgroundAssetId?: string;
+  /** A picture Homebrew brings, when there is no image. */
+  backgroundScene?: string;
   backgroundFit?: BackgroundFit;
   matColor?: string;
   matAssetId?: string;
@@ -1595,7 +1598,8 @@ export interface TableLayout {
   zones?: Record<string, ZoneLayout>;
   theme?: TableTheme;
   /** "free": zones sit in the boxes placed in the table designer. */
-  mode?: "auto" | "free";
+  /** "realms": the whole match on one screen, drawn by Homebrew. */
+  mode?: "auto" | "free" | "realms";
   opponent?: "mirror" | "own";
   layers?: TableLayer[];
   playerInfo?: TableBox;
@@ -2307,6 +2311,8 @@ export interface BenchView {
   commands: number;
   /** The format the match is played in; missing: the main one. */
   format?: string;
+  /** The match's own table background (its campaign's or event's). */
+  background?: Backing;
   error?: string;
   /** Who must act now: the chooser, then the responder, else the active player. */
   toAct: number;
@@ -2430,6 +2436,8 @@ export interface BenchSetup {
   scenario?: string | null;
   /** The format to play (`GameRules.formats`); missing: the main one. */
   format?: string | null;
+  /** The match's own table background. */
+  background?: Backing;
 }
 export type Position = "top" | "bottom" | "random";
 export type MatchCommand =

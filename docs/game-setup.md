@@ -84,6 +84,12 @@ A small preview beside the settings shows the colors and images. The card back a
 
 **Automatic layout** places zones by the settings above. **Designed layout** (`mode: "free"`) uses what was placed in the table designer.
 
+### Realms layout and match backgrounds
+
+`rules.table.mode`: `auto` (left out), `free` (the table designer) or `realms`. `realms` is drawn by `ui/src/table/RealmsTable.tsx` with sizes that follow the window, so the whole match is on one screen; `ready.rs` gives it to games made with the ready-made front end. An existing game keeps its layout. `theme.backgroundScene` names one of Homebrew's pictures (`ui/src/hub/scenes.ts`), used when there is no `backgroundAssetId`.
+
+`tableBackground` (`{scene}` or `{imageAssetId}`) on a campaign, a battle, a run, a tournament or an event replaces the table's background for its matches. The core puts it in the match setup (`MatchSetup.background`), so a saved match and its replay keep it. An event's is added by the table when a match starts outside of the others.
+
 ### Table designer
 
 Rules > Table > **Open the table designer** (`/table-designer`) lays the table out on a canvas, the way the Template Designer lays out cards. The canvas is the real table renderer drawing a sample match with the project's own zones and cards, seen by Player 1 (so the other hand shows card backs).

@@ -125,6 +125,12 @@ pub struct MatchSetup {
     /// Whoever builds the game definition reads it (see `bench::game_def`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// What the table looks like in this match; empty: the game's table.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::setup::hub::Backing::is_default"
+    )]
+    pub background: crate::setup::hub::Backing,
 }
 
 impl MatchSetup {

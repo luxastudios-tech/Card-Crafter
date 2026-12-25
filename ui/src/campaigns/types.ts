@@ -1,4 +1,5 @@
 // Campaigns (mirrors the core's setup::campaigns and campaign).
+import type { Backing } from "../hub/types";
 import type { Dates, LimitedDeckRules, LimitedView, PackOpening, Screen } from "../api/types";
 import type { DailyDeals, Deal, Feature } from "../live/types";
 import type { Money, Price, Reward } from "../progression/goalTypes";
@@ -27,6 +28,8 @@ export interface Campaign {
   ownDeck?: CampaignDeck;
   /** Open only on these days. */
   dates?: Dates;
+  /** What the table looks like in its matches; missing: the game's own table. */
+  tableBackground?: Backing;
 }
 
 export interface CampaignDeck {
@@ -87,6 +90,8 @@ export interface Battle {
   first?: "player" | "opponent";
   retry?: Price;
   everyWin?: Price[];
+  /** What the table looks like in its matches; missing: the game's own table. */
+  tableBackground?: Backing;
 }
 
 export interface Line {

@@ -1,4 +1,5 @@
 // Runs (mirrors the core's setup::runs and run).
+import type { Backing } from "../hub/types";
 import type { Screen } from "../api/types";
 import type { Handicap } from "../opponents/model";
 import type { DeckStyle, Money, Reward } from "../progression/goalTypes";
@@ -26,6 +27,8 @@ export interface Run {
   minCards: number;
   carry?: Carry;
   prizes?: RunPrize[];
+  /** What the table looks like in its matches; missing: the game's own table. */
+  tableBackground?: Backing;
 }
 
 export interface Foe {

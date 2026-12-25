@@ -124,6 +124,7 @@ impl World {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![],
+                background: Default::default(),
             },
         )
         .unwrap()

@@ -15,7 +15,8 @@ use super::campaigns::{
 };
 use super::frontend::{Action, BlockKind, FrontEnd, Screen, TableLook};
 use super::goals::{Price, Reward};
-use super::model::{Card, CardPack, GameRules, PackImageFit, SetupKind, ShopDeck};
+use super::hub::Backing;
+use super::model::{Card, CardPack, GameRules, PackImageFit, SetupKind, ShopDeck, TableMode};
 use super::refs::State;
 use super::runs::{Foe, OfferCard, Run, RunPrize, Upgrade};
 use super::{demo, save_item_tx, studio, ItemInput};
@@ -1067,6 +1068,10 @@ fn add_campaign(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<
             ..Default::default()
         },
         stops,
+        table_background: Backing {
+            scene: "gloom".into(),
+            image_asset_id: None,
+        },
         ..Default::default()
     });
     if has_shop {
@@ -1106,6 +1111,10 @@ fn add_modes(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()>
         let run = Run {
             id: new_id(),
             name: "The Gauntlet".into(),
+            table_background: Backing {
+                scene: "ember".into(),
+                image_asset_id: None,
+            },
             description: "Five fights in a row with a deck that grows after every win. Lose once and it is over.".into(),
             screen: Some(night),
             image_asset_id: Some(pictures.get(g.scene("demo/events/gauntlet", "scenes/ember"))?),
@@ -1148,7 +1157,7 @@ fn add_modes(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()>
             .chain([title("Cup winner")])
             .collect();
         r.progression.tournaments = made(json!([{
-            "id": new_id(), "name": "Open Cup", "description": "Eight players, three rounds. Bring your best deck.",
+            "id": new_id(), "name": "Open Cup", "tableBackground": { "scene": "morning" }, "description": "Eight players, three rounds. Bring your best deck.",
             "imageAssetId": pictures.get(g.scene("demo/events/cup", "scenes/dawn"))?,
             "players": 8, "bestOf": 1,
             "prizes": [{ "place": 1, "rewards": first }, { "place": 4, "rewards": [title("Contender")] }],
@@ -1207,7 +1216,7 @@ fn add_events(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()
     let card = |n: usize| g.wares(n + 1).into_iter().nth(n).map(|id| a_card(id, 1));
     r.live = made(json!({
         "events": [{
-            "id": new_id(), "name": "Midwinter Fair", "description": "Win Snowflakes and spend them at the stall before the fair packs up.",
+            "id": new_id(), "name": "Midwinter Fair", "tableBackground": { "scene": "frost" }, "description": "Win Snowflakes and spend them at the stall before the fair packs up.",
             "dates": { "from": "2026-12-15", "until": "2027-01-10", "yearly": true }, "announce": 7,
             "banner": { "title": "Midwinter Fair", "text": "Snowflakes for every match, and a stall to spend them at.", "color": "#1c5d99", "imageAssetId": pictures.get(g.scene("demo/events/fair", "scenes/frost"))? },
             "shops": [shop], "currencies": [flakes], "items": ids,
@@ -1295,6 +1304,15 @@ fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult
     let mut out: FrontEnd = std::mem::take(&mut r.front_end);
     out.enabled = true;
     out.hub.enabled = true;
+    // The match looks like the rest; a table the creator placed zone by zone stays.
+    if r.table.mode == TableMode::Auto {
+        r.table.mode = TableMode::Realms;
+    }
+    for l in &mut out.table_looks {
+        if l.table.mode == TableMode::Auto {
+            l.table.mode = TableMode::Realms;
+        }
+    }
     if out.popups.is_default() {
         out.popups = made(json!({ "list": popups }))?;
     }

@@ -106,6 +106,7 @@ fn bench(format: Option<&str>) -> BenchSetup {
         secondary: vec![],
         opponents: vec![],
         format: format.map(str::to_string),
+        background: Default::default(),
     }
 }
 

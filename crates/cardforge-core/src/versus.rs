@@ -117,6 +117,7 @@ pub(crate) fn versus(
         scenario: None,
         keep_decks: false,
         format,
+        background: Default::default(),
     })
 }
 

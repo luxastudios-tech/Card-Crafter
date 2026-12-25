@@ -460,6 +460,7 @@ fn fight(
         first: run.first,
     };
     let mut setup = against(state, mine, &rival, all, player_name, seed)?;
+    setup.background = run.table_background.clone();
     let seat = &mut setup.seats[0];
     let mut bonus = bonus(run, c);
     if let Some((k, left)) = run.carry.as_ref().zip(c.left) {

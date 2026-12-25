@@ -5,10 +5,13 @@
 // player may see; it draws the view the engine sent.
 import { BackArt, DeckBoxArt, matStyle, useDress } from "../progression/lookArt";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { termLower } from "./terms";
 import { assetUrl } from "../api/client";
 import type { BoardSpace, Card, FightTarget, MatchCardView, MatchCommand, MatchView, MatchZoneView, TableArea, TableBox, TableLayer, TableLayout, ZoneDisplay, ZoneLayout } from "../api/types";
 import { CardFace } from "../render/CardFace";
+import { backingUrl } from "../hub/scenes";
+import type { Backing } from "../hub/types";
 import { useCardHover } from "./CardHelp";
 import { AmountView, ElementChips, handSlotStyle } from "./battle";
 import { BoardCards, onBoard, tableZones, useCardDrop } from "./board";
@@ -18,6 +21,7 @@ import { isPlaced } from "./secret";
 import { looksLike, PriceBadge } from "./market";
 import { TeamBadge } from "./seats";
 import { matchSides } from "../render/back";
+import { RealmsSurface } from "./RealmsTable";
 import { cardName, optionLabel, playerName, type Ctx } from "../routes/TestBench";
 
 // ------------------------------------------------------------ layout rules
@@ -41,8 +45,8 @@ export function themeStyle(layout: TableLayout | undefined): CSSProperties {
   const t = layout?.theme ?? {};
   const v: Record<string, string> = {};
   if (t.backgroundColor) v["--table-bg"] = t.backgroundColor;
-  if (t.backgroundAssetId) {
-    v["--table-bg-image"] = `url("${assetUrl(t.backgroundAssetId)}")`;
+  if (t.backgroundAssetId || t.backgroundScene) {
+    v["--table-bg-image"] = `url("${backingUrl({ imageAssetId: t.backgroundAssetId, scene: t.backgroundScene }, "")}")`;
     const fit = t.backgroundFit ?? "cover";
     v["--table-bg-size"] = fit === "tile" ? "auto" : fit;
     v["--table-bg-repeat"] = fit === "tile" ? "repeat" : "no-repeat";
@@ -71,6 +75,8 @@ export function themeStyle(layout: TableLayout | undefined): CSSProperties {
 // ------------------------------------------------------------ table pieces
 
 export interface TableCtx extends Ctx {
+  /** The match's own background, for a replay. */
+  background?: Backing;
   layout: TableLayout | undefined;
   act: (cmd: MatchCommand, player?: number) => void;
   /** Card being dragged from a hand. */
@@ -79,6 +85,8 @@ export interface TableCtx extends Ctx {
   /** A dropped card needs picks first (a card to go on, payment cards or
    * materials): the table asks for them. Missing: the match picks. */
   askPlay?: (ask: PlayAsk) => void;
+  /** Pictures of the players, by seat, on tables that show them. */
+  portraits?: Record<number, ReactNode>;
 }
 
 /** A card dropped on a zone that needs picks before it is played. */
@@ -257,23 +265,27 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
           </span>
         ) : null}
       </button>
-      {drag.pos && (
+      {/* On the page itself: a table that is a container would place it from its own corner. */}
+      {drag.pos &&
+        createPortal(
         <div className="table-drag-ghost" style={{ left: drag.pos.x, top: drag.pos.y }} aria-hidden>
           {face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
       {zoom.drawn}
     </li>
   );
 }
 
 
-export function PlayerInfo({ player, ctx, style }: { player: MatchView["players"][number]; ctx: TableCtx; style?: CSSProperties }) {
+export function PlayerInfo({ player, ctx, style, portrait }: { player: MatchView["players"][number]; ctx: TableCtx; style?: CSSProperties; portrait?: ReactNode }) {
   const { view } = ctx;
   const box = useDress(player.index)?.box;
   const fight = useFightDrop(ctx, { type: "player", player: player.index });
   return (
     <div ref={fight.ref} className={`table-side-head${fight.open ? " fight-target" : ""}`} style={style} data-player={player.index} data-drop-zone={fight.open ? `player:${player.index}` : undefined}>
+      {portrait}
       {box && <DeckBoxArt look={box} size={24} label={`Deck box: ${box.name}`} />}
       <strong>{player.name || playerName(player.index)}</strong>
       <TeamBadge view={view} player={player.index} />
@@ -742,6 +754,7 @@ function FreeTable({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
 /** The table surface for the current layout mode. `overlay` is drawn above a free table (the designer's handles). */
 export function TableSurface({ ctx, overlay }: { ctx: TableCtx; overlay?: ReactNode }) {
   const { view, seat } = ctx;
+  if (ctx.layout?.mode === "realms") return <RealmsSurface ctx={ctx} />;
   if (ctx.layout?.mode === "free") return <FreeTable ctx={ctx} overlay={overlay} />;
   const zones = tableZones(view);
   const zonesOf = (owner: number | null) => zones.filter((z) => z.owner === owner);

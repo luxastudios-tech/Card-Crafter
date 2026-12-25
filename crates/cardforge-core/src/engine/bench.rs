@@ -11,6 +11,7 @@ use super::{
 use crate::error::{CoreError, CoreResult};
 use crate::extensions::Registry;
 use crate::project::Project;
+use crate::setup::hub::Backing;
 use crate::setup::refs::State;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -59,6 +60,10 @@ pub struct BenchSetup {
     /// main one.
     #[serde(default)]
     pub format: Option<String>,
+    /// What the table looks like in this match (a campaign's or an event's
+    /// own background); empty: the game's table. Presentation only.
+    #[serde(default, skip_serializing_if = "Backing::is_default")]
+    pub background: Backing,
 }
 
 /// Copy the chosen scenario into the match, and use the decks it names.
@@ -447,6 +452,9 @@ pub struct BenchView {
     /// The format the match is played in; none: the main one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    /// The match's own table background; empty: the game's table.
+    #[serde(skip_serializing_if = "Backing::is_default")]
+    pub background: Backing,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     /// The player who must act now: the one choosing, then the one who may
@@ -574,6 +582,7 @@ pub(crate) fn match_setup(project: &Project, mut setup: BenchSetup) -> CoreResul
             leaders: setup.leaders,
             secondary: setup.secondary,
             format: setup.format,
+            background: setup.background,
         })
     }
 }
@@ -923,6 +932,7 @@ impl Bench {
             decks: record.setup.decks.clone(),
             commands: record.commands.len(),
             format: record.setup.format.clone(),
+            background: record.setup.background.clone(),
             error,
             to_act: self.to_act(),
             ai: self
@@ -1072,6 +1082,7 @@ impl Bench {
             seed: record.setup.seed,
             decks: record.setup.decks.clone(),
             format: record.setup.format.clone(),
+            background: record.setup.background.clone(),
             commands: step,
             error: None,
             to_act,

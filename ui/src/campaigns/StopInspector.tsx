@@ -1,4 +1,5 @@
 // Everything about one stop: when it opens, what happens there, what it gives.
+import { BackgroundPicker } from "../table/BackgroundPicker";
 import type { Asset, Card, Deck, SetupSnapshot } from "../api/types";
 import { Link } from "react-router-dom";
 import { ImageSelect } from "../components/ImageSelect";
@@ -188,6 +189,7 @@ export function StopInspector(p: InspectorProps) {
               Pay something for every win
             </button>
           </div>
+          <BackgroundPicker value={does.tableBackground} images={images} usual="The campaign's" disabled={disabled} onChange={(tableBackground) => setDoes({ tableBackground })} />
         </>
       )}
 

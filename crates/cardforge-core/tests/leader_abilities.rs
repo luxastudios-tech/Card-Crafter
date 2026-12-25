@@ -269,6 +269,7 @@ fn tim_the_thief_casts_a_random_spell_when_treasure_is_played() {
                 seats: vec![],
                 always_ask: false,
                 leaders: vec![Some(tim.clone()), None],
+                background: Default::default(),
             },
         )
         .unwrap()
@@ -341,6 +342,7 @@ fn a_leader_that_stays_never_leaves_its_zone() {
             seats: vec![],
             always_ask: false,
             leaders: vec![Some(tim.clone()), None],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -482,6 +484,7 @@ fn has_tag_conditions_check_the_triggering_card() {
             seats: vec![],
             always_ask: false,
             leaders: vec![None, None],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -551,6 +554,7 @@ fn tag_filters_match_supertype_and_choice_fields() {
             seats: vec![],
             always_ask: false,
             leaders: vec![None, None],
+            background: Default::default(),
         },
     )
     .unwrap();

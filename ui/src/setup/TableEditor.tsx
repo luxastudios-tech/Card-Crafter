@@ -1,6 +1,7 @@
 // Game rules > Table: the game table's look (background, playmat, colors,
 // font, card back) and where each zone sits. Stored in `rules.table`; the
 // Play screen and (later) the published game draw the table from it.
+import { BackgroundPicker } from "../table/BackgroundPicker";
 import type { Asset, BackgroundFit, GameRules, SetupSnapshot, TableArea, TableLayout, TableTheme, ZoneDisplay, ZoneLayout } from "../api/types";
 import { assetUrl } from "../api/client";
 import { ImageSelect } from "../components/ImageSelect";
@@ -42,7 +43,10 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
       <p className="muted small">How the table looks when the game is played. Everything is optional: leave a field empty to use Homebrew's own look.</p>
       <div className="row wrap">
         <div className="segmented" role="group" aria-label="Table layout">
-          <button type="button" aria-pressed={table.mode !== "free"} disabled={disabled} onClick={() => set({ mode: "auto" })}>
+          <button type="button" aria-pressed={table.mode === "realms"} disabled={disabled} onClick={() => set({ mode: "realms" })}>
+            Realms
+          </button>
+          <button type="button" aria-pressed={!table.mode || table.mode === "auto"} disabled={disabled} onClick={() => set({ mode: "auto" })}>
             Automatic layout
           </button>
           <button type="button" aria-pressed={table.mode === "free"} disabled={disabled} onClick={() => set({ mode: "free" })}>
@@ -58,13 +62,14 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
       <p className="muted small">
         {table.mode === "free"
           ? "Zones, playmats and decorations sit where they were placed in the table designer. Save the rules before opening the designer to keep changes made here."
-          : "Zones are placed by the settings below. Use the table designer to place them freely and add decorations."}
+          : table.mode === "realms"
+            ? "The whole match fits the window: both sides, the player's hand and the big buttons, with the log folded away. The settings below still move zones and change colors."
+            : "Zones are placed by the settings below. Use the table designer to place them freely and add decorations."}
       </p>
       <div className="table-editor">
         <div className="stack">
           <div className="row wrap">
             {image("Card back", table.cardBackAssetId, (cardBackAssetId) => set({ cardBackAssetId }))}
-            {image("Table background", theme.backgroundAssetId, (backgroundAssetId) => setTheme({ backgroundAssetId }))}
             <label>
               Background fit
               <select aria-label="Background fit" value={theme.backgroundFit ?? "cover"} disabled={disabled || !theme.backgroundAssetId} onChange={(e) => setTheme({ backgroundFit: e.target.value as BackgroundFit })}>
@@ -77,6 +82,7 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
             </label>
             {image("Playmat image", theme.matAssetId, (matAssetId) => setTheme({ matAssetId }))}
           </div>
+          <BackgroundPicker value={theme.backgroundAssetId || theme.backgroundScene ? { scene: theme.backgroundScene, imageAssetId: theme.backgroundAssetId } : undefined} images={images} usual={table.mode === "realms" && !theme.backgroundColor ? "The usual" : "The color below"} disabled={disabled} onChange={(b) => setTheme({ backgroundAssetId: b?.imageAssetId ?? undefined, backgroundScene: b?.scene })} />
           <div className="row wrap">
             {color("Background color", "backgroundColor")}
             {color("Playmat color", "matColor")}
@@ -121,7 +127,7 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
             </label>
           </div>
         </div>
-        {!inDesigner && <div className="table-preview game-table" style={themeStyle(applyStyle(table, rules.style))} aria-label="Table preview">
+        {!inDesigner && table.mode !== "realms" && <div className="table-preview game-table" style={themeStyle(applyStyle(table, rules.style))} aria-label="Table preview">
           <div className="table-side far">
             <div className="table-mat">
               <div className="table-main">

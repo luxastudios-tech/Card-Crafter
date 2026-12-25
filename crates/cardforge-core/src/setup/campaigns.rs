@@ -7,6 +7,7 @@
 use super::dates::Dates;
 use super::frontend::{BlockKind, CampaignPart, FrontEnd, Screen};
 use super::goals::{check_outside_campaigns, check_price, check_rewards, Price, Reward};
+use super::hub::{check_backing, Backing};
 use super::model::{GameRules, LimitedDeckRules, SetupKind};
 use super::runs::Run;
 use serde::{Deserialize, Serialize};
@@ -66,6 +67,9 @@ pub struct Campaign {
     /// Open only on these days; how far a player got is kept.
     #[serde(skip_serializing_if = "Dates::is_default")]
     pub dates: Dates,
+    /// What the table looks like in its matches; empty: the game's own table.
+    #[serde(skip_serializing_if = "Backing::is_default")]
+    pub table_background: Backing,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -243,6 +247,9 @@ pub struct Battle {
     /// Paid for every win here, the first one included.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub every_win: Vec<Price>,
+    /// What the table looks like in this battle; empty: the campaign's.
+    #[serde(skip_serializing_if = "Backing::is_default")]
+    pub table_background: Backing,
 }
 
 /// The setup items a fight names: its computer opponent and its scenario.
@@ -538,10 +545,18 @@ impl CampaignRules {
             if let Some(a) = &c.image_asset_id {
                 out.push((format!("campaign \"{}\"", c.name), a));
             }
+            if let Some(a) = &c.table_background.image_asset_id {
+                out.push((format!("campaign \"{}\", table background", c.name), a));
+            }
             for s in &c.stops {
                 let what = format!("campaign \"{}\", stop \"{}\"", c.name, s.name);
                 if let Some(a) = &s.icon_asset_id {
                     out.push((what.clone(), a));
+                }
+                if let StopKind::Battle { battle } = &s.does {
+                    if let Some(a) = &battle.table_background.image_asset_id {
+                        out.push((format!("{what}, table background"), a));
+                    }
                 }
                 if let StopKind::Conversation { lines } = &s.does {
                     out.extend(
@@ -778,6 +793,7 @@ pub fn check(
         }
         let what = format!("campaign \"{}\"", c.name.trim());
         words(&c.description, 600, &what)?;
+        check_backing(&c.table_background, &what)?;
         c.dates.check(&what)?;
         if let Some(x) = &c.paths.color {
             color(x, &format!("{what}: path color"))?;
@@ -831,6 +847,7 @@ pub fn check(
             given(&s.rewards, c.own_deck.is_some(), &what)?;
             match &s.does {
                 StopKind::Battle { battle: b } => {
+                    check_backing(&b.table_background, &what)?;
                     if let Some(p) = &b.retry {
                         check_price(r, p, &what)?;
                     }

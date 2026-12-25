@@ -1,4 +1,5 @@
 // Tournaments (mirrors the core's setup::tournaments and tournament).
+import type { Backing } from "../hub/types";
 import type { LimitedView } from "../api/types";
 import type { Price, Reward } from "./goalTypes";
 
@@ -27,6 +28,8 @@ export interface TournamentRules {
   opponents?: string[];
   entry?: Price;
   prizes?: Prize[];
+  /** What the table looks like in its matches; missing: the game's own table. */
+  tableBackground?: Backing;
 }
 
 export interface PairingView {

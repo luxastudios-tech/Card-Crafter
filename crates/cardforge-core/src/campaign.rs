@@ -21,6 +21,7 @@ use crate::project::Project;
 use crate::setup::campaigns::{Battle, Campaign, DailyDeals, Shop, ShopItem, Stop, StopKind};
 use crate::setup::dates;
 use crate::setup::goals::{Price, Reward};
+use crate::setup::hub::Backing;
 use crate::setup::refs::State;
 use crate::stats::{MatchFacts, Outcome};
 use crate::versus::{against, Rival, Side};
@@ -661,7 +662,9 @@ fn fight(
         scenario: b.scenario.as_deref(),
         first: b.first,
     };
-    against(state, mine, &rival, all, player_name, seed)
+    let mut setup = against(state, mine, &rival, all, player_name, seed)?;
+    setup.background = Backing::first(&[&b.table_background, &c.table_background]);
+    Ok(setup)
 }
 
 /// Count a battle's result. `None`: it is not the one being fought.

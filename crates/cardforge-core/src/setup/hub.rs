@@ -55,8 +55,15 @@ pub struct Backing {
 }
 
 impl Backing {
-    fn is_default(&self) -> bool {
+    pub fn is_default(&self) -> bool {
         *self == Backing::default()
+    }
+
+    /// The first of these that says anything.
+    pub fn first(list: &[&Backing]) -> Backing {
+        (list.iter().find(|b| !b.is_default()))
+            .map(|b| (*b).clone())
+            .unwrap_or_default()
     }
 }
 
@@ -265,7 +272,7 @@ pub fn check_link(link: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_backing(b: &Backing, what: &str) -> Result<(), String> {
+pub(super) fn check_backing(b: &Backing, what: &str) -> Result<(), String> {
     let ok =
         b.scene.len() <= 40 && (b.scene.chars()).all(|c| c.is_ascii_alphanumeric() || c == '-');
     if ok {

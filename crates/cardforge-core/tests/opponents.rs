@@ -180,6 +180,7 @@ fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![None, Some(o.id.clone())],
+            background: Default::default(),
         },
     )
     .unwrap();
@@ -230,6 +231,7 @@ fn a_bench_match_seats_the_opponent_with_its_handicap_and_deck() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![None, Some(o.id)],
+            background: Default::default(),
         },
     )
     .err()
@@ -262,6 +264,7 @@ fn per_turn_handicaps_start_in_their_round_and_survive_resets() {
         seats,
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     };
     let plain = {
         let mut s = setup.clone();
@@ -381,6 +384,7 @@ fn race_at_four() -> (tempfile::TempDir, Arc<GameDef>, Game, String, String) {
         seats: vec![],
         always_ask: false,
         leaders: vec![],
+        background: Default::default(),
     };
     let mut g = Game::new(def.clone(), setup).unwrap();
     g.apply(
@@ -631,6 +635,7 @@ fn with_mistakes_off_easy_never_slips() {
             .take(2)
             .map(|d| d.leader_id.clone())
             .collect(),
+        background: Default::default(),
     };
     let mut g = Game::new(def.clone(), setup).unwrap();
     let mut moves = 0;
@@ -754,6 +759,7 @@ fn talker_bench(p: &Project, talk: serde_json::Value, seed: u64, name: &str) -> 
             always_ask: false,
             leaders: vec![],
             opponents: vec![None, Some(o.id)],
+            background: Default::default(),
         },
     )
     .unwrap()
@@ -950,6 +956,7 @@ fn the_thinking_panel_shows_staged_goal_progress() {
             always_ask: false,
             leaders: vec![],
             opponents: vec![None, Some(o.id)],
+            background: Default::default(),
         },
     )
     .unwrap();

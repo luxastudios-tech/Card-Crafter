@@ -116,7 +116,7 @@ export function cleanTable(t: TableLayout): TableLayout | undefined {
   if (t.cardBackAssetId) out.cardBackAssetId = t.cardBackAssetId;
   if (Object.keys(zones).length) out.zones = zones;
   if (Object.keys(theme).length) out.theme = theme;
-  if (t.mode === "free") out.mode = "free";
+  if (t.mode === "free" || t.mode === "realms") out.mode = t.mode;
   if (t.opponent === "own") out.opponent = "own";
   if (t.layers?.length) out.layers = t.layers;
   if (t.playerInfo) out.playerInfo = t.playerInfo;

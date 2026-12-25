@@ -436,6 +436,7 @@ fn match_with(p: &Project, seed: u64, mine: Vec<String>, theirs: Vec<String>) ->
             leaders: vec![],
             secondary: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap()

@@ -1208,6 +1208,13 @@ fn table_theme(t: &TableTheme) -> CoreResult<()> {
             return Err(bad("table font: use only the font's name"));
         }
     }
+    if let Some(scene) = &t.background_scene {
+        let b = super::hub::Backing {
+            scene: scene.clone(),
+            ..Default::default()
+        };
+        super::hub::check_backing(&b, "table background").map_err(CoreError::Validation)?;
+    }
     Ok(())
 }
 

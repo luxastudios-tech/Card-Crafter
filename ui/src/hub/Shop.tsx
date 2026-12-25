@@ -47,7 +47,7 @@ export function Shop({ at }: { at?: string }) {
           <div className="hub-scroll">
             <div className="shop-grid three">
               {on("decks").map((g) => (
-                <GoodTile key={g.id} good={g} art={{ w: 420, h: 270 }} style={{ height: 388 }} />
+                <GoodTile key={g.id} good={g} art={{ w: 420, h: 240 }} style={{ height: 412 }} />
               ))}
             </div>
           </div>

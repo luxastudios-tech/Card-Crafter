@@ -641,7 +641,7 @@ export function TableDesigner() {
       {error && <Notice kind="error">{error}</Notice>}
       {doc.mode !== "free" && (
         <Notice kind="info">
-          The table uses the automatic layout. Placing anything here switches it to this designed layout when you save.{" "}
+          The table uses {doc.mode === "realms" ? "the Realms layout" : "the automatic layout"}. Placing anything here switches it to this designed layout when you save.{" "}
           <button type="button" className="link" onClick={() => commit({ ...doc, mode: "free" })}>
             Use the designed layout
           </button>

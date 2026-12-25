@@ -37,6 +37,7 @@ fn table(w: &World, players: usize, card: &str, dev: bool) -> Game {
             leaders: vec![],
             board: None,
             format: None,
+            background: Default::default(),
         },
     )
     .unwrap()

@@ -92,6 +92,7 @@ fn every_library_ability_saves_and_plays() {
                 always_ask: false,
                 leaders: vec![],
                 board: None,
+                background: Default::default(),
             },
         )
         .unwrap();

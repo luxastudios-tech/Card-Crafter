@@ -84,6 +84,7 @@ impl Fight {
             always_ask: false,
             leaders: vec![],
             board: None,
+            background: Default::default(),
         }
     }
 

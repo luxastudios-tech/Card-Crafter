@@ -52,6 +52,7 @@ fn play_as(
             always_ask: false,
             leaders: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap();

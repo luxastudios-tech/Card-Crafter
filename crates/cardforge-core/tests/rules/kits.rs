@@ -87,6 +87,7 @@ impl Kit {
             seats,
             always_ask: false,
             leaders: vec![],
+            background: Default::default(),
         };
         let g = Game::new(def.clone(), setup).unwrap();
         (def, decks, g)

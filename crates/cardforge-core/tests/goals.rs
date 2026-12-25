@@ -104,6 +104,7 @@ fn match_with(p: &Project, seed: u64, mine: Vec<String>, theirs: Vec<String>) ->
             leaders: vec![],
             secondary: vec![],
             opponents: vec![],
+            background: Default::default(),
         },
     )
     .unwrap()
@@ -402,6 +403,7 @@ fn a_seats_deck_look_reaches_the_table_and_the_saved_match() {
         leaders: vec![],
         secondary: vec![],
         opponents: vec![],
+        background: Default::default(),
     };
     let b = Bench::start(&p, &registry(&p), setup).unwrap();
     b.save_record(&p).unwrap();

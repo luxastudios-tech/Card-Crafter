@@ -263,6 +263,7 @@ fn start(p: &Project, id: &str, seats: Vec<Seat>) -> Game {
             always_ask: false,
             leaders: vec![],
             secondary: vec![],
+            background: Default::default(),
         },
     )
     .unwrap()
