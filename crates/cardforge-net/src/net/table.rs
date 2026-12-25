@@ -2,15 +2,16 @@
 //! screen reads [`Snapshot`]s and calls [`Table`]'s functions; it is the
 //! same for the host's own player and for one far away.
 
+use super::saved::{Keeper, PlaceHeader};
 use super::{net_error, NetError, OnChange};
 use crate::client::{ClientSession, Update};
-use crate::protocol::{encode, CloseReason, DeckSubmission, Terms};
+use crate::protocol::{encode, CloseReason, DeckSubmission, EndedBy, Terms};
 use crate::verify::Verdict;
 use cardforge_core::engine::{Command, MatchRecord};
 use serde::Serialize;
 use serde_json::Value;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -41,6 +42,13 @@ pub struct Snapshot {
     pub players: Vec<Option<String>>,
     /// Which of them have no connection to the host right now.
     pub away: Vec<usize>,
+    /// While someone is away: how many milliseconds until this player may
+    /// claim the win.
+    pub claim_in: Option<u64>,
+    /// With a time limit: the milliseconds every player has left...
+    pub time_left: Vec<u64>,
+    /// ...and whose time runs.
+    pub time_runs: Vec<usize>,
     /// This player has chosen a deck.
     pub ready: bool,
     /// The connection to the host is lost, and is being tried again.
@@ -56,6 +64,8 @@ pub struct Snapshot {
     /// After the match: whether the host played fair; missing: no check.
     pub fair: Option<bool>,
     pub unfair_because: Option<String>,
+    /// The host gave up for a player who was gone or out of time.
+    pub ended_by: Option<EndedBy>,
     pub closed: Option<Closed>,
 }
 
@@ -80,6 +90,7 @@ pub(super) enum Event {
     GaveUp(String),
     Deck(Box<DeckSubmission>, oneshot::Sender<Result<(), String>>),
     Command(usize, Box<Command>),
+    Claim,
     Leave,
 }
 
@@ -88,6 +99,8 @@ pub(super) const QUEUE: usize = 256;
 
 struct Shared {
     snap: Mutex<Snapshot>,
+    /// When the players' times and the wait in the snapshot were right.
+    timed: Mutex<[Instant; 2]>,
     record: Mutex<Option<Box<MatchRecord>>>,
     on_change: OnChange,
 }
@@ -95,6 +108,10 @@ struct Shared {
 impl Shared {
     fn snap(&self) -> MutexGuard<'_, Snapshot> {
         self.snap.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn timed(&self) -> MutexGuard<'_, [Instant; 2]> {
+        self.timed.lock().unwrap_or_else(|p| p.into_inner())
     }
 
     fn change(&self, f: impl FnOnce(&mut Snapshot)) {
@@ -121,23 +138,33 @@ impl Drop for Table {
     }
 }
 
+/// How a table keeps its place on the disk.
+pub(super) struct Keeping {
+    pub keeper: Keeper,
+    pub hosting: bool,
+    pub began: u64,
+    pub code: Option<String>,
+}
+
 impl Table {
     /// The session runs on its own thread: checking a long match again
     /// takes a while and must hold up nothing else.
     pub(super) fn start(
         session: ClientSession,
+        keeping: Option<Keeping>,
         on_change: OnChange,
     ) -> (Table, mpsc::Sender<Event>) {
         let (events, inbox) = mpsc::channel(QUEUE);
         let shared = Arc::new(Shared {
-            snap: Mutex::default(),
+            snap: Mutex::new(begin(&session)),
+            timed: Mutex::new([Instant::now(); 2]),
             record: Mutex::default(),
             on_change,
         });
         let theirs = shared.clone();
         std::thread::Builder::new()
             .name("online-table".into())
-            .spawn(move || run(session, inbox, &theirs))
+            .spawn(move || run(session, inbox, keeping, &theirs))
             .expect("the system can start a thread");
         let table = Table {
             shared,
@@ -148,7 +175,16 @@ impl Table {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        self.shared.snap().clone()
+        let mut s = self.shared.snap().clone();
+        let timed = *self.shared.timed();
+        let [clock, wait] = timed.map(|t| t.elapsed().as_millis() as u64);
+        for p in &s.time_runs {
+            if let Some(left) = s.time_left.get_mut(*p) {
+                *left = left.saturating_sub(clock);
+            }
+        }
+        s.claim_in = s.claim_in.map(|ms| ms.saturating_sub(wait));
+        s
     }
 
     /// The finished match, if the host played fair: to keep and watch again.
@@ -174,6 +210,12 @@ impl Table {
         sent.map_err(|_| net_error("this match is over"))
     }
 
+    /// End the match, because the other player has been gone too long.
+    pub async fn claim(&self) -> Result<(), NetError> {
+        let sent = self.events.send(Event::Claim).await;
+        sent.map_err(|_| net_error("this match is over"))
+    }
+
     pub fn leave(&self) {
         // A full queue still ends: the connection's task goes with it.
         let _ = self.events.try_send(Event::Leave);
@@ -188,22 +230,48 @@ impl Table {
     }
 }
 
-fn run(mut session: ClientSession, mut inbox: mpsc::Receiver<Event>, shared: &Shared) {
+/// The screen of a player who comes back to a match knows it already.
+fn begin(session: &ClientSession) -> Snapshot {
+    let Some(h) = session.header() else {
+        return Snapshot::default();
+    };
+    Snapshot {
+        seat: h.seat,
+        terms: h.terms,
+        players: h.seats.into_iter().map(|s| Some(s.name)).collect(),
+        ready: true,
+        ..Snapshot::default()
+    }
+}
+
+fn run(
+    mut session: ClientSession,
+    mut inbox: mpsc::Receiver<Event>,
+    mut keeping: Option<Keeping>,
+    shared: &Shared,
+) {
     let mut host: Option<ToHost> = None;
     let mut first = true;
+    let start = Instant::now();
+    let mut lost: Option<Instant> = None;
     while let Some(event) = inbox.blocking_recv() {
+        session.set_now(start.elapsed());
         match event {
             Event::Connected(to) => {
                 host = Some(to);
                 if !std::mem::take(&mut first) {
                     // Nothing asked on the old connection counts any more.
                     session.outgoing();
-                    session.reconnected();
+                    session.reconnected(lost.map(|l| l.elapsed()).unwrap_or_default());
                 }
             }
             Event::Lost => {
                 host = None;
-                shared.change(|s| s.reconnecting = true);
+                lost.get_or_insert_with(Instant::now);
+                shared.change(|s| {
+                    s.reconnecting = true;
+                    s.time_runs.clear();
+                });
             }
             Event::GaveUp(message) => {
                 if ended(shared) {
@@ -235,11 +303,23 @@ fn run(mut session: ClientSession, mut inbox: mpsc::Receiver<Event>, shared: &Sh
                     refuse(shared, why);
                 }
             }
+            Event::Claim => session.claim(),
             Event::Message(bytes) => match session.receive(&bytes) {
                 Ok(Some(update)) => {
-                    if let Update::Finished(Verdict::Fair(record)) = &update {
-                        let mut r = shared.record.lock().unwrap_or_else(|p| p.into_inner());
-                        *r = Some(record.clone());
+                    match &update {
+                        Update::View { .. } => lost = None,
+                        Update::Finished(verdict, _) => {
+                            if let Verdict::Fair(record) = verdict {
+                                let mut r = shared.record.lock().unwrap_or_else(|p| p.into_inner());
+                                *r = Some(record.clone());
+                            }
+                            if let Some(mut k) = keeping.take() {
+                                k.keeper.done();
+                            }
+                        }
+                        Update::Clock { .. } => shared.timed()[0] = Instant::now(),
+                        Update::Connection { .. } => shared.timed()[1] = Instant::now(),
+                        _ => {}
                     }
                     let over = matches!(update, Update::Closed { .. });
                     if !over || !ended(shared) {
@@ -253,6 +333,22 @@ fn run(mut session: ClientSession, mut inbox: mpsc::Receiver<Event>, shared: &Sh
                 Err(e) => return close(shared, None, format!("you left the match because {e}")),
             },
         }
+        // Before anything is sent: see `ClientSession::take_notes`.
+        if let Some(k) = &mut keeping {
+            let header = || {
+                Some(PlaceHeader {
+                    hosting: k.hosting,
+                    began: k.began,
+                    code: k.code.clone(),
+                    place: session.header()?,
+                })
+            };
+            let notes = session.notes();
+            if !notes.is_empty() {
+                k.keeper.keep(header, notes);
+            }
+        }
+        session.take_notes();
         let Some(to) = &host else { continue };
         for m in session.outgoing() {
             // An honest host reads much faster than a player plays.
@@ -287,12 +383,11 @@ fn refuse(shared: &Shared, why: String) {
 
 fn apply(s: &mut Snapshot, update: Update) {
     match update {
-        Update::Seated { seat, terms } => {
+        Update::Seated { seat, terms, again } => {
             s.seat = seat;
             s.terms = terms;
             s.reconnecting = false;
-            if matches!(s.phase, Phase::Joining | Phase::Lobby) {
-                // A new seat in the lobby waits for a deck again.
+            if !again {
                 s.phase = Phase::Lobby;
                 s.ready = false;
             }
@@ -313,13 +408,24 @@ fn apply(s: &mut Snapshot, update: Update) {
             s.refused = Some(why);
             s.refusals += 1;
         }
-        Update::Connection { seat, connected } => {
+        Update::Connection {
+            seat,
+            connected,
+            claim_in,
+        } => {
             s.away.retain(|p| *p != seat);
             if !connected {
                 s.away.push(seat);
             }
+            s.claim_in = (!s.away.is_empty()).then_some(claim_in.as_millis() as u64);
         }
-        Update::Finished(verdict) => {
+        Update::Clock { left, running } => {
+            s.time_left = left;
+            s.time_runs = running;
+        }
+        Update::Finished(verdict, ended_by) => {
+            s.time_runs.clear();
+            s.ended_by = ended_by;
             s.phase = Phase::Finished;
             s.fair = Some(matches!(verdict, Verdict::Fair(_)));
             if let Verdict::Unfair(why) = verdict {

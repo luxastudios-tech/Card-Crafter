@@ -2,11 +2,11 @@
 // over a real connection. Ann hosts the game her copy carries; Ben has no
 // games, gets this one from Ann with the invite code, and joins.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { remote } from "webdriverio";
+import { startDriver } from "../../driver.js";
 
 const APP = process.env.CARDFORGE_PLAYER_APP ?? path.resolve(import.meta.dirname, "..", "..", "..", "target", "debug", process.platform === "win32" ? "cardforge-player.exe" : "cardforge-player");
 const PORT = 4454;
@@ -21,15 +21,27 @@ async function snap(who, name) {
   await who.saveScreenshot(path.join(dir, `${name}.png`));
 }
 const settle = (who) => who.executeAsync((done) => setTimeout(done, 0));
-const press = async (who, selector) => {
-  const el = await who.$(selector);
-  await el.waitForEnabled({ timeout: 30000 });
-  await settle(who);
-  await who.execute((e) => e.click(), el);
+// The page may draw a button anew between finding and pressing it.
+const fresh = async (f) => {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await f();
+    } catch (e) {
+      if (tries === 4 || !/stale/i.test(String(e))) throw e;
+    }
+  }
 };
+const there = (who, selector, options) => fresh(async () => (await who.$(selector)).waitForExist(options));
+const press = (who, selector) =>
+  fresh(async () => {
+    const el = await who.$(selector);
+    await el.waitForEnabled({ timeout: 30000 });
+    await settle(who);
+    await who.execute((e) => e.click(), el);
+  });
 const type = async (who, selector, value) => {
   const el = await who.$(selector);
-  await el.waitForExist();
+  await el.waitForExist({ timeout: 60000 });
   await settle(who);
   await who.execute(
     (el, value) => {
@@ -49,16 +61,17 @@ describe("Homebrew Player online", () => {
     await browser.setWindowSize(1400, 1000);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "cardforge-player-ben-"));
     fs.mkdirSync(path.join(root, "nothing"));
-    const exe = process.env.TAURI_DRIVER ?? path.resolve(os.homedir(), ".cargo", "bin", "tauri-driver");
     const env = { ...process.env, CARDFORGE_PLAYER_DATA_ROOT: root, CARDFORGE_PLAYER_BUNDLE_DIR: path.join(root, "nothing"), XDG_DATA_HOME: path.join(root, "xdg") };
-    driver = spawn(exe, ["--port", String(PORT), "--native-port", String(PORT + 1)], { stdio: "inherit", env });
+    driver = startDriver(["--port", String(PORT), "--native-port", String(PORT + 1)], { stdio: "inherit", env });
     await browser.pause(1500);
     ben = await remote({ hostname: "127.0.0.1", port: PORT, logLevel: "warn", capabilities: { "tauri:options": { application: APP } } });
     await ben.setWindowSize(1400, 1000);
+    // Tests contact no server on the internet.
+    for (const who of [browser, ben]) assert.deepEqual((await invoke(who, "online_set_relay", { relay: { kind: "off" } })).ok, { kind: "off" });
   });
   after(async () => {
     await ben?.deleteSession().catch(() => undefined);
-    driver?.kill();
+    await driver?.stop();
   });
 
   it("opens a lobby with an invite code", async () => {
@@ -73,10 +86,10 @@ describe("Homebrew Player online", () => {
 
   it("gets the game from the host and joins", async () => {
     const code = await (await $('textarea[aria-label="Your invite code"]')).getValue();
-    assert.match(code, /^HB1-/);
+    assert.match(code, /^HB2-/);
     await press(ben, "button=Join a match…");
     // The lobby shows by itself on the same network, and the code leads there too.
-    await (await ben.$("//ul[@aria-label='Lobbies on your network']//b[text()='Ann']")).waitForExist({ timeout: 60000 });
+    await there(ben, "//ul[@aria-label='Lobbies on your network']//b[text()='Ann']", { timeout: 60000 });
     await type(ben, 'input[aria-label="Invite code"]', code);
     await press(ben, "form.online-row button");
     const card = await ben.$('[aria-label="The host\'s game"]');
@@ -84,19 +97,21 @@ describe("Homebrew Player online", () => {
     assert.match(await card.getText(), /Ann plays Five Realms 1\.0\.0.*You don't have this game/s);
     await snap(ben, "online-other-game");
     await press(ben, "button*=Get it from Ann");
-    await (await ben.$("p*=Published by")).waitForExist({ timeout: 60000 });
+    await there(ben, "p*=Published by", { timeout: 60000 });
     await snap(ben, "online-install");
+    // Installing checks every effect of the game, which takes a debug build about
+    // four seconds, so what comes after has to be waited for.
     await press(ben, "button=Install");
     // The game opens. Ann has to know who comes, then only a deck is missing.
     await type(ben, ".online-name input", "Ben");
     await press(ben, "button=Join the lobby");
-    await (await ben.$("h3=Ann's lobby")).waitForExist({ timeout: 30000 });
+    await there(ben, "h3=Ann's lobby", { timeout: 30000 });
     await snap(ben, "online-joined");
     await press(ben, "button*=Play with");
   });
 
   it("shows both the match, each with their own hand only", async () => {
-    for (const who of [browser, ben]) await (await who.$(".game-table")).waitForExist({ timeout: 60000 });
+    for (const who of [browser, ben]) await there(who, ".game-table", { timeout: 60000 });
     const [a, b] = [await table(browser), await table(ben)];
     assert.deepEqual([a.seat, b.seat], [0, 1]);
     assert.deepEqual(a.players, ["Ann", "Ben"]);
@@ -136,17 +151,52 @@ describe("Homebrew Player online", () => {
     await snap(ben, "online-turns");
   });
 
+  it("goes on after both left, first the guest and then the host", async () => {
+    const leave = async (who) => {
+      await press(who, "//button[normalize-space()='Leave the match']");
+      await press(who, "[role=dialog] button.danger, [role=alertdialog] button.danger");
+      await there(who, ".game-table", { reverse: true, timeout: 30000 });
+    };
+    const back = async (who) => {
+      // Leaving leads to the page with the lobbies or, for some, to the game's own first page.
+      const first = "button=Play online";
+      const unfinished = '[aria-label="Unfinished match"]';
+      const shown = async (selector) => (await who.$(selector)).isExisting();
+      await who.waitUntil(async () => (await shown(unfinished)) || (await shown(first)), { timeout: 30000 });
+      if (!(await shown(unfinished))) await press(who, first);
+      await there(who, '[aria-label="Unfinished match"]', { timeout: 30000 });
+      await snap(who, "online-unfinished");
+      await press(who, "button=Go on");
+      await there(who, ".game-table", { timeout: 60000 });
+    };
+    const { version } = await table(browser);
+    await leave(ben);
+    await there(browser, "//*[@role='status'][contains(., 'you can claim the win in')]", { timeout: 60000 });
+    await snap(browser, "online-away");
+    await back(ben);
+    assert.equal((await table(ben)).version, version);
+    await leave(browser);
+    await there(ben, "//*[@role='status'][contains(., 'The match stopped')]", { timeout: 30000 });
+    await snap(ben, "online-paused");
+    // The host's app is not there for a while.
+    await settle(ben);
+    await press(ben, "//button[normalize-space()='Leave the match' or normalize-space()='Leave the table']");
+    await back(browser);
+    await back(ben);
+    for (const who of [browser, ben]) assert.equal((await table(who)).version, version);
+  });
+
   it("ends for both, checks the match and lets both leave", async () => {
     await settle(ben);
     await ben.execute(() => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Concede").click());
     for (const who of [browser, ben]) {
-      await (await who.$("//*[contains(text(), 'it checks out')]")).waitForExist({ timeout: 60000 });
+      await there(who, "//*[contains(text(), 'it checks out')]", { timeout: 60000 });
       assert.equal((await table(who)).fair, true);
     }
     await snap(browser, "online-over");
     for (const who of [browser, ben]) {
       await press(who, "button=Leave the table");
-      await (await who.$(".game-table")).waitForExist({ reverse: true });
+      await there(who, ".game-table", { reverse: true });
       assert.equal(await table(who), null);
     }
   });

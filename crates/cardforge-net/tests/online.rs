@@ -6,12 +6,14 @@ mod common;
 
 use cardforge_core::engine::{Command, Status};
 use cardforge_core::setup::model::{Visibility, ZoneRole};
-use cardforge_net::host::ConnId;
+use cardforge_net::client::ClientNote;
+use cardforge_net::host::{ConnId, HostNote};
 use cardforge_net::protocol::*;
 use cardforge_net::{fair, *};
 use common::*;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::time::Duration;
 
 // --------------------------------------------------------------- the table
 
@@ -39,8 +41,15 @@ impl Table {
     }
 
     fn with(w: &World, meddle: impl FnMut(usize, HostMessage) -> HostMessage + 'static) -> Table {
-        let mut host =
-            HostSession::new(w.games[0].clone(), Terms::default(), INVITE.into()).unwrap();
+        Table::on(w, Terms::default(), meddle)
+    }
+
+    fn on(
+        w: &World,
+        terms: Terms,
+        meddle: impl FnMut(usize, HostMessage) -> HostMessage + 'static,
+    ) -> Table {
+        let mut host = HostSession::new(w.games[0].clone(), terms, INVITE.into()).unwrap();
         host.use_secret("a".repeat(64));
         let mut t = Table {
             host,
@@ -107,6 +116,16 @@ impl Table {
         }
     }
 
+    /// Let a minute-long match go by a second at a time.
+    fn wait(&mut self, from: u64, seconds: u64) {
+        for s in from + 1..=from + seconds {
+            let now = Duration::from_secs(s);
+            self.clients.iter_mut().for_each(|c| c.set_now(now));
+            let out = self.host.tick(now);
+            self.deliver(out);
+        }
+    }
+
     /// Something a changed app sends past its own `ClientSession`.
     fn raw(&mut self, p: usize, bytes: &[u8]) -> Vec<HostMessage> {
         let out = self.host.receive(p as ConnId, &key(p), bytes);
@@ -152,7 +171,7 @@ impl Table {
 
     fn verdict(&self, p: usize) -> &Verdict {
         match self.updates[p].last() {
-            Some(Update::Finished(v)) => v,
+            Some(Update::Finished(v, _)) => v,
             other => panic!("the match is not over for player {p}: {other:?}"),
         }
     }
@@ -309,7 +328,8 @@ fn a_player_who_drops_out_comes_back_to_the_same_match() {
         t.updates[0].last(),
         Some(&Update::Connection {
             seat: 1,
-            connected: false
+            connected: false,
+            claim_in: Duration::from_secs(180),
         })
     );
     // The other one plays on where they can.
@@ -334,7 +354,7 @@ fn a_player_who_drops_out_comes_back_to_the_same_match() {
             ..
         }
     ));
-    t.clients[1].reconnected();
+    t.clients[1].reconnected(Duration::from_secs(5));
     t.pump();
     assert_eq!(t.dishonest, None);
     let real = serde_json::to_value(
@@ -594,7 +614,8 @@ fn a_changed_app_that_keeps_sending_nonsense_is_shown_out() {
         t.updates[0].last(),
         Some(&Update::Connection {
             seat: 1,
-            connected: false
+            connected: false,
+            claim_in: Duration::from_secs(180),
         })
     );
     assert_eq!(t.host.game().unwrap().state().status, Status::Playing);
@@ -769,4 +790,252 @@ fn a_cards_number_does_not_tell_when_it_was_drawn() {
             assert_ne!(zone.cards, sorted);
         }
     }
+}
+
+// ------------------------------------------- time, absence, and coming back
+
+fn turns() -> Terms {
+    Terms {
+        time_limit: Some(TimeLimit::Turn {
+            turn: 60,
+            response: 20,
+        }),
+        ..Terms::default()
+    }
+}
+
+fn started(w: &World, terms: Terms) -> Table {
+    let mut t = Table::on(w, terms, |_, m| m);
+    t.choose(w.apart());
+    t
+}
+
+fn over(t: &Table, p: usize) -> (&Verdict, Option<EndedBy>) {
+    match t.updates[p].last() {
+        Some(Update::Finished(v, by)) => (v, *by),
+        other => panic!("the match is not over for player {p}: {other:?}"),
+    }
+}
+
+#[test]
+fn whoever_does_nothing_passes_and_then_loses_and_it_checks_out() {
+    for w in [demo_world(), secret_world()] {
+        let mut t = started(w, turns());
+        let mut r = R(8);
+        t.play(&mut r, 10, |_| {});
+        // Moving in time keeps the match going for longer than any limit.
+        for i in 0..20 {
+            t.wait(i * 9, 9);
+            t.play(&mut r, 1, |_| {});
+        }
+        assert!(!t.host.is_over());
+        let before = t.version();
+        t.wait(180, 75);
+        assert!(t.version() > before, "the host moved on for them");
+        t.wait(255, 600);
+        for p in [0, 1] {
+            let (verdict, by) = over(&t, p);
+            assert!(matches!(verdict, Verdict::Fair(_)), "{verdict:?}");
+            assert_eq!(by, Some(EndedBy::Time));
+        }
+    }
+}
+
+#[test]
+fn a_chess_clock_runs_for_the_whole_match() {
+    let total = TimeLimit::Match { total: 100 };
+    let terms = Terms {
+        time_limit: Some(total),
+        ..Terms::default()
+    };
+    let mut t = started(demo_world(), terms);
+    let left = |t: &Table| {
+        let clock = |u: &Update| match u {
+            Update::Clock { left, running } => Some((left.clone(), running.clone())),
+            _ => None,
+        };
+        t.updates[0].iter().rev().find_map(clock).unwrap()
+    };
+    let first = left(&t).1[0];
+    t.wait(0, 30);
+    // An answer, or a turn, does not give any time back.
+    while t.host.game().unwrap().to_act() == first {
+        t.play(&mut R(1), 1, |_| {});
+    }
+    assert_eq!(left(&t).0[first], 70_000);
+
+    // Nobody loses time while someone has no connection.
+    let out = t.host.disconnected(1);
+    t.deliver(out);
+    assert!(left(&t).1.is_empty());
+    t.wait(30, 500);
+    t.clients[1].reconnected(Duration::from_secs(500));
+    t.pump();
+    assert!(!t.host.is_over());
+    let slow = left(&t).1[0];
+    t.wait(530, 101);
+    assert!(t.host.is_over());
+    let s = t.host.game().unwrap().state();
+    assert!(matches!(&s.status, Status::Finished { winners, .. } if *winners == [1 - slow]));
+    for p in [0, 1] {
+        assert!(matches!(
+            over(&t, p),
+            (Verdict::Fair(_), Some(EndedBy::Time))
+        ));
+    }
+}
+
+#[test]
+fn the_win_can_be_claimed_only_after_the_wait() {
+    let mut t = started(demo_world(), Terms::default());
+    t.play(&mut R(2), 12, |_| {});
+    let claim = |t: &mut Table| {
+        t.clients[0].claim();
+        t.pump();
+    };
+    claim(&mut t);
+    assert!(!t.host.is_over(), "nobody is away");
+    let out = t.host.disconnected(1);
+    t.deliver(out);
+    t.wait(0, 170);
+    claim(&mut t);
+    assert!(!t.host.is_over(), "too early");
+    t.wait(170, 10);
+    claim(&mut t);
+    let s = t.host.game().unwrap().state();
+    assert!(matches!(&s.status, Status::Finished { winners, .. } if *winners == [0]));
+    assert!(matches!(
+        over(&t, 0),
+        (Verdict::Fair(_), Some(EndedBy::Away))
+    ));
+    // The other one sees why when they are back.
+    t.clients[1].reconnected(Duration::from_secs(200));
+    t.pump();
+    assert!(matches!(
+        over(&t, 1),
+        (Verdict::Fair(_), Some(EndedBy::Away))
+    ));
+}
+
+/// The host gives up for player 1, who was away for `away` seconds.
+fn given_up_for(terms: Terms, away: Option<u64>) -> String {
+    let mut t = started(demo_world(), terms);
+    t.play(&mut R(2), 12, |_| {});
+    if let Some(away) = away {
+        let out = t.host.disconnected(1);
+        t.deliver(out);
+        // A changed host does not wait.
+        let out = t.host.tick(Duration::from_secs(5000));
+        t.deliver(out);
+        t.clients[0].claim();
+        t.pump();
+        t.clients[1].reconnected(Duration::from_secs(away));
+        t.pump();
+    } else {
+        // It says so while player 1 is there and has time left.
+        t.meddle = Box::new(|_, mut m| {
+            if let HostMessage::Finished { disclosure } = &mut m {
+                disclosure.commands.last_mut().unwrap().player = 1;
+                disclosure.ended_by = Some(EndedBy::Time);
+            }
+            m
+        });
+        t.act(0, Command::Concede);
+    }
+    match over(&t, 1).0 {
+        Verdict::Unfair(why) => why.clone(),
+        v => panic!("{v:?}"),
+    }
+}
+
+#[test]
+fn a_host_that_gives_up_for_a_player_too_early_is_found_out() {
+    for why in [
+        given_up_for(Terms::default(), Some(20)),
+        given_up_for(Terms::default(), None),
+        given_up_for(turns(), None),
+    ] {
+        assert!(why.contains("made for you by the host"), "{why}");
+    }
+}
+
+/// Close both apps and open them again with nothing but what was kept.
+fn close_and_reopen(t: Table, w: &World, notes: (Vec<HostNote>, [Vec<ClientNote>; 2])) -> Table {
+    fn disk<T: serde::Serialize + serde::de::DeserializeOwned>(x: T) -> T {
+        serde_json::from_slice(&serde_json::to_vec(&x).unwrap()).unwrap()
+    }
+    let host = disk(t.host.header().unwrap());
+    let kept = [0, 1].map(|p| disk(t.clients[p].header().unwrap()));
+    drop(t);
+    let (hosts, players) = notes;
+    let mut i = 0;
+    let clients = kept.map(|k| {
+        let c = ClientSession::restore(w.games[i].clone(), k, disk(players[i].clone())).unwrap();
+        i += 1;
+        c
+    });
+    let mut t = Table {
+        host: HostSession::restore(w.games[0].clone(), host, disk(hosts)).unwrap(),
+        clients,
+        updates: [vec![], vec![]],
+        heard: [vec![], vec![]],
+        meddle: Box::new(|_, m| m),
+        dishonest: None,
+    };
+    t.pump();
+    t
+}
+
+#[test]
+fn both_apps_can_be_closed_and_the_match_goes_on_where_it_was() {
+    for (w, terms) in [
+        (demo_world(), Terms::default()),
+        (demo_world(), turns()),
+        (secret_world(), Terms::default()),
+    ] {
+        let mut t = started(w, terms);
+        let mut r = R(11);
+        let mut notes = (vec![], [vec![], vec![]]);
+        for _ in 0..4 {
+            t.play(&mut r, 15, |_| {});
+            assert!(!t.host.is_over(), "pick another seed");
+            notes.0.extend(t.host.take_notes());
+            for p in [0, 1] {
+                notes.1[p].extend(t.clients[p].take_notes());
+            }
+            let before = t.host.game().unwrap().state().clone();
+            t = close_and_reopen(t, w, notes.clone());
+            assert_eq!(t.dishonest, None);
+            assert_eq!(*t.host.game().unwrap().state(), before);
+            // Everybody is back and nobody is told otherwise.
+            for u in &t.updates {
+                assert!(!matches!(
+                    u.last(),
+                    Some(Update::Connection {
+                        connected: false,
+                        ..
+                    })
+                ));
+            }
+        }
+        t.act(1, Command::Concede);
+        for p in [0, 1] {
+            assert!(
+                matches!(over(&t, p).0, Verdict::Fair(_)),
+                "{:?}",
+                over(&t, p)
+            );
+        }
+    }
+}
+
+#[test]
+fn a_saved_match_of_a_changed_game_does_not_go_on() {
+    let mut t = started(demo_world(), Terms::default());
+    t.play(&mut R(1), 5, |_| {});
+    let other = secret_world().games[0].clone();
+    let why = HostSession::restore(other.clone(), t.host.header().unwrap(), vec![]).err();
+    assert!(why.unwrap().contains("changed since"));
+    let why = ClientSession::restore(other, t.clients[1].header().unwrap(), vec![]).err();
+    assert!(why.unwrap().contains("changed since"));
 }

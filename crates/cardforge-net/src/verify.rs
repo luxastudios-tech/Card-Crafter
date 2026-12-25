@@ -6,12 +6,13 @@
 //! the game does not allow. It cannot tell whether the host looked at the
 //! others' cards: the match runs on the host's computer.
 
-use crate::client::Memory;
+use crate::client::{Memory, Why};
+use crate::clock::STRIKES;
 use crate::fair;
 use crate::fresh::Fresh;
 use crate::game::OnlineGame;
-use crate::protocol::{Disclosure, Opening};
-use cardforge_core::engine::{Game, MatchRecord, Status, Viewer, ENGINE_RULES_VERSION};
+use crate::protocol::{Disclosure, Opening, TimeLimit};
+use cardforge_core::engine::{Command, Game, MatchRecord, Status, Viewer, ENGINE_RULES_VERSION};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -41,6 +42,38 @@ pub fn check(
         Ok(record) => Verdict::Fair(Box::new(record)),
         Err(why) => Verdict::Unfair(why),
     }
+}
+
+/// A host may only claim an absence this much shorter than agreed: the two
+/// computers do not notice a lost connection at the same moment.
+const NOTICED_LATE: u64 = 45;
+
+/// Whether the host was right to do `command`, the match's number `n`, for
+/// the player.
+fn may_move_for(memory: &Memory, n: usize, command: &Command, in_a_row: u32) -> bool {
+    let excused = |e: &&crate::client::Excuse| (e.from..e.to).contains(&n);
+    memory.excused.iter().filter(excused).any(|e| {
+        let gone_too_long = match e.why {
+            Why::Time => false,
+            Why::Away { seconds } => {
+                seconds.is_none_or(|s| s + NOTICED_LATE >= memory.terms.wait.into())
+            }
+        };
+        let time_ran_out = match (memory.terms.time_limit, command) {
+            (None, _) => false,
+            (Some(TimeLimit::Match { .. }), _) => *command == Command::Concede,
+            (Some(TimeLimit::Turn { .. }), Command::Concede) => in_a_row + 1 >= STRIKES,
+            (Some(TimeLimit::Turn { .. }), _) => matches!(
+                command,
+                Command::TimeOut
+                    | Command::Pass
+                    | Command::EndTurn
+                    | Command::NextPhase
+                    | Command::Discard { .. }
+            ),
+        };
+        time_ran_out || (gone_too_long && *command == Command::Concede)
+    })
 }
 
 fn play_again(
@@ -95,14 +128,24 @@ fn play_again(
     };
     same(&g, 0)?;
     let mut sent = memory.sent.iter();
+    // How many moves the host made for the player since their own last one.
+    let mut in_a_row = 0;
     let mut fresh = Fresh::new(memory.seats.len());
     for (n, c) in d.commands.iter().enumerate() {
         // Every move of the player's own is one they really made, in order,
         // and used on the board it was made for.
         let own =
             |(on, x): &(usize, _)| *x == c.command && *on <= n && fresh.allows(memory.seat, *on, x);
-        if c.player == memory.seat && !sent.any(own) {
-            return Err(format!("move {} was made for you by the host", n + 1));
+        if c.player == memory.seat {
+            let mut rest = sent.clone();
+            if rest.any(own) {
+                sent = rest;
+                in_a_row = 0;
+            } else if may_move_for(memory, n, &c.command, in_a_row) {
+                in_a_row += 1;
+            } else {
+                return Err(format!("move {} was made for you by the host", n + 1));
+            }
         }
         fresh.before(&g);
         g.apply(c.player, c.command.clone())

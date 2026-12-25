@@ -15,11 +15,12 @@ pub const REACH: Duration = Duration::from_secs(12);
 /// How long an answer may take that needs no player.
 pub const ANSWER: Duration = Duration::from_secs(15);
 
-/// An endpoint that talks to no server: no relay, no lookup on the internet.
-pub fn builder(key: &iroh::SecretKey) -> Builder {
+/// An endpoint that talks to no server but the relays it is given: there is
+/// no lookup on the internet.
+pub fn builder(key: &iroh::SecretKey, relays: RelayMode) -> Builder {
     Endpoint::builder(presets::Minimal)
         .secret_key(key.clone())
-        .relay_mode(RelayMode::Disabled)
+        .relay_mode(relays)
 }
 
 pub async fn write(to: &mut SendStream, message: &[u8]) -> Result<(), NetError> {

@@ -2,19 +2,22 @@
 //! here, sends the game's file, and carries messages to the match.
 
 use super::invite::Invite;
-use super::table::{Event, QUEUE};
-use super::{link, net_error, Identity, LobbyInfo, NetError, OnChange, Table};
+use super::saved::{self, Keeper, MatchHeader};
+use super::table::{Event, Keeping, QUEUE};
+use super::{link, net_error, relay, Identity, LobbyInfo, NetError, OnChange, Relay, Table};
 use crate::client::ClientSession;
 use crate::game::OnlineGame;
 use crate::host::{ConnId, HostSession, Outgoing};
 use crate::protocol::{encode, Terms, MAX_FROM_CLIENT, PROTOCOL_VERSION};
 use iroh::endpoint::{Connection, Endpoint, Incoming};
+use iroh::{RelayMode, RelayUrl};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::sync::{mpsc, Semaphore};
 use tokio::time::{timeout, Instant};
@@ -26,6 +29,10 @@ const MAX_SENDING: usize = 2;
 /// Messages a second a player may send for long, and how many at once.
 const RATE: f64 = 20.0;
 const BURST: f64 = 60.0;
+/// How long to look for a relay before the screen says there is none.
+const RELAY: Duration = Duration::from_secs(8);
+/// How often the match looks at the time.
+const TICK: Duration = Duration::from_millis(500);
 
 /// The host's own player; guests are numbered from 1.
 const OWN: ConnId = 0;
@@ -45,12 +52,40 @@ pub struct Offer {
     /// List the lobby on the host's own network, where anyone can join it
     /// without the code.
     pub on_lan: bool,
+    pub relay: Relay,
+    /// The folder to keep the match in while it is played.
+    pub keep_in: Option<PathBuf>,
+}
+
+/// From where players can join.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reach {
+    /// Only from this network, as the player wants it.
+    Network,
+    /// Still looking for a relay: the invite code is not complete yet.
+    Connecting,
+    Internet,
+    /// Only from this network, because no relay answered. It is still tried.
+    NoRelay,
+}
+
+struct Place {
+    invite: Invite,
+    reach: Reach,
+}
+
+type Shared = Arc<Mutex<Place>>;
+
+fn lock(place: &Shared) -> MutexGuard<'_, Place> {
+    place.lock().unwrap_or_else(|p| p.into_inner())
 }
 
 /// An open lobby and its match. Dropping it ends both.
 pub struct Hosting {
-    invite: Invite,
-    door: tokio::task::JoinHandle<()>,
+    place: Shared,
+    /// Lets players in, looks for a relay, and keeps the time.
+    tasks: Vec<tokio::task::JoinHandle<()>>,
     to_match: mpsc::Sender<ToMatch>,
     endpoint: Endpoint,
     /// The host's own place.
@@ -62,6 +97,7 @@ enum ToMatch {
     Message(ConnId, Vec<u8>),
     Gone(ConnId),
     HangUp,
+    Tick,
     Stop,
 }
 
@@ -103,27 +139,73 @@ impl Hosting {
         offer: Offer,
         on_change: OnChange,
     ) -> Result<Hosting, NetError> {
-        let file_size = std::fs::metadata(&offer.file)
-            .map_err(|e| net_error(format!("the game's file can't be read: {e}")))?
-            .len();
         let secret = Invite::new_secret();
         let password = hex::encode(secret);
         let session = HostSession::new(offer.game.clone(), offer.terms.clone(), password.clone())
             .map_err(NetError)?;
+        // The host's own player sits down first and goes the same way as
+        // everybody else, only without a network in between.
+        let own = ClientSession::new(offer.game.clone(), &offer.name, &password);
+        let start = Start {
+            secret,
+            session,
+            own,
+            relays: offer.relay.mode()?,
+            port: None,
+            keepers: offer
+                .keep_in
+                .as_deref()
+                .map(|dir| (Keeper::of_match(dir), Keeper::place(dir), saved::now())),
+        };
+        Hosting::begin(identity, offer, start, on_change).await
+    }
 
-        let mut builder =
-            link::builder(&identity.key).alpns(vec![link::MATCH.to_vec(), link::LOBBY.to_vec()]);
-        if offer.on_lan {
-            let told = format!("{LAN_MARK}{password}");
-            builder = builder.user_data_for_address_lookup(
-                told.parse()
-                    .map_err(|_| net_error("the lobby can't be listed"))?,
-            );
-        }
-        let endpoint = builder.bind().await.map_err(|e| {
-            tracing::warn!(error = %e, "no endpoint");
-            net_error("this computer has no network to play on")
-        })?;
+    /// Go on with the match kept in `offer.keep_in`; its terms and name are
+    /// as they were.
+    pub async fn resume(
+        identity: &Identity,
+        mut offer: Offer,
+        on_change: OnChange,
+    ) -> Result<Hosting, NetError> {
+        let none = || net_error("there is no saved match any more");
+        let dir = offer.keep_in.clone().ok_or_else(none)?;
+        let (m, notes, keeper) = saved::read_match(&dir).ok_or_else(none)?.into_parts();
+        let (p, place_notes, place) = saved::read_place(&dir).ok_or_else(none)?.into_parts();
+        let mut secret = [0u8; 16];
+        hex::decode_to_slice(&m.kept.invite, &mut secret).map_err(|_| none())?;
+        offer.terms = m.kept.terms.clone();
+        offer.name = m.name;
+        offer.on_lan = m.on_lan;
+        // Players come back with the code they have, so the same relay.
+        let relays = match m.relay {
+            Some(url) if offer.relay.is_on() => RelayMode::custom([relay::parse(&url)?]),
+            _ => offer.relay.mode()?,
+        };
+        let session = HostSession::restore(offer.game.clone(), m.kept, notes).map_err(NetError)?;
+        let own =
+            ClientSession::restore(offer.game.clone(), p.place, place_notes).map_err(NetError)?;
+        let start = Start {
+            secret,
+            session,
+            own,
+            relays,
+            port: Some(m.port),
+            keepers: Some((keeper, place, p.began)),
+        };
+        Hosting::begin(identity, offer, start, on_change).await
+    }
+
+    async fn begin(
+        identity: &Identity,
+        offer: Offer,
+        start: Start,
+        on_change: OnChange,
+    ) -> Result<Hosting, NetError> {
+        let file_size = std::fs::metadata(&offer.file)
+            .map_err(|e| net_error(format!("the game's file can't be read: {e}")))?
+            .len();
+        let password = hex::encode(start.secret);
+        let endpoint = bind(identity, &offer, &start, &password).await?;
         // Helps players find this computer when its address changes; without
         // it (some networks forbid it) the invite code still works.
         match MdnsAddressLookup::builder().build(endpoint.id()) {
@@ -134,18 +216,42 @@ impl Hosting {
             }
             Err(e) => tracing::warn!(error = %e, "the lobby is not listed on the network"),
         }
-        let invite = Invite::new(endpoint.id(), secret, &endpoint.addr());
+        let looking = offer.relay.is_on();
+        let place = Arc::new(Mutex::new(Place {
+            invite: Invite::new(endpoint.id(), start.secret, &endpoint.addr()),
+            reach: if looking {
+                Reach::Connecting
+            } else {
+                Reach::Network
+            },
+        }));
 
+        let (match_keeper, place_keeping) = match start.keepers {
+            Some((of_match, keeper, began)) => (
+                Some(of_match),
+                Some(Keeping {
+                    keeper,
+                    hosting: true,
+                    began,
+                    code: None,
+                }),
+            ),
+            None => (None, None),
+        };
         let (to_match, inbox) = mpsc::channel(QUEUE);
+        let about = About {
+            place: place.clone(),
+            port: port(&endpoint),
+            name: offer.name.clone(),
+            on_lan: offer.on_lan,
+        };
+        let session = start.session;
         std::thread::Builder::new()
             .name("online-host".into())
-            .spawn(move || run(session, inbox))
+            .spawn(move || run(session, inbox, match_keeper, &about))
             .expect("the system can start a thread");
 
-        // The host's own player sits down first and goes the same way as
-        // everybody else, only without a network in between.
-        let own = ClientSession::new(offer.game.clone(), &offer.name, &password);
-        let (mut table, events) = Table::start(own, on_change);
+        let (mut table, events) = Table::start(start.own, place_keeping, on_change.clone());
         table.task = Some(sit(events, to_match.clone(), identity.id()).await);
 
         let door = Arc::new(Door {
@@ -154,7 +260,7 @@ impl Hosting {
                 host: offer.name,
                 game: offer.game.tag.clone(),
                 publisher: offer.publisher,
-                terms: offer.terms,
+                terms: offer.terms.sensible(),
                 file_size,
             },
             file: offer.file,
@@ -165,7 +271,7 @@ impl Hosting {
             next: AtomicU64::new(1),
         });
         let listening = endpoint.clone();
-        let door = tokio::spawn(async move {
+        let mut tasks = vec![tokio::spawn(async move {
             while let Some(incoming) = listening.accept().await {
                 let Ok(place) = door.connections.clone().try_acquire_owned() else {
                     incoming.refuse();
@@ -177,18 +283,40 @@ impl Hosting {
                     drop(place);
                 });
             }
-        });
+        })];
+        if looking {
+            let relays = start.relays.relay_map().urls::<Vec<_>>();
+            tasks.push(tokio::spawn(meet(
+                endpoint.clone(),
+                relays,
+                place.clone(),
+                on_change,
+            )));
+        }
+        let clock = to_match.clone();
+        tasks.push(tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(TICK).await;
+                if clock.send(ToMatch::Tick).await.is_err() {
+                    return;
+                }
+            }
+        }));
         Ok(Hosting {
-            invite,
-            door,
+            place,
+            tasks,
             to_match,
             endpoint,
             table,
         })
     }
 
-    pub fn invite(&self) -> &Invite {
-        &self.invite
+    pub fn invite(&self) -> Invite {
+        lock(&self.place).invite.clone()
+    }
+
+    pub fn reach(&self) -> Reach {
+        lock(&self.place).reach
     }
 
     /// For tests: every guest loses the connection.
@@ -209,12 +337,94 @@ impl Hosting {
 impl Drop for Hosting {
     fn drop(&mut self) {
         let _ = self.to_match.try_send(ToMatch::Stop);
-        self.door.abort();
+        self.tasks.iter().for_each(|t| t.abort());
         if let Ok(rt) = tokio::runtime::Handle::try_current() {
             let endpoint = self.endpoint.clone();
             rt.spawn(async move { endpoint.close().await });
         }
     }
+}
+
+/// A match as it is opened, new or saved.
+struct Start {
+    secret: [u8; 16],
+    session: HostSession,
+    own: ClientSession,
+    relays: RelayMode,
+    /// The port invite codes already name.
+    port: Option<u16>,
+    /// For the match and for the host's place, and when it began.
+    keepers: Option<(Keeper, Keeper, u64)>,
+}
+
+/// What is kept of a match besides the match.
+struct About {
+    place: Shared,
+    port: u16,
+    name: String,
+    on_lan: bool,
+}
+
+async fn bind(
+    identity: &Identity,
+    offer: &Offer,
+    start: &Start,
+    password: &str,
+) -> Result<Endpoint, NetError> {
+    let builder = || {
+        let alpns = vec![link::MATCH.to_vec(), link::LOBBY.to_vec()];
+        let builder = link::builder(&identity.key, start.relays.clone()).alpns(alpns);
+        if !offer.on_lan {
+            return Ok(builder);
+        }
+        let told = format!("{LAN_MARK}{password}").parse();
+        let told = told.map_err(|_| net_error("the lobby can't be listed"))?;
+        Ok(builder.user_data_for_address_lookup(told))
+    };
+    if let Some(port) = start.port {
+        let at = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
+        if let Ok(builder) = builder()?.bind_addr(at) {
+            match builder.bind().await {
+                Ok(endpoint) => return Ok(endpoint),
+                Err(e) => tracing::info!(error = %e, port, "the match has to use another port"),
+            }
+        }
+    }
+    builder()?.bind().await.map_err(|e| {
+        tracing::warn!(error = %e, "no endpoint");
+        net_error("this computer has no network to play on")
+    })
+}
+
+fn port(endpoint: &Endpoint) -> u16 {
+    let sockets = endpoint.bound_sockets();
+    let v4 = sockets.iter().find(|a| a.is_ipv4());
+    v4.map(SocketAddr::port).unwrap_or_default()
+}
+
+/// Find the relay where players from other networks meet this computer, and
+/// stay with it: the invite code names it.
+async fn meet(endpoint: Endpoint, relays: Vec<RelayUrl>, place: Shared, on_change: OnChange) {
+    if timeout(RELAY, endpoint.online()).await.is_err() {
+        tracing::info!("no relay answers");
+        lock(&place).reach = Reach::NoRelay;
+        on_change();
+        endpoint.online().await;
+    }
+    let addr = endpoint.addr();
+    let Some(home) = addr.relay_urls().next().cloned() else {
+        lock(&place).reach = Reach::NoRelay;
+        return on_change();
+    };
+    for other in relays.iter().filter(|r| **r != home) {
+        endpoint.remove_relay(other).await;
+    }
+    {
+        let mut p = lock(&place);
+        p.invite = Invite::new(endpoint.id(), p.invite.secret, &addr);
+        p.reach = Reach::Internet;
+    }
+    on_change();
 }
 
 /// Connect the host's own table to the match.
@@ -256,11 +466,20 @@ async fn sit(
 }
 
 /// The match, on a thread of its own.
-fn run(mut session: HostSession, mut inbox: mpsc::Receiver<ToMatch>) {
+fn run(
+    mut session: HostSession,
+    mut inbox: mpsc::Receiver<ToMatch>,
+    mut keeper: Option<Keeper>,
+    about: &About,
+) {
+    let start = Instant::now();
+    let mut kept = false;
     let mut players: HashMap<ConnId, (String, mpsc::Sender<ToPlayer>)> = HashMap::new();
     while let Some(event) = inbox.blocking_recv() {
         let mut stop = false;
-        let mut out = match event {
+        let mut out = session.tick(start.elapsed());
+        out.extend(match event {
+            ToMatch::Tick => vec![],
             ToMatch::Joined(conn, key, to) => {
                 players.insert(conn, (key, to));
                 vec![]
@@ -287,7 +506,25 @@ fn run(mut session: HostSession, mut inbox: mpsc::Receiver<ToMatch>) {
                 stop = true;
                 session.end()
             }
-        };
+        });
+        let notes = session.take_notes();
+        if let Some(k) = &mut keeper {
+            let header = || {
+                let relay = lock(&about.place).invite.relay.clone();
+                Some(MatchHeader {
+                    port: about.port,
+                    relay: relay.map(|r| r.to_string()),
+                    name: about.name.clone(),
+                    on_lan: about.on_lan,
+                    kept: session.header()?,
+                })
+            };
+            // Before the views are sent: see `HostSession::take_notes`.
+            if !notes.is_empty() || (!kept && session.game().is_some()) {
+                kept = true;
+                k.keep(header, &notes);
+            }
+        }
         while !out.is_empty() {
             let mut more = vec![];
             for Outgoing { to, message, close } in out {
@@ -308,6 +545,10 @@ fn run(mut session: HostSession, mut inbox: mpsc::Receiver<ToMatch>) {
             out = more;
         }
         if stop {
+            // A match in progress waits for the host to come back.
+            if let Some(k) = keeper.as_mut().filter(|_| session.is_over()) {
+                k.done();
+            }
             return;
         }
     }

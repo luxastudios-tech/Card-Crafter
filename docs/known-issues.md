@@ -40,8 +40,11 @@
 | Leader stats | Starting cards are kept by card id; importing the leader into another project (or as a copy) keeps ids that may not exist there | Missing starting cards are skipped in matches | Match starting cards by name on import if needed |
 | Leader stats | The computer opponent plans with the game's starting values, not a leader's | It may misjudge how far it is from a resource goal early on | Use the player's own starting values if needed |
 | Test bench | Paying an element cost with specific cards uses a pay-with list in the card details; the bench does not suggest which cards qualify | Leave it empty to let the match pick | Improve with the game table (Phase 7) |
-| Online play | Works on one network or VPN only, not over the internet | Computers reach each other directly; no relay is used yet | Phase 8, milestone 3 |
-| Online play | A player who closes the Player cannot come back to the match, and a match ends when its host closes | A lost connection does come back | Phase 8, milestone 3 |
+| Online play | The free public relays promise no uptime, and their makers call them fit for development and hobby use | A player can enter another relay or play on one network | Before a wide public release: a relay of our own, or the paid ones |
+| Online play | Not tried between two real homes yet. Tested through a relay between two simulated ones; the direct way between two home routers could not be tested there | If no direct way is found, the relay carries the match | A try by the owner |
+| Online play | A saved match can't go on after the game or Homebrew Player's rules were updated | Replaying it could end differently | Keep the old package with the match if needed |
+| Online play | If the host never opens a match again, the guest can only give it up; nobody wins | The match exists on the host's computer | The separate server |
+| Online play | A host with a changed app could give the other player less time than agreed. Their clock shows it, but the check afterwards does not | Expected when a player's computer runs the match | The separate server |
 | Online play | Online matches earn no rewards and are not kept as replays | Match history is planned | Phase 8, milestone 4 |
 | Online play | Not tried on two separate Windows computers yet; tested with two copies of the Player on one Linux computer | The firewall prompt and lobby list may behave differently there | A try by the owner |
 | Online play | A host with a changed app could look at the other player's hand, or call a match off after seeing the first cards | Expected when a player's computer runs the match; host with people you trust | A separate server no player controls, later |

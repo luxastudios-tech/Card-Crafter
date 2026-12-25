@@ -10,9 +10,11 @@ use crate::game::OnlineGame;
 use crate::protocol::*;
 use crate::verify::{self, Verdict};
 use cardforge_core::engine::Command;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Something new for the screen.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,6 +23,8 @@ pub enum Update {
     Seated {
         seat: usize,
         terms: Terms,
+        /// The same seat as before the connection was lost.
+        again: bool,
     },
     /// Who sits where.
     Lobby(Vec<Option<String>>),
@@ -35,9 +39,13 @@ pub enum Update {
     Connection {
         seat: usize,
         connected: bool,
+        /// How long until the win may be claimed.
+        claim_in: Duration,
     },
+    /// How long each player has left, and whose time runs.
+    Clock { left: Vec<u64>, running: Vec<usize> },
     /// The match is over, and whether the host played fair.
-    Finished(Verdict),
+    Finished(Verdict, Option<EndedBy>),
     Closed {
         reason: CloseReason,
         message: String,
@@ -65,6 +73,50 @@ pub struct Memory {
     pub shown: BTreeMap<usize, String>,
     /// Every command sent, with the view it was chosen on.
     pub sent: Vec<(usize, Command)>,
+    /// When the host may have moved for this player.
+    pub excused: Vec<Excuse>,
+}
+
+/// Between these two views the host may have done something for the player.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Excuse {
+    pub from: usize,
+    pub to: usize,
+    pub why: Why,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "camelCase")]
+pub enum Why {
+    /// The player's time ran out, as their own screen showed.
+    Time,
+    /// There was no connection for so many seconds; none: unknown, because
+    /// the app was closed.
+    Away { seconds: Option<u64> },
+}
+
+/// What a player's app has to keep to come back to a match after it was
+/// closed: this once, and every [`ClientNote`] after it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClientHeader {
+    pub game: GameTag,
+    pub name: String,
+    pub invite: String,
+    pub opening: Opening,
+    pub seat: usize,
+    pub terms: Terms,
+    pub host_promise: String,
+    pub seats: Vec<SeatPromise>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "note", rename_all = "camelCase")]
+pub enum ClientNote {
+    Shown { version: usize, digest: String },
+    Sent { version: usize, command: Command },
+    Excused { excuse: Excuse },
 }
 
 pub struct ClientSession {
@@ -78,8 +130,19 @@ pub struct ClientSession {
     version: usize,
     /// The match log so far; views bring only what is new.
     log: Vec<Value>,
+    /// There is a new connection and no view on it yet; how long there was
+    /// none.
+    back_after: Option<Option<Duration>>,
+    now: Duration,
+    /// When this player's time is up, while it runs.
+    time_up: Option<Duration>,
+    notes: Vec<ClientNote>,
     out: Vec<ClientMessage>,
 }
+
+/// How much later than on the player's own computer a time limit may have
+/// passed on the host's.
+const LEEWAY: Duration = Duration::from_secs(2);
 
 impl ClientSession {
     /// Join a match; send what [`ClientSession::outgoing`] gives.
@@ -94,14 +157,95 @@ impl ClientSession {
             memory: Memory::default(),
             version: 0,
             log: vec![],
+            back_after: None,
+            now: Duration::ZERO,
+            time_up: None,
+            notes: vec![],
             out: vec![],
         };
-        c.reconnected();
+        c.hello();
         c
     }
 
-    /// There is a new connection to the same host.
-    pub fn reconnected(&mut self) {
+    /// Come back to a match from what was kept of it.
+    pub fn restore(
+        game: Arc<OnlineGame>,
+        kept: ClientHeader,
+        notes: Vec<ClientNote>,
+    ) -> Result<ClientSession, String> {
+        if game.tag != kept.game {
+            return Err(
+                "this game, or Homebrew Player, was changed since; the match can't go on".into(),
+            );
+        }
+        let mut c = ClientSession::new(game, &kept.name, &kept.invite);
+        c.welcomed = true;
+        c.opened = true;
+        c.opening = Some(kept.opening);
+        c.memory = Memory {
+            seat: kept.seat,
+            terms: kept.terms,
+            host_promise: kept.host_promise,
+            seats: kept.seats,
+            ..Memory::default()
+        };
+        for n in notes {
+            match n {
+                ClientNote::Shown { version, digest } => {
+                    c.version = c.version.max(version);
+                    c.memory.shown.insert(version, digest);
+                }
+                ClientNote::Sent { version, command } => c.memory.sent.push((version, command)),
+                ClientNote::Excused { excuse } => c.memory.excused.push(excuse),
+            }
+        }
+        c.back_after = Some(None);
+        Ok(c)
+    }
+
+    /// What to keep first, once the match has begun.
+    pub fn header(&self) -> Option<ClientHeader> {
+        if self.memory.shown.is_empty() {
+            return None;
+        }
+        let m = &self.memory;
+        Some(ClientHeader {
+            game: self.game.tag.clone(),
+            name: self.name.clone(),
+            invite: self.invite.clone(),
+            opening: self.opening.clone()?,
+            seat: m.seat,
+            terms: m.terms.clone(),
+            host_promise: m.host_promise.clone(),
+            seats: m.seats.clone(),
+        })
+    }
+
+    /// What to keep since the last call. It has to be safe before the
+    /// messages of [`ClientSession::outgoing`] are sent: a move the app
+    /// forgot would look like one the host made up.
+    pub fn take_notes(&mut self) -> Vec<ClientNote> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// The same, without forgetting them.
+    pub fn notes(&self) -> &[ClientNote] {
+        &self.notes
+    }
+
+    /// Tell the session how long it has run, before anything else.
+    pub fn set_now(&mut self, now: Duration) {
+        self.now = now;
+    }
+
+    /// There is a new connection to the same host, after `away` without one.
+    pub fn reconnected(&mut self, away: Duration) {
+        self.back_after = Some(Some(away));
+        self.time_up = None;
+        self.hello();
+    }
+
+    fn hello(&mut self) {
         self.out.push(ClientMessage::Hello {
             protocol: PROTOCOL_VERSION,
             invite: self.invite.clone(),
@@ -148,11 +292,21 @@ impl ClientSession {
 
     /// Do something, chosen on the view shown last.
     pub fn command(&mut self, command: Command) {
-        self.memory.sent.push((self.version, command.clone()));
-        self.out.push(ClientMessage::Command {
-            version: self.version,
-            command,
+        self.send(self.version, command);
+    }
+
+    fn send(&mut self, version: usize, command: Command) {
+        self.memory.sent.push((version, command.clone()));
+        self.notes.push(ClientNote::Sent {
+            version,
+            command: command.clone(),
         });
+        self.out.push(ClientMessage::Command { version, command });
+    }
+
+    /// The other player has been gone too long: ask the host to end it.
+    pub fn claim(&mut self) {
+        self.out.push(ClientMessage::Claim);
     }
 
     /// Do something, chosen on the view numbered `version`, which newer ones
@@ -161,8 +315,7 @@ impl ClientSession {
         if !self.memory.shown.contains_key(&version) {
             return Err("the match has moved on; look again".into());
         }
-        self.memory.sent.push((version, command.clone()));
-        self.out.push(ClientMessage::Command { version, command });
+        self.send(version, command);
         Ok(())
     }
 
@@ -190,7 +343,7 @@ impl ClientSession {
                 m.seat = seat;
                 m.terms = terms.clone();
                 m.host_promise = host_promise;
-                Some(Update::Seated { seat, terms })
+                Some(Update::Seated { seat, terms, again })
             }
             HostMessage::Lobby { seats } => Some(Update::Lobby(seats)),
             HostMessage::Committed { seats } => {
@@ -221,6 +374,24 @@ impl ClientSession {
                 if *first != digest {
                     return Err(dishonest("the host showed the same moment in two ways"));
                 }
+                self.notes.push(ClientNote::Shown { version, digest });
+                let why = match self.back_after.take() {
+                    Some(away) => Some(Why::Away {
+                        seconds: away.map(|d| d.as_secs()),
+                    }),
+                    None => (self.time_up)
+                        .is_some_and(|t| self.now + LEEWAY >= t)
+                        .then_some(Why::Time),
+                };
+                if let Some(why) = why.filter(|_| version > self.version) {
+                    let excuse = Excuse {
+                        from: self.version,
+                        to: version,
+                        why,
+                    };
+                    m.excused.push(excuse);
+                    self.notes.push(ClientNote::Excused { excuse });
+                }
                 self.version = version;
                 Some(Update::View {
                     version,
@@ -229,8 +400,20 @@ impl ClientSession {
                 })
             }
             HostMessage::Refused { message } => Some(Update::Refused(message)),
-            HostMessage::Connection { seat, connected } => {
-                Some(Update::Connection { seat, connected })
+            HostMessage::Connection {
+                seat,
+                connected,
+                claim_in,
+            } => Some(Update::Connection {
+                seat,
+                connected,
+                claim_in: Duration::from_millis(claim_in),
+            }),
+            HostMessage::Clock { left, running } => {
+                self.time_up = (left.get(m.seat))
+                    .filter(|_| running.contains(&m.seat))
+                    .and_then(|ms| self.now.checked_add(Duration::from_millis(*ms)));
+                Some(Update::Clock { left, running })
             }
             HostMessage::Finished { disclosure } => {
                 let own = self
@@ -238,12 +421,8 @@ impl ClientSession {
                     .as_ref()
                     .filter(|_| self.opened)
                     .ok_or_else(|| dishonest("the host ended a match that never began"))?;
-                Some(Update::Finished(verify::check(
-                    &self.game,
-                    &self.memory,
-                    own,
-                    &disclosure,
-                )))
+                let verdict = verify::check(&self.game, &self.memory, own, &disclosure);
+                Some(Update::Finished(verdict, disclosure.ended_by))
             }
             HostMessage::Closed { reason, message } => Some(Update::Closed { reason, message }),
         })

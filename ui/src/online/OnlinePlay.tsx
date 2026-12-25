@@ -9,7 +9,7 @@ import type { DeckReport, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
 import { playerApi, type InstallCheck, type PlayerDeck } from "../player/api";
 import { formatName } from "../setup/formats";
-import { onlineApi, useOnline, type Found, type LobbyInfo, type OnlineState } from "./model";
+import { limitText, onlineApi, useOnline, waitText, type Found, type LobbyInfo, type OnlineState, type Relay, type SavedMatch, type TimeLimit } from "./model";
 
 const NAME = "online-name";
 const readName = () => {
@@ -167,10 +167,129 @@ export function FindGame({ onFound, onInstalled, gameId, fixed }: { /** This Pla
   );
 }
 
+/** A match of this game that was left in the middle. */
+function Unfinished({ match, onDone }: { match: SavedMatch; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [sure, setSure] = useState(false);
+  const run = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await f();
+      onDone();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="online-card" role="group" aria-label="Unfinished match">
+      <h3>Your match with {match.opponent}</h3>
+      <p>
+        It began on {new Date(match.began * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })} and is not over.{" "}
+        {match.hosting ? `When you go on, ${match.opponent} can come back too.` : `${match.opponent} runs it, so they have to open it as well.`}
+      </p>
+      <div className="online-row">
+        <button type="button" className="primary" disabled={busy} onClick={() => void run(() => onlineApi.resume(code.trim() || null))}>
+          Go on
+        </button>
+        {sure ? (
+          <button type="button" className="danger" disabled={busy} onClick={() => void run(onlineApi.forget)}>
+            Yes, give it up
+          </button>
+        ) : (
+          <button type="button" disabled={busy} onClick={() => setSure(true)}>
+            Give it up
+          </button>
+        )}
+      </div>
+      {sure && <p>The match is deleted from your computer and nobody wins it.</p>}
+      {busy && <p role="status">{match.hosting ? "Opening the match…" : `Reaching ${match.opponent}…`}</p>}
+      {error && <Notice kind="error">{error}</Notice>}
+      {error && !match.hosting && (
+        <label>
+          If {match.opponent} sent you a new invite code for this match
+          <input aria-label="New invite code" value={code} onChange={(e) => setCode(e.target.value)} spellCheck={false} autoComplete="off" />
+        </label>
+      )}
+    </div>
+  );
+}
+
+/** Which relay helps to reach players on other networks. */
+function RelayChoice() {
+  const [relay, setRelay] = useState<Relay | null>(null);
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    void onlineApi.relay().then(
+      (r) => {
+        setRelay(r);
+        if (r?.kind === "own") setUrl(r.url);
+      },
+      () => undefined,
+    );
+  }, []);
+  if (!relay) return null;
+  const choose = (r: Relay) => {
+    setRelay(r);
+    setError(null);
+    // An own relay counts once its address is there.
+    if (r.kind === "own" && !r.url.trim()) return;
+    void onlineApi.setRelay(r).then(
+      (kept) => kept?.kind === "own" && setUrl(kept.url),
+      (e) => setError(errorMessage(e)),
+    );
+  };
+  return (
+    <details className="online-more">
+      <summary>Playing over the internet: {relay.kind === "off" ? "off" : relay.kind === "own" ? "my own relay" : "on"}</summary>
+      <label>
+        How players on other networks reach you
+        <select
+          value={relay.kind}
+          onChange={(e) => {
+            const kind = e.target.value as Relay["kind"];
+            choose(kind === "own" ? { kind, url } : { kind });
+          }}
+        >
+          <option value="public">Free public relays</option>
+          <option value="own">My own relay</option>
+          <option value="off">Not at all: only my network or VPN</option>
+        </select>
+      </label>
+      {relay.kind === "own" && (
+        <label>
+          Its address
+          <input value={url} placeholder="https://relay.example.com" onChange={(e) => setUrl(e.target.value)} onBlur={() => choose({ kind: "own", url })} spellCheck={false} autoComplete="off" />
+        </label>
+      )}
+      <p>
+        {relay.kind === "off"
+          ? "No server on the internet is contacted."
+          : "A relay is a server that introduces the two computers, and passes the match on if they can't reach each other directly. It sees both internet addresses, but the match itself is encrypted. It is contacted only when you open a lobby or use an invite code."}
+      </p>
+      {error && <Notice kind="error">{error}</Notice>}
+    </details>
+  );
+}
+
+const LIMITS: (TimeLimit | undefined)[] = [undefined, { kind: "turn", turn: 90, response: 30 }, { kind: "turn", turn: 180, response: 60 }, { kind: "match", total: 900 }, { kind: "match", total: 1800 }];
+const WAITS = [60, 180, 600];
+
+/** What was agreed besides the deck. */
+const agreed = (o: OnlineState) => {
+  const terms = o.table!.terms;
+  return `${limitText(terms.timeLimit)}. Whoever drops out has ${waitText(terms)} to come back.`;
+};
+
 /** A lobby this player sits in. */
 function Lobby({ online, deck, deckProblem }: { online: OnlineState; deck: PlayerDeck | undefined; deckProblem: string | null }) {
   const t = online.table!;
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const run = (f: () => Promise<unknown>) => void f().then(() => setError(null), (e) => setError(errorMessage(e)));
   const others = t.players.filter((p, i) => p && i !== t.seat);
@@ -179,21 +298,28 @@ function Lobby({ online, deck, deckProblem }: { online: OnlineState; deck: Playe
       {online.code ? (
         <>
           <h3>Your lobby is open</h3>
-          <p>
-            Send this invite code to the other player.{online.onLan ? " On your own network they can also pick your lobby from the list." : ""}
-          </p>
-          <textarea readOnly aria-label="Your invite code" rows={3} value={online.code} onFocus={(e) => e.target.select()} />
+          {online.reach === "connecting" ? (
+            <p role="status">Getting an invite code that works over the internet…</p>
+          ) : (
+            <p>
+              Send this invite code to the other player.{online.onLan ? " On your own network they can also pick your lobby from the list." : ""}
+              {online.reach === "network" ? " It works on your network or VPN only." : ""}
+            </p>
+          )}
+          {online.reach === "noRelay" && <Notice kind="warning">No relay answers, so this code only works on your own network for now. If that changes, a new code shows here.</Notice>}
+          {online.reach !== "connecting" && <textarea readOnly aria-label="Your invite code" rows={3} value={online.code} onFocus={(e) => e.target.select()} />}
           <div className="online-row">
             <button
               type="button"
               className="primary"
+              disabled={online.reach === "connecting"}
               onClick={() => {
                 const failed = () => setError("The code could not be copied. Select it and copy it yourself.");
-                if (navigator.clipboard) void navigator.clipboard.writeText(online.code!).then(() => setCopied(true), failed);
+                if (navigator.clipboard) void navigator.clipboard.writeText(online.code!).then(() => setCopied(online.code), failed);
                 else failed();
               }}
             >
-              {copied ? "Copied" : "Copy the code"}
+              {copied === online.code ? "Copied" : "Copy the code"}
             </button>
           </div>
           <p role="status">{others.length ? `${others.join(", ")} is here and picks a deck.` : "Waiting for a player…"}</p>
@@ -212,6 +338,7 @@ function Lobby({ online, deck, deckProblem }: { online: OnlineState; deck: Playe
           {deckProblem && <p className="online-hint">{deckProblem}</p>}
         </>
       )}
+      <p>{agreed(online)}</p>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="online-row">
         <button type="button" onClick={() => run(onlineApi.leave)}>
@@ -227,6 +354,14 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
   const online = useOnline();
   const [me, setMe] = useState(() => readName() || name || "");
   const [onLan, setOnLan] = useState(true);
+  const [limit, setLimit] = useState(0);
+  const [wait, setWait] = useState(180);
+  const [saved, setSaved] = useState<SavedMatch | null | undefined>(undefined);
+  const lookForSaved = () => void onlineApi.saved().then((m) => setSaved(m ?? null), () => setSaved(null));
+  const seated = !!online?.table && online.table.phase !== "closed";
+  useEffect(() => {
+    if (!seated) lookForSaved();
+  }, [seated, gameId]);
   const [report, setReport] = useState<{ id: string; r: DeckReport } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -277,7 +412,7 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
     void enter();
   }, []);
 
-  if (!online) return <p>Loading…</p>;
+  if (!online || saved === undefined) return <p>Loading…</p>;
   const t = online.table;
   if (t && t.phase !== "closed") return <Lobby online={online} deck={deck} deckProblem={problem} />;
   return (
@@ -287,11 +422,14 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
           {t.closed.message.charAt(0).toUpperCase() + t.closed.message.slice(1)}.
         </Notice>
       )}
-      <label className="online-name">
-        Your name
-        <input value={me} maxLength={40} placeholder="Player" onChange={(e) => setMe(e.target.value)} />
-      </label>
-      {invited ? (
+      {saved && <Unfinished match={saved} onDone={lookForSaved} />}
+      {!saved && (
+        <label className="online-name">
+          Your name
+          <input value={me} maxLength={40} placeholder="Player" onChange={(e) => setMe(e.target.value)} />
+        </label>
+      )}
+      {saved ? null : invited ? (
         <div className="online-row">
           <button type="button" className="primary" disabled={busy} onClick={() => void enter()}>
             Join the lobby
@@ -306,7 +444,7 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
             <h3>Host a match</h3>
             <p>The match runs on your computer. Play with people you trust: a host with a changed app could look at the other hand.</p>
             <div className="online-row">
-              <button type="button" className="primary" disabled={busy || !!problem} onClick={() => void run(() => onlineApi.host(deck!.id, deck!.secondaryId ?? null, me.trim(), onLan))}>
+              <button type="button" className="primary" disabled={busy || !!problem} onClick={() => void run(() => onlineApi.host(deck!.id, deck!.secondaryId ?? null, { name: me.trim(), onLan, timeLimit: LIMITS[limit] ?? null, wait }))}>
                 Open a lobby
               </button>
               <label className="check" title="Anyone on your network can join without the code">
@@ -315,6 +453,31 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
               </label>
             </div>
             {problem && <p className="online-hint">{problem}</p>}
+            <details className="online-more">
+              <summary>
+                {limitText(LIMITS[limit])}, {waitText({ wait })} to come back
+              </summary>
+              <label>
+                Time to think
+                <select value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
+                  {LIMITS.map((l, i) => (
+                    <option key={i} value={i}>
+                      {limitText(l)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                When someone drops out, the other may claim the win after
+                <select value={wait} onChange={(e) => setWait(Number(e.target.value))}>
+                  {WAITS.map((w) => (
+                    <option key={w} value={w}>
+                      {waitText({ wait: w })}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </details>
           </section>
           <section aria-label="Join a match">
             <h3>Join a match</h3>
@@ -330,6 +493,7 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
           </section>
         </>
       )}
+      <RelayChoice />
       {error && <Notice kind="error">{error}</Notice>}
     </div>
   );

@@ -1,10 +1,10 @@
 // End-to-end tests against the real CardForge binary via tauri-driver.
 // Build first: `npx tauri build --debug --no-bundle` (from the repo root).
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { startDriver } from "./driver.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const exe = process.platform === "win32" ? "cardforge-app.exe" : "cardforge-app";
@@ -37,12 +37,11 @@ export const config = {
     console.log(`Using isolated data root ${dataRoot}`);
   },
   beforeSession: () => {
-    const driver = process.env.TAURI_DRIVER ?? path.resolve(os.homedir(), ".cargo", "bin", process.platform === "win32" ? "tauri-driver.exe" : "tauri-driver");
     const args = process.env.NATIVE_DRIVER ? ["--native-driver", process.env.NATIVE_DRIVER] : [];
-    tauriDriver = spawn(driver, args, { stdio: [null, process.stdout, process.stderr], env: { ...process.env, CARDFORGE_DATA_ROOT: dataRoot } });
+    tauriDriver = startDriver(args, { stdio: [null, process.stdout, process.stderr], env: { ...process.env, CARDFORGE_DATA_ROOT: dataRoot } });
   },
-  afterSession: () => {
-    tauriDriver?.kill();
+  afterSession: async () => {
+    await tauriDriver?.stop();
   },
   // A script from the driver can run before the page has finished what the
   // last one started (its pending promises). React's redraw then happens in
@@ -56,7 +55,11 @@ export const config = {
     // New projects in these tests get the plain demo; ready.e2e.js makes the
     // whole game. The dialog remembers the last choice here.
     await browser.waitUntil(() => browser.execute(() => document.readyState === "complete" && !!document.querySelector("h1")), { timeout: 60000 });
-    await browser.execute(() => localStorage.setItem("cardforge.readyMade", "off"));
+    await browser.execute(() => {
+      localStorage.setItem("cardforge.readyMade", "off");
+      // The view of the card list an earlier spec ended with.
+      localStorage.removeItem("cards-view");
+    });
   },
   // On CI, show CardForge's own log to help diagnose sessions that fail to start.
   onComplete: () => {

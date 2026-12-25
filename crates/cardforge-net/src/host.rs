@@ -6,15 +6,18 @@
 //! own seat and only on cards the sender can see, and nothing a player
 //! sends can stop the match for the others.
 
+use crate::clock::Clock;
 use crate::fair;
 use crate::fresh::Fresh;
 use crate::game::{Format, OnlineGame};
 use crate::protocol::*;
 use cardforge_core::engine::{Command, Game, Status, Viewer};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// Names a connection; the transport picks it.
 pub type ConnId = u64;
@@ -37,6 +40,8 @@ struct SeatState {
     /// The player's identity, proven by the transport.
     key: String,
     conn: Option<ConnId>,
+    /// Since when there is no connection, by the session's time.
+    away_since: Duration,
     strikes: u32,
     promise: Option<String>,
     opening: Option<Opening>,
@@ -64,7 +69,38 @@ pub struct HostSession {
     seats: Vec<Option<SeatState>>,
     stage: Stage,
     fresh: Fresh,
+    clock: Option<Clock>,
+    /// How long the session has run, as told by [`HostSession::tick`].
+    now: Duration,
+    ended_by: Option<EndedBy>,
+    notes: Vec<HostNote>,
     out: Vec<Outgoing>,
+}
+
+/// What the host has to keep to go on with a match after its app was
+/// closed: this once, and every [`HostNote`] after it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostHeader {
+    pub game: GameTag,
+    pub terms: Terms,
+    pub invite: String,
+    pub secret: String,
+    pub seats: Vec<SeatPromise>,
+    pub openings: Vec<Opening>,
+}
+
+/// A command of the match.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostNote {
+    pub player: usize,
+    pub command: Command,
+    /// The time every player had left, with a time limit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_by: Option<EndedBy>,
 }
 
 impl HostSession {
@@ -79,14 +115,112 @@ impl HostSession {
             .players as usize;
         Ok(HostSession {
             game,
-            terms,
+            terms: terms.sensible(),
             invite,
             secret: fair::new_secret(),
             seats: (0..players).map(|_| None).collect(),
             stage: Stage::Lobby,
             fresh: Fresh::new(players),
+            clock: None,
+            now: Duration::ZERO,
+            ended_by: None,
+            notes: vec![],
             out: vec![],
         })
+    }
+
+    /// Go on with a match from what was kept of it. Every player is away
+    /// until they say hello again.
+    pub fn restore(
+        game: Arc<OnlineGame>,
+        kept: HostHeader,
+        notes: Vec<HostNote>,
+    ) -> Result<Self, String> {
+        if game.tag != kept.game {
+            return Err(
+                "this game, or Homebrew Player, was changed since; the match can't go on".into(),
+            );
+        }
+        let mut host = HostSession::new(game, kept.terms, kept.invite)?;
+        let damaged = || "the saved match is damaged".to_string();
+        if kept.seats.len() != host.seats.len() || kept.openings.len() != host.seats.len() {
+            return Err(damaged());
+        }
+        host.secret = kept.secret;
+        host.seats = (kept.seats.iter().zip(&kept.openings))
+            .map(|(s, opening)| {
+                Some(SeatState {
+                    name: s.name.clone(),
+                    key: s.key.clone(),
+                    conn: None,
+                    away_since: Duration::ZERO,
+                    strikes: 0,
+                    promise: Some(s.promise.clone()),
+                    opening: Some(opening.clone()),
+                    seen: HashSet::new(),
+                    log: vec![],
+                })
+            })
+            .collect();
+        host.stage = Stage::Opening(kept.seats);
+        host.start(kept.openings);
+        for n in notes {
+            let Stage::Playing(_, game) = &mut host.stage else {
+                return Err(damaged());
+            };
+            host.fresh.before(game);
+            catch_unwind(AssertUnwindSafe(|| game.apply(n.player, n.command)))
+                .map_err(|_| damaged())?
+                .map_err(|_| damaged())?;
+            host.fresh.after(game, n.player);
+            if let Some(clock) = &mut host.clock {
+                clock.moved(game, None);
+                clock.restore(&n.left);
+            }
+            host.ended_by = n.ended_by;
+        }
+        host.out.clear();
+        match host.stage {
+            Stage::Playing(..) => Ok(host),
+            _ => Err(damaged()),
+        }
+    }
+
+    /// What to keep first, once the match has begun.
+    pub fn header(&self) -> Option<HostHeader> {
+        let Stage::Playing(seats, _) = &self.stage else {
+            return None;
+        };
+        Some(HostHeader {
+            game: self.game.tag.clone(),
+            terms: self.terms.clone(),
+            invite: self.invite.clone(),
+            secret: self.secret.clone(),
+            seats: seats.clone(),
+            openings: self.openings()?,
+        })
+    }
+
+    /// What to keep since the last call. It has to be safe before the
+    /// messages made with it are sent, or players could see more of the
+    /// match than the host remembers.
+    pub fn take_notes(&mut self) -> Vec<HostNote> {
+        std::mem::take(&mut self.notes)
+    }
+
+    /// Tell the session how long it has run. With a time limit it has to be
+    /// called about every second.
+    pub fn tick(&mut self, now: Duration) -> Vec<Outgoing> {
+        let passed = now.saturating_sub(self.now);
+        self.now = now;
+        let someone_away = self.seats.iter().flatten().any(|s| s.conn.is_none());
+        if !someone_away && !self.is_over() {
+            let late = self.clock.as_mut().map(|c| c.pass(passed));
+            for seat in late.unwrap_or_default() {
+                self.out_of_time(seat);
+            }
+        }
+        std::mem::take(&mut self.out)
     }
 
     /// For tests that need the same match every time.
@@ -139,9 +273,19 @@ impl HostSession {
         std::mem::take(&mut self.out)
     }
 
-    /// The host stops: nobody waits for a match that will not go on.
+    /// The host stops: a lobby is called off, and a match goes on when the
+    /// host is back.
     pub fn end(&mut self) -> Vec<Outgoing> {
-        if !self.is_over() {
+        if self.is_over() {
+        } else if matches!(self.stage, Stage::Playing(..)) {
+            for conn in self.conns() {
+                self.turn_away(
+                    conn,
+                    CloseReason::Paused,
+                    "the host left. The match is saved and can go on when they are back",
+                );
+            }
+        } else {
             self.call_off(CloseReason::PlayerLeft, "the host closed the match");
         }
         std::mem::take(&mut self.out)
@@ -164,6 +308,7 @@ impl HostSession {
             (ClientMessage::Command { version, command }, Some(seat)) => {
                 self.command(conn, seat, version, command)
             }
+            (ClientMessage::Claim, Some(seat)) => self.claim(conn, seat),
             _ => self.strike(conn),
         }
     }
@@ -209,6 +354,7 @@ impl HostSession {
             (Stage::Playing(..), Some(seat)) => {
                 // Back again. An old connection that still looks alive goes.
                 let s = self.seats[seat].as_mut().expect("the seat is taken");
+                s.strikes = 0;
                 s.log.clear();
                 if let Some(old) = s.conn.replace(conn) {
                     self.turn_away(
@@ -232,6 +378,7 @@ impl HostSession {
             name,
             key: key.to_string(),
             conn: Some(conn),
+            away_since: Duration::ZERO,
             strikes: 0,
             promise: None,
             opening: None,
@@ -261,14 +408,46 @@ impl HostSession {
         if self.is_over() {
             self.disclose(conn);
         } else {
-            self.tell_others(
-                seat,
-                HostMessage::Connection {
-                    seat,
-                    connected: true,
-                },
-            );
+            self.tell_connection(seat);
+            for other in 0..self.seats.len() {
+                if other != seat && self.gone_for(other).is_some() {
+                    let message = self.connection(other);
+                    self.send(conn, message);
+                }
+            }
+            self.tell_clock();
         }
+    }
+
+    /// How long a seat has been without its player.
+    fn gone_for(&self, seat: usize) -> Option<Duration> {
+        let s = self.seats[seat].as_ref()?;
+        s.conn
+            .is_none()
+            .then(|| self.now.saturating_sub(s.away_since))
+    }
+
+    fn connection(&self, seat: usize) -> HostMessage {
+        let gone = self.gone_for(seat);
+        let wait = Duration::from_secs(self.terms.wait.into());
+        HostMessage::Connection {
+            seat,
+            connected: gone.is_none(),
+            claim_in: gone.map_or(0, |g| wait.saturating_sub(g).as_millis() as u64),
+        }
+    }
+
+    fn tell_connection(&mut self, seat: usize) {
+        self.tell_others(seat, self.connection(seat));
+    }
+
+    fn tell_clock(&mut self) {
+        let Some(clock) = &self.clock else { return };
+        let still = self.is_over() || self.seats.iter().flatten().any(|s| s.conn.is_none());
+        self.tell_all(HostMessage::Clock {
+            left: clock.left_ms(),
+            running: if still { vec![] } else { clock.running() },
+        });
     }
 
     fn tell_lobby(&mut self) {
@@ -354,8 +533,14 @@ impl HostSession {
         match started {
             Ok(Ok(mut game)) => {
                 game.set_package_hash(&self.game.tag.package_hash);
+                self.clock = self.terms.time_limit.map(|limit| {
+                    let mut clock = Clock::new(limit, promises.len());
+                    clock.moved(&game, None);
+                    clock
+                });
                 self.stage = Stage::Playing(promises, Box::new(game));
                 self.show_all();
+                self.tell_clock();
             }
             Ok(Err(e)) => self.call_off(CloseReason::Failed, &e.to_string()),
             Err(_) => self.call_off(CloseReason::Failed, "the match could not be started"),
@@ -393,24 +578,105 @@ impl HostSession {
         if !names_only(&command, &s.seen) {
             return self.refuse(conn, "you can't do that with this card");
         }
+        if let Err(why) = self.apply(seat, command, None, true) {
+            self.refuse(conn, &why);
+        }
+    }
+
+    /// Do `command` for `seat`, whose player sent it (`own`) or whose time
+    /// or absence made the host do it.
+    fn apply(
+        &mut self,
+        seat: usize,
+        command: Command,
+        ended_by: Option<EndedBy>,
+        own: bool,
+    ) -> Result<(), String> {
+        let Stage::Playing(_, game) = &mut self.stage else {
+            return Err("there is no match".into());
+        };
         self.fresh.before(game);
         // A command works on a copy of the match, so a crash in one leaves
         // the match as it was.
-        match catch_unwind(AssertUnwindSafe(|| game.apply(seat, command))) {
+        match catch_unwind(AssertUnwindSafe(|| game.apply(seat, command.clone()))) {
             Ok(Ok(_)) => {}
-            Ok(Err(e)) => return self.refuse(conn, &e.to_string()),
+            Ok(Err(e)) => return Err(e.to_string()),
             Err(_) => {
                 tracing::error!(seat, "a command crashed the rules engine");
-                return self.refuse(conn, "that did not work");
+                return Err("that did not work".into());
             }
         }
         self.fresh.after(game, seat);
+        if let Some(clock) = &mut self.clock {
+            clock.moved(game, own.then_some(seat));
+        }
+        self.ended_by = ended_by;
+        self.notes.push(HostNote {
+            player: seat,
+            command,
+            left: self.clock.as_ref().map(Clock::left_ms).unwrap_or_default(),
+            ended_by,
+        });
         self.show_all();
+        self.tell_clock();
         if self.is_over() {
             for conn in self.conns() {
                 self.disclose(conn);
             }
         }
+        Ok(())
+    }
+
+    /// The other player waited as long as agreed for whoever is gone.
+    fn claim(&mut self, conn: ConnId, seat: usize) {
+        if !matches!(self.stage, Stage::Playing(..)) || self.is_over() {
+            return self.refuse(conn, "the match is over");
+        }
+        let wait = Duration::from_secs(self.terms.wait.into());
+        let gone: Vec<usize> = (0..self.seats.len())
+            .filter(|p| *p != seat && self.gone_for(*p).is_some_and(|g| g >= wait))
+            .collect();
+        if gone.is_empty() {
+            return self.refuse(conn, "the other player can still come back");
+        }
+        for p in gone {
+            let _ = self.apply(p, Command::Concede, Some(EndedBy::Away), false);
+        }
+    }
+
+    /// Do what a player whose time ran out leaves undone.
+    fn out_of_time(&mut self, seat: usize) {
+        let lost = self.clock.as_mut().is_some_and(|c| c.missed(seat));
+        if !lost {
+            // The first of these the rules allow now.
+            let mut ways = vec![
+                Command::TimeOut,
+                Command::Pass,
+                Command::EndTurn,
+                Command::NextPhase,
+            ];
+            ways.extend(self.last_in_hand(seat));
+            for command in ways {
+                if self.apply(seat, command, None, false).is_ok() {
+                    return;
+                }
+            }
+        }
+        let _ = self.apply(seat, Command::Concede, Some(EndedBy::Time), false);
+    }
+
+    /// Too many cards in hand at the end of a turn: the last one goes.
+    fn last_in_hand(&self, seat: usize) -> Option<Command> {
+        let Stage::Playing(_, game) = &self.stage else {
+            return None;
+        };
+        let view = serde_json::to_value(game.view(Viewer::Player(seat)).ok()?).ok()?;
+        let hand = (view["zones"].as_array()?.iter())
+            .find(|z| z["role"] == "hand" && z["owner"].as_u64() == Some(seat as u64))?;
+        let last = hand["cards"].as_array()?.last()?["instance"].as_u64()?;
+        Some(Command::Discard {
+            instance: last.try_into().ok()?,
+        })
     }
 
     fn show_all(&mut self) {
@@ -467,6 +733,7 @@ impl HostSession {
             host_secret: self.secret.clone(),
             openings,
             commands: game.record().commands.clone(),
+            ended_by: self.ended_by,
         };
         self.send(conn, HostMessage::Finished { disclosure });
     }
@@ -499,14 +766,10 @@ impl HostSession {
             Stage::Playing(..) => {
                 if let Some(s) = &mut self.seats[seat] {
                     s.conn = None;
+                    s.away_since = self.now;
                 }
-                self.tell_others(
-                    seat,
-                    HostMessage::Connection {
-                        seat,
-                        connected: false,
-                    },
-                );
+                self.tell_connection(seat);
+                self.tell_clock();
             }
             Stage::Closed => {}
         }

@@ -3,21 +3,25 @@
 //!
 //! Connections are encrypted and dialed by the other player's key, so a
 //! computer that answers is the one the invite code names. Nothing here runs
-//! before a player opens online play, and nothing contacts a server: in this
-//! milestone the computers reach each other directly, on one network (or a
-//! VPN that joins them).
+//! before a player opens online play. On one network the computers reach each
+//! other directly; over the internet a relay introduces them ([`Relay`]),
+//! which a player can change or switch off.
 
 mod host;
 mod identity;
 mod invite;
 mod join;
 mod link;
+mod relay;
+mod saved;
 mod table;
 
-pub use host::{Hosting, Offer};
+pub use host::{Hosting, Offer, Reach};
 pub use identity::Identity;
 pub use invite::Invite;
 pub use join::{Joining, LanLobby};
+pub use relay::Relay;
+pub use saved::{forget, saved, SavedMatch};
 pub use table::{Phase, Snapshot, Table};
 
 use crate::protocol::{GameTag, Terms};
