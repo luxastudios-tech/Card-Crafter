@@ -68,7 +68,7 @@ export function Play({ at, deck }: { at?: string; deck?: string }) {
   const match = (start: boolean) => mine && theirs && h.play({ mode: p.mode === "split" ? "hotseat" : "computer", ...(p.mode === "computer" ? { computer: foe.id } : {}), decks: [mine.id, theirs.id], ...(data.rivals.includes(theirs) ? { rival: theirs } : {}), start });
   const go = {
     campaign: { label: campView?.started ? "Continue" : "Begin", ok: !!camp, tap: () => h.run({ type: "campaign", campaign: camp!.id }) },
-    online: { label: "Not ready yet", ok: false, tap: () => undefined },
+    online: null,
     computer: { label: "Start match", ok: !!mine && !!theirs && !bad && !other, tap: () => match(true) },
     split: { label: "Start match", ok: !!mine && !!theirs && !bad, tap: () => match(true) },
   }[p.mode];
@@ -117,20 +117,26 @@ export function Play({ at, deck }: { at?: string; deck?: string }) {
                 <b>{m.name}</b>
                 <em>{m.line}</em>
               </span>
-              {m.id === "online" && <span className="wip">In progress</span>}
             </button>
           ))}
         </div>
         <Panel label="Your match" className="play-panel">
           {p.mode === "campaign" && camp && <CampaignPart ids={campaigns.map((c) => ({ id: c.id, name: c.name }))} at={camp.id} onPick={(id) => set({ camp: id })} />}
-          {p.mode === "online" && (
-            <div className="play-online">
-              <i style={{ backgroundImage: `url("${scene("riftlands")}")` }} />
-              <h2>Online play is in progress</h2>
-              <p>Playing against others over the internet is not built yet. Until then, split screen lets two people play on one device.</p>
-              <Cta onClick={() => set({ mode: "split" })}>Try split screen</Cta>
-            </div>
-          )}
+          {p.mode === "online" &&
+            (h.driver.online ? (
+              <div className="play-pick online">
+                <div className="play-two">
+                  <DeckPick title="Your deck" decks={decks} at={mine?.id} onPick={(id) => set({ mine: id })} />
+                  <div className="play-lobby">{h.driver.online(mine)}</div>
+                </div>
+              </div>
+            ) : (
+              <div className="play-online">
+                <i style={{ backgroundImage: `url("${scene("riftlands")}")` }} />
+                <h2>Play online in Homebrew Player</h2>
+                <p>Players host and join matches here once the game is published. This preview does not connect to anyone.</p>
+              </div>
+            ))}
           {p.mode === "computer" && (
             <div className="play-pick">
               <h2 className="hub-sec">Opponent</h2>
@@ -156,6 +162,7 @@ export function Play({ at, deck }: { at?: string; deck?: string }) {
               </div>
             </div>
           )}
+          {go && (
           <div className="play-go">
             {(p.mode === "computer" || p.mode === "split") && (
               <span className="play-note">
@@ -171,6 +178,7 @@ export function Play({ at, deck }: { at?: string; deck?: string }) {
               {go.label}
             </Go>
           </div>
+          )}
         </Panel>
       </div>
     </>

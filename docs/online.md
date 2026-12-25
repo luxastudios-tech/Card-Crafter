@@ -1,16 +1,15 @@
 # Online play
 
-Status: **milestone 1 of 4**. The rules of an online match are built and
-tested between two simulated computers. There is no connection between real
-computers yet, and no screen: the Play screen still says that online play is
-in progress. The plan is the approved
+Status: **milestone 2 of 4**. Two copies of Homebrew Player on one network (or
+joined by a VPN) can play a match without any server and without internet.
+Playing over the internet comes next. The plan is the approved
 [Phase 8 plan](https://claude.ai/artifact/VdPfwiD3MreHhw2gM8FAx7).
 
 | Milestone | What | State |
 | --- | --- | --- |
 | 1 | Messages, host's side, player's side, fair shuffles, the check after the match | Done |
-| 2 | Connecting two computers, invite codes, the online screens | Next |
-| 3 | Playing over the internet, the wait for a player who dropped out, saving on the host, timers | |
+| 2 | Connecting two computers, invite codes, the online screens | Done |
+| 3 | Playing over the internet, the wait for a player who dropped out, saving on the host, timers | Next |
 | 4 | Match history, watching along; the separate server program is for later | |
 
 ## Who runs the match
@@ -24,9 +23,9 @@ ClientSession  ── ClientMessage ──►  HostSession ─► engine Game
 (one a player) ◄── HostMessage ───   (one a match)
 ```
 
-Both live in `crates/cardforge-net`, which knows nothing about connections or
-screens: they take in bytes and give back messages. The transport added in
-milestone 2 has to prove each player's identity (`key`) to the host.
+Both live in `crates/cardforge-net` and know nothing about connections or
+screens: they take in bytes and give back messages. The module `net` connects
+them and proves each player's identity (`key`) to the host.
 
 | File | What |
 | --- | --- |
@@ -37,6 +36,50 @@ milestone 2 has to prove each player's identity (`key`) to the host.
 | `client.rs` | What a player's app sends, and what it remembers for the check |
 | `verify.rs` | The check after the match |
 | `fresh.rs` | When a click on an earlier view still counts |
+| `net/identity.rs` | The player's key, made on first use |
+| `net/invite.rs` | Invite codes |
+| `net/host.rs` | The host's door: lets players in, answers what is played, sends the game's file |
+| `net/join.rs` | Lobbies on the network, looking up a code, fetching the game, joining |
+| `net/table.rs` | A player's place, as a `Snapshot` for the screen |
+
+The Player's commands are in `crates/cardforge-player/src/online.rs`, its
+screens in `ui/src/online`. The match shows at the usual game table: online
+play is a third `MatchConnection` (`ui/src/table/connection.ts`).
+
+## Connections
+
+Connections use [iroh](https://docs.rs/iroh): encrypted QUIC, dialed by the
+other computer's key instead of its address. Nothing runs before a player
+opens the online screen. Relays and lookups on the internet are switched off
+in this milestone, so no server is contacted at all.
+
+- **Player key.** An Ed25519 key in `online/player.key` in the Player's data
+  folder, made on first use. There is no account. A damaged file is kept as
+  `player.key.damaged` and a new key is made.
+- **Invite code.** `HB1-` and base32 of the host's key, the lobby's secret, up
+  to four addresses of the host, and a checksum. Only private addresses (and
+  those of VPNs like Tailscale) go in, so a code does not tell where the host
+  is on the internet. Whoever has the code can join until the lobby is full or
+  closed; every lobby has a new secret.
+- **Lobbies on the network.** With **Show it on my network** on, the host tells
+  its own network (mDNS) about the lobby, secret included: anyone on that
+  network can join it. Players looking for lobbies announce nothing.
+- **Other game or version.** The player's app asks what is played before it
+  joins. If this computer has another version or no copy at all, the screen
+  says so and offers to fetch the host's `.cfgame`. It must have the package
+  hash the host named, its signature is checked, and the player sees the
+  publisher before anything is installed. A Player exported for a single game
+  does not fetch others.
+- **Limits.** At most 16 connections and two file transfers at a time; the first
+  message must come within 15 seconds; about 20 messages a second per player.
+- **A lost connection** is tried again for three minutes, and the match goes on
+  where it was. Closing the Player ends its place: coming back after a restart
+  is part of milestone 3.
+- The other player learns this computer's address, as with any direct
+  connection.
+
+On Windows the firewall asks once whether Homebrew Player may use the network;
+without it, others cannot reach a lobby hosted there.
 
 ## A match, step by step
 
@@ -99,8 +142,7 @@ A game installed from a `.cfgame` gets ids worked out from the game's id and
 each item's key, so every computer gives a card the same id and a match can be
 played again anywhere. Players that installed a game before this have ids of
 their own; `Library::share_ids` installs the game again from its own file and
-keeps the match saved on its table. The online screens will call it when a
-player opens them.
+keeps the match saved on its table. The Player calls it when it opens a game.
 
 ## Tests
 
@@ -108,4 +150,10 @@ player opens them.
 installed twice, through the real messages: honest ones, with a search of
 every message for cards its receiver must not know; players whose apps swap
 decks, send commands they may not or send nonsense; and hosts that rig the
-shuffle, the record or a view.
+shuffle, the record or a view. `tests/network.rs` plays over real connections:
+a whole match with the game fetched from the host, a connection lost in the
+middle, wrong codes and versions, and lobbies on the network.
+
+`e2e/specs/player/online.e2e.js` runs two copies of the Player side by side:
+one hosts, the other finds the lobby, installs the game from the host, plays
+some turns, and both see that the match checked out.

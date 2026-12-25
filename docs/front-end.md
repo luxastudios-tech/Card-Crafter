@@ -69,8 +69,9 @@ hidden.
 
 - **Home**: the pop-ups, up to three things that are on at the right, today's gift
   and quests, the first reward track, and Play.
-- **Play**: Campaign, Play online, Against the computer, Split screen. **Play
-  online only says that it is in progress**; there is no online play yet. Against
+- **Play**: Campaign, Play online, Against the computer, Split screen. Play
+  online hosts and joins matches ([online.md](online.md)); the preview in
+  Homebrew only says so and connects to nobody. Against
   the computer lists the opponents marked for free play
   ([ai-opponents.md](ai-opponents.md)) and the two built-in levels. An opponent
   that always plays its own deck brings it; for any other the player picks one.

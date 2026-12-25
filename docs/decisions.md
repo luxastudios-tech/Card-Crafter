@@ -4,6 +4,8 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-25 | Online connections use iroh 1.7 with mDNS, without relays until milestone 3; Rust 1.91 is now the oldest supported | Approved plan. Milestone 2 is play on a local network, so no outside server is contacted yet |
+| 2026-12-25 | A lobby shown on the network can be joined by anyone there without the code; the host can switch this off. Invite codes carry only private addresses | Joining from the list is part of the plan; a code may be passed on, so it does not tell the host's public address |
 | 2026-12-25 | Online play resumed with milestone 1 of the approved Phase 8 plan. A player's computer hosts the match; the separate server comes later | Owner's choice |
 | 2026-12-25 | The plan's fair shuffle is changed: players promise their deck together with their secret, and the host's secret stays hidden until the match is over | As written, a player would have known both secrets and so the seed during the match, and the host could have arranged its own deck after seeing the player's secret |
 | 2026-12-25 | Items of an installed published game get ids worked out from the game id and their key, not random ones | Random ids differ on every computer, so two computers could not name the same card or replay each other's match. The plan had missed this |

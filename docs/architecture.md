@@ -62,5 +62,5 @@ knows nothing about it; see [online.md](online.md).
 ## Future compatibility
 
 - **Game engine:** the `engine` module (Phase 5, milestone 1) uses a command and event model with a seeded generator. Effects (milestone 2) run as engine actions inside the same command, the model the scripting API uses. The Phase 7 game table builds on its commands and views.
-- **Multiplayer (Phase 8):** milestone 1 is built, see [online.md](online.md). Hidden information is enforced by the engine filtering state per player, not by the UI.
+- **Multiplayer (Phase 8):** milestones 1 and 2 are built, see [online.md](online.md). Hidden information is enforced by the engine filtering state per player, not by the UI.
 - **Effect library growth:** effect ids are namespaced and permanent. An official effect can declare `replaces` to take over a custom effect's id without breaking cards.

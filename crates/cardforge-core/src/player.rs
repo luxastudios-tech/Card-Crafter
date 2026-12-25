@@ -682,6 +682,11 @@ impl Library {
         read_json(&p)
     }
 
+    /// The game's own `.cfgame`, as it was installed.
+    pub fn package_path(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self.game_dir(id)?.join(PACKAGE_FILE))
+    }
+
     /// Path of the game's cover image, if it has one.
     pub fn cover_path(&self, id: &str) -> CoreResult<Option<PathBuf>> {
         let g = self.get(id)?;

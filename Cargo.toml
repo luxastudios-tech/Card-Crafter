@@ -6,7 +6,7 @@ members = ["crates/cardforge-core", "crates/cardforge-net", "crates/cardforge-ap
 version = "0.1.0"
 edition = "2021"
 license-file = "LICENSE"
-rust-version = "1.89"
+rust-version = "1.91"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

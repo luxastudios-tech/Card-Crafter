@@ -22,11 +22,11 @@ use cardforge_core::setup::{self, cards, SetupSnapshot};
 use cardforge_core::{assets, CoreError, CoreResult};
 use serde::Serialize;
 use std::path::PathBuf;
-use tauri::State;
+use tauri::{Manager, State};
 
-type Cmd<T> = Result<T, CoreError>;
+pub(crate) type Cmd<T> = Result<T, CoreError>;
 
-fn sandbox() -> CoreResult<Sandbox> {
+pub(crate) fn sandbox() -> CoreResult<Sandbox> {
     Sandbox::new(Limits::default())
 }
 
@@ -93,7 +93,7 @@ pub fn remove_game(state: State<'_, PlayerState>, id: String) -> Cmd<()> {
     state.library.remove(&id)
 }
 
-fn close_if_open(state: &PlayerState, id: &str) {
+pub(crate) fn close_if_open(state: &PlayerState, id: &str) {
     let mut g = state.game();
     if g.as_ref().is_some_and(|g| g.id == id) {
         *state.table() = None;
@@ -161,6 +161,13 @@ pub fn open_game(
             *state.table() = None;
             *state.theater() = None;
             *g = None;
+            // Games installed long ago have ids of their own; online play
+            // needs the ones every computer has. Playing alone does not.
+            match state.library.share_ids(&id, &sandbox()?) {
+                Ok(true) => tracing::info!(%id, "the game's ids are now the shared ones"),
+                Ok(false) => {}
+                Err(e) => tracing::warn!(%id, error = %e, "the game keeps ids of its own"),
+            }
             let project = state.library.open(&id)?;
             *g = Some(OpenGame { id, project });
         }
@@ -179,6 +186,7 @@ pub fn current_game(state: State<'_, PlayerState>) -> Cmd<Option<OpenedGame>> {
 
 #[tauri::command]
 pub fn close_game(window: tauri::WebviewWindow, state: State<'_, PlayerState>) {
+    crate::online::leave_soon(window.app_handle());
     *state.table() = None;
     *state.theater() = None;
     *state.game() = None;
@@ -508,7 +516,7 @@ pub fn quit_player(app: tauri::AppHandle) {
 
 // ---------------------------------------------------------- the game table
 
-fn registry(state: &PlayerState) -> Cmd<Registry> {
+pub(crate) fn registry(state: &PlayerState) -> Cmd<Registry> {
     let mut sources = vec![(EffectSource::Official, state.official_effects.clone())];
     if let Some(g) = state.game().as_ref() {
         sources.push((EffectSource::Project, g.project.root().join("effects")));

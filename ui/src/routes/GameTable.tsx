@@ -42,7 +42,15 @@ import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, 
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
 import { chosenTableLook, tableLookFor } from "../frontend/model";
 
-const conn: MatchConnection = tableConnection;
+/** The player's place at an online match (src/online). */
+export interface OnlineSeat {
+  seat: number;
+  conn: MatchConnection;
+  /** The match as the host showed it last. */
+  live: BenchView;
+  /** Above the table: who is away, and whether the match checked out. */
+  note?: ReactNode;
+}
 
 /**
  * The screen shown while someone else must act. Hotseat: "pass the device"
@@ -161,7 +169,10 @@ export function PlayTable({
   defaultName,
   puzzles,
   tutorials,
+  online,
 }: {
+  /** An online match: this player's seat only, and the host runs it. */
+  online?: OnlineSeat;
   /** What to do around a tutorial on the table. */
   tutorials?: TutorialHost;
   /** What to do around a puzzle on the table. */
@@ -181,6 +192,9 @@ export function PlayTable({
   autoStart?: boolean;
   onAutoStarted?: () => void;
 }) {
+  const conn = online?.conn ?? tableConnection;
+  /** The seat of the only person at this device (else null). */
+  const ownSeat = (v: BenchView) => (online ? online.seat : humanSeat(v));
   const autoRun = useRef<(() => void) | null>(null);
   /** Starting by itself is tried once: a refused match shows why. */
   const autoDone = useRef(false);
@@ -263,7 +277,7 @@ export function PlayTable({
       setSetup(stored);
       // A running match is shown from the seat of whoever must act: no hand is shown until they take the device.
       const peek = await conn.view({ type: "player", player: 0 });
-      const human = peek ? humanSeat(peek) : null;
+      const human = peek ? ownSeat(peek) : null;
       if (peek && human !== null) {
         // Against the computer: always the person's own seat, no hand-over.
         setSeat(human);
@@ -322,6 +336,12 @@ export function PlayTable({
     [selected, followTurn, seat],
   );
 
+  // Online, the host sends every change.
+  const live = online?.live;
+  useEffect(() => {
+    if (live && loaded) setTable(live);
+  }, [live, loaded]);
+
   // The view changes with the seat (and "see everything" in testing).
   useEffect(() => {
     if (!table) return;
@@ -337,7 +357,7 @@ export function PlayTable({
   const act = (cmd: MatchCommand, player?: number) => void run(() => conn.send(player ?? seat, cmd, viewer, table?.view.version));
   // Hotseat: the device must change hands before anything private is shown.
   // Against the computer the person keeps the device: no hand-over.
-  const handOver = !!table && !developer && !isOver && humanSeat(table) === null && !table.ai?.some((a) => a.player === table.toAct) && (table.toAct !== seat || !revealed);
+  const handOver = !!table && !developer && !isOver && ownSeat(table) === null && !table.ai?.some((a) => a.player === table.toAct) && (table.toAct !== seat || !revealed);
   const tools = useMatchTools({
     place: "table",
     table,
@@ -345,7 +365,7 @@ export function PlayTable({
     busy,
     player: developer && table ? table.toAct : seat,
     // A puzzle is for the player to solve; a tutorial says what to do itself.
-    coach: !table?.puzzle && (!table?.tutorial || table.tutorial.state === "done") && (!player || !!snap?.rules.table?.coach),
+    coach: !online && !table?.puzzle && (!table?.tutorial || table.tutorial.state === "done") && (!player || !!snap?.rules.table?.coach),
     notes: !player,
     covered: handOver,
     noteName: () => {
@@ -661,18 +681,20 @@ export function PlayTable({
   // rules' time limit unless the match turned the timer off.
   const choice = view.choice;
   const choiceByComputer = !!choice && !!table.ai?.some((a) => a.player === choice.player);
-  const centerChoice = !!choice && !choiceByComputer;
-  const timerSeconds = setup.timer && !puzzle && !tutorial && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
+  const choiceElsewhere = !!choice && !!online && choice.player !== online.seat;
+  const centerChoice = !!choice && !choiceByComputer && !choiceElsewhere;
+  const timerSeconds = setup.timer && !online && !puzzle && !tutorial && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
   const popupKey = finished ? `end:${table.seed}` : view.choice ? null : view.priority ? `respond:${view.version}` : null;
   const popup = !!layout?.centerPopups && !(puzzle && finished) && popupKey !== null && popupAside !== popupKey;
   const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />;
   const prompts = (
     <>
-      {choice && !centerChoice && choicePanel}
+      {choiceElsewhere && <p className="panel bench-choice">{nameOf(choice.player)} is choosing.</p>}
+      {choice && !centerChoice && !choiceElsewhere && choicePanel}
       {!view.choice && view.priority && (
         <div className="panel bench-choice" role="region" aria-label="Respond">
           <p>
-            <strong>{playerName(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}: play a Response-speed card, use a Response-speed ability, or pass.
+            <strong>{online ? nameOf(view.priority.player) : playerName(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}: play a Response-speed card, use a Response-speed ability, or pass.
           </p>
           <button type="button" data-tutorial-button="pass" className="primary" disabled={busy || (!developer && !can?.pass)} onClick={() => act({ type: "pass" }, view.priority!.player)}>
             Pass
@@ -745,12 +767,16 @@ export function PlayTable({
     <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
       Concede
     </button>
-    <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
-      Restart
-    </button>
-    <button type="button" disabled={busy} onClick={() => void endMatch()}>
-      New match
-    </button>
+    {!online && (
+      <>
+        <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
+          Restart
+        </button>
+        <button type="button" disabled={busy} onClick={() => void endMatch()}>
+          New match
+        </button>
+      </>
+    )}
   </>
 );
   const switches = (
@@ -829,7 +855,7 @@ export function PlayTable({
       )}
     </>
   );
-  const recapRow = (
+  const recapRow = !online && (
     <div className="row recap-row">
       <RecapButton key={table.seed} place="table" />
       {!player && <WatchButton source={{ type: "match", place: "table" }} projectId={projectId} seat={seat} title={view.players.map((p) => nameOf(p.index)).join(" vs ")} />}
@@ -837,7 +863,7 @@ export function PlayTable({
   );
 
   if (layout?.mode === "realms") {
-    const mine = humanSeat(table);
+    const mine = ownSeat(table);
     const yours = !developer && view.activePlayer === (mine ?? seat);
     const next = snap.rules.phases[view.phase.index + 1]?.name;
     const winners = finished?.winners ?? [];
@@ -869,7 +895,7 @@ export function PlayTable({
     );
     const leaveMatch = onLeave && (
       <button type="button" disabled={busy} onClick={onLeave}>
-        {finished ? "Leave the table" : "Leave, and go on later"}
+        {finished ? "Leave the table" : online ? "Leave the match" : "Leave, and go on later"}
       </button>
     );
     return (
@@ -948,6 +974,7 @@ export function PlayTable({
                   }
                   notes={
                     <>
+                      {online?.note}
                       {table.error && <Notice kind="error">{table.error}</Notice>}
                       {error && <Notice kind="error">{error}</Notice>}
                       {tools.panel}
@@ -986,6 +1013,7 @@ export function PlayTable({
                     <h2>{result}</h2>
                     <p>{finished.reason.charAt(0).toUpperCase() + finished.reason.slice(1)}</p>
                     {afterText && afterText.seed === table.seed && <p aria-label="Match reward">{afterText.text}</p>}
+                    {online?.note}
                     <div className="rt-result-buttons">
                       {!tutorial && (
                         <button type="button" className="rt-go" disabled={busy} onClick={() => (onLeave ? onLeave() : void endMatch())}>
@@ -1038,6 +1066,14 @@ export function PlayTable({
         {switches}
         {tools.bar}
       </div>
+      {online && onLeave && (
+        <div className="row">
+          <button type="button" onClick={onLeave}>
+            {finished ? "Leave the table" : "Leave the match"}
+          </button>
+        </div>
+      )}
+      {online?.note}
       <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
       <StatesBar view={view} />
       {lessons}
@@ -1074,7 +1110,7 @@ export function PlayTable({
                 <div className="panel stack">
                   <h2>{finished.winners.length ? winnersWords(view, finished.winners, nameOf) : "No winner"}</h2>
                   <p className="muted">{finished.reason}</p>
-                  <RecapButton place="table" />
+                  {!online && <RecapButton place="table" />}
                 </div>
               ) : (
                 prompts

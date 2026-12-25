@@ -3,6 +3,7 @@
 //! renderers with CardForge, and has no editors.
 
 mod commands;
+mod online;
 mod preview;
 mod progress;
 mod protocol;
@@ -19,6 +20,7 @@ pub fn run() {
         .setup(|app| {
             let state = PlayerState::initialize(app.handle())?;
             app.manage(state);
+            app.manage(online::Online::default());
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 "CardForge Player started"
@@ -118,7 +120,25 @@ pub fn run() {
             commands::close_theater,
             commands::restart_table_match,
             commands::end_table_match,
+            online::online_state,
+            online::online_host,
+            online::online_look_around,
+            online::online_stop_looking,
+            online::online_find,
+            online::online_fetch,
+            online::online_install,
+            online::online_join,
+            online::online_deck,
+            online::online_command,
+            online::online_leave,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running CardForge Player");
+        .build(tauri::generate_context!())
+        .expect("error while starting CardForge Player")
+        .run(|app, event| {
+            // The other players hear that the match is closed, instead of
+            // waiting for this computer to come back.
+            if let tauri::RunEvent::Exit = event {
+                tauri::async_runtime::block_on(app.state::<online::Online>().leave());
+            }
+        });
 }

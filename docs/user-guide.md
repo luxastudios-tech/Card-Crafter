@@ -1533,7 +1533,7 @@ Everything players see around a match is under **Front end** in the menu on the 
 New games use the **Realms** template. Its screens draw themselves from your game:
 
 - **Home** has your [pop-ups](#pop-ups), what is on right now, daily gifts and quests, a shortcut to the reward track and a big Play button.
-- **Play** offers the campaign, a match against the computer and a match on one device. **Play online** only says that it is in progress. To let players fight an opponent of yours here, tick **Can be fought from Play, under Against the computer** at that opponent. If it has no deck of its own, the player picks one for it.
+- **Play** offers the campaign, a match against the computer and a match on one device. **Play online** hosts a match or joins one (see [Homebrew Player](#19-homebrew-player)). To let players fight an opponent of yours here, tick **Can be fought from Play, under Against the computer** at that opponent. If it has no deck of its own, the player picks one for it.
 - **Decks**, **Packs**, **Shop**, **Events** and **Profile** show the player's cards and decks, their packs, everything for sale, everything that is on, and their icon, table, title and settings.
 
 Under **Screens** you choose the picture behind each tab and which tabs players see; a tab your game has nothing for stays away by itself. The logo and the fonts are under **Theme**. **Use another template** switches to screens you design piece by piece:
@@ -1554,6 +1554,18 @@ The player's name, avatar, title and favorite card are kept outside the game, so
 ### Themes
 
 The **Themes** page changes the look of the whole game with one click: menus, shops, campaign maps, pack opening and the table. Click a theme to see your own game in it, then **Use it everywhere**. Pictures, layouts and texts stay, and so do colors you chose by hand, unless you tick **Also change what I colored by hand**. Undo at the top of the window brings the old look back.
+
+### Playing online
+
+Two players on the same network (or joined by a VPN) can play from two computers. Playing over the internet is not built yet.
+
+1. Open **Play online** and pick your deck.
+2. One player presses **Open a lobby** and sends the invite code to the other. With **Show it on my network** on, the lobby also shows by itself on the other computer, and anyone on that network can join it.
+3. The other player picks the lobby or pastes the code, and presses **Join**. If they don't have the game, or have another version, they can get it from the host. They see who published it before it is installed. Without any game, start at **Join a match…** in the library.
+
+Both players need the same version of the game and of Homebrew Player. The match runs on the host's computer, so host for people you trust: a host with a changed app could look at the other hand. Afterwards each computer plays the match again and says whether the shuffles and moves were fair.
+
+If the connection drops, the Player tries to get back for three minutes. If a lobby can't be reached, check that the host's firewall lets Homebrew Player through.
 
 ---
 

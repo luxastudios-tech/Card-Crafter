@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Rust stable (1.89 or newer)
+- Rust stable (1.91 or newer)
 - Node.js 22
 - Windows: WebView2 runtime (preinstalled on Windows 10 and 11) and the MSVC build tools
 - Linux: `libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev`
@@ -26,6 +26,7 @@
 | --- | --- | --- |
 | Core unit and integration tests (config, projects, database, assets, backups, extensions, Lua sandbox, game setup, cards, templates and the game engine) | `crates/cardforge-core/src`, `crates/cardforge-core/tests` | `cargo test -p cardforge-core` |
 | Stress matches: random games with random abilities, played by random commands and by the computer, checked after every command (nothing is lost or left hanging, hidden cards stay hidden, offered actions are accepted, saves and replays match) | `crates/cardforge-core/tests/soak.rs` | part of the core tests; for a longer hunt set `SOAK_MATCHES`, `SOAK_SEED` (first seed), `SOAK_COMMANDS` (per match) and `SOAK_SECONDS` (time limit), and run `cargo test --release -p cardforge-core --test soak` |
+| Online matches over real connections on this computer: a whole match, a lost connection, refusals, lobbies on the network | `crates/cardforge-net/tests/network.rs` | `cargo test -p cardforge-net --test network` |
 | Online matches between two simulated computers: whole matches, changed apps, a cheating host, and a search of every message for hidden cards | `crates/cardforge-net/tests` | `cargo test -p cardforge-net` |
 | UI component tests (navigation, project creation, settings, error states, game setup screens, card library, card editor, trash, import and export, template renderer rules, shapes, gradients, shadows, frame styles, arranging, template list and designer, multi-select, groups, copy and paste) | `ui/src/*.test.tsx` | `cd ui && npm test` |
 | End to end, against the real app binary (launch, navigation, create project, asset protocol, settings, restart persistence, shutdown, game setup, card editor, search, trash, card import and export, rendered card grid, template designer, publish and update, card template picker, PNG export, frame styles, uploaded icon shapes, multi-select and groups, the test bench, test bench undo, history and replays, deck stats, responding, the leader deck rule, the demo decks, match setup rules (mulligans, opening deals, words for card states, new win conditions), the pack test, card looks and printing (artist credits, repeating symbols, worst case, saved frames, playtest slips, Tabletop Simulator)) | `e2e/specs` | see below |

@@ -207,12 +207,13 @@ describe("the screens", () => {
     expect(await screen.findByText(/Table: computer/)).toBeInTheDocument();
   });
 
-  it("only says that playing online is in progress", async () => {
+  it("connects to nobody online in the preview", async () => {
     const user = userEvent.setup();
     const hub = driver();
     show(hub);
     await user.click(await screen.findByRole("button", { name: "Play" }));
     await user.click(screen.getByRole("button", { name: /Play online/ }));
+    expect(screen.getByText("Play online in Homebrew Player")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Start match" })).toBeNull();
     expect(hub.table).not.toHaveBeenCalled();
   });

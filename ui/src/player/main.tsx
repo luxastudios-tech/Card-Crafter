@@ -13,6 +13,7 @@ import "../styles/motion.css";
 import "../styles/matches.css";
 import "../styles/rules.css";
 import "../styles/looks.css";
+import "../styles/online.css";
 import "../styles/living.css";
 import "../styles/live.css";
 import "../styles/hub.css";

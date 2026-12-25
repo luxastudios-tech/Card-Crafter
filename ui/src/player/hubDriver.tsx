@@ -45,11 +45,12 @@ export async function loadHub(snap: SetupSnapshot): Promise<HubData> {
   };
 }
 
-export function playerHub(snap: SetupSnapshot, canBuild: boolean, table: HubDriver["table"]): HubDriver {
+export function playerHub(snap: SetupSnapshot, canBuild: boolean, table: HubDriver["table"], online?: HubDriver["online"]): HubDriver {
   return {
     canBuild,
     load: () => loadHub(snap),
     table,
+    online,
     endMatch: async () => {
       if (await api.tableMatchView({ type: "player", player: 0 })) await api.endTableMatch();
       if ((await api.savedTableMatch()) !== null) await api.discardSavedTableMatch();
