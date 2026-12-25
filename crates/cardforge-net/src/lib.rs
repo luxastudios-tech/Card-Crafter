@@ -12,6 +12,7 @@
 //! connections are in [`net`]. See `docs/online.md`.
 
 pub mod client;
+mod clock;
 pub mod fair;
 mod fresh;
 pub mod game;

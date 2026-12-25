@@ -131,6 +131,12 @@ pub fn run() {
             online::online_deck,
             online::online_command,
             online::online_leave,
+            online::online_saved,
+            online::online_resume,
+            online::online_forget,
+            online::online_relay,
+            online::online_set_relay,
+            online::online_claim,
         ])
         .build(tauri::generate_context!())
         .expect("error while starting CardForge Player")

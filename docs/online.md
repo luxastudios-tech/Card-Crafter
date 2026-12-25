@@ -1,16 +1,16 @@
 # Online play
 
-Status: **milestone 2 of 4**. Two copies of Homebrew Player on one network (or
-joined by a VPN) can play a match without any server and without internet.
-Playing over the internet comes next. The plan is the approved
+Status: **milestone 3 of 4**. Two copies of Homebrew Player can play a match on
+one network without any server or internet, or over the internet with a relay
+that introduces them. The plan is the approved
 [Phase 8 plan](https://claude.ai/artifact/VdPfwiD3MreHhw2gM8FAx7).
 
 | Milestone | What | State |
 | --- | --- | --- |
 | 1 | Messages, host's side, player's side, fair shuffles, the check after the match | Done |
 | 2 | Connecting two computers, invite codes, the online screens | Done |
-| 3 | Playing over the internet, the wait for a player who dropped out, saving on the host, timers | Next |
-| 4 | Match history, watching along; the separate server program is for later | |
+| 3 | Playing over the internet, the wait for a player who dropped out, saved matches, time limits | Done |
+| 4 | Match history, watching along; the separate server program is for later | Next |
 
 ## Who runs the match
 
@@ -36,10 +36,13 @@ them and proves each player's identity (`key`) to the host.
 | `client.rs` | What a player's app sends, and what it remembers for the check |
 | `verify.rs` | The check after the match |
 | `fresh.rs` | When a click on an earlier view still counts |
+| `clock.rs` | Time limits |
 | `net/identity.rs` | The player's key, made on first use |
 | `net/invite.rs` | Invite codes |
 | `net/host.rs` | The host's door: lets players in, answers what is played, sends the game's file |
 | `net/join.rs` | Lobbies on the network, looking up a code, fetching the game, joining |
+| `net/relay.rs` | The player's choice of relay |
+| `net/saved.rs` | Matches kept on the disk |
 | `net/table.rs` | A player's place, as a `Snapshot` for the screen |
 
 The Player's commands are in `crates/cardforge-player/src/online.rs`, its
@@ -50,14 +53,23 @@ play is a third `MatchConnection` (`ui/src/table/connection.ts`).
 
 Connections use [iroh](https://docs.rs/iroh): encrypted QUIC, dialed by the
 other computer's key instead of its address. Nothing runs before a player
-opens the online screen. Relays and lookups on the internet are switched off
-in this milestone, so no server is contacted at all.
+opens the online screen, and there are no lookups on the internet: the only
+servers are relays.
 
 - **Player key.** An Ed25519 key in `online/player.key` in the Player's data
   folder, made on first use. There is no account. A damaged file is kept as
   `player.key.damaged` and a new key is made.
-- **Invite code.** `HB1-` and base32 of the host's key, the lobby's secret, up
-  to four addresses of the host, and a checksum. Only private addresses (and
+- **Relays.** A relay introduces two computers that are not on one network. iroh
+  then looks for a direct way through both routers; when there is none, the
+  relay carries the messages, which it cannot read. It does see both
+  addresses, the times and the amount. The player chooses (`online/relay.json`):
+  iroh's free public relays, an own one (`iroh-relay`, any `https://` address),
+  or none. The host contacts it when a lobby opens and stays with the first one
+  it finds. The guest contacts only the one an invite code names, and none with
+  relays off. Without an answer in 8 seconds the lobby works on the host's own
+  network, and the relay is tried on.
+- **Invite code.** `HB2-` and base32 of the host's key, the lobby's secret, its
+  relay, up to four addresses of the host, and a checksum. Only private addresses (and
   those of VPNs like Tailscale) go in, so a code does not tell where the host
   is on the internet. Whoever has the code can join until the lobby is full or
   closed; every lobby has a new secret.
@@ -72,9 +84,8 @@ in this milestone, so no server is contacted at all.
   does not fetch others.
 - **Limits.** At most 16 connections and two file transfers at a time; the first
   message must come within 15 seconds; about 20 messages a second per player.
-- **A lost connection** is tried again for three minutes, and the match goes on
-  where it was. Closing the Player ends its place: coming back after a restart
-  is part of milestone 3.
+- **A lost connection** is noticed after up to 30 seconds and tried again for
+  three minutes; the match goes on where it was.
 - The other player learns this computer's address, as with any direct
   connection.
 
@@ -105,6 +116,31 @@ without it, others cannot reach a lobby hosted there.
 A player who loses the connection during the match says hello again with the
 same key and gets the same seat and the current view.
 
+## Absence, time and saved matches
+
+**Waiting.** The host's terms say how long a player who dropped out has to come
+back (`Terms::wait`, 3 minutes by default). After that the other may send
+**Claim**, and the host concedes for whoever is gone. Nobody has to: they can
+keep waiting.
+
+**Time limits** (`Terms::time_limit`) are for each turn and each answer in
+between, or for the whole match. The host measures them outside the engine
+(`HostSession::tick`), and they stand still while anyone is away. When a
+turn's time is over the host makes the smallest move that goes on (an open
+choice's `TimeOut`, pass, end the turn); the third time in a row, or when the
+whole match's time is used up, it concedes. All are ordinary recorded commands.
+
+**Saved matches.** From the first view on, the match is kept in
+`online/matches/<game id>/` in the Player's data folder: `match.jsonl` on the
+host's computer (what was agreed, then every command) and `place.jsonl` on both
+(what this player was shown and sent, for the check). Each line is on the disk
+before the messages about it leave, so after a crash no player has seen more
+than the host remembers. A line cut off at the end is dropped. The host opens
+the match again at the same port and relay, so the guest's old code still
+leads there; a newer code of the same match works too. A finished match is
+removed. One match for each game is kept, and only the same package and rules
+engine can go on with it.
+
 ## What is safe
 
 **Against a changed app of another player.** It can only send commands. The
@@ -117,7 +153,11 @@ command that crashed the rules engine would leave the match as it was.
 **Against a host that cheats with the match.** Afterwards every player's app
 finds out when the host changed its secret or anybody's deck, used a deck the
 game does not allow, broke a rule, left a move out, made a move for the
-player, or showed something that was not so. Changing the agreed players,
+player, or showed something that was not so. Moves the host makes for a player
+are accepted only when that player's own app saw its time run out, or was away
+as long as agreed (less 45 seconds, because both sides notice a lost connection
+at different moments; an app that was closed cannot know, and accepts it).
+Changing the agreed players,
 decks or format during the match stops it at once.
 
 **Hidden cards.** A player's app never receives the other hands, any deck's
@@ -152,8 +192,10 @@ every message for cards its receiver must not know; players whose apps swap
 decks, send commands they may not or send nonsense; and hosts that rig the
 shuffle, the record or a view. `tests/network.rs` plays over real connections:
 a whole match with the game fetched from the host, a connection lost in the
-middle, wrong codes and versions, and lobbies on the network.
+middle, both apps closed and opened again, a relay on this computer, wrong codes
+and versions, and lobbies on the network. No test contacts a server on the
+internet.
 
 `e2e/specs/player/online.e2e.js` runs two copies of the Player side by side:
 one hosts, the other finds the lobby, installs the game from the host, plays
-some turns, and both see that the match checked out.
+some turns, both leave and come back, and both see that the match checked out.

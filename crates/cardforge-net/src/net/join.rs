@@ -2,12 +2,14 @@
 //! plays, fetch the game, and sit down.
 
 use super::host::{Answer, Question, LAN_MARK};
-use super::table::{Event, QUEUE};
-use super::{link, net_error, Identity, Invite, LobbyInfo, NetError, OnChange, Table};
+use super::saved::{self, Keeper};
+use super::table::{Event, Keeping, QUEUE};
+use super::{link, net_error, Identity, Invite, LobbyInfo, NetError, OnChange, Relay, Table};
 use crate::client::ClientSession;
 use crate::game::OnlineGame;
 use crate::protocol::{encode, MAX_FROM_HOST, MAX_NAME, PROTOCOL_VERSION};
 use iroh::endpoint::{Connection, Endpoint, RecvStream};
+use iroh::RelayConfig;
 use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
 use n0_future::StreamExt;
 use serde::Serialize;
@@ -44,11 +46,20 @@ pub struct Joining {
     lobbies: Lobbies,
     looking: Option<tokio::task::JoinHandle<()>>,
     name_key: String,
+    /// The player lets a relay help.
+    relays: bool,
 }
 
 impl Joining {
-    pub async fn open(identity: &Identity, on_change: OnChange) -> Result<Joining, NetError> {
-        let endpoint = link::builder(&identity.key).bind().await.map_err(|e| {
+    /// Contacts nothing on the internet until an invite code names a relay,
+    /// and never with [`Relay::Off`].
+    pub async fn open(
+        identity: &Identity,
+        relay: &Relay,
+        on_change: OnChange,
+    ) -> Result<Joining, NetError> {
+        let builder = link::builder(&identity.key, relay.waiting());
+        let endpoint = builder.bind().await.map_err(|e| {
             tracing::warn!(error = %e, "no endpoint");
             net_error("this computer has no network to play on")
         })?;
@@ -77,6 +88,7 @@ impl Joining {
             lobbies,
             looking,
             name_key: identity.id(),
+            relays: relay.is_on(),
         })
     }
 
@@ -87,7 +99,20 @@ impl Joining {
 
     /// What is played at the lobby of this invite.
     pub async fn look(&self, invite: &Invite) -> Result<LobbyInfo, NetError> {
-        look(&self.endpoint, invite).await
+        look(&self.endpoint, &self.usable(invite).await).await
+    }
+
+    /// The invite as this player's settings allow it.
+    async fn usable(&self, invite: &Invite) -> Invite {
+        let mut invite = invite.clone();
+        if !self.relays {
+            invite.relay = None;
+        }
+        if let Some(url) = &invite.relay {
+            let config = Arc::new(RelayConfig::from(url.clone()));
+            self.endpoint.insert_relay(url.clone(), config).await;
+        }
+        invite
     }
 
     /// Fetch the host's copy of the game into `dest`. It is checked like any
@@ -98,7 +123,7 @@ impl Joining {
         dest: &Path,
         progress: impl Fn(u64, u64),
     ) -> Result<(), NetError> {
-        let (conn, info, mut from) = ask(&self.endpoint, invite, true).await?;
+        let (conn, info, mut from) = ask(&self.endpoint, &self.usable(invite).await, true).await?;
         if info.file_size > MAX_FILE {
             return Err(net_error("the host's game is too large to send"));
         }
@@ -124,12 +149,14 @@ impl Joining {
     }
 
     /// Sit down at the host's table. The table connects by itself, also
-    /// again after the connection was lost.
-    pub fn join(
+    /// again after the connection was lost. The match is kept in `keep_in`
+    /// while it is played.
+    pub async fn join(
         &self,
         invite: &Invite,
         game: Arc<OnlineGame>,
         name: &str,
+        keep_in: Option<&Path>,
         on_change: OnChange,
     ) -> Result<Table, NetError> {
         if invite.host.to_string() == self.name_key {
@@ -138,10 +165,57 @@ impl Joining {
             ));
         }
         let session = ClientSession::new(game, name, &invite.password());
-        let (mut table, events) = Table::start(session, on_change);
-        let (endpoint, invite) = (self.endpoint.clone(), invite.clone());
-        table.task = Some(tokio::spawn(stay(endpoint, invite, events)));
-        Ok(table)
+        let keeping = keep_in.map(|dir| Keeping {
+            keeper: Keeper::place(dir),
+            hosting: false,
+            began: saved::now(),
+            code: Some(invite.code()),
+        });
+        Ok(self.sit(session, invite, keeping, on_change).await)
+    }
+
+    /// Come back to the match kept in `dir`. `newer` is another code of the
+    /// same match, if the host sent one.
+    pub async fn resume(
+        &self,
+        dir: &Path,
+        newer: Option<&Invite>,
+        game: Arc<OnlineGame>,
+        on_change: OnChange,
+    ) -> Result<Table, NetError> {
+        let none = || net_error("there is no saved match any more");
+        let (mut p, notes, mut keeper) = saved::read_place(dir).ok_or_else(none)?.into_parts();
+        let mut invite = Invite::parse(p.code.as_deref().ok_or_else(none)?)?;
+        if let Some(newer) = newer {
+            if !newer.same_lobby(&invite) {
+                return Err(net_error("that invite code is of another match"));
+            }
+            invite = newer.clone();
+            p.code = Some(invite.code());
+            (keeper.replace(&p, &notes))
+                .map_err(|e| net_error(format!("the new invite code can't be saved: {e}")))?;
+        }
+        let session = ClientSession::restore(game, p.place, notes).map_err(NetError)?;
+        let keeping = Keeping {
+            keeper,
+            hosting: false,
+            began: p.began,
+            code: None,
+        };
+        Ok(self.sit(session, &invite, Some(keeping), on_change).await)
+    }
+
+    async fn sit(
+        &self,
+        session: ClientSession,
+        invite: &Invite,
+        keeping: Option<Keeping>,
+        on_change: OnChange,
+    ) -> Table {
+        let invite = self.usable(invite).await;
+        let (mut table, events) = Table::start(session, keeping, on_change);
+        table.task = Some(tokio::spawn(stay(self.endpoint.clone(), invite, events)));
+        table
     }
 }
 
@@ -165,7 +239,7 @@ async fn reach(endpoint: &Endpoint, invite: &Invite, what: &[u8]) -> Result<Conn
         Err(_) => tracing::info!("the host did not answer in time"),
     }
     Err(net_error(
-        "the host can't be reached. Check that the lobby is still open, that both computers are on the same network, and that the host's firewall lets Homebrew Player through",
+        "the host can't be reached. Check that their lobby is still open and that their firewall lets Homebrew Player through. An invite code made without the internet only works on the host's own network",
     ))
 }
 

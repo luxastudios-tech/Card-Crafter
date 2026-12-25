@@ -1557,15 +1557,21 @@ The **Themes** page changes the look of the whole game with one click: menus, sh
 
 ### Playing online
 
-Two players on the same network (or joined by a VPN) can play from two computers. Playing over the internet is not built yet.
+Two players can play from two computers, on one network or over the internet. There is no account and nothing to pay.
 
 1. Open **Play online** and pick your deck.
-2. One player presses **Open a lobby** and sends the invite code to the other. With **Show it on my network** on, the lobby also shows by itself on the other computer, and anyone on that network can join it.
+2. One player presses **Open a lobby** and sends the invite code to the other. With **Show it on my network** on, the lobby also shows by itself on computers in the same network, and anyone there can join it.
 3. The other player picks the lobby or pastes the code, and presses **Join**. If they don't have the game, or have another version, they can get it from the host. They see who published it before it is installed. Without any game, start at **Join a match…** in the library.
 
 Both players need the same version of the game and of Homebrew Player. The match runs on the host's computer, so host for people you trust: a host with a changed app could look at the other hand. Afterwards each computer plays the match again and says whether the shuffles and moves were fair.
 
-If the connection drops, the Player tries to get back for three minutes. If a lobby can't be reached, check that the host's firewall lets Homebrew Player through.
+**Time limits.** Before opening a lobby, the host can open the line under the button to set a time for each turn or for the whole match. A player whose turn time runs out passes, and the third time in a row they lose. With a time for the whole match, whoever uses it up loses.
+
+**Leaving and coming back.** A match is saved on both computers after every move. If the connection drops, the Player tries to get back by itself. You can also close it: open **Play online** in the same game later and press **Go on**. When the host leaves, the match pauses until they go on with it. If the other player has been gone longer than agreed (3 minutes unless the host chose otherwise), the host can claim the win or keep waiting. **Give it up** deletes a saved match.
+
+**Playing over the internet** at the bottom of the page chooses how players on other networks reach you. The free public relays introduce the two computers and pass the match on when they can't reach each other directly. They see your internet address, but not the match, which is encrypted. You can enter a relay of your own, or choose **Not at all** to play on your own network or VPN only.
+
+If a lobby can't be reached, check that the host's firewall lets Homebrew Player through.
 
 ---
 

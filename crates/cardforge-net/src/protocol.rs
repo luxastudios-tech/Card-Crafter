@@ -7,7 +7,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 
 /// Bumped when the messages change so that older apps cannot follow.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 /// Largest message a host reads. The largest honest one names a full deck.
 pub const MAX_FROM_CLIENT: usize = 512 * 1024;
 /// Largest message a player's app reads.
@@ -32,12 +32,57 @@ pub struct GameTag {
 }
 
 /// What the host decides about the match, told before anyone commits.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Terms {
     /// The format of the game to play; none: the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_limit: Option<TimeLimit>,
+    /// How many seconds a player who lost the connection has to come back
+    /// before the other may claim the win.
+    pub wait: u32,
+}
+
+impl Default for Terms {
+    fn default() -> Terms {
+        Terms {
+            format: None,
+            time_limit: None,
+            wait: 180,
+        }
+    }
+}
+
+impl Terms {
+    /// The same terms within what makes sense.
+    pub fn sensible(mut self) -> Terms {
+        self.wait = self.wait.clamp(30, 3600);
+        match &mut self.time_limit {
+            Some(TimeLimit::Turn { turn, response }) => {
+                *turn = (*turn).clamp(15, 3600);
+                *response = (*response).clamp(10, 3600);
+            }
+            Some(TimeLimit::Match { total }) => *total = (*total).clamp(60, 6 * 3600),
+            None => {}
+        }
+        self
+    }
+}
+
+/// How long players may think, in seconds. Time stands still while a player
+/// has no connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum TimeLimit {
+    /// For each turn, and for each answer during another player's turn. When
+    /// it is over the player passes or their turn ends; the third time in a
+    /// row they lose.
+    Turn { turn: u32, response: u32 },
+    /// For the whole match, as with a chess clock. Whoever has none left
+    /// loses.
+    Match { total: u32 },
 }
 
 /// The deck a player brings, by card id.
@@ -95,6 +140,8 @@ pub enum ClientMessage {
     Open { opening: Opening },
     /// Something the player does, chosen on the view numbered `version`.
     Command { version: usize, command: Command },
+    /// The other player has been gone longer than agreed: end the match.
+    Claim,
 }
 
 /// Why the host turned a player away or ended the match.
@@ -114,6 +161,8 @@ pub enum CloseReason {
     Misbehaved,
     /// The match could not be started.
     Failed,
+    /// The host left for now; the match can go on when they are back.
+    Paused,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -145,7 +194,17 @@ pub enum HostMessage {
     /// The player's last command was not possible; nothing changed.
     Refused { message: String },
     /// A player lost or regained their connection during the match.
-    Connection { seat: usize, connected: bool },
+    #[serde(rename_all = "camelCase")]
+    Connection {
+        seat: usize,
+        connected: bool,
+        /// Milliseconds until the others may claim the win.
+        #[serde(default)]
+        claim_in: u64,
+    },
+    /// With a time limit: how many milliseconds each player has left, and
+    /// whose time runs now.
+    Clock { left: Vec<u64>, running: Vec<usize> },
     /// The match is over: everything that was secret, to check it.
     Finished { disclosure: Disclosure },
     /// The host closes the connection.
@@ -162,6 +221,18 @@ pub struct Disclosure {
     pub host_secret: String,
     pub openings: Vec<Opening>,
     pub commands: Vec<RecordedCommand>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_by: Option<EndedBy>,
+}
+
+/// Why the host gave up for a player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EndedBy {
+    /// They were gone too long, and the other player claimed the win.
+    Away,
+    /// Their time ran out.
+    Time,
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]

@@ -10,11 +10,12 @@ use cardforge_core::engine::Command;
 use cardforge_core::player::{InstallCheck, PlayerDeck};
 use cardforge_core::{CoreError, CoreResult};
 use cardforge_net::net::{
-    Hosting, Identity, Invite, Joining, LanLobby, LobbyInfo, NetError, Offer, OnChange, Snapshot,
-    Table,
+    forget, saved, Hosting, Identity, Invite, Joining, LanLobby, LobbyInfo, NetError, Offer,
+    OnChange, Phase, Reach, Relay, SavedMatch, Snapshot, Table,
 };
+use cardforge_net::protocol::TimeLimit;
 use cardforge_net::{DeckSubmission, OnlineGame, Terms};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -79,6 +80,8 @@ pub fn leave_soon(app: &AppHandle) {
 pub struct OnlineView {
     /// The invite code of the lobby this player hosts.
     code: Option<String>,
+    /// From where players can join that lobby.
+    reach: Option<Reach>,
     on_lan: bool,
     looking: bool,
     lobbies: Vec<LanLobby>,
@@ -138,6 +141,22 @@ fn folder(state: &PlayerState) -> PathBuf {
     state.data_dir.join("online")
 }
 
+/// Where the open game's unfinished match is kept.
+fn match_folder(state: &PlayerState, game: &str) -> PathBuf {
+    folder(state).join("matches").join(game)
+}
+
+fn relay_file(state: &PlayerState) -> PathBuf {
+    folder(state).join("relay.json")
+}
+
+/// The player's choice of relay; the public ones until they choose.
+fn relay(state: &PlayerState) -> Relay {
+    let text = std::fs::read(relay_file(state)).ok();
+    text.and_then(|t| serde_json::from_slice(&t).ok())
+        .unwrap_or_default()
+}
+
 fn identity(state: &PlayerState) -> Cmd<Identity> {
     Identity::load(&folder(state)).map_err(net)
 }
@@ -194,6 +213,7 @@ pub async fn online_state(online: State<'_, Online>) -> Cmd<OnlineView> {
     let live = online.live.lock().await;
     Ok(OnlineView {
         code: live.hosting.as_ref().map(|h| h.invite().code()),
+        reach: live.hosting.as_ref().map(Hosting::reach),
         on_lan: live.on_lan,
         looking: live.joining.is_some(),
         lobbies: live
@@ -206,6 +226,129 @@ pub async fn online_state(online: State<'_, Online>) -> Cmd<OnlineView> {
     })
 }
 
+/// How a player wants their lobby.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Lobby {
+    name: String,
+    on_lan: bool,
+    time_limit: Option<TimeLimit>,
+    /// Seconds a player who dropped out has to come back.
+    wait: u32,
+}
+
+/// The open game as it is offered to others.
+fn offer(state: &PlayerState, id: &str, game: Arc<OnlineGame>) -> Cmd<Offer> {
+    Ok(Offer {
+        game,
+        file: state.library.package_path(id)?,
+        publisher: state.library.get(id)?.publisher,
+        terms: Terms::default(),
+        name: String::new(),
+        on_lan: false,
+        relay: relay(state),
+        keep_in: Some(match_folder(state, id)),
+    })
+}
+
+/// A new match would take the place of the saved one.
+fn nothing_saved(state: &PlayerState, id: &str) -> Cmd<()> {
+    match saved(&match_folder(state, id)) {
+        Some(m) => Err(CoreError::Validation(format!(
+            "you have an unfinished match with {}; go on with it or give it up first",
+            m.opponent
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The open game's unfinished match.
+#[tauri::command]
+pub async fn online_saved(state: State<'_, PlayerState>) -> Cmd<Option<SavedMatch>> {
+    state.with_game(|id, _| Ok(saved(&match_folder(&state, id))))
+}
+
+/// Go on with it. `code` is a newer invite code of the same match, if the
+/// host sent one.
+#[tauri::command]
+pub async fn online_resume(
+    app: AppHandle,
+    state: State<'_, PlayerState>,
+    online: State<'_, Online>,
+    code: Option<String>,
+) -> Cmd<()> {
+    let (id, game) = open_game(&state)?;
+    let dir = match_folder(&state, &id);
+    let kept = saved(&dir).ok_or_else(|| refuse("there is no saved match any more"))?;
+    if kept.hosting {
+        let me = identity(&state)?;
+        let offer = offer(&state, &id, game)?;
+        online.leave().await;
+        let hosting = Hosting::resume(&me, offer, tell(&app)).await.map_err(net)?;
+        seated(&hosting.table).await?;
+        let mut live = online.live.lock().await;
+        live.hosting = Some(hosting);
+        live.number += 1;
+    } else {
+        let newer = code
+            .as_deref()
+            .map(Invite::parse)
+            .transpose()
+            .map_err(net)?;
+        online.leave().await;
+        let j = joining(&app, &state, &online).await?;
+        let table = j.resume(&dir, newer.as_ref(), game, tell(&app)).await;
+        let table = table.map_err(net)?;
+        seated(&table).await?;
+        let mut live = online.live.lock().await;
+        live.guest = Some((table, j));
+        live.number += 1;
+    }
+    let _ = app.emit(CHANGED, ());
+    Ok(())
+}
+
+/// Give the unfinished match up.
+#[tauri::command]
+pub async fn online_forget(state: State<'_, PlayerState>, online: State<'_, Online>) -> Cmd<()> {
+    online.leave().await;
+    state.with_game(|id, _| {
+        forget(&match_folder(&state, id)).map_err(|e| CoreError::Validation(e.0))
+    })
+}
+
+#[tauri::command]
+pub async fn online_relay(state: State<'_, PlayerState>) -> Cmd<Relay> {
+    Ok(relay(&state))
+}
+
+/// Choose the relay for the next lobby or match.
+#[tauri::command]
+pub async fn online_set_relay(
+    state: State<'_, PlayerState>,
+    online: State<'_, Online>,
+    relay: Relay,
+) -> Cmd<Relay> {
+    let relay = relay.checked().map_err(net)?;
+    let failed = |e: std::io::Error| CoreError::Validation(format!("that can't be saved: {e}"));
+    std::fs::create_dir_all(folder(&state)).map_err(failed)?;
+    let text = serde_json::to_vec(&relay).expect("a choice is plain data");
+    std::fs::write(relay_file(&state), text).map_err(failed)?;
+    // Whoever looks for lobbies starts again with it.
+    online.live.lock().await.joining = None;
+    Ok(relay)
+}
+
+/// Say that the other player has been gone too long.
+#[tauri::command]
+pub async fn online_claim(online: State<'_, Online>) -> Cmd<()> {
+    let live = online.live.lock().await;
+    let table = live
+        .table()
+        .ok_or_else(|| refuse("there is no online match"))?;
+    table.claim().await.map_err(net)
+}
+
 /// Open a lobby and sit down with this deck; its format is what is played.
 #[tauri::command]
 pub async fn online_host(
@@ -214,8 +357,7 @@ pub async fn online_host(
     online: State<'_, Online>,
     deck_id: String,
     secondary_id: Option<String>,
-    name: String,
-    on_lan: bool,
+    lobby: Lobby,
 ) -> Cmd<()> {
     let (id, game) = open_game(&state)?;
     let (deck, format) = submission(&state, &deck_id, secondary_id.as_deref())?;
@@ -228,25 +370,29 @@ pub async fn online_host(
     playing
         .check_deck(&deck)
         .map_err(|e| CoreError::Validation(format!("your deck can't be used: {e}")))?;
+    let terms = Terms {
+        format,
+        time_limit: lobby.time_limit,
+        wait: lobby.wait,
+    };
     let offer = Offer {
-        game,
-        file: state.library.package_path(&id)?,
-        publisher: state.library.get(&id)?.publisher,
-        terms: Terms { format },
-        name,
-        on_lan,
+        terms,
+        name: lobby.name,
+        on_lan: lobby.on_lan,
+        ..offer(&state, &id, game)?
     };
     let me = identity(&state)?;
     online.leave().await;
+    nothing_saved(&state, &id)?;
     let hosting = Hosting::open(&me, offer, tell(&app)).await.map_err(net)?;
     // The host's place is taken at once; choosing waits for it.
     seated(&hosting.table).await?;
     hosting.table.choose_deck(deck).await.map_err(net)?;
     let mut live = online.live.lock().await;
     live.hosting = Some(hosting);
-    live.on_lan = on_lan;
+    live.on_lan = lobby.on_lan;
     live.number += 1;
-    tracing::info!(on_lan, "lobby opened");
+    tracing::info!(on_lan = lobby.on_lan, "lobby opened");
     drop(live);
     let _ = app.emit(CHANGED, ());
     Ok(())
@@ -254,7 +400,6 @@ pub async fn online_host(
 
 /// Wait until the table has a seat, which needs the host's answer.
 async fn seated(table: &Table) -> Cmd<()> {
-    use cardforge_net::net::Phase;
     // The connection itself gives up earlier.
     for _ in 0..600 {
         let s = table.snapshot();
@@ -275,7 +420,7 @@ async fn joining(app: &AppHandle, state: &PlayerState, online: &Online) -> Cmd<A
     if let Some(j) = &live.joining {
         return Ok(j.clone());
     }
-    let j = Joining::open(&identity(state)?, tell(app))
+    let j = Joining::open(&identity(state)?, &relay(state), tell(app))
         .await
         .map_err(net)?;
     let j = Arc::new(j);
@@ -391,9 +536,12 @@ pub async fn online_join(
     name: String,
 ) -> Cmd<()> {
     let invite = Invite::parse(&code).map_err(net)?;
-    let (_, game) = open_game(&state)?;
+    let (id, game) = open_game(&state)?;
+    nothing_saved(&state, &id)?;
     let j = joining(&app, &state, &online).await?;
-    let table = j.join(&invite, game, &name, tell(&app)).map_err(net)?;
+    let dir = match_folder(&state, &id);
+    let table = j.join(&invite, game, &name, Some(&dir), tell(&app)).await;
+    let table = table.map_err(net)?;
     seated(&table).await?;
     let mut live = online.live.lock().await;
     live.guest = Some((table, j));

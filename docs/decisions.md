@@ -4,6 +4,11 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-25 | Online play uses iroh's free public relays unless a player enters their own or turns relays off. No relay is contacted before a lobby is opened or an invite code is used | Approved plan. They need no account; a relay sees addresses but not the match |
+| 2026-12-25 | A host stays with the relay it found first, and invite codes (now `HB2-`) name it | A saved match can go on with the code the guest already has |
+| 2026-12-25 | A match is kept as two append-only files, one for the match and one for each player's place, written before anything about a move is sent | The app or the computer can stop at any moment without the two sides disagreeing, and the check after the match still works |
+| 2026-12-25 | The engine has no clock: when time runs out, or an absent player's win is claimed, the host enters an ordinary command. The player's app accepts such a command only when it saw its own time end or was away as long as agreed | Matches can still be played again exactly, and a host can't use it to move for a player |
+| 2026-12-25 | Leaving an online match pauses it instead of ending it; conceding ends it | Coming back after closing the app is part of the plan |
 | 2026-12-25 | Online connections use iroh 1.7 with mDNS, without relays until milestone 3; Rust 1.91 is now the oldest supported | Approved plan. Milestone 2 is play on a local network, so no outside server is contacted yet |
 | 2026-12-25 | A lobby shown on the network can be joined by anyone there without the code; the host can switch this off. Invite codes carry only private addresses | Joining from the list is part of the plan; a code may be passed on, so it does not tell the host's public address |
 | 2026-12-25 | Online play resumed with milestone 1 of the approved Phase 8 plan. A player's computer hosts the match; the separate server comes later | Owner's choice |

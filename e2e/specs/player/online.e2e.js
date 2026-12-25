@@ -55,6 +55,8 @@ describe("Homebrew Player online", () => {
     await browser.pause(1500);
     ben = await remote({ hostname: "127.0.0.1", port: PORT, logLevel: "warn", capabilities: { "tauri:options": { application: APP } } });
     await ben.setWindowSize(1400, 1000);
+    // Tests contact no server on the internet.
+    for (const who of [browser, ben]) assert.deepEqual((await invoke(who, "online_set_relay", { relay: { kind: "off" } })).ok, { kind: "off" });
   });
   after(async () => {
     await ben?.deleteSession().catch(() => undefined);
@@ -73,7 +75,7 @@ describe("Homebrew Player online", () => {
 
   it("gets the game from the host and joins", async () => {
     const code = await (await $('textarea[aria-label="Your invite code"]')).getValue();
-    assert.match(code, /^HB1-/);
+    assert.match(code, /^HB2-/);
     await press(ben, "button=Join a match…");
     // The lobby shows by itself on the same network, and the code leads there too.
     await (await ben.$("//ul[@aria-label='Lobbies on your network']//b[text()='Ann']")).waitForExist({ timeout: 60000 });
@@ -134,6 +136,37 @@ describe("Homebrew Player online", () => {
     }
     assert.ok((await table(browser)).version >= before + 12);
     await snap(ben, "online-turns");
+  });
+
+  it("goes on after both left, first the guest and then the host", async () => {
+    const leave = async (who) => {
+      await press(who, "//button[normalize-space()='Leave the match']");
+      await press(who, "[role=dialog] button.danger, [role=alertdialog] button.danger");
+      await (await who.$(".game-table")).waitForExist({ reverse: true, timeout: 30000 });
+    };
+    const back = async (who) => {
+      const online = await who.$("button=Play online");
+      if (!(await (await who.$('[aria-label="Unfinished match"]')).isExisting()) && (await online.isExisting())) await press(who, "button=Play online");
+      await (await who.$('[aria-label="Unfinished match"]')).waitForExist({ timeout: 30000 });
+      await snap(who, "online-unfinished");
+      await press(who, "button=Go on");
+      await (await who.$(".game-table")).waitForExist({ timeout: 60000 });
+    };
+    const { version } = await table(browser);
+    await leave(ben);
+    await (await browser.$("//*[@role='status'][contains(., 'you can claim the win in')]")).waitForExist({ timeout: 60000 });
+    await snap(browser, "online-away");
+    await back(ben);
+    assert.equal((await table(ben)).version, version);
+    await leave(browser);
+    await (await ben.$("//*[@role='status'][contains(., 'The match stopped')]")).waitForExist({ timeout: 30000 });
+    await snap(ben, "online-paused");
+    // The host's app is not there for a while.
+    await settle(ben);
+    await press(ben, "//button[normalize-space()='Leave the match' or normalize-space()='Leave the table']");
+    await back(browser);
+    await back(ben);
+    for (const who of [browser, ben]) assert.equal((await table(who)).version, version);
   });
 
   it("ends for both, checks the match and lets both leave", async () => {

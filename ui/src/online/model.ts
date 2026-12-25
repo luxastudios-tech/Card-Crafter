@@ -15,12 +15,34 @@ export interface GameTag {
   packageHash: string;
 }
 
+/** Seconds: for each turn and each answer in between, or for the whole match. */
+export type TimeLimit = { kind: "turn"; turn: number; response: number } | { kind: "match"; total: number };
+
+export interface Terms {
+  format?: string;
+  timeLimit?: TimeLimit;
+  /** Seconds a player who dropped out has to come back. */
+  wait?: number;
+}
+
+/** Who introduces two computers that are not on one network. */
+export type Relay = { kind: "public" } | { kind: "own"; url: string } | { kind: "off" };
+
+/** An unfinished match of the open game. */
+export interface SavedMatch {
+  hosting: boolean;
+  opponent: string;
+  version: string;
+  /** Seconds since 1970. */
+  began: number;
+}
+
 export interface LobbyInfo {
   /** The host's name. */
   host: string;
   game: GameTag;
   publisher: string;
-  terms: { format?: string };
+  terms: Terms;
   fileSize: number;
 }
 
@@ -34,10 +56,15 @@ export interface OnlineTable {
   change: number;
   phase: "joining" | "lobby" | "playing" | "finished" | "closed";
   seat: number;
-  terms: { format?: string };
+  terms: Terms;
   players: (string | null)[];
   /** Seats without a connection to the host. */
   away: number[];
+  /** While someone is away: milliseconds until this player may claim the win. */
+  claimIn: number | null;
+  /** With a time limit: milliseconds left for every player, and whose time runs. */
+  timeLeft: number[];
+  timeRuns: number[];
   /** This player has chosen a deck. */
   ready: boolean;
   reconnecting: boolean;
@@ -49,12 +76,16 @@ export interface OnlineTable {
   /** After the match: whether the host played fair. */
   fair: boolean | null;
   unfairBecause: string | null;
+  /** The host gave up for a player who was gone or out of time. */
+  endedBy: "away" | "time" | null;
   closed: { reason: string | null; message: string } | null;
 }
 
 export interface OnlineState {
   /** The invite code of the lobby this player hosts. */
   code: string | null;
+  /** From where players can join it. */
+  reach: "network" | "connecting" | "internet" | "noRelay" | null;
   onLan: boolean;
   looking: boolean;
   lobbies: LanLobby[];
@@ -72,7 +103,8 @@ export interface Found {
 
 export const onlineApi = {
   state: () => invoke<OnlineState>("online_state"),
-  host: (deckId: string, secondaryId: string | null, name: string, onLan: boolean) => invoke<void>("online_host", { deckId, secondaryId, name, onLan }),
+  host: (deckId: string, secondaryId: string | null, lobby: { name: string; onLan: boolean; timeLimit: TimeLimit | null; wait: number }) =>
+    invoke<void>("online_host", { deckId, secondaryId, lobby }),
   lookAround: () => invoke<void>("online_look_around"),
   stopLooking: () => invoke<void>("online_stop_looking"),
   find: (code: string) => invoke<Found>("online_find", { code }),
@@ -84,7 +116,21 @@ export const onlineApi = {
   deck: (deckId: string, secondaryId: string | null) => invoke<void>("online_deck", { deckId, secondaryId }),
   command: (version: number, command: MatchCommand) => invoke<void>("online_command", { version, command }),
   leave: () => invoke<void>("online_leave"),
+  saved: () => invoke<SavedMatch | null>("online_saved"),
+  /** Go on with it; the code is a newer one of the same match. */
+  resume: (code: string | null) => invoke<void>("online_resume", { code }),
+  forget: () => invoke<void>("online_forget"),
+  claim: () => invoke<void>("online_claim"),
+  relay: () => invoke<Relay>("online_relay"),
+  setRelay: (relay: Relay) => invoke<Relay>("online_set_relay", { relay }),
 };
+
+const minutes = (seconds: number) => (seconds % 60 ? `${seconds} seconds` : seconds === 60 ? "1 minute" : `${seconds / 60} minutes`);
+
+export const waitText = (t: Terms) => minutes(t.wait ?? 180);
+
+export const limitText = (l: TimeLimit | undefined) =>
+  !l ? "No time limit" : l.kind === "match" ? `${minutes(l.total)} each for the whole match` : `${minutes(l.turn)} a turn, ${minutes(l.response)} to answer`;
 
 // ------------------------------------------------------------ what is known
 
