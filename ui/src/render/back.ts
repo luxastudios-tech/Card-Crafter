@@ -1,7 +1,8 @@
 // Back sides of double-sided cards: a card's second face, drawn with its own
 // template from its own values. The core keeps the same rules in
 // `setup/back.rs`; this file only works out what to draw.
-import { BACK_ID_SUFFIX, CARD_BACK_KEY, type Card, type CardBackSide, type SetupSnapshot } from "../api/types";
+import { BACK_ID_SUFFIX, CARD_BACK_KEY, CARD_LIVING_KEY, type Card, type CardBackSide, type SetupSnapshot } from "../api/types";
+import { layLiving, livingOf } from "./living";
 import { cardType } from "./resolve";
 
 /** A card's back side when it has one that is turned on. */
@@ -39,6 +40,9 @@ export function backSideCard(card: Card, snap: SetupSnapshot): Card | null {
   const values: Record<string, unknown> = {};
   if (b.mode !== "face") for (const [k, v] of Object.entries(card.values)) if (!k.startsWith("$")) values[k] = v;
   for (const [k, v] of Object.entries(b.values ?? {})) if (v !== null && v !== undefined && v !== "") values[k] = v;
+  const living = layLiving(b.mode === "face" ? {} : livingOf(card.values), b.values);
+  if (living) values[CARD_LIVING_KEY] = living;
+  else delete values[CARD_LIVING_KEY];
   return {
     ...card,
     id: backId(card.id),

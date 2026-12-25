@@ -593,6 +593,32 @@ Name colors and fonts once under **Game setup → Style**, such as "Gold" or "Ti
 - **Publish** saves a numbered version. Each card stays on the version it was made with, so publishing never changes existing cards by surprise.
 - **Review update** shows every card before and after, and lets you update all, some or none. A single card can also be updated from the card editor.
 
+### Template families
+
+Often several templates should look alike: a unit frame, the same frame for spells, a darker one for bosses. Make those **variations** of one template instead of copies.
+
+1. On **Templates**, press **New variation** on the template to start from. Pick another card type under **Made for** to have its fields matched to the layers.
+2. Change only what should be different, and publish.
+3. When you later publish a change to the first template, Homebrew offers it to the variations, with every one shown before and after. Each keeps what it changed itself and gets the rest as a new version. Where both changed the same thing, the variation keeps its own, and the list says so.
+
+As with every new version, cards keep their look until you update them; **Review update** is right there after the variations are done.
+
+In the designer, a bar at the top lists what is the variation's own. Select one of those layers and press **Reset selected to base** to make it follow again. **Take its changes over** appears when the template it follows has something new. **Stop following** turns a variation into a template of its own, and **Follow another template** does the opposite for one you already have. Variations of variations are not possible.
+
+Projects you copy, back up or send keep their families. A template sent alone in an addon, or as part of a rule set, arrives as a template of its own.
+
+### The design checker
+
+**Design checker** (under Templates in the menu) looks over every card, with its versions and its back side, and lists what is hard to read:
+
+- **Text does not fit** in its box, even at its smallest size.
+- **Hard to read against what is behind it**: the text's color is too close to the background or the picture below it. An outline or a strong shadow counts as help.
+- **Very small text**, below the size you pick. Sizes are what is really drawn, after shrinking to fit, at the size the card prints.
+- **Text close to the card's edge**, where a cut that is a little off takes part of it away.
+- **An empty box**: a picture box without a picture, or a filled box without its text.
+
+Findings are grouped by template and layer, because one change there often helps many cards. **Show in the template** opens the designer with that layer selected. **This is fine** keeps a finding quiet on this computer. These are only hints: nothing here stops you from publishing.
+
 More detail: [templates.md](templates.md).
 
 ---
@@ -670,6 +696,14 @@ A version only changes how a copy looks. It always plays like the main card, and
 - **In decks**: under a card in the Deck Builder, press **Normal copies** to say how many copies are which version or foil. One deck can hold a normal, a foil and a full art copy of the same card, and each shows as itself in the hand and on the field.
 - **In packs**: give a version a **Share of pulled copies** to make it turn up in packs. 5% means one in twenty pulled copies of this card is that version, and any copy can also be a foil. Players collect versions separately, and owning any version unlocks the card.
 - **In the published game**: a player's own decks show every kind of copy they own, one of each first, and players can change that under each card of the deck. In a game without card packs, every version is free to pick.
+
+### Living artwork
+
+Give a card's picture depth. In Card configuration, press **Add living artwork** and put up to three pictures with see-through parts on top of the card's picture: the hero, the sparks in front. Each layer has its own **Movement**; nearer layers usually move more, and below zero a layer moves away from the pointer.
+
+The layers drift while the card is shown large and the pointer moves over it: in the card editor, enlarged in the library, the Deck Builder and matches, in the collection and when a pack is opened. Small cards, printed cards and saved images show the layers lying still, and so does everything when a player turned **Animations** off or their computer asks for less motion.
+
+Draw the layers at the same size as the picture, so that they line up. The crop and zoom of the picture apply to all of them. A version or a back side with its own picture has its own layers; one without shows the front's.
 
 ### Visual effects
 

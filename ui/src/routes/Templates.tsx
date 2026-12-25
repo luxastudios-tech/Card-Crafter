@@ -9,7 +9,9 @@ import { CardSvg } from "../render/CardSvg";
 import { FRAME_STYLES, SIZE_PRESETS, emptyTemplate, normalizeTemplate, sampleCard, starterLayout, type FrameStyle } from "../templates/model";
 import { FrameLibraryDialog, FramePreview, SaveFrameDialog, useFrameLibrary } from "../templates/FrameLibrary";
 import { fitFrame } from "../templates/frames";
-import { looksApi } from "../api/looks";
+import { byFamily } from "../templates/families";
+import { NewVariationDialog, latestData } from "../templates/FamilyDialogs";
+import { looksApi, type FamilyLink } from "../api/looks";
 import { useApp } from "../state/AppContext";
 
 function NewTemplateDialog({ snap, onClose, onCreated }: { snap: SetupSnapshot; onClose: () => void; onCreated: (id: string) => void }) {
@@ -158,6 +160,8 @@ export function Templates() {
   const { project } = useApp();
   const navigate = useNavigate();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
+  const [links, setLinks] = useState<FamilyLink[]>([]);
+  const [varying, setVarying] = useState<SetupItem<TemplateData> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<SetupItem<TemplateData> | null>(null);
@@ -167,7 +171,9 @@ export function Templates() {
 
   const load = useCallback(async () => {
     try {
-      setSnap(await api.getSetup());
+      const [s, l] = await Promise.all([api.getSetup(), looksApi.templateFamilies()]);
+      setSnap(s);
+      setLinks(l);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -184,7 +190,8 @@ export function Templates() {
     try {
       let name = `${t.name} (copy)`.slice(0, 60);
       for (let n = 2; snap!.templates.some((x) => x.name.toLowerCase() === name.toLowerCase()); n++) name = `${t.name} (copy ${n})`.slice(0, 60);
-      const out = await api.saveSetupItem("template", { id: null, name, data: t.data });
+      const base = links.find((l) => l.templateId === t.id)?.baseId;
+      const out = base ? await looksApi.createVariation(base, name, t.data, t.id) : await api.saveSetupItem("template", { id: null, name, data: t.data });
       navigate(`/templates/${out.id}`);
     } catch (e) {
       setError(errorMessage(e));
@@ -231,12 +238,13 @@ export function Templates() {
         </div>
       ) : (
         <ul className="template-grid" aria-label="Templates">
-          {snap.templates.map((t) => {
+          {byFamily(snap.templates, links).map(({ item: t, base }) => {
             const info = snap.templateInfo.find((i) => i.id === t.id);
             const users = snap.cardTypes.filter((ty) => ty.data.templateId === t.id);
-            const latest = snap.templateVersions.find((v) => v.templateId === t.id && v.version === info?.latestVersion)?.data ?? t.data;
+            const latest = latestData(t, snap);
+            const link = links.find((l) => l.templateId === t.id);
             return (
-              <li key={t.id} className="panel template-tile">
+              <li key={t.id} className={`panel template-tile${base ? " variation" : ""}`}>
                 <button className="tile-body" onClick={() => navigate(`/templates/${t.id}`)} aria-label={`Open ${t.name}`}>
                   <CardSvg template={latest} card={sampleCard(snap, users[0] ?? snap.cardTypes[0])} ctx={screenCtx(snap)} width="100%" className="tile-face" title={t.name} />
                 </button>
@@ -249,6 +257,8 @@ export function Templates() {
                   <small className="muted">
                     {users.length ? `Default for ${users.map((u) => u.name).join(", ")}` : "Not a default template"} · {info?.cardCount ?? 0} card{info?.cardCount === 1 ? "" : "s"}
                   </small>
+                  {base && <small className="muted">Variation of {base.name}</small>}
+                  {link && link.baseVersion < link.latestBaseVersion && <small className="warning-text">Behind {base?.name ?? "its base"}</small>}
                   {info && info.outdatedCount > 0 && <small className="warning-text">{info.outdatedCount} on an older version</small>}
                   {t.isDemo && <small className="badge">Demo</small>}
                   <div className="row wrap">
@@ -256,6 +266,11 @@ export function Templates() {
                     <button disabled={readOnly} onClick={() => void duplicate(t)}>
                       Duplicate
                     </button>
+                    {!base && (
+                      <button disabled={readOnly} onClick={() => setVarying(t)} title="A template that follows this one and keeps only what you change">
+                        New variation
+                      </button>
+                    )}
                     <button onClick={() => setFraming(t)} title="Keep this layout to start new templates from, in any project">
                       Save as frame
                     </button>
@@ -270,6 +285,7 @@ export function Templates() {
         </ul>
       )}
       {creating && <NewTemplateDialog snap={snap} onClose={() => setCreating(false)} onCreated={(id) => navigate(`/templates/${id}`)} />}
+      {varying && <NewVariationDialog base={varying} snap={snap} onClose={() => setVarying(null)} onCreated={(id) => navigate(`/templates/${id}`)} />}
       {managing && <FrameLibraryDialog snap={snap} onClose={() => setManaging(false)} />}
       {framing && (
         <SaveFrameDialog
@@ -287,7 +303,7 @@ export function Templates() {
       {deleting && (
         <ConfirmDialog
           title={`Delete "${deleting.name}"?`}
-          message={<p>Its versions are deleted too. A template that a card type or card still uses cannot be deleted; pick another template for them first.</p>}
+          message={<p>Its versions are deleted too. A template that a card type or card still uses cannot be deleted; pick another template for them first.{links.some((l) => l.baseId === deleting.id) && " Its variations keep their look and stop following it."}</p>}
           confirmLabel="Delete"
           danger
           onConfirm={() => void remove(deleting)}

@@ -4,12 +4,20 @@ import type { ReactNode } from "react";
 import { assetUrl } from "../api/client";
 import type { Card, FoilKind, SetupSnapshot } from "../api/types";
 import { CardSvg } from "./CardSvg";
+import { LivingCard, type Area } from "./LivingCard";
 import { templateForCard } from "./resolve";
 
 export const screenCtx = (snap: SetupSnapshot) => ({ snap, assetHref: assetUrl });
 
-export function CardFace({ card, snap, width, fallback, className, foil }: { card: Card; snap: SetupSnapshot; width?: number | string; fallback?: ReactNode; className?: string; foil?: FoilKind | null }) {
+/** `live`: an enlarged card, whose living artwork moves with the pointer (over `live`, when that is a part of the window). */
+export function CardFace({ card, snap, width, fallback, className, foil, live }: { card: Card; snap: SetupSnapshot; width?: number | string; fallback?: ReactNode; className?: string; foil?: FoilKind | null; live?: boolean | Area }) {
   const t = templateForCard(card, snap);
   if (!t) return <>{fallback ?? null}</>;
-  return <CardSvg template={t.data} card={card} ctx={screenCtx(snap)} width={width ?? "100%"} className={[className, foil ? "foil-card" : ""].filter(Boolean).join(" ") || undefined} foil={foil} />;
+  const face = <CardSvg template={t.data} card={card} ctx={screenCtx(snap)} width={width ?? "100%"} className={[className, foil ? "foil-card" : ""].filter(Boolean).join(" ") || undefined} foil={foil} />;
+  if (!live) return face;
+  return (
+    <LivingCard template={t.data} card={card} follow={live === true ? undefined : live} width={width ?? "100%"}>
+      {face}
+    </LivingCard>
+  );
 }

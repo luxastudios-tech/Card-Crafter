@@ -437,7 +437,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   <CardSides card={byId.get(preview)!} snap={snap} width={220} />
                   {previewLooks(current, byId.get(preview)!).map((l) => (
                     <figure key={l.key}>
-                      <CardFace card={l.card} snap={snap} width={220} foil={l.foil} />
+                      <CardFace card={l.card} snap={snap} width={220} foil={l.foil} live />
                       <figcaption className="muted small">{printName(byId.get(preview)!, l.key, foilKinds)}</figcaption>
                     </figure>
                   ))}

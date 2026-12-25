@@ -74,6 +74,7 @@ const TOPICS: [string, string][] = [
   ["/cards/", "The card editor"],
   ["/cards", "The library"],
   ["/templates", "Templates: how cards look"],
+  ["/design-check", "The design checker"],
   ["/effects", "Abilities and effects"],
   ["/packs", "Card packs"],
   ["/decks", "Decks and the Deck Builder"],

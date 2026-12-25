@@ -72,15 +72,15 @@ export function useCardHover(snap: SetupSnapshot | null): { hover: (card: Card |
 /** A card's still preview: its front, and its back side beside it when it has one. */
 export function CardSides({ card, snap, width }: { card: Card; snap: SetupSnapshot; width: number }) {
   const back = backSideCard(card, snap);
-  if (!back) return <CardFace card={card} snap={snap} width={width} fallback={<p className="muted small">{card.name} has no template.</p>} />;
+  if (!back) return <CardFace live card={card} snap={snap} width={width} fallback={<p className="muted small">{card.name} has no template.</p>} />;
   return (
     <div className="card-sides" aria-label={`${card.name}, both sides`}>
       <figure style={{ maxWidth: width }}>
-        <CardFace card={card} snap={snap} width="100%" fallback={<p className="muted small">{card.name}</p>} />
+        <CardFace live card={card} snap={snap} width="100%" fallback={<p className="muted small">{card.name}</p>} />
         <figcaption className="muted small">Front</figcaption>
       </figure>
       <figure aria-label={`Back side: ${back.name}`} style={{ maxWidth: width }}>
-        <CardFace card={back} snap={snap} width="100%" fallback={<p className="muted small">{back.name}</p>} />
+        <CardFace live card={back} snap={snap} width="100%" fallback={<p className="muted small">{back.name}</p>} />
         <figcaption className="muted small">Back</figcaption>
       </figure>
     </div>

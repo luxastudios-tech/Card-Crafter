@@ -605,7 +605,7 @@ export function CardPacks() {
 
       {preview && byId.get(preview) && (
         <div className="pack-overlay" onMouseDown={(e) => e.target === e.currentTarget && setPreview(null)}>
-          <CardFace card={byId.get(preview)!} snap={snap} width={280} />
+          <CardFace card={byId.get(preview)!} snap={snap} width={280} live />
           <button type="button" onClick={() => setPreview(null)}>
             Close
           </button>
@@ -632,7 +632,7 @@ export function CardPacks() {
               });
             }}
             rarityOf={(id, version) => rarityLook(trying, byId.has(id) ? versionCard(byId.get(id)!, version ?? undefined) : undefined, snap)}
-            renderCard={(id, foil, version) => (byId.get(id) ? <CardFace card={versionCard(byId.get(id)!, version ?? undefined)} snap={snap} width="100%" foil={foil} /> : null)}
+            renderCard={(id, foil, version) => (byId.get(id) ? <CardFace card={versionCard(byId.get(id)!, version ?? undefined)} snap={snap} width="100%" foil={foil} live /> : null)}
             onDone={() => setTrying(null)}
             onAgain={() => setTryKey((k) => k + 1)}
           />

@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../components/ui";
 import { NumberInput } from "../setup/controls";
 import { formatFieldValue } from "../setup/format";
 import { MAX_VERSIONS, versionField } from "../render/versions";
+import { LivingArtSection } from "./LivingArtSection";
 import { FieldInput, fieldProblem } from "./FieldInput";
 
 /** Problems with a card's versions, in words; empty when it can be saved. */
@@ -104,6 +105,7 @@ export function VersionsSection({
               );
             })}
           </div>
+          <LivingArtSection fields={fields} values={v.values ?? {}} assets={assets} disabled={disabled} prefix={`${v.name}: `} onChange={(x) => set(v.id, { values: x })} />
         </div>
       ))}
       {problems.map((p) => (

@@ -1,7 +1,8 @@
 // Alternate versions of a card, and the "print" of a copy: which version it
 // is and which foil it has. The core keeps the same rules in
 // `setup/versions.rs`; this file only works out what to draw.
-import { CARD_VERSIONS_KEY, type Card, type CardVersion, type FieldDef, type FoilKind, type PrintCounts } from "../api/types";
+import { CARD_LIVING_KEY, CARD_VERSIONS_KEY, type Card, type CardVersion, type FieldDef, type FoilKind, type PrintCounts } from "../api/types";
+import { layLiving, livingOf } from "./living";
 
 /** Most versions a card can have (same as the core). */
 export const MAX_VERSIONS = 20;
@@ -45,6 +46,9 @@ export function versionCard(card: Card, version: CardVersion | undefined, printe
     if (v === null || v === undefined || v === "") continue;
     if (same(card.values[k], printed.values[k])) values[k] = v;
   }
+  const living = layLiving(livingOf(card.values), version.values);
+  if (living) values[CARD_LIVING_KEY] = living;
+  else delete values[CARD_LIVING_KEY];
   const own = Object.keys(version.layout ?? {}).length > 0;
   return {
     ...card,

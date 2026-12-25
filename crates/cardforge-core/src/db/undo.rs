@@ -44,6 +44,10 @@ pub const WATCHED: &[&str] = &[
     "generator_recipes",
 ];
 
+/// Tables of which only some rows are watched: a condition on the row `{row}`.
+/// Which templates follow which belongs to the templates.
+const WATCHED_ROWS: &[(&str, &str)] = &[("studio_documents", "{row}.key = 'template_families'")];
+
 /// What can be undone and redone now.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -137,7 +141,16 @@ pub(super) fn install(conn: &Connection) -> CoreResult<()> {
          INSERT INTO undo_flag VALUES (0);",
     );
     const ON: &str = "(SELECT noting FROM undo_flag)";
-    for table in WATCHED {
+    let tables = WATCHED
+        .iter()
+        .map(|t| (t, ""))
+        .chain(WATCHED_ROWS.iter().map(|(t, w)| (t, *w)));
+    for (table, rows) in tables {
+        let only = |row: &str| match rows {
+            "" => String::new(),
+            w => format!(" AND {}", w.replace("{row}", row)),
+        };
+        let (new_row, old_row) = (only("NEW"), only("OLD"));
         let cols = columns(conn, table)?;
         // Only a database of an unusual schema lacks one of them.
         if cols.key.is_empty() {
@@ -153,14 +166,14 @@ pub(super) fn install(conn: &Connection) -> CoreResult<()> {
         let (old, new) = (as_json(&cols, "OLD"), as_json(&cols, "NEW"));
         let (old_key, new_key) = (key_of(&cols, "OLD"), key_of(&cols, "NEW"));
         sql += &format!(
-            "CREATE TEMP TRIGGER undo_{table}_insert AFTER INSERT ON main.{table} WHEN {ON} BEGIN
+            "CREATE TEMP TRIGGER undo_{table}_insert AFTER INSERT ON main.{table} WHEN {ON}{new_row} BEGIN
                  INSERT INTO undo_log(tbl, key, after) VALUES ('{table}', {new_key}, {new});
              END;
              CREATE TEMP TRIGGER undo_{table}_update AFTER UPDATE ON main.{table}
-             WHEN {ON} AND ({}) BEGIN
+             WHEN {ON}{new_row} AND ({}) BEGIN
                  INSERT INTO undo_log(tbl, key, before, after) VALUES ('{table}', {new_key}, {old}, {new});
              END;
-             CREATE TEMP TRIGGER undo_{table}_delete AFTER DELETE ON main.{table} WHEN {ON} BEGIN
+             CREATE TEMP TRIGGER undo_{table}_delete AFTER DELETE ON main.{table} WHEN {ON}{old_row} BEGIN
                  INSERT INTO undo_log(tbl, key, before) VALUES ('{table}', {old_key}, {old});
              END;",
             differs.join(" OR ")

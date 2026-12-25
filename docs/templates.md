@@ -138,6 +138,25 @@ All are missing from the file when not used.
 
 A color may read `#rrggbb@id` to follow a color of the [game's style](game-setup.md#style), and `font.namedFont` a font. The color before the `@`, and the font's own `assetId` and `family`, are used where the style has no such entry, for example in another project. `applyStyle` in `ui/src/render/gameStyle.ts` fills them in before anything is drawn, so a change to the style shows at once on every template version.
 
+## Template families
+
+A variation is an ordinary template with a link to its base: the studio document `template_families` holds `{ variationId: { baseId, baseVersion } }` (code in `setup/families.rs`). `baseVersion` is the version of the base whose changes the variation has. Nothing in the template data names the base, so card files, rule sets, addons and published games are the same as before, and a template taken out of its project is one of its own. Links to templates that are gone are dropped.
+
+Taking changes over is a three-way merge of the base at `baseVersion`, the base's latest version, and the variation:
+
+- Settings are compared one by one, and inside `font` too; other settings (a gradient, the show rules) count as a whole. What only the base changed is taken. What both changed stays the variation's and is reported as a clash.
+- Layers the base added come in at their place; layers it removed go, unless the variation had changed them. Layers the variation removed stay away.
+- The layers' order is the base's, unless the variation changed the order itself.
+- `description` is always the variation's.
+
+The result is published as a new version with the note "From (base) version N". Unpublished changes get the same merge and stay unpublished. Cards are not touched; they follow through the usual update review.
+
+Restoring an earlier version of a variation brings back that look; whatever then differs from the base counts as the variation's own.
+
+## The design checker
+
+`ui/src/templates/designCheck.ts` measures every drawn side (front, versions, back side) with the drawing's own layout code, and `designRun.ts` runs it over a project in small steps. For contrast it works out the color behind points of each line of text from the layers below: fills, gradients, opacity, simple shapes, turned layers, and small copies of the pictures. It says nothing where the color cannot be told: over blended layers, icon shapes and pictures it cannot read, and for curved text. Limits: contrast below 3 to 1 on at least 40% of the points, text closer than 2 mm to the edge, and text under a size the creator picks (4 points to begin with, at 300 pixels to the inch). What a creator calls fine is kept on the computer, not in the project.
+
 ## Adjusting a single card
 
 In the card editor, **Adjust this card** changes the layout for that card only, without touching the template: hide a layer, change a text size, or move and zoom the picture crop. Adjustments are kept when the card moves to a newer version, as long as the layer still exists.
