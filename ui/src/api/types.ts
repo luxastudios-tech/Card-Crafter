@@ -4,7 +4,7 @@ import type { PuzzleView } from "../puzzles/model";
 import type { TutorialView } from "../tutorials/model";
 
 import type { CampaignPart, CampaignRules } from "../campaigns/types";
-import type { LiveRules } from "../live/types";
+import type { GiftDays, GiftPart, LiveRules } from "../live/types";
 import type { Backdrop, BlockMotion, HoverMotion, PressMotion, Scatter, SceneryKind, SpriteSheet, Transition } from "../frontend/motionTypes";
 import type { DeckStyle, Money, ProgressionRules } from "../progression/goalTypes";
 import type { CraftRules, CraftStatus, GuaranteeStatus, PullGuarantee } from "../progression/types";
@@ -1110,7 +1110,9 @@ export type BlockKind =
   | { kind: "profile"; color?: string }
   | { kind: "collection" }
   /** What a campaign's stop shows here. */
-  | { kind: "campaign"; part: CampaignPart; color?: string; size?: number; label?: string; style?: ButtonStyle };
+  | { kind: "campaign"; part: CampaignPart; color?: string; size?: number; label?: string; style?: ButtonStyle }
+  /** A part of the daily gifts page. `label`: the button's words, or a day's heading with `#` for its number. */
+  | { kind: "gifts"; part: GiftPart; color?: string; size?: number; label?: string; style?: ButtonStyle; days?: GiftDays };
 
 export type Block = BlockKind & {
   id: string;
@@ -1128,6 +1130,8 @@ export interface Screen {
   backgroundColor?: string;
   backgroundAssetId?: string;
   backgroundFit?: BackgroundFit;
+  /** A picture Homebrew brings (`hub/scenes`); an image of the game goes first. */
+  scene?: string;
   showMenu?: boolean;
   blocks?: Block[];
   /** Movement behind the blocks. Missing: the theme's. */
@@ -1205,6 +1209,8 @@ export interface FrontEnd {
   hub?: Hub;
   /** The banners that take turns on its Home screen. */
   popups?: Popups;
+  /** The creator's own daily gifts page. Missing: Homebrew draws it. */
+  gifts?: Screen;
 }
 
 /** The player's profile in one game (Homebrew Player; a test profile in the preview). */

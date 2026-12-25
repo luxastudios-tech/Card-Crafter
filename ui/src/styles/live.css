@@ -100,3 +100,36 @@
 .theme-table .bar { display: flex; align-items: center; gap: 12px; padding: 6px 12px; border-radius: 8px; background: var(--tn, #22303f); }
 .theme-table .bar b { color: var(--ta, #6bb1ff); }
 .theme-table .bar i { margin-left: auto; padding: 4px 12px; border-radius: 6px; font-style: normal; background: var(--tbtn, #3b6fd4); color: var(--tbt, #fff); }
+
+/* The daily gifts page a creator designed. Sizes follow the screen (cqh). */
+.realms-fonts { --front-heading-font: "Grenze", Georgia, serif; --front-font: "Alegreya Sans", "Segoe UI", sans-serif; }
+.gift-part { align-items: center; }
+.gift-part h2, .gift-part p { margin: 0; text-align: center; line-height: 1.15; }
+.gift-part.part-take { align-items: stretch; }
+.gift-part.part-take > .front-button { --fb-size: 1em; }
+.gift-part.part-days { display: block; }
+.front-stage .gift-cal { position: relative; box-sizing: border-box; height: 100%; margin: 0; padding: 0.3cqh; list-style: none; display: grid; grid-auto-rows: minmax(20cqh, 1fr); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--front-accent) transparent; }
+.gift-cal > li { position: relative; min-width: 0; min-height: 0; box-sizing: border-box; padding: 1.2cqh 0.8cqh; display: flex; flex-direction: column; align-items: center; gap: 0.8cqh; overflow: hidden; text-align: center; line-height: 1.1; border-radius: var(--day-round); border: 0.25cqh solid var(--day-line, color-mix(in srgb, var(--front-text) 22%, transparent)); background: var(--day, color-mix(in srgb, var(--front-text) 9%, var(--front-panel))) var(--day-image, none) center / cover no-repeat; }
+.gift-cal > li.ready { border-color: var(--today-line, var(--front-accent)); background-color: var(--today, color-mix(in srgb, var(--front-accent) 26%, var(--front-panel))); box-shadow: inset 0 0 2cqh color-mix(in srgb, var(--today-line, var(--front-accent)) 55%, transparent); }
+.gift-cal strong { flex: none; font-family: var(--front-heading-font, inherit); font-size: 1.1em; }
+.gift-cal small { flex: none; font-size: 0.82em; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+/* Every picture fits its box, however low or narrow the box is. */
+.gift-cal-art { flex: 1; min-height: 0; width: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
+.gift-art { --side: min(96cqw / var(--n), 100cqh); --pack: min(62cqw / var(--n), 56cqh); position: relative; flex: none; max-width: calc(100cqw / var(--n)); display: grid; place-items: center; }
+.gift-art img, .gift-art svg { max-width: var(--side); max-height: var(--side); object-fit: contain; }
+.gift-art .pack-art img { max-width: 100%; max-height: 100%; }
+.gift-art .card { width: min(84cqw / var(--n), 71cqh); aspect-ratio: 5 / 7; }
+.gift-art .card svg, .gift-art .card img { width: 100%; height: 100%; max-width: none; max-height: none; }
+.gift-art .coin { font-size: min(52cqw / var(--n), 70cqh); line-height: 1; color: var(--front-accent); }
+.gift-art b { position: absolute; right: 0; bottom: 0; padding: 0 0.35em; border-radius: 0.7em; background: #0b0f1ccc; color: #fff; font-size: 1.05em; line-height: 1.25; }
+.gift-cal .taken .gift-cal-art, .gift-cal .taken small { opacity: 0.4; }
+.gift-cal-tick { position: absolute; inset: 0; display: grid; place-items: center; font-size: 9cqh; line-height: 1; color: var(--today-line, var(--front-accent)); text-shadow: 0 0.4cqh 1.2cqh #000; }
+.front-page.gifts-page { padding: 0; justify-content: center; }
+.gifts-page > .front-button { --fb-size: 14px; --fb-radius: 6px; position: absolute; z-index: 5; left: 12px; top: 12px; width: auto; height: 34px; padding: 0 14px; }
+/* Realms resets its buttons; the designed ones keep their look. */
+.hub-panel.event-panel.own { align-self: flex-start; aspect-ratio: 16 / 9; max-height: 100%; }
+.event-panel.own .front-root { border-radius: 14px; }
+.hub-stage .gifts-own .front-button { width: 100%; height: 100%; padding: 0 0.6em; border: 2px solid var(--fb-border, transparent); border-radius: var(--fb-radius, 6px); background: var(--fb-bg) var(--fb-img, none) center / 100% 100% no-repeat; color: var(--fb-fg); font-size: var(--fb-size); font-weight: 600; }
+.hub-stage .gifts-own .front-button.has-image { background-color: transparent; border-color: transparent; }
+.hub-stage .gifts-own .front-button:hover:not(:disabled, .has-image) { background-color: var(--fb-hover); }
+.modal:has(.gifts-own) { width: min(1100px, 94vw, 130vh); }

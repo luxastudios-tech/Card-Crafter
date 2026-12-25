@@ -436,3 +436,54 @@ fn sprite_sheets_copies_and_particle_pictures_are_checked_and_keep_their_images(
         assert!(m.contains(expect), "{m}");
     }
 }
+
+/// A daily gifts page of the creator's own.
+fn gifts() -> serde_json::Value {
+    let at = |y: u32| json!({"x": 5, "y": y, "w": 90, "h": 20});
+    json!({"id": "gifts", "name": "Daily gifts", "scene": "morning", "blocks": [
+        {"id": "name", "kind": "gifts", "part": "name", "box": at(2)},
+        {"id": "days", "kind": "gifts", "part": "days", "label": "Login #", "box": at(25),
+         "days": {"columns": 5, "gap": 2.0, "readyFill": "#5a3a12", "noWords": true}},
+        {"id": "take", "kind": "gifts", "part": "take", "label": "Claim", "box": at(75)},
+        {"id": "home", "kind": "button", "label": "Home", "box": at(50),
+         "action": {"type": "screen", "screenId": "home"}}
+    ]})
+}
+
+#[test]
+fn the_daily_gifts_page_is_kept_checked_and_holds_on_to_its_pictures() {
+    let (d, p) = new_project();
+    let picture = png(d.path(), &p, "day.png");
+    let mut r = basic_rules();
+    let mut v = home();
+    v["gifts"] = gifts();
+    v["gifts"]["blocks"][1]["days"]["imageAssetId"] = json!(picture);
+    r.front_end = front(v);
+    setup::save_rules(&p, &r).unwrap();
+    let kept = setup::get_rules(p.db()).unwrap().front_end;
+    assert!(kept.gifts.is_some());
+    assert_eq!(kept, r.front_end);
+    let e = message(assets::remove(&p, &picture, true).unwrap_err());
+    assert!(e.contains("day picture"), "{e}");
+
+    type Change = fn(&mut serde_json::Value);
+    let broken: [(Change, &str); 6] = [
+        (|g| g["blocks"][2]["hidden"] = json!(true), "Take button"),
+        (|g| g["blocks"][2]["part"] = json!("note"), "Take button"),
+        (|g| g["blocks"][1]["days"]["columns"] = json!(15), "1 to 14"),
+        (|g| g["blocks"][1]["days"]["fill"] = json!("red"), "color"),
+        (|g| g["scene"] = json!("../x"), "not valid"),
+        (
+            |g| g["blocks"][3]["action"]["screenId"] = json!("gone"),
+            "no longer exists",
+        ),
+    ];
+    for (change, want) in broken {
+        let mut v = home();
+        v["gifts"] = gifts();
+        change(&mut v["gifts"]);
+        r.front_end = front(v);
+        let e = message(setup::save_rules(&p, &r).unwrap_err());
+        assert!(e.contains(want), "expected \"{want}\" in \"{e}\"");
+    }
+}
