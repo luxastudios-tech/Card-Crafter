@@ -1598,6 +1598,14 @@ export interface TableTheme {
   handColor?: string;
   handAssetId?: string;
 }
+/** The parts of the Realms table that are not zones. */
+export type RealmsPart = "you" | "opponent" | "actions" | "menu" | "log" | "banner";
+/** What the creator moved or added on the Realms table. What is missing keeps its usual place. */
+export interface RealmsDesign {
+  zones?: Record<string, { box?: TableBox; opponentBox?: TableBox }>;
+  parts?: Partial<Record<RealmsPart, TableBox>>;
+  layers?: TableLayer[];
+}
 export interface TableLayout {
   cardBackAssetId?: string;
   /** Zone key -> where and how it is shown. */
@@ -1606,6 +1614,7 @@ export interface TableLayout {
   /** "free": zones sit in the boxes placed in the table designer. */
   /** "realms": the whole match on one screen, drawn by Homebrew. */
   mode?: "auto" | "free" | "realms";
+  realms?: RealmsDesign;
   opponent?: "mirror" | "own";
   layers?: TableLayer[];
   playerInfo?: TableBox;
