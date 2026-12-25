@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
+import { HubWait, useHubMaybe } from "../hub/HubPage";
+import { Statistics } from "../hub/Statistics";
 import { StatsView } from "../progression/StatsView";
 import type { PlayerStats } from "../progression/types";
 import { playerApi } from "./api";
@@ -21,6 +23,17 @@ export function PlayerStatsScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  const hub = useHubMaybe();
+  const clear = async () => {
+    try {
+      await playerApi.clearStats();
+      await load();
+    } catch (e) {
+      setError(errorMessage(e));
+      hub?.say(errorMessage(e));
+    }
+  };
+  if (hub) return data ? <Statistics stats={data.stats} onClear={() => void clear()} /> : <HubWait title="Statistics" error={error} />;
   return (
     <>
       {error && (
@@ -31,14 +44,7 @@ export function PlayerStatsScreen() {
       {data ? (
         <StatsView
           {...data}
-          onClear={async () => {
-            try {
-              await playerApi.clearStats();
-              await load();
-            } catch (e) {
-              setError(errorMessage(e));
-            }
-          }}
+          onClear={clear}
         />
       ) : (
         !error && <p className="muted">Loading…</p>

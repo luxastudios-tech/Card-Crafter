@@ -255,7 +255,7 @@ function CupBody({ cup }: { cup: TournamentRules }) {
           {first && <b>First place: {rewardsText(h, first.rewards)}</b>}
           <p className="hub-text">{now ? "You are in this tournament." : last ? `Last time you came in at place ${last.place} of ${last.players}.` : cup.entry ? "There is a price to enter." : "Entry is free."}</p>
         </div>
-        <Go small onClick={() => h.open({ type: "tournaments" })} style={{ width: 360, height: 100 }}>
+        <Go small onClick={() => h.open({ type: "tournaments" }, cup.id)} style={{ width: 360, height: 100 }}>
           {now ? "Continue" : "Join"}
         </Go>
       </div>

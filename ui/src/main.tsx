@@ -20,6 +20,7 @@ import "./styles/ready.css";
 import "./styles/live.css";
 import "./styles/hub.css";
 import "./styles/hub-screens.css";
+import "./styles/hub-pages.css";
 import "./styles/realms-table.css";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));

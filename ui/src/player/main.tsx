@@ -16,6 +16,7 @@ import "../styles/looks.css";
 import "../styles/live.css";
 import "../styles/hub.css";
 import "../styles/hub-screens.css";
+import "../styles/hub-pages.css";
 import "../styles/realms-table.css";
 import { PlayerApp } from "./PlayerApp";
 

@@ -5,6 +5,11 @@ import { CampaignMap } from "./CampaignMap";
 import { freshView, progressText } from "./model";
 import type { Campaign, CampaignView } from "./types";
 
+/** The campaign's picture, else its map. */
+export function CampaignCover({ campaign: c, view, host }: { campaign: Campaign; view: CampaignView; host: FrontHost }) {
+  return c.imageAssetId ? <img src={assetUrl(c.imageAssetId)} alt="" /> : <CampaignMap campaign={c} view={view} front={host.snap.rules.frontEnd ?? {}} host={{ ...host, designing: true }} />;
+}
+
 export function CampaignList({ list, views, host, onOpen }: { list: Campaign[]; views: CampaignView[]; host: FrontHost; onOpen?: (id: string) => void }) {
   return (
     <ul className="camp-list" aria-label="Campaigns">
@@ -13,7 +18,7 @@ export function CampaignList({ list, views, host, onOpen }: { list: Campaign[]; 
         return (
           <li key={c.id} aria-label={c.name}>
             <div className="camp-cover" aria-hidden inert>
-              {c.imageAssetId ? <img src={assetUrl(c.imageAssetId)} alt="" /> : <CampaignMap campaign={c} view={v} front={host.snap.rules.frontEnd ?? {}} host={{ ...host, designing: true }} />}
+              <CampaignCover campaign={c} view={v} host={host} />
             </div>
             <h3>{c.name}</h3>
             {c.description && <p>{c.description}</p>}

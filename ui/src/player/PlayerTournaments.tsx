@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, LimitedView, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice } from "../components/ui";
+import { Ask } from "../hub/Ask";
+import { CupBoard, CupChoices } from "../hub/Cups";
+import { HubWait, useHubMaybe } from "../hub/HubPage";
 import { LimitedScreen } from "../limited/LimitedScreen";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { TournamentBoard, TournamentChoices, TournamentHistory } from "../progression/TournamentsView";
@@ -21,6 +24,13 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
   const [leaving, setLeaving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const hub = useHubMaybe();
+  const say = hub?.say;
+  // The ready-drawn front end has its own place for what went wrong.
+  useEffect(() => {
+    if (error && data) say?.(error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
 
   const load = useCallback(async () => {
     try {
@@ -49,6 +59,7 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
     }
   }
 
+  if ((!data || !state) && hub) return <HubWait title="Tournaments" error={error} />;
   if (!data || !state) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
   const { snap, cards, decks } = data;
   const cardMap = new Map(cards.map((c) => [c.id, c]));
@@ -75,6 +86,70 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
     </button>
   );
   const drafting = !!v?.event?.draft && !v.event.draft.done;
+  const warning = `You get no prize${rules?.entry?.amount ? " and your entry fee is not given back" : ""}.`;
+  const secondPick = secondRule && (
+    <label>
+      {secondRule.label || "Secondary deck"}
+      <select value={second} disabled={busy} onChange={(e) => setSecond(e.target.value)}>
+        <option value="">The one of your deck</option>
+        {decks
+          .filter((d) => d.kind === "secondary" && (d.formatId ?? "") === format)
+          .map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+  const builder = v?.event && !over && (
+    <LimitedScreen
+      snap={snap}
+      cards={cards}
+      view={v.event}
+      onView={() => undefined}
+      instead={() => null}
+      backend={{
+        start: () => Promise.reject(new Error("The tournament has its own cards.")),
+        pick: async (id) => eventOf(await playerApi.tournamentPick(id), setState),
+        saveDeck: async (c, leaderId, auto) => eventOf(await playerApi.tournamentSaveDeck(c, leaderId, auto), setState),
+        end: () => Promise.resolve(),
+        play: () => Promise.resolve(),
+      }}
+    />
+  );
+
+  if (hub && !v) return <CupChoices list={snap.rules.progression?.tournaments ?? []} history={state.history} busy={busy} onEnter={(id) => void run(() => playerApi.tournamentStart(id))} />;
+  if (hub && v)
+    return (
+      <CupBoard
+        v={v}
+        name={name}
+        rules={rules}
+        busy={busy}
+        decks={v.decks === "own" ? { list: main, at: chosen, onPick: setDeck, second: secondPick } : undefined}
+        ready={v.decks === "own" ? !!chosen : !!v.event?.report.valid}
+        cards={builder || undefined}
+        drafting={drafting}
+        onPlay={play}
+        onLeave={() => setLeaving(true)}
+        onDone={leave}
+        over={
+          leaving && (
+            <Ask
+              title="Leave the tournament?"
+              text={warning}
+              yes="Leave"
+              onNo={() => setLeaving(false)}
+              onYes={() => {
+                setLeaving(false);
+                leave();
+              }}
+            />
+          )
+        }
+      />
+    );
 
   return (
     <div className="stack" aria-label="Tournament hall">
@@ -101,21 +176,7 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
                     ))}
                   </select>
                 </label>
-                {secondRule && (
-                  <label>
-                    {secondRule.label || "Secondary deck"}
-                    <select value={second} disabled={busy} onChange={(e) => setSecond(e.target.value)}>
-                      <option value="">The one of your deck</option>
-                      {decks
-                        .filter((d) => d.kind === "secondary" && (d.formatId ?? "") === format)
-                        .map((d) => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                )}
+                {secondPick}
               </>
             )}
             {!over && !drafting && playButton(v.decks === "own" ? !!chosen : !!v.event?.report.valid)}
@@ -131,27 +192,12 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
           </div>
         </TournamentBoard>
       )}
-      {v?.event && !over && (
-        <LimitedScreen
-          snap={snap}
-          cards={cards}
-          view={v.event}
-          onView={() => undefined}
-          instead={() => null}
-          backend={{
-            start: () => Promise.reject(new Error("The tournament has its own cards.")),
-            pick: async (id) => eventOf(await playerApi.tournamentPick(id), setState),
-            saveDeck: async (c, leaderId, auto) => eventOf(await playerApi.tournamentSaveDeck(c, leaderId, auto), setState),
-            end: () => Promise.resolve(),
-            play: () => Promise.resolve(),
-          }}
-        />
-      )}
+      {builder}
       {(!v || over) && <TournamentHistory history={state.history} />}
       {leaving && (
         <ConfirmDialog
           title="Leave the tournament"
-          message={`Leave ${name}? You get no prize${rules?.entry?.amount ? " and your entry fee is not given back" : ""}.`}
+          message={`Leave ${name}? ${warning}`}
           confirmLabel="Leave"
           danger
           onCancel={() => setLeaving(false)}

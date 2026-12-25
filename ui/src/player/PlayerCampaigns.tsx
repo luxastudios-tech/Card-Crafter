@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, FrontAction, PackStatus, SetupSnapshot } from "../api/types";
-import { CampaignList } from "../campaigns/CampaignList";
+import { CampaignCover, CampaignList } from "../campaigns/CampaignList";
 import { CampaignPlay } from "../campaigns/CampaignPlay";
+import { freshView, progressText } from "../campaigns/model";
 import { SingleShop } from "../campaigns/SingleShop";
-import type { CampaignView, ShopView } from "../campaigns/types";
+import type { Campaign, CampaignView, ShopView } from "../campaigns/types";
 import { Notice } from "../components/ui";
+import { HubPage, HubWait, Shelf, useHubMaybe } from "../hub/HubPage";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { rewardText } from "../progression/goals";
 import { newsMayHaveCome } from "../progression/NewsToasts";
@@ -45,7 +47,9 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
     if (!playing) void load();
   }, [load, playing]);
   const host = useHost(data, gameName, playerName, run);
+  const hub = useHubMaybe();
 
+  if ((!data || !views || !host) && hub) return <HubWait title="Campaigns" error={error} />;
   if (!data || !views || !host) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
   const list = data.snap.rules.campaigns?.list ?? [];
   const alone = only ?? (list.length === 1 ? list[0].id : undefined);
@@ -63,6 +67,7 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
         <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} />
       </div>
     );
+  if ((!campaign || !view) && hub) return <CampaignShelf list={list} views={views} host={host} onOpen={setOpen} />;
   if (!campaign || !view) return <CampaignList list={list} views={views} host={host} onOpen={setOpen} />;
   return (
     <CampaignPlay
@@ -87,6 +92,23 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
         },
       }}
     />
+  );
+}
+
+/** The campaigns to pick from, in the ready-drawn front end. */
+export function CampaignShelf({ list, views, host, onOpen }: { list: Campaign[]; views: CampaignView[]; host: FrontHost; onOpen: (id: string) => void }) {
+  return (
+    <HubPage title="Campaigns">
+      <Shelf
+        label="Campaigns"
+        onOpen={onOpen}
+        list={list.map((c) => {
+          const v = views.find((x) => x.id === c.id) ?? freshView(c);
+          const seen = v.stops.filter((s) => s.state !== "hidden");
+          return { id: c.id, name: c.name, text: c.description, verb: v.started ? (v.finished ? "Visit again" : "Continue") : "Start", line: progressText(v), part: seen.length ? seen.filter((s) => s.state === "done").length / seen.length : 0, cover: <CampaignCover campaign={c} view={v} host={host} /> };
+        })}
+      />
+    </HubPage>
   );
 }
 

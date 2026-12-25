@@ -5,11 +5,12 @@ import { api, assetUrl, errorMessage } from "../api/client";
 import type { Card, FrontAction, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
 import { FrontRoot, ScreenView, type FrontHost } from "../frontend/ScreenRenderer";
+import { HubPage, HubWait, Shelf, useHubMaybe } from "../hub/HubPage";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { PlayTable } from "../routes/GameTable";
 import { bestText } from "../runs/model";
 import { RunPlay } from "../runs/RunPlay";
-import type { RunsView } from "../runs/types";
+import type { Run, RunsView } from "../runs/types";
 import { playerApi } from "./api";
 
 export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press, afterMatch, onChange }: { gameId: string; gameName: string; playerName?: string; /** A button that opens one run. */ only?: string; /** Buttons creators placed on a run's screen. */ run?: (a: FrontAction) => void; afterMatch: () => Promise<string | null>; onChange?: () => void }) {
@@ -36,6 +37,8 @@ export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press
   }, [load, playing]);
   const host = useMemo<FrontHost | null>(() => data && { gameName, snap: data.snap, cards: new Map(data.cards.map((c) => [c.id, c])), profile: { name: playerName }, ownership: null, run: press ?? (() => {}) }, [data, gameName, playerName, press]);
 
+  const hub = useHubMaybe();
+  if ((!data || !view || !host) && hub) return <HubWait title="Runs" error={error} />;
   if (!data || !view || !host) return error ? <Notice kind="error">{error}</Notice> : <p className="muted">Loading…</p>;
   const list = data.snap.rules.campaigns?.runs ?? [];
   const going = view.current?.run;
@@ -54,19 +57,27 @@ export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press
       </div>
     );
   const front = data.snap.rules.frontEnd ?? {};
+  const cover = (r: Run) =>
+    r.imageAssetId ? (
+      <img src={assetUrl(r.imageAssetId)} alt="" />
+    ) : (
+      <FrontRoot front={front} className="camp-root">
+        <ScreenView screen={{ ...(r.screen ?? { id: "run" }), name: r.name }} front={front} host={{ ...host, designing: true }} />
+      </FrontRoot>
+    );
+  if (!run && hub)
+    return (
+      <HubPage title="Runs">
+        <Shelf label="Runs" onOpen={setOpen} list={list.map((r) => ({ id: r.id, name: r.name, text: r.description, verb: "Set out", line: bestText(r, view.best[r.id]), part: (view.best[r.id] ?? 0) / Math.max(1, r.fights), cover: cover(r) }))} />
+      </HubPage>
+    );
   if (!run)
     return (
       <ul className="camp-list" aria-label="Runs">
         {list.map((r) => (
           <li key={r.id} aria-label={r.name}>
             <div className="camp-cover" aria-hidden inert>
-              {r.imageAssetId ? (
-                <img src={assetUrl(r.imageAssetId)} alt="" />
-              ) : (
-                <FrontRoot front={front} className="camp-root">
-                  <ScreenView screen={{ ...(r.screen ?? { id: "run" }), name: r.name }} front={front} host={{ ...host, designing: true }} />
-                </FrontRoot>
-              )}
+              {cover(r)}
             </div>
             <h3>{r.name}</h3>
             {r.description && <p>{r.description}</p>}
