@@ -10,6 +10,9 @@ import type { SeatChoice } from "../opponents/model";
 import { Avatar } from "../frontend/ScreenRenderer";
 import { PlayerFace } from "../table/RealmsTable";
 import { PlayTable } from "../routes/GameTable";
+import { onlineApi, onMatch, useOnline } from "../online/model";
+import { FindGame, OnlineLobby, OnlineScreen } from "../online/OnlinePlay";
+import { OnlineMatch } from "../online/OnlineMatch";
 import { playerHub } from "./hubDriver";
 import { pickGameFile, playerApi, type InstallCheck, type InstalledGame, type OpenedGame, type PlayerInfo, type PreviewInfo } from "./api";
 import { PlayerCollection } from "./PlayerCollection";
@@ -103,7 +106,8 @@ function InstallPrompt({ check, onInstall, onCancel, busy }: { check: InstallChe
   );
 }
 
-function Library({ onOpen }: { onOpen: (id: string) => void }) {
+function Library({ onOpen, onJoin }: { onOpen: (id: string) => void; onJoin: (id: string, code: string) => void }) {
+  const [joining, setJoining] = useState(false);
   const [games, setGames] = useState<InstalledGame[] | null>(null);
   const [check, setCheck] = useState<{ path: string; check: InstallCheck } | null>(null);
   const [removing, setRemoving] = useState<InstalledGame | null>(null);
@@ -161,15 +165,25 @@ function Library({ onOpen }: { onOpen: (id: string) => void }) {
         title="Your games"
         subtitle="Games made with Homebrew. Open a .cfgame file to add a game or update one."
         actions={
-          <button type="button" className="primary" onClick={() => void openFile()}>
-            Open a game file…
-          </button>
+          <>
+            <button type="button" aria-expanded={joining} onClick={() => setJoining(!joining)}>
+              Join a match…
+            </button>
+            <button type="button" className="primary" onClick={() => void openFile()}>
+              Open a game file…
+            </button>
+          </>
         }
       />
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
           {error}
         </Notice>
+      )}
+      {joining && (
+        <Section title="Join a match">
+          <FindGame onFound={onJoin} onInstalled={() => void load()} />
+        </Section>
       )}
       {check && <InstallPrompt check={check.check} busy={busy} onInstall={() => void install()} onCancel={() => setCheck(null)} />}
       {games === null ? (
@@ -226,7 +240,7 @@ interface FrontData {
 const takeNews = () => playerApi.takeNews();
 
 /** The game's own front end (rules.frontEnd), with the Player's screens behind its buttons. */
-function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean; mayAsk: boolean }) {
+function DesignedGame({ opened, data, onBack, standalone, mayAsk, openOther }: { openOther?: (id: string, code: string) => void; opened: OpenedGame; data: FrontData; onBack: () => void; standalone: boolean; mayAsk: boolean }) {
   const g = opened.game;
   // What the player earns shows in the profile and the settings.
   const [progress, setProgress] = useState(data.progress);
@@ -270,7 +284,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk }: { opened: Op
           tutorials={playerTutorialHost(name, leave)}
         />
       );
-    });
+    }, (deck) => <OnlineLobby gameId={g.id} deck={deck} name={later.current.name} onOtherGame={openOther} />);
   }, [data.snap, canBuild, opened.summary.id]);
   // The tutorial the game offered is on the table; closing it leads to the front end.
   const [learning, setLearning] = useState(false);
@@ -425,8 +439,8 @@ async function loadCredits(snap: SetupSnapshot) {
   return { snap, cards: new Map((await api.listCards({})).map((c) => [c.id, c])) };
 }
 
-function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits">("play");
+function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id: string, code: string) => void; opened: OpenedGame; onBack: () => void; standalone: boolean }) {
+  const [tab, setTab] = useState<"play" | "online" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits">("play");
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   const [checked, setChecked] = useState(false);
@@ -493,7 +507,7 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
   if (front)
     return (
       <>
-        <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} mayAsk={mayAsk} />
+        <DesignedGame opened={opened} data={front} onBack={onBack} standalone={standalone} mayAsk={mayAsk} openOther={standalone ? undefined : openOther} />
         {news}
       </>
     );
@@ -514,6 +528,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       <div className="segmented" role="group" aria-label="Game sections">
         <button type="button" aria-pressed={tab === "play"} onClick={() => setTab("play")}>
           Play
+        </button>
+        <button type="button" aria-pressed={tab === "online"} onClick={() => setTab("online")}>
+          Play online
         </button>
         <button type="button" aria-pressed={tab === "decks"} onClick={() => setTab("decks")}>
           Decks
@@ -612,7 +629,9 @@ function GameScreen({ opened, onBack, standalone }: { opened: OpenedGame; onBack
       ) : (
         <>
           {header}
-          {tab === "collection" ? (
+          {tab === "online" ? (
+            <OnlineScreen gameId={g.id} onOtherGame={standalone ? undefined : openOther} />
+          ) : tab === "collection" ? (
             <PlayerCollection />
           ) : tab === "packs" ? (
             <PlayerPacks />
@@ -699,6 +718,14 @@ export function PlayerApp() {
     })();
   }, []);
 
+  const online = useOnline();
+  // A lobby that was found from the library or another game, joined from a page of its own.
+  const [invited, setInvited] = useState<string | null>(null);
+  const join = async (id: string, code: string) => {
+    if (opened) await back();
+    setInvited(code);
+    await open(id);
+  };
   const open = async (id: string) => {
     setError(null);
     try {
@@ -708,6 +735,7 @@ export function PlayerApp() {
     }
   };
   const back = async () => {
+    setInvited(null);
     await playerApi.close().catch(() => {});
     setOpened(null);
   };
@@ -722,7 +750,38 @@ export function PlayerApp() {
           </Notice>
         )}
         {opened?.game.tester && <ReportButton key={opened.game.id} game={opened.game} />}
-        {ready && (opened ? <GameScreen key={round} opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} /> : <Library onOpen={(id) => void open(id)} />)}
+        {ready &&
+          (!opened ? (
+            <Library onOpen={(id) => void open(id)} onJoin={(id, code) => void join(id, code)} />
+          ) : online && onMatch(online) ? (
+            <OnlineMatch
+              key={`online-${online.number}`}
+              projectId={opened.summary.id}
+              online={online}
+              onLeave={() => {
+                setInvited(null);
+                void onlineApi.leave();
+              }}
+            />
+          ) : invited ? (
+            <div className="stack">
+              <div>
+                <button
+                  type="button"
+                  className="small"
+                  onClick={() => {
+                    setInvited(null);
+                    void onlineApi.leave();
+                  }}
+                >
+                  ← {opened.game.name}
+                </button>
+              </div>
+              <OnlineScreen gameId={opened.game.id} code={invited} onOtherGame={(id, code) => void join(id, code)} />
+            </div>
+          ) : (
+            <GameScreen key={round} opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} openOther={(id, code) => void join(id, code)} />
+          ))}
         {preview && opened && (
           <PreviewBar
             info={preview}

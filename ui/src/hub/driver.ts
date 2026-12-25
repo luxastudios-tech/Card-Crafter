@@ -49,6 +49,8 @@ export interface HubDriver {
   /** The table; null: go on with the match that is there. */
   table: (match: HubMatch | null, leave: () => void) => ReactNode;
   endMatch: () => Promise<void>;
+  /** Hosting and joining online with this deck; missing where there is no online play. */
+  online?: (deck: PlayerDeck | undefined) => ReactNode;
   saveDeck: (input: DeckInput) => Promise<PlayerDeck>;
   deleteDeck: (id: string) => Promise<void>;
   finishDeck: (request: FinishRequest) => Promise<FinishPlan>;

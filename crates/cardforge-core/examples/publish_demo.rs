@@ -1,7 +1,7 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--ready] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
@@ -15,6 +15,8 @@
 //! bundle, quests and a reward track, and daily gifts.
 //! `--tester` makes it a version for testers, with a Report button, two
 //! puzzles and a tutorial.
+//! `--ready` publishes the complete demo game instead, with its front end
+//! (not together with `--rewards`).
 
 use cardforge_core::decks;
 use cardforge_core::engine::puzzle;
@@ -220,6 +222,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     all.retain(|a| a != "--live");
     let tester = all.iter().any(|a| a == "--tester");
     all.retain(|a| a != "--tester");
+    let ready = all.iter().any(|a| a == "--ready");
+    all.retain(|a| a != "--ready");
     let mut args = all.into_iter();
     let out = PathBuf::from(
         args.next()
@@ -233,8 +237,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::create_dir_all(&out)?;
     let work = std::env::temp_dir().join(format!("cardforge-publish-demo-{}", std::process::id()));
     let mut project = Project::create(&work, "Five Realms", "The CardForge demo game.")?;
-    demo::add(&project)?;
-    decks::add_demo(&project)?;
+    if ready {
+        cardforge_core::setup::ready::demo_game(&project)?;
+    } else {
+        demo::add(&project)?;
+        decks::add_demo(&project)?;
+    }
     if rewards {
         let mut rules = cardforge_core::setup::get_rules(project.db())?;
         rules.progression = serde_json::from_value(serde_json::json!({
@@ -313,7 +321,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     req.tester = tester;
     req.decks = decks::list(project.db())?
         .into_iter()
-        .take(2)
+        .take(if ready { usize::MAX } else { 2 })
         .map(|d| d.id)
         .collect();
     let dest = out.join(format!("five-realms-{version}.cfgame"));

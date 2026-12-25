@@ -5,7 +5,6 @@
 | Visual effects | Ongoing (passive) abilities and actions a Lua effect runs from inside its script don't send `effectApplied`, so they play no per-action animation | A Lua effect's own action still animates; passive buffs don't flash | Add events for these if wanted |
 | Visual effects | Animations play only on cards and players that are on screen; a card in a hidden or scrolled-away zone is skipped | Nothing about the match changes | None planned |
 | Realms table | The table designer shows and edits only the designed layout; the Realms table takes its colors, fonts and zone places from Game setup | Placing something in the designer switches the game to the designed layout | More options for the Realms table if wanted |
-| Realms front end | Play online is a message only | Players can see it is planned; nothing connects | Phase 8 |
 | Realms front end | The shimmer of foil packs is not drawn on its tabs (opening a pack is not affected on designed screens) | A foil pack looks still there | Draw it another way if wanted |
 | Realms front end | Campaign maps, runs, tournaments and statistics open in a frame with their earlier look, in its colors | They work the same, but are plainer than the tabs | Draw them for Realms if wanted |
 | Demo game | 98 of its 119 cards show the scenery of their element instead of a painting of their own | Cards of an element look alike | Paint more of them |
@@ -42,7 +41,10 @@
 | Leader stats | Starting cards are kept by card id; importing the leader into another project (or as a copy) keeps ids that may not exist there | Missing starting cards are skipped in matches | Match starting cards by name on import if needed |
 | Leader stats | The computer opponent plans with the game's starting values, not a leader's | It may misjudge how far it is from a resource goal early on | Use the player's own starting values if needed |
 | Test bench | Paying an element cost with specific cards uses a pay-with list in the card details; the bench does not suggest which cards qualify | Leave it empty to let the match pick | Improve with the game table (Phase 7) |
-| Online play | Two computers cannot be connected yet, and there is no online screen | The rules of online matches are built and tested ([online.md](online.md)) | Phase 8, milestone 2 |
+| Online play | Works on one network or VPN only, not over the internet | Computers reach each other directly; no relay is used yet | Phase 8, milestone 3 |
+| Online play | A player who closes the Player cannot come back to the match, and a match ends when its host closes | A lost connection does come back | Phase 8, milestone 3 |
+| Online play | Online matches earn no rewards and are not kept as replays | Match history is planned | Phase 8, milestone 4 |
+| Online play | Not tried on two separate Windows computers yet; tested with two copies of the Player on one Linux computer | The firewall prompt and lobby list may behave differently there | A try by the owner |
 | Online play | A host with a changed app could look at the other player's hand, or call a match off after seeing the first cards | Expected when a player's computer runs the match; host with people you trust | A separate server no player controls, later |
 | Online play | Whether a player unlocked the cards, foils and looks they bring cannot be checked by the host | They are kept on the player's own computer | None planned |
 | Game table | Hotseat hand-over relies on the players not looking; a player could press "show my cards" for the other player | Expected for one shared device; the engine still never sends a hand to the wrong view | Online play (Phase 8) gives each player their own device |

@@ -1,0 +1,37 @@
+/* Online play: hosting, joining and the lobby (src/online). The plain screens
+   use the app's own look; inside the ready-drawn front end (.play-lobby) the
+   same parts take the hub's. */
+.online-play, .online-find, .online-card { display: flex; flex-direction: column; gap: 12px; }
+.online-play > section { display: flex; flex-direction: column; gap: 10px; }
+.online-play h3, .online-play p, .online-card h3, .online-card p, .online-find p { margin: 0; }
+.online-page { max-width: 720px; }
+.online-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.online-row > input { flex: 1; min-width: 0; }
+.online-card textarea { width: 100%; resize: none; font-family: ui-monospace, Consolas, monospace; word-break: break-all; }
+.online-lobbies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 190px; overflow-y: auto; }
+.online-lobbies li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.online-lobbies li > span { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.online-lobbies em { font-style: normal; opacity: 0.8; }
+.online-lobbies .none { opacity: 0.8; }
+
+/* In the ready-drawn front end, drawn at 1920 by 1080 and scaled. */
+.play-pick.online { padding-bottom: 30px; }
+.play-pick.online .play-decks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.play-lobby { overflow-y: auto; padding: 4px; font: 500 22px/1.3 var(--hub-text); color: #e6edf2; scrollbar-width: thin; scrollbar-color: #c99849 #0a1520; }
+.play-lobby .online-play { gap: 18px; }
+.play-lobby h3 { font: 700 32px/1.1 var(--hub-head); color: #fff8ea; }
+.play-lobby .online-hint { color: #ffb38a; }
+.play-lobby input:not([type="checkbox"]), .play-lobby textarea { font: 500 22px/1.3 var(--hub-text); color: #fff8ea; background: #0a1520; border: 2px solid #46596a; border-radius: 9px; padding: 10px 14px; }
+.play-lobby textarea { font-family: ui-monospace, Consolas, monospace; font-size: 18px; }
+.play-lobby input:focus-visible, .play-lobby textarea:focus-visible { outline: 3px solid #ffcf7d; outline-offset: 1px; }
+.play-lobby .online-name { display: flex; flex-direction: row; align-items: center; gap: 14px; }
+.play-lobby .online-name input { flex: 1; min-width: 0; }
+.play-lobby .check { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.play-lobby .check input { width: 24px; height: 24px; accent-color: #ff9d42; }
+.hub .play-lobby button { padding: 12px 22px; border-radius: 9px; font: 600 23px/1.1 var(--hub-head); color: #fff8ea; background: #14283a; box-shadow: 0 0 0 2px #c99849; }
+.hub .play-lobby button:hover:not(:disabled) { box-shadow: 0 0 0 2px #ffd58a; }
+.hub .play-lobby button.primary { color: #fff; background: linear-gradient(#ff9d42, #c4491a); box-shadow: 0 0 0 2px #ffe3a8; }
+.hub .play-lobby button:disabled { opacity: 0.5; }
+.play-lobby .online-lobbies li:not(.none) { padding: 10px 14px; border-radius: 9px; background: #0a1520; box-shadow: inset 0 0 0 2px #46596a; }
+.play-lobby .online-lobbies b { font: 600 24px/1.1 var(--hub-head); color: #fff8ea; }
+.play-lobby .online-lobbies em { font-size: 19px; }
