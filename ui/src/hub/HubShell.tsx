@@ -17,7 +17,7 @@ import { onNews } from "../progression/NewsToasts";
 import { Arrow, Coin, Cta, cx, HubCard, Me, num } from "./bits";
 import { Ask } from "./Ask";
 import { BuyDialog } from "./BuyDialog";
-import { HubContext, type Hub, type HubPlace } from "./context";
+import { HUB_HEAD as HEAD, HubContext, type Hub, type HubPlace } from "./context";
 import { Decks } from "./Decks";
 import type { HubData, HubDriver, HubMatch } from "./driver";
 import { Events } from "./Events";
@@ -35,7 +35,6 @@ import { onTrack } from "./ways";
 
 /** The design's size: never lower than this, and never narrower. */
 const DESIGN = { width: 1700, height: 1080 };
-const HEAD = 92;
 
 const ICONS: Record<string, string> = {
   home: "M4 17L18 5l14 12v14H22v-9h-8v9H4z",
@@ -46,7 +45,7 @@ const ICONS: Record<string, string> = {
   events: "M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1z",
 };
 
-type View = { type: "tab"; tab: HubTab; place?: HubPlace } | { type: "page"; page: BuiltInPage; action: FrontAction } | { type: "table"; match: HubMatch | null } | { type: "screen"; id: string };
+type View = { type: "tab"; tab: HubTab; place?: HubPlace } | { type: "page"; page: BuiltInPage; action: FrontAction; at?: string } | { type: "table"; match: HubMatch | null } | { type: "screen"; id: string };
 
 /** The tabs this game has something for, and the creator did not hide. */
 export function tabsOf(p: Pick<ShellProps, "front" | "snap">): HubTab[] {
@@ -198,6 +197,11 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
       setBusy(false);
     }
   };
+  /** Back to the tab a page was opened from. */
+  const back = () => {
+    void load();
+    show(from.current);
+  };
   const run: Hub["run"] = (a) => {
     if (a.type === "back") return home();
     if (a.type === "quit") return props.onQuit?.();
@@ -228,7 +232,10 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
     tabs,
     go: (tab, place) => show({ type: "tab", tab, place }),
     run,
-    open: (a) => show({ type: "page", page: a.type as BuiltInPage, action: a }),
+    open: (a, at) => show({ type: "page", page: a.type as BuiltInPage, action: a, at }),
+    pageAt: view.type === "page" ? view.at : undefined,
+    back,
+    stage: { ...stage, scale },
     play: (m) => (m && data.match ? setAsking(m) : show({ type: "table", match: m })),
     say: setToast,
     buy: (good, count = 1) => (good.state === "owned" ? setToast(`${good.name} is already yours.`) : good.state === "gone" ? setToast(`${good.name} is sold out for now.`) : setBuying({ good, count })),
@@ -238,11 +245,6 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   };
 
   const tab = view.type === "tab" ? view.tab : null;
-  /** Back to the tab a page was opened from. */
-  const back = () => {
-    void load();
-    show(from.current);
-  };
   const leaveTable = () => {
     void load();
     show({ type: "tab", tab: "play" });

@@ -6,7 +6,6 @@
 | Visual effects | Animations play only on cards and players that are on screen; a card in a hidden or scrolled-away zone is skipped | Nothing about the match changes | None planned |
 | Realms table | The table designer shows and edits only the designed layout; the Realms table takes its colors, fonts and zone places from Game setup | Placing something in the designer switches the game to the designed layout | More options for the Realms table if wanted |
 | Realms front end | The shimmer of foil packs is not drawn on its tabs (opening a pack is not affected on designed screens) | A foil pack looks still there | Draw it another way if wanted |
-| Realms front end | Campaign maps, runs, tournaments and statistics open in a frame with their earlier look, in its colors | They work the same, but are plainer than the tabs | Draw them for Realms if wanted |
 | Demo game | 98 of its 119 cards show the scenery of their element instead of a painting of their own | Cards of an element look alike | Paint more of them |
 | Installer | Not code-signed | SmartScreen warning on first run | Add signing before public distribution (Phase 9) |
 | Standalone games | The packed Player needs the WebView2 runtime, which a standalone zip cannot install | Windows 10 and 11 include it; older Windows asks for Microsoft's WebView2 runtime | Offer an installer-style export if needed |

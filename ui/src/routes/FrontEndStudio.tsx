@@ -24,12 +24,16 @@ import { cardsCanBeLocked } from "../campaigns/model";
 import { LivePreview } from "./Events";
 import { RewardsPreview } from "./Rewards";
 import { TournamentsPreview } from "../progression/TournamentsView";
+import type { PlayerStats } from "../progression/types";
 import { WhatsNewPage, changesAsPreview } from "../progression/WhatsNew";
 import { BackdropEditor, TransitionEditor } from "../frontend/MotionEditors";
 import { newBlock, newScreen, newTableLook, startScreen, withButton, withFrontEnd } from "../frontend/model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
+import { CupChoices } from "../hub/Cups";
+import { useHubMaybe } from "../hub/HubPage";
 import { GiftsDesigner } from "../live/GiftsDesigner";
 import { HubSettings } from "../hub/HubSettings";
+import { Statistics } from "../hub/Statistics";
 import { studioHub } from "../hub/studioHub";
 import { NumberField } from "./TableDesigner";
 import { loadTestCollection } from "./PackTest";
@@ -705,8 +709,16 @@ export function FrontEndStudio() {
   );
 }
 
+/** Nothing played yet, as every player starts. */
+const NO_TALLY = { won: 0, lost: 0, drawn: 0 };
+const NO_STATS: PlayerStats = { total: NO_TALLY, first: NO_TALLY, second: NO_TALLY, streak: 0, bestStreak: 0, turns: 0, damage: 0, decks: {}, opponents: {}, cards: {}, recent: [] };
+
 /** What Play, Decks and Open packs open in the Player, said in the preview. */
 function BuiltInStandIn({ page, action, front, run }: { page: PlayerPage; action: FrontAction; front: FrontEnd; run: (a: FrontAction) => void }) {
+  const hub = useHubMaybe();
+  // The ready-drawn front end has its own pages for these.
+  if (hub && page === "tournaments") return <CupChoices list={hub.snap.rules.progression?.tournaments ?? []} history={[]} onEnter={() => hub.say("This is a preview. Tournaments are played in Homebrew Player.")} />;
+  if (hub && page === "stats") return <Statistics stats={NO_STATS} />;
   if (page === "goals" || page === "looks") return <RewardsPreview page={page} />;
   if (page === "whatsNew")
     return (
