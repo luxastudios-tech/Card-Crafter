@@ -1,6 +1,6 @@
 // Pure helpers for the table designer: presets, the sample match drawn on the
 // canvas, new layers, and box arithmetic. No React here, so it is easy to test.
-import type { BoardRules, AmountLook, Card, GameRules, MatchCardView, MatchView, MatchZoneView, SetupSnapshot, TableBox, TableLayer, TableLayout, Zone, ZoneLayout } from "../api/types";
+import type { BoardRules, AmountLook, Card, GameRules, MatchCardView, MatchView, MatchZoneView, RealmsDesign, SetupSnapshot, TableBox, TableLayer, TableLayout, Zone, ZoneLayout } from "../api/types";
 
 export type PresetId = "classic" | "arena" | "compact";
 export const PRESETS: { id: PresetId; name: string; description: string }[] = [
@@ -123,6 +123,11 @@ export function cleanTable(t: TableLayout): TableLayout | undefined {
   if (t.panel === "left") out.panel = "left";
   if (t.hoverZoom) out.hoverZoom = t.hoverZoom;
   if (t.showElements) out.showElements = true;
+  if (t.centerPopups) out.centerPopups = true;
+  if (t.coach) out.coach = true;
+  if (t.replays) out.replays = true;
+  const realms = cleanRealms(t.realms);
+  if (realms) out.realms = realms;
   const amounts: Record<string, AmountLook> = {};
   for (const [id, a] of Object.entries(t.amounts ?? {})) {
     const c: AmountLook = {};
@@ -134,6 +139,19 @@ export function cleanTable(t: TableLayout): TableLayout | undefined {
     if (Object.keys(c).length) amounts[id] = c;
   }
   if (Object.keys(amounts).length) out.amounts = amounts;
+  return Object.keys(out).length ? out : undefined;
+}
+
+function cleanRealms(d: RealmsDesign | undefined): RealmsDesign | undefined {
+  const out: RealmsDesign = {};
+  const zones: NonNullable<RealmsDesign["zones"]> = {};
+  for (const [id, z] of Object.entries(d?.zones ?? {})) {
+    if (z.box || z.opponentBox) zones[id] = { ...(z.box ? { box: z.box } : {}), ...(z.opponentBox ? { opponentBox: z.opponentBox } : {}) };
+  }
+  if (Object.keys(zones).length) out.zones = zones;
+  const parts = Object.fromEntries(Object.entries(d?.parts ?? {}).filter(([, b]) => b));
+  if (Object.keys(parts).length) out.parts = parts;
+  if (d?.layers?.length) out.layers = d.layers;
   return Object.keys(out).length ? out : undefined;
 }
 

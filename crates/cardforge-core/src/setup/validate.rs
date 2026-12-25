@@ -1009,18 +1009,79 @@ fn table_box(b: &TableBox, what: &str) -> CoreResult<()> {
     }
 }
 
+fn table_layers(layers: &[TableLayer]) -> CoreResult<()> {
+    if layers.len() > 200 {
+        return Err(bad("the table can have at most 200 layers"));
+    }
+    let mut ids = HashSet::new();
+    for l in layers {
+        let what = format!(
+            "table layer \"{}\"",
+            if l.name.is_empty() { &l.id } else { &l.name }
+        );
+        if l.id.is_empty() || l.id.len() > 40 || !ids.insert(l.id.as_str()) {
+            return Err(bad(format!(
+                "{what}: needs a unique id of 1 to 40 characters"
+            )));
+        }
+        text(&l.name, MAX_NAME, &format!("{what} name"))?;
+        table_box(&l.area, &what)?;
+        if !(l.opacity.is_finite() && (0.0..=1.0).contains(&l.opacity)) {
+            return Err(bad(format!("{what}: opacity must be 0 to 1")));
+        }
+        if !(l.rotation.is_finite() && (-360.0..=360.0).contains(&l.rotation)) {
+            return Err(bad(format!("{what}: rotation must be -360 to 360 degrees")));
+        }
+        match &l.kind {
+            LayerKind::Image { asset_id, .. } => {
+                if asset_id.is_empty() {
+                    return Err(bad(format!("{what}: choose an image")));
+                }
+            }
+            LayerKind::Text {
+                text: t,
+                size,
+                color: c,
+                ..
+            } => {
+                text(t, 500, &format!("{what} text"))?;
+                if !(size.is_finite() && (0.5..=50.0).contains(size)) {
+                    return Err(bad(format!("{what}: text size must be 0.5 to 50")));
+                }
+                if let Some(c) = c {
+                    style_color(c, &format!("{what} color"))?;
+                }
+            }
+            LayerKind::Shape {
+                fill,
+                border,
+                radius,
+                ..
+            } => {
+                for c in [fill, border].into_iter().flatten() {
+                    style_color(c, &format!("{what} color"))?;
+                }
+                if !(radius.is_finite() && (0.0..=50.0).contains(radius)) {
+                    return Err(bad(format!("{what}: corner rounding must be 0 to 50")));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
     if t.zones.len() > 64 {
         return Err(bad("the table can lay out at most 64 zones"));
     }
-    for (id, z) in &t.zones {
-        let name = r
-            .zones
+    let zone_name = |id: &String| {
+        r.zones
             .iter()
             .find(|x| &x.id == id)
-            .map(|x| x.name.as_str())
-            .unwrap_or(id.as_str());
-        let what = format!("table zone \"{name}\"");
+            .map_or(id.clone(), |x| x.name.clone())
+    };
+    for (id, z) in &t.zones {
+        let what = format!("table zone \"{}\"", zone_name(id));
         if let Some(b) = &z.area_box {
             table_box(b, &what)?;
         }
@@ -1095,62 +1156,18 @@ fn table(t: &TableLayout, r: &GameRules) -> CoreResult<()> {
             }
         }
     }
-    if t.layers.len() > 200 {
-        return Err(bad("the table can have at most 200 layers"));
+    table_layers(&t.layers)?;
+    table_layers(&t.realms.layers)?;
+    if t.realms.zones.len() > 64 {
+        return Err(bad("the table can lay out at most 64 zones"));
     }
-    let mut ids = HashSet::new();
-    for l in &t.layers {
-        let what = format!(
-            "table layer \"{}\"",
-            if l.name.is_empty() { &l.id } else { &l.name }
-        );
-        if l.id.is_empty() || l.id.len() > 40 || !ids.insert(l.id.as_str()) {
-            return Err(bad(format!(
-                "{what}: needs a unique id of 1 to 40 characters"
-            )));
+    for (id, p) in &t.realms.zones {
+        for b in [&p.area_box, &p.opponent_box].into_iter().flatten() {
+            table_box(b, &format!("table zone \"{}\"", zone_name(id)))?;
         }
-        text(&l.name, MAX_NAME, &format!("{what} name"))?;
-        table_box(&l.area, &what)?;
-        if !(l.opacity.is_finite() && (0.0..=1.0).contains(&l.opacity)) {
-            return Err(bad(format!("{what}: opacity must be 0 to 1")));
-        }
-        if !(l.rotation.is_finite() && (-360.0..=360.0).contains(&l.rotation)) {
-            return Err(bad(format!("{what}: rotation must be -360 to 360 degrees")));
-        }
-        match &l.kind {
-            LayerKind::Image { asset_id, .. } => {
-                if asset_id.is_empty() {
-                    return Err(bad(format!("{what}: choose an image")));
-                }
-            }
-            LayerKind::Text {
-                text: t,
-                size,
-                color: c,
-                ..
-            } => {
-                text(t, 500, &format!("{what} text"))?;
-                if !(size.is_finite() && (0.5..=50.0).contains(size)) {
-                    return Err(bad(format!("{what}: text size must be 0.5 to 50")));
-                }
-                if let Some(c) = c {
-                    style_color(c, &format!("{what} color"))?;
-                }
-            }
-            LayerKind::Shape {
-                fill,
-                border,
-                radius,
-                ..
-            } => {
-                for c in [fill, border].into_iter().flatten() {
-                    style_color(c, &format!("{what} color"))?;
-                }
-                if !(radius.is_finite() && (0.0..=50.0).contains(radius)) {
-                    return Err(bad(format!("{what}: corner rounding must be 0 to 50")));
-                }
-            }
-        }
+    }
+    for b in t.realms.parts.values() {
+        table_box(b, "a part of the table")?;
     }
     if let Some(b) = &t.player_info {
         table_box(b, "player info")?;

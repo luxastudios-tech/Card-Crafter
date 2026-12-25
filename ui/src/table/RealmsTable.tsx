@@ -1,19 +1,21 @@
 // The "Realms" table: the whole match on one screen. Homebrew draws it from
-// the game's own zones, resources and rules, at any window size; the creator
-// picks its background and colors, not the position of every zone. Zones keep
-// the areas the rules give them: "main" zones are rows across the table,
-// "side" zones are piles at the right, "edge" zones are hands. Presentation
-// only, like the rest of the table renderer.
+// the game's own zones, resources and rules, at any window size. Zones keep the
+// areas the rules give them: "main" zones are rows across the table, "side"
+// zones are piles at the right, "edge" zones are hands. Once the creator has
+// moved a piece in the table designer (`rules.table.realms`), every piece is
+// drawn in its own box instead (table/realmsPlaces.ts). Presentation only,
+// like the rest of the table renderer.
 import { createContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { assetUrl } from "../api/client";
-import type { MatchView, MatchZoneView, TableLayout } from "../api/types";
+import type { MatchView, MatchZoneView, TableBox, TableLayout } from "../api/types";
 import { useSize } from "../hub/Scaled";
 import { backingUrl } from "../hub/scenes";
 import type { Backing } from "../hub/types";
 import { matStyle, useDress } from "../progression/lookArt";
 import { playerName } from "../routes/TestBench";
 import { onBoard, tableZones } from "./board";
-import { PlayerInfo, TableZone, zoneArea, zoneDisplay, type TableCtx } from "./TableRenderer";
+import { realmsPlaces, isRearranged, rowWeight, type Placed } from "./realmsPlaces";
+import { boxStyle, Layers, PlayerInfo, TableZone, zoneArea, zoneDisplay, type TableCtx } from "./TableRenderer";
 
 /** The picture of the person playing, wherever in the Player the table opens. */
 export const PlayerFace = createContext<ReactNode>(null);
@@ -80,27 +82,22 @@ function Row({ z, ctx, first }: { z: MatchZoneView; ctx: TableCtx; first?: boole
 }
 
 /** A hand along the edge: its cards lie side by side while there is room, and over each other when there is not. */
-function Hand({ z, ctx, near }: { z: MatchZoneView; ctx: TableCtx; near: boolean }) {
+function Hand({ z, ctx, near, whole }: { z: MatchZoneView; ctx: TableCtx; near: boolean; whole?: boolean }) {
   const [ref, size] = useSize<HTMLDivElement>();
-  // The hand's card height is a fixed part of the table's (see the stylesheet).
-  const card = size.h * (near ? HAND_CARD : FAR_CARD) * ASPECT;
+  // At the table's edge cards reach past it; elsewhere they are shown whole.
+  const height = size.h * (whole ? 0.96 : near ? HAND_CARD : FAR_CARD);
+  const card = height * ASPECT;
   const n = near ? z.count : Math.min(z.count, 12);
   const free = near ? -6 : card * 0.34;
   const over = n > 1 ? Math.min(card * 0.86, Math.max(free, (card * n - size.w * (near ? 0.97 : 0.6)) / (n - 1))) : 0;
   return (
-    <div ref={ref} className="rt-hand" style={{ "--over": `${over}px` } as CSSProperties}>
+    <div ref={ref} className="rt-hand" style={{ "--over": `${over}px`, ...(height ? { "--card-h": `${height}px` } : {}) } as CSSProperties}>
       <TableZone z={z} ctx={ctx} />
     </div>
   );
 }
 const HAND_CARD = 1.24;
 const FAR_CARD = 2;
-
-/** The zone nearest the middle, where the fighting is, gets the most room; a board gets it all. */
-function rowWeight(z: MatchZoneView, view: MatchView, first = false) {
-  const b = onBoard(view, z) ? view.board! : null;
-  return b ? (b.layout === "grid" ? 4 : 1 + b.rows * 0.6) : first ? 1.5 : 1;
-}
 
 function Piles({ zones, ctx, near }: { zones: MatchZoneView[]; ctx: TableCtx; near: boolean }) {
   if (!zones.length) return null;
@@ -164,6 +161,140 @@ function Half({ player, zones, ctx, near, slim }: { player: MatchView["players"]
   );
 }
 
+// ------------------------------------------------------------ a table the creator arranged
+
+/**
+ * Something drawn in a box at the size that fits it: `width` (and `height`)
+ * are how large it is on a 1920 x 1080 screen. Without a height, its content
+ * is measured.
+ */
+function Fit({ width, height, className, children }: { width: number; height?: number; className: string; children: ReactNode }) {
+  const [outer, box] = useSize<HTMLDivElement>();
+  const [inner, content] = useSize<HTMLDivElement>();
+  const el = useRef<HTMLDivElement | null>(null);
+  const [measured, setMeasured] = useState(0);
+  const across = box.w / width;
+  const tall = height ?? measured;
+  // Never so small that nothing can be read, whatever is in it.
+  const u = tall ? Math.max(across * 0.25, Math.min(across, box.h / tall)) : across;
+  useLayoutEffect(() => {
+    if (height || !u || !el.current) return;
+    const now = el.current.offsetHeight / u;
+    if (Math.abs(now - measured) > measured * 0.02) setMeasured(now);
+  }, [height, u, measured, content.h]);
+  return (
+    <div ref={outer} className={`rt-fit ${className}`}>
+      <div
+        ref={(e) => {
+          el.current = e;
+          inner(e);
+        }}
+        style={u ? ({ "--u": `${u}px`, width: width * u, ...(height ? { height: box.h } : {}) } as CSSProperties) : undefined}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function PlacedZone({ p, ctx }: { p: Placed; ctx: TableCtx }) {
+  const { z, far, box, kind } = p;
+  const [ref, size] = useSize<HTMLDivElement>();
+  if (kind === "hand") {
+    const edge = far ? box.y <= 1 : box.y + box.h >= 99;
+    return (
+      <div className={`rt-place rt-half ${far ? "far" : "near"}`} style={boxStyle(box)}>
+        <div className="rt-hands">
+          <Hand z={z} ctx={ctx} near={!far} whole={!edge} />
+        </div>
+      </div>
+    );
+  }
+  if (kind === "pile")
+    return (
+      <div ref={ref} className="rt-place rt-one-pile" style={{ ...boxStyle(box), "--pile-w": `${size.w}px`, "--pile-h": `${size.h}px` } as CSSProperties}>
+        <Piles zones={[z]} ctx={ctx} near={!far} />
+      </div>
+    );
+  return (
+    <div className="rt-place" style={boxStyle(box)}>
+      <Row z={z} ctx={ctx} />
+    </div>
+  );
+}
+
+/** Every piece in its own box. With several opponents, they share the other player's part of the table. */
+function Arranged({ ctx, others, me, actions }: { ctx: TableCtx; others: MatchView["players"]; me: MatchView["players"][number]; actions: ReactNode }) {
+  const { view, layout } = ctx;
+  const places = realmsPlaces(view, me.index, layout);
+  const several = others.length > 1;
+  const { you, opponent, actions: turn } = places.parts;
+  const plate = (player: MatchView["players"][number], box: TableBox, near: boolean) => {
+    // Wide boxes show the picture, name and amounts in a line.
+    const line = (box.w * 16) / (box.h * 9) > 1.7;
+    return (
+      <div className={`rt-place ${near ? "low" : ""}`} style={{ ...boxStyle(box), zIndex: 3 }} role="group" aria-label={`${playerName(player.index)}'s side`}>
+        <Fit width={line ? 480 : 208} className="">
+          <Plate player={player} ctx={ctx} near={near} slim={line} />
+        </Fit>
+      </div>
+    );
+  };
+  // What a computer opponent says stays next to its picture.
+  const talk = { "--talk-x": `${((opponent.x + opponent.w - turn.x) / turn.w) * 100}%`, "--talk-y": `${((opponent.y - turn.y) / turn.h) * 100}%` };
+  return (
+    <>
+      {!several && <PlacedMat player={others[0]?.index} places={places.zones} far />}
+      <PlacedMat player={me.index} places={places.zones} />
+      {places.zones
+        .filter((p) => !several || !p.far)
+        .map((p) => (
+          <PlacedZone key={`${p.z.zone}-${p.z.owner}`} p={p} ctx={ctx} />
+        ))}
+      {several ? (
+        <div className="rt-place several" style={boxStyle(places.across)}>
+          <div className="rt-far">
+            {others.map((p) => (
+              <Half key={p.index} player={p} zones={tableZones(view).filter((z) => z.owner === p.index)} ctx={ctx} near={false} slim />
+            ))}
+          </div>
+        </div>
+      ) : (
+        others[0] && plate(others[0], opponent, false)
+      )}
+      {plate(me, you, true)}
+      <div className="rt-place" style={{ ...boxStyle(turn), zIndex: 6, ...talk } as CSSProperties}>
+        <Fit width={306} height={240} className="">
+          <div className="rt-actions">{actions}</div>
+        </Fit>
+      </div>
+    </>
+  );
+}
+
+/** A player's own playmat, under their rows. */
+function PlacedMat({ player, places, far = false }: { player: number | undefined; places: Placed[]; far?: boolean }) {
+  const mat = useDress(player ?? null)?.mat;
+  const rows = places.filter((p) => p.z.owner !== null && p.far === far && p.kind === "row").map((p) => p.box);
+  if (!mat || !rows.length) return null;
+  const [x, y] = [Math.min(...rows.map((b) => b.x)), Math.min(...rows.map((b) => b.y))];
+  const box = { x, y, w: Math.max(...rows.map((b) => b.x + b.w)) - x, h: Math.max(...rows.map((b) => b.y + b.h)) - y };
+  return <div className="rt-place rt-rows own-mat" style={{ ...matStyle(mat), ...boxStyle(box) }} aria-hidden />;
+}
+
+/** The menu, the log button or the banner, where the creator put it. */
+function PlacedBar({ box, width, height, name, children }: { box: TableBox; width: number; height: number; name: string; children: ReactNode }) {
+  // A menu opens toward the middle of the table.
+  const toward = `${box.x + box.w / 2 > 50 ? " to-left" : ""}${box.y + box.h / 2 > 50 ? " to-top" : ""}`;
+  return (
+    <div className={`rt-place rt-bar-part${toward}`} style={boxStyle(box)}>
+      <Fit width={width} height={height} className="">
+        <div className={name}>{children}</div>
+      </Fit>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------ the table
 
 export interface RealmsParts {
@@ -187,8 +318,18 @@ export interface RealmsParts {
   log?: ReactNode;
 }
 
-export function RealmsSurface({ ctx, backdrop, onAway, start, middle, end, actions, notes, float, log }: { ctx: TableCtx } & RealmsParts) {
-  const { view, seat, layout } = ctx;
+/** Cards on this table fit their box, so a card height set for the freely designed table does not count here. */
+function withoutCardSizes(layout: TableLayout | undefined): TableLayout | undefined {
+  if (!layout?.zones || !Object.values(layout.zones).some((z) => z.cardSize)) return layout;
+  return { ...layout, zones: Object.fromEntries(Object.entries(layout.zones).map(([id, z]) => [id, { ...z, cardSize: undefined }])) };
+}
+
+export function RealmsSurface({ ctx: given, backdrop, onAway, start, middle, end, actions, notes, float, log }: { ctx: TableCtx } & RealmsParts) {
+  const layout = withoutCardSizes(given.layout);
+  const ctx = { ...given, layout };
+  const { view, seat } = ctx;
+  const arranged = isRearranged(layout);
+  const parts = layout?.realms?.parts ?? {};
   const zones = tableZones(view);
   const of = (owner: number | null) => zones.filter((z) => z.owner === owner);
   const others = view.players.map((_, i) => view.players[(seat + i) % view.players.length]).filter((p) => p.index !== seat);
@@ -206,44 +347,61 @@ export function RealmsSurface({ ctx, backdrop, onAway, start, middle, end, actio
     <div className={`rt${log ? " with-log" : ""}${layout?.panel === "left" ? " flipped" : ""}`} aria-label="Table">
       <div className="rt-in" onClick={onAway && ((e) => !(e.target as HTMLElement).closest("button, a, input, select, summary, label, .rt-float, .rt-log, .rt-notes") && onAway())}>
         <div className="rt-back" style={picture ? { backgroundImage: `url("${picture}")` } : { background: layout?.theme?.backgroundColor }} aria-hidden />
+        {!!layout?.realms?.layers?.length && (
+          <div className="rt-stage" aria-hidden>
+            <Layers layout={{ layers: layout.realms.layers }} opponents={others.length} />
+          </div>
+        )}
         <div className="rt-bar">
-          <div className="rt-start">{start}</div>
-          <div className="rt-middle">{middle}</div>
-          <div className="rt-end">{end}</div>
+          <div className="rt-start">{!parts.menu && start}</div>
+          <div className="rt-middle">{!parts.banner && middle}</div>
+          <div className="rt-end">{!parts.log && end}</div>
         </div>
-        {!several && (
+        {arranged && (
+          <div className="rt-stage" aria-label="Middle of the table">
+            <Arranged ctx={ctx} others={others} me={me} actions={actions} />
+            {parts.menu && <PlacedBar box={parts.menu} width={200} height={48} name="rt-start">{start}</PlacedBar>}
+            {parts.banner && <PlacedBar box={parts.banner} width={560} height={52} name="rt-middle">{middle}</PlacedBar>}
+            {parts.log && <PlacedBar box={parts.log} width={112} height={42} name="rt-end">{end}</PlacedBar>}
+          </div>
+        )}
+        {!arranged && !several && (
           <div className="rt-players">
             <Plate player={others[0] ?? me} ctx={ctx} near={false} />
             <Plate player={me} ctx={ctx} near />
           </div>
         )}
-        <div className={`rt-board${several ? " several" : ""}`}>
-          <div className="rt-far" style={{ flexGrow: far || 0.001 }}>
-            {others.map((p) => (
-              <Half key={p.index} player={p} zones={of(p.index)} ctx={ctx} near={false} slim={several} />
-            ))}
-          </div>
-          {boards.length > 0 && (
-            <div className="rt-whole">
-              {boards.map((z) => (
-                <Row key={z.zone} z={z} ctx={ctx} />
-              ))}
+        {!arranged && (
+          <>
+            <div className={`rt-board${several ? " several" : ""}`}>
+              <div className="rt-far" style={{ flexGrow: far || 0.001 }}>
+                {others.map((p) => (
+                  <Half key={p.index} player={p} zones={of(p.index)} ctx={ctx} near={false} slim={several} />
+                ))}
+              </div>
+              {boards.length > 0 && (
+                <div className="rt-whole">
+                  {boards.map((z) => (
+                    <Row key={z.zone} z={z} ctx={ctx} />
+                  ))}
+                </div>
+              )}
+              <div className={`rt-between${middleZones.length ? " used" : ""}`} aria-label="Middle of the table">
+                {middleZones.map((z) => (
+                  <Row key={z.zone} z={z} ctx={ctx} />
+                ))}
+              </div>
+              <div className="rt-near" style={{ flexGrow: weigh(of(me.index)) || 0.001 }}>
+                <Half player={me} zones={of(me.index)} ctx={ctx} near />
+              </div>
             </div>
-          )}
-          <div className={`rt-between${middleZones.length ? " used" : ""}`} aria-label="Middle of the table">
-            {middleZones.map((z) => (
-              <Row key={z.zone} z={z} ctx={ctx} />
-            ))}
-          </div>
-          <div className="rt-near" style={{ flexGrow: weigh(of(me.index)) || 0.001 }}>
-            <Half player={me} zones={of(me.index)} ctx={ctx} near />
-          </div>
-        </div>
-        <div className="rt-rail">
-          {several ? <Plate player={me} ctx={ctx} near slim /> : <Piles zones={side(of(others[0]?.index ?? -1))} ctx={ctx} near={false} />}
-          <div className="rt-actions">{actions}</div>
-          <Piles zones={side(of(me.index))} ctx={ctx} near />
-        </div>
+            <div className="rt-rail">
+              {several ? <Plate player={me} ctx={ctx} near slim /> : <Piles zones={side(of(others[0]?.index ?? -1))} ctx={ctx} near={false} />}
+              <div className="rt-actions">{actions}</div>
+              <Piles zones={side(of(me.index))} ctx={ctx} near />
+            </div>
+          </>
+        )}
         {log && <aside className="rt-log">{log}</aside>}
         {notes && <div className="rt-notes">{notes}</div>}
         {float && <div className="rt-float">{float}</div>}

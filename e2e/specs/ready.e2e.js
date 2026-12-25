@@ -120,6 +120,57 @@ describe("Homebrew's ready-made game", () => {
     await browser.waitUntil(async () => (await (await $('li[aria-current="step"]')).getText()) === "Draw", { timeoutMsg: "the next phase" });
   });
 
+  it("rearranges that table in the table designer", async () => {
+    await browser.execute(() => (window.location.hash = "#/table-designer"));
+    await heading("Table designer");
+    await (await $('[aria-label="Select Turn and buttons"]')).waitForExist();
+    await snap("08d-designer-usual");
+    const drag = (label, dx, dy) =>
+      browser.execute(
+        (label, dx, dy) => {
+          const send = (el, type, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1, isPrimary: true }));
+          const el = document.querySelector(`[aria-label="Select ${label}"]`);
+          const stage = el.closest(".rt-stage").getBoundingClientRect();
+          const from = el.getBoundingClientRect();
+          const [x, y] = [from.left + 8, from.top + 8];
+          send(el, "pointerdown", x, y);
+          send(el, "pointermove", x + (stage.width * dx) / 100, y + (stage.height * dy) / 100);
+          send(el, "pointerup", x + (stage.width * dx) / 100, y + (stage.height * dy) / 100);
+        },
+        label,
+        dx,
+        dy,
+      );
+    const left = async (label) => parseFloat(await browser.execute((l) => document.querySelector(`[aria-label="Select ${l}"]`).style.left, label));
+    const before = await left("Turn and buttons");
+    await drag("Turn and buttons", -12, 0);
+    await browser.waitUntil(async () => (await left("Turn and buttons")) < before - 10, { timeoutMsg: "the buttons moved" });
+    await drag("Field (yours)", -10, 0);
+    await press(await $("button=Add text"));
+    await snap("08e-designer-moved");
+    await press(await $("button=Save table"));
+    await browser.waitUntil(async () => !!(await ok("get_setup")).rules.table.realms, { timeoutMsg: "the table is saved" });
+    const { table } = (await ok("get_setup")).rules;
+    assert.equal(table.mode, "realms");
+    assert.deepEqual([Object.keys(table.realms.zones), Object.keys(table.realms.parts), table.realms.layers.length], [["field"], ["actions"], 1]);
+
+    // The match that was going on is drawn that way, and can be played on.
+    await nav("Game Studio");
+    const show = await $("button*=show my cards");
+    await browser.waitUntil(async () => (await show.isExisting()) || (await $(".rt-go").isExisting()), { timeoutMsg: "the match is there" });
+    if (await show.isExisting()) await press(show);
+    await (await $(".rt-stage .rt-go")).waitForDisplayed();
+    const at = await browser.execute(() => {
+      const r = document.querySelector(".table-layout.realms").getBoundingClientRect();
+      const b = document.querySelector(".rt-go").closest(".rt-place").getBoundingClientRect();
+      return ((b.left - r.left) / r.width) * 100;
+    });
+    assert.ok(Math.abs(at - table.realms.parts.actions.x) < 0.5, `the buttons are where they were put (${at})`);
+    await snap("08f-table-moved");
+    await press(await $('button[aria-label="Next phase"]'));
+    await browser.waitUntil(async () => (await (await $('li[aria-current="step"]')).getText()) !== "Draw", { timeoutMsg: "the phase after" });
+  });
+
   it("saves a pop-up with the cards and the pack picked", async () => {
     await nav("Pop-ups");
     await heading("Pop-ups");

@@ -1782,6 +1782,62 @@ pub struct TableLayout {
     /// The published game keeps players' last matches to watch again.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub replays: bool,
+    /// Realms layout: what the creator moved or added in the table designer.
+    #[serde(skip_serializing_if = "RealmsDesign::is_default")]
+    pub realms: RealmsDesign,
+}
+
+/// Changes to the Realms table made in the table designer. Everything left
+/// out keeps the place Homebrew gives it. Boxes are percent of the match
+/// screen, whatever its shape. Kept apart from the free layout's boxes, so
+/// switching between the two loses nothing.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct RealmsDesign {
+    /// Zone id -> where it sits.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub zones: std::collections::BTreeMap<String, RealmsPlace>,
+    /// Where the other parts of the screen sit.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub parts: std::collections::BTreeMap<RealmsPart, TableBox>,
+    /// Images, text and shapes between the background and the cards.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<TableLayer>,
+}
+
+impl RealmsDesign {
+    pub fn is_default(&self) -> bool {
+        *self == RealmsDesign::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct RealmsPlace {
+    /// On the viewer's side (shared zones: the one box).
+    #[serde(rename = "box", skip_serializing_if = "Option::is_none")]
+    pub area_box: Option<TableBox>,
+    /// On the other player's side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opponent_box: Option<TableBox>,
+}
+
+/// The parts of the Realms table that are not zones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RealmsPart {
+    /// The viewer's picture, name and resources.
+    You,
+    /// The other player's.
+    Opponent,
+    /// Whose turn it is, the phases, questions and the big button.
+    Actions,
+    /// The match options and the turn number.
+    Menu,
+    /// The button that opens the log.
+    Log,
+    /// Boss bars and the states of the match.
+    Banner,
 }
 
 /// Enlarge a card when the pointer rests on it.
@@ -2157,7 +2213,7 @@ impl TableLayout {
                 out.push(("table amount icon", id.as_str()));
             }
         }
-        for l in &self.layers {
+        for l in self.layers.iter().chain(&self.realms.layers) {
             if let LayerKind::Image { asset_id, .. } = &l.kind {
                 out.push(("table image", asset_id.as_str()));
             }

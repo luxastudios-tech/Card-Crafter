@@ -63,14 +63,14 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
         {table.mode === "free"
           ? "Zones, playmats and decorations sit where they were placed in the table designer. Save the rules before opening the designer to keep changes made here."
           : table.mode === "realms"
-            ? "The whole match fits the window: both sides, the player's hand and the big buttons, with the log folded away. The settings below still move zones and change colors."
+            ? inDesigner ? "The whole match fits the window. Click a piece on the table to change it." : "The whole match fits the window: both sides, the player's hand and the big buttons, with the log folded away. Move and resize anything on it, and add pictures and text, in the table designer. Save the rules before opening the designer to keep changes made here."
             : "Zones are placed by the settings below. Use the table designer to place them freely and add decorations."}
       </p>
       <div className="table-editor">
         <div className="stack">
           <div className="row wrap">
             {image("Card back", table.cardBackAssetId, (cardBackAssetId) => set({ cardBackAssetId }))}
-            <label>
+            {table.mode !== "realms" && <label>
               Background fit
               <select aria-label="Background fit" value={theme.backgroundFit ?? "cover"} disabled={disabled || !theme.backgroundAssetId} onChange={(e) => setTheme({ backgroundFit: e.target.value as BackgroundFit })}>
                 {Object.entries(FIT_LABELS).map(([k, l]) => (
@@ -79,26 +79,31 @@ export function TableEditor({ rules, snap, assets, disabled, inDesigner, onChang
                   </option>
                 ))}
               </select>
-            </label>
-            {image("Playmat image", theme.matAssetId, (matAssetId) => setTheme({ matAssetId }))}
+            </label>}
+            {table.mode !== "realms" && image("Playmat image", theme.matAssetId, (matAssetId) => setTheme({ matAssetId }))}
           </div>
           <BackgroundPicker value={theme.backgroundAssetId || theme.backgroundScene ? { scene: theme.backgroundScene, imageAssetId: theme.backgroundAssetId } : undefined} images={images} usual={table.mode === "realms" && !theme.backgroundColor ? "The usual" : "The color below"} disabled={disabled} onChange={(b) => setTheme({ backgroundAssetId: b?.imageAssetId ?? undefined, backgroundScene: b?.scene })} />
           <div className="row wrap">
             {color("Background color", "backgroundColor")}
-            {color("Playmat color", "matColor")}
+            {table.mode !== "realms" && color("Playmat color", "matColor")}
             {color("Zone color", "zoneColor")}
             {color("Zone outline", "zoneBorderColor")}
             {color("Text color", "textColor")}
             {color("Highlight color", "accentColor")}
           </div>
           <div className="row wrap" role="group" aria-label="Turn bar, buttons and hands">
-            {color("Turn bar color", "barColor")}
+            {table.mode !== "realms" && color("Turn bar color", "barColor")}
             {color("Button color", "buttonColor")}
             {color("Button text color", "buttonTextColor")}
-            {image("Button image", theme.buttonAssetId, (buttonAssetId) => setTheme({ buttonAssetId }))}
-            {color("Player info color", "infoColor")}
-            {color("Hand backdrop color", "handColor")}
-            {image("Hand backdrop image", theme.handAssetId, (handAssetId) => setTheme({ handAssetId }))}
+            {/* The Realms table draws its own buttons, players and hands. */}
+            {table.mode !== "realms" && (
+              <>
+                {image("Button image", theme.buttonAssetId, (buttonAssetId) => setTheme({ buttonAssetId }))}
+                {color("Player info color", "infoColor")}
+                {color("Hand backdrop color", "handColor")}
+                {image("Hand backdrop image", theme.handAssetId, (handAssetId) => setTheme({ handAssetId }))}
+              </>
+            )}
           </div>
           <div className="row wrap">
             <label>

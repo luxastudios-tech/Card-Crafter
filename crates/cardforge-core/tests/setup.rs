@@ -929,6 +929,48 @@ fn free_table_layout_round_trips_and_is_validated() {
 }
 
 #[test]
+fn a_rearranged_realms_table_round_trips_and_is_validated() {
+    let (_d, p) = new_project();
+    let mut r = basic_rules();
+    let table = json!({
+        "mode": "realms",
+        "realms": {
+            "zones": {"field": {"box": {"x": 10.0, "y": 55.0, "w": 70.0, "h": 22.0}, "opponentBox": {"x": 10.0, "y": 12.0, "w": 70.0, "h": 22.0}}},
+            "parts": {"you": {"x": 1.0, "y": 70.0, "w": 11.0, "h": 28.0}, "actions": {"x": 80.0, "y": 40.0, "w": 16.0, "h": 20.0}},
+            "layers": [{"id": "title", "kind": "text", "text": "Duel", "size": 6.0, "box": {"x": 40.0, "y": 45.0, "w": 20.0, "h": 10.0}}]
+        }
+    });
+    r.table = serde_json::from_value(table.clone()).unwrap();
+    setup::save_rules(&p, &r).unwrap();
+    let saved = setup::snapshot(p.db()).unwrap().rules.table;
+    assert_eq!(serde_json::to_value(&saved).unwrap(), table);
+
+    let refuses = |patch: &dyn Fn(&mut RealmsDesign), says: &str| {
+        let mut bad = r.clone();
+        patch(&mut bad.table.realms);
+        let e = setup::save_rules(&p, &bad).unwrap_err().to_string();
+        assert!(e.contains(says), "{e}");
+    };
+    let none = TableBox::default();
+    refuses(
+        &|d| d.zones.get_mut("field").unwrap().opponent_box = Some(none),
+        "Field",
+    );
+    refuses(
+        &|d| {
+            d.parts.insert(RealmsPart::Log, none);
+        },
+        "part of the table",
+    );
+    refuses(&|d| d.layers.push(d.layers[0].clone()), "unique id");
+    // A picture on it is in use, so it has to exist.
+    let picture = json!({"id": "pic", "kind": "image", "assetId": "nope", "box": {"x": 0, "y": 0, "w": 10, "h": 10}});
+    let mut bad = r.clone();
+    (bad.table.realms.layers).push(serde_json::from_value(picture).unwrap());
+    assert!(setup::save_rules(&p, &bad).is_err());
+}
+
+#[test]
 fn battle_screen_settings_round_trip_are_validated_and_cleaned_up() {
     let (_d, p) = new_project();
     let health = save(
