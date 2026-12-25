@@ -21,15 +21,26 @@ async function snap(who, name) {
   await who.saveScreenshot(path.join(dir, `${name}.png`));
 }
 const settle = (who) => who.executeAsync((done) => setTimeout(done, 0));
-const press = async (who, selector) => {
-  const el = await who.$(selector);
-  await el.waitForEnabled({ timeout: 30000 });
-  await settle(who);
-  await who.execute((e) => e.click(), el);
+// The page may draw a button anew between finding and pressing it.
+const fresh = async (f) => {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await f();
+    } catch (e) {
+      if (tries === 4 || !/stale/i.test(String(e))) throw e;
+    }
+  }
 };
+const press = (who, selector) =>
+  fresh(async () => {
+    const el = await who.$(selector);
+    await el.waitForEnabled({ timeout: 30000 });
+    await settle(who);
+    await who.execute((e) => e.click(), el);
+  });
 const type = async (who, selector, value) => {
   const el = await who.$(selector);
-  await el.waitForExist();
+  await el.waitForExist({ timeout: 60000 });
   await settle(who);
   await who.execute(
     (el, value) => {
@@ -88,6 +99,8 @@ describe("Homebrew Player online", () => {
     await press(ben, "button*=Get it from Ann");
     await (await ben.$("p*=Published by")).waitForExist({ timeout: 60000 });
     await snap(ben, "online-install");
+    // Installing checks every effect of the game, which takes a debug build about
+    // four seconds, so what comes after has to be waited for.
     await press(ben, "button=Install");
     // The game opens. Ann has to know who comes, then only a deck is missing.
     await type(ben, ".online-name input", "Ben");
