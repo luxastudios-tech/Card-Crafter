@@ -1,5 +1,6 @@
 // Card configuration: living artwork. More pictures on top of the one in an
 // image field, each drifting by its own amount while the card is enlarged.
+import { useState } from "react";
 import { assetUrl } from "../api/client";
 import { CARD_LIVING_KEY, type Asset, type CardTypeData, type LivingArt } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
@@ -20,9 +21,18 @@ function MoveInput({ label, value, disabled, onChange }: { label: string; value:
  * version's). Shows nothing where there is no picture to put layers on.
  */
 export function LivingArtSection({ fields, values, assets, disabled, prefix = "", onChange }: { fields: CardTypeData["fields"]; values: Record<string, unknown>; assets: Asset[]; disabled: boolean; /** Put before every label, to tell sides apart. */ prefix?: string; onChange: (values: Record<string, unknown>) => void }) {
+  const [opened, setOpened] = useState(false);
   const pictures = fields.filter((f) => f.kind === "image" && values[f.id]);
   if (!pictures.length) return null;
   const living = livingOf(values);
+  if (!opened && !pictures.some((f) => living[f.id]?.layers.length))
+    return (
+      <div>
+        <button type="button" className="link" aria-label={`${prefix}Add living artwork`} disabled={disabled} onClick={() => setOpened(true)}>
+          Add living artwork…
+        </button>
+      </div>
+    );
   const images = assets.filter((a) => a.mime.startsWith("image/"));
   const set = (field: string, art: LivingArt) => {
     const all = { ...living };

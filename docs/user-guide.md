@@ -699,7 +699,7 @@ A version only changes how a copy looks. It always plays like the main card, and
 
 ### Living artwork
 
-Give a card's picture depth. In Card configuration, under **Living artwork**, put up to three pictures with see-through parts on top of the card's picture: the hero, the sparks in front. Each layer has its own **Movement**; nearer layers usually move more, and below zero a layer moves away from the pointer.
+Give a card's picture depth. In Card configuration, press **Add living artwork** and put up to three pictures with see-through parts on top of the card's picture: the hero, the sparks in front. Each layer has its own **Movement**; nearer layers usually move more, and below zero a layer moves away from the pointer.
 
 The layers drift while the card is shown large and the pointer moves over it: in the card editor, enlarged in the library, the Deck Builder and matches, in the collection and when a pack is opened. Small cards, printed cards and saved images show the layers lying still, and so does everything when a player turned **Animations** off or their computer asks for less motion.
 

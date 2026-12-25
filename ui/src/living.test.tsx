@@ -128,6 +128,7 @@ describe("the layer editor", () => {
   it("adds, moves, reorders and removes layers, at most three", async () => {
     const user = userEvent.setup();
     render(<Editor start={{ [art]: "sky" }} />);
+    await user.click(screen.getByRole("button", { name: "Add living artwork" }));
     const add = () => screen.queryByLabelText(/^Add a layer to/);
     await user.selectOptions(add()!, "hero");
     await user.selectOptions(add()!, "sparks");
@@ -146,6 +147,6 @@ describe("the layer editor", () => {
 
   it("stays away while there is no picture", () => {
     const { container } = render(<Editor start={{}} />);
-    expect(container.querySelector("fieldset")).toBeNull();
+    expect(container.querySelector("fieldset, button")).toBeNull();
   });
 });

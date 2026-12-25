@@ -111,6 +111,12 @@ export function TemplateDesigner() {
     return () => window.removeEventListener("beforeunload", h);
   }, [dirty]);
 
+  // A link to a layer: the list may be longer than its room.
+  const shown = !!doc && !!asked && selectedId === asked;
+  useEffect(() => {
+    if (shown) document.querySelector('.layers [aria-pressed="true"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [shown]);
+
   const fields = useMemo(() => (snap ? fieldOptions(snap, id ?? null) : []), [snap, id]);
   const previewType = useMemo(() => {
     if (!snap) return undefined;

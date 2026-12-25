@@ -138,6 +138,7 @@ describe("template families, living artwork and the design checker", () => {
     await (await $('[role="tab"]*=Card configuration')).click();
     const form = await $('[role="tabpanel"]');
     await (await form.$('select[aria-label="Artwork"]')).selectByVisibleText("sky.svg");
+    await untilFresh(async () => (await $("button=Add living artwork…")).click(), "open the layers");
     for (const [i, name] of ["hills", "hero", "sparks"].entries()) {
       await untilFresh(async () => (await $('select[aria-label="Add a layer to Artwork"]')).selectByVisibleText(`${name}.svg`), `add ${name}`);
       await (await $(`select[aria-label="Artwork, layer ${i + 1}"]`)).waitForExist();
@@ -182,6 +183,7 @@ describe("template families, living artwork and the design checker", () => {
     await (await panel.$('a[aria-label="Show Name in the template"]')).click();
     await heading("Spell frame");
     await (await $('ol[aria-label="Layers"] button[aria-pressed="true"]')).waitForDisplayed();
-    assert.equal(await (await $('ol[aria-label="Layers"] button[aria-pressed="true"]')).getText(), "Name");
+    assert.equal(await browser.execute(() => document.querySelector('ol[aria-label="Layers"] button[aria-pressed="true"]').textContent), "Name");
+    await snap("design-check-layer");
   });
 });
