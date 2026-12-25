@@ -89,6 +89,37 @@ describe("Homebrew's ready-made game", () => {
     }
   });
 
+  it("shows the daily gifts page its creator designed", async () => {
+    await nav("Front End");
+    await press(await $('button[role="tab"]=Daily gifts'));
+    await press(await $('ul[aria-label="Designs to start from"]').$("button*=Realms"));
+    await (await $('[aria-label="Select Gift calendar"]')).waitForExist();
+    await press(await $("button=Take button"));
+    const label = await $('input[aria-label="Button label"]');
+    await label.setValue("Claim it");
+    await snap("08a-gifts-designer");
+    await press(await $("button=Save front end"));
+    await text("Front end saved.");
+    const page = (await ok("get_setup")).rules.frontEnd.gifts;
+    assert.equal(page.blocks.find((b) => b.id === "take").label, "Claim it");
+
+    await press(await $('button[role="tab"]=Preview as player'));
+    await press(await shell().$('nav[aria-label="Main"]').$("button=Events"));
+    await press(await shell().$('[aria-label="Ongoing events"]').$("button*=gift"));
+    const panel = await shell().$(".event-panel.own");
+    await (await panel.$("button=Claim it")).waitForExist();
+    // The page is seen whole, and so is every day on it.
+    const whole = await browser.execute(() => {
+      const box = document.querySelector(".front-shell .event-panel.own").getBoundingClientRect();
+      return [...document.querySelectorAll(".front-shell .gift-cal > li, .front-shell .part-take button")].filter((e) => {
+        const b = e.getBoundingClientRect();
+        return b.height > 10 && b.top >= box.top && b.bottom <= box.bottom && b.left >= box.left && b.right <= box.right;
+      }).length;
+    });
+    assert.equal(whole, 8);
+    await snap("08a-gifts-player");
+  });
+
   it("plays a match on one screen, with the log folded away", async () => {
     const [d] = (await ok("list_decks")).filter((x) => x.name === "Fire demo deck");
     await nav("Game Studio");

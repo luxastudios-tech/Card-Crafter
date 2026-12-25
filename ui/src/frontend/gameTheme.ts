@@ -66,6 +66,11 @@ function plainScreen<T extends Screen | undefined>(s: T): T {
         const { color: _c, ...text } = b;
         return text as Block;
       }
+      if (b.kind === "gifts") {
+        const { color: _c, days, ...part } = b;
+        const { fill: _f, border: _b, readyFill: _r, readyBorder: _o, ...shape } = days ?? {};
+        return (days ? { ...part, days: shape } : part) as Block;
+      }
       return b;
     }),
   } as T;
@@ -79,7 +84,7 @@ export function restyle(rules: GameRules, l: Look, all = false): GameRules {
   const out: GameRules = { ...rules };
   let front: FrontEnd = withLook(rules.frontEnd ?? {}, l);
   if (all) {
-    front = { ...front, ...(front.screens ? { screens: front.screens.map(plainScreen) } : {}) };
+    front = { ...front, ...(front.screens ? { screens: front.screens.map(plainScreen) } : {}), ...(front.gifts ? { gifts: plainScreen(front.gifts) } : {}) };
     if (front.menu) {
       const { color: _c, ...menu } = front.menu;
       front.menu = menu;

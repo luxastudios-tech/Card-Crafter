@@ -19,6 +19,7 @@
 //! picture drawn for cards a player may not see.
 
 use super::auto_text::CARD_AUTO_TEXT_KEY;
+use super::living::CARD_LIVING_KEY;
 use super::model::{Card, CardTypeData};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -132,7 +133,7 @@ pub fn parse(v: &Value) -> Result<CardBack, String> {
     }
     if b.values
         .keys()
-        .any(|k| k.starts_with('$') && k != CARD_AUTO_TEXT_KEY)
+        .any(|k| k.starts_with('$') && k != CARD_AUTO_TEXT_KEY && k != CARD_LIVING_KEY)
     {
         return Err("back side: its values can't hold card settings such as leader stats".into());
     }

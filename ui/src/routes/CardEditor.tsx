@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
-import { CARD_AUTO_TEXT_KEY, CARD_BACK_KEY, CARD_LEADER_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
+import { CARD_AUTO_TEXT_KEY, CARD_BACK_KEY, CARD_LEADER_KEY, CARD_LIVING_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
 import { BackSideSection, backProblems } from "../cards/BackSideSection";
 import { backDefaultTemplate, backOf, backSideCard } from "../render/back";
+import { livingOf } from "../render/living";
 import { versionCard, versionSideId, versionsOf } from "../render/versions";
+import { LivingArtSection } from "../cards/LivingArtSection";
 import { VersionsSection, versionProblems } from "../cards/VersionsSection";
 import { LeaderStatsSection, tidyLeaderStats } from "../cards/LeaderStatsSection";
 import { CardEffectsTab, cardAbilities } from "../vfx/CardEffectsTab";
@@ -59,6 +61,11 @@ function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to
     // Visual effects, leader stats, versions and the back side belong to the card, whatever its type.
     if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY || k === CARD_BACK_KEY || k === CARD_VERSIONS_KEY) {
       kept[k] = v;
+      continue;
+    }
+    if (k === CARD_LIVING_KEY) {
+      const same = Object.entries(livingOf(values)).filter(([id]) => to.data.fields.some((f) => f.id === id && f.kind === "image"));
+      if (same.length) kept[k] = Object.fromEntries(same);
       continue;
     }
     if (k === CARD_AUTO_TEXT_KEY) {
@@ -576,6 +583,16 @@ export function CardEditor() {
         </div>
         <CardFindings />
         </FindingsOf>
+        <LivingArtSection
+          fields={type?.data.fields ?? []}
+          values={values}
+          assets={assets}
+          disabled={readOnly}
+          onChange={(v) => {
+            setValues(v);
+            setTouched(true);
+          }}
+        />
         {back && (
           <FindingsOf list={findings} back>
             <BackSideSection snap={snap} assets={assets} back={back} frontType={typeId} frontName={name} frontValues={values} disabled={readOnly} touched={touched} onChange={setBack} />

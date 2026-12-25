@@ -61,11 +61,24 @@ pub struct FrontEnd {
     /// Banners that take turns on the ready-drawn Home screen.
     #[serde(skip_serializing_if = "Popups::is_default")]
     pub popups: Popups,
+    /// The creator's own design of the daily gifts page. Missing: Homebrew
+    /// draws it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gifts: Option<Screen>,
 }
 
 impl FrontEnd {
     pub fn is_default(&self) -> bool {
         *self == FrontEnd::default()
+    }
+
+    /// Every designed screen: the creator's own and the daily gifts page.
+    pub fn drawn(&self) -> impl Iterator<Item = &Screen> {
+        self.screens.iter().chain(&self.gifts)
+    }
+
+    pub fn drawn_mut(&mut self) -> impl Iterator<Item = &mut Screen> {
+        self.screens.iter_mut().chain(&mut self.gifts)
     }
 
     /// Every asset the front end uses, with what it is used for.
@@ -101,7 +114,7 @@ impl FrontEnd {
         if let Some(a) = t.backdrop.as_ref().and_then(Backdrop::asset) {
             out.push(("front end particles".to_string(), a));
         }
-        for s in &self.screens {
+        for s in self.drawn() {
             out.extend(s.assets());
         }
         for a in &self.profile.avatar_asset_ids {
@@ -120,7 +133,7 @@ impl FrontEnd {
     /// Card ids the front end shows (card showcases, favorite card choices are the player's).
     pub fn cards(&self) -> Vec<(String, &str)> {
         let mut out = vec![];
-        for s in &self.screens {
+        for s in self.drawn() {
             for b in &s.blocks {
                 if let BlockKind::Cards { card_ids, .. } = &b.kind {
                     for c in card_ids {
@@ -147,7 +160,7 @@ impl FrontEnd {
     /// Every button action: on screens, in the menu bar and on pop-ups.
     pub fn actions(&self) -> Vec<&Action> {
         let mut out = vec![];
-        for s in &self.screens {
+        for s in self.drawn() {
             for b in &s.blocks {
                 match &b.kind {
                     BlockKind::Button { action, .. } => out.push(action),
@@ -165,7 +178,8 @@ impl FrontEnd {
 
     pub fn actions_mut(&mut self) -> Vec<&mut Action> {
         let mut out = vec![];
-        for b in self.screens.iter_mut().flat_map(|s| &mut s.blocks) {
+        let drawn = self.screens.iter_mut().chain(&mut self.gifts);
+        for b in drawn.flat_map(|s| &mut s.blocks) {
             match &mut b.kind {
                 BlockKind::Button { action, .. } => out.push(action),
                 BlockKind::Menu { items, .. } => {
@@ -290,6 +304,9 @@ pub struct Screen {
     pub background_asset_id: Option<String>,
     #[serde(skip_serializing_if = "is_cover")]
     pub background_fit: BackgroundFit,
+    /// A picture Homebrew brings, by name; an image of the game goes first.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub scene: String,
     /// Show the menu bar on this screen.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub show_menu: bool,
@@ -321,7 +338,8 @@ impl Screen {
                 }
                 BlockKind::Button { style, .. }
                 | BlockKind::Menu { style, .. }
-                | BlockKind::Campaign { style, .. } => {
+                | BlockKind::Campaign { style, .. }
+                | BlockKind::Gifts { style, .. } => {
                     for a in [
                         &style.image_asset_id,
                         &style.hover_asset_id,
@@ -331,6 +349,11 @@ impl Screen {
                     .flatten()
                     {
                         out.push((format!("screen \"{}\" button image", self.name), a.as_str()));
+                    }
+                    if let BlockKind::Gifts { days, .. } = &b.kind {
+                        if let Some(a) = &days.image_asset_id {
+                            out.push((format!("screen \"{}\" day picture", self.name), a));
+                        }
                     }
                 }
                 _ => {}
@@ -497,6 +520,73 @@ pub enum BlockKind {
         #[serde(default, skip_serializing_if = "ButtonStyle::is_default")]
         style: ButtonStyle,
     },
+    /// A living part of the daily gifts page.
+    #[serde(rename_all = "camelCase")]
+    Gifts {
+        part: GiftPart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<String>,
+        /// Text size, percent of the screen's height.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        size: Option<f64>,
+        /// The button's words, or each day's heading with `#` for its number;
+        /// empty: the usual ones.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        #[serde(default, skip_serializing_if = "ButtonStyle::is_default")]
+        style: ButtonStyle,
+        /// How the days look (`part: days`).
+        #[serde(default, skip_serializing_if = "GiftDays::is_default")]
+        days: GiftDays,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GiftPart {
+    /// The page's heading.
+    Name,
+    /// The calendar: a box for each day.
+    Days,
+    /// Today's or tomorrow's gift in words.
+    Note,
+    /// The button that takes today's gift.
+    Take,
+}
+
+/// The boxes of the gift calendar. Unset colors follow the theme.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct GiftDays {
+    /// Side by side. Missing: 7.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u32>,
+    /// Space between them, percent of the screen's height.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gap: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+    /// The day whose gift can be taken now.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready_fill: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready_border: Option<String>,
+    /// A picture in every box, behind the gift.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_asset_id: Option<String>,
+    /// Only the pictures of the gifts, without their names.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_words: bool,
+}
+
+impl GiftDays {
+    fn is_default(&self) -> bool {
+        *self == GiftDays::default()
+    }
 }
 
 /// The living parts of a campaign's screens.
@@ -1000,7 +1090,19 @@ pub fn validate(
         }
         Ok(())
     };
-    for s in &f.screens {
+    if let Some(g) = &f.gifts {
+        let takes = |b: &Block| {
+            let take = GiftPart::Take;
+            !b.hidden && matches!(&b.kind, BlockKind::Gifts { part, .. } if *part == take)
+        };
+        if !g.blocks.iter().any(takes) {
+            return Err(
+                "the daily gifts page needs its Take button, or players cannot take a gift".into(),
+            );
+        }
+    }
+    for s in f.drawn() {
+        super::hub::check_scene(&s.scene, &format!("screen \"{}\" background", s.name))?;
         opt_color(
             &s.background_color,
             &format!("screen \"{}\" background color", s.name),
@@ -1131,6 +1233,44 @@ pub fn validate(
                     }
                     text(label, 60, &format!("{what} label"))?;
                     style(st, &what)?;
+                }
+                BlockKind::Gifts {
+                    color: c,
+                    size: sz,
+                    label,
+                    style: st,
+                    days,
+                    ..
+                } => {
+                    if let Some(sz) = sz {
+                        size(*sz, 0.5, 50.0, &format!("{what}: text size"))?;
+                    }
+                    text(label, 60, &format!("{what} label"))?;
+                    style(st, &what)?;
+                    if days.columns.is_some_and(|n| !(1..=14).contains(&n)) {
+                        return Err(format!("{what}: 1 to 14 days side by side"));
+                    }
+                    for (c, part) in [
+                        (c, "color"),
+                        (&days.fill, "box color"),
+                        (&days.border, "outline"),
+                        (&days.ready_fill, "today's box color"),
+                        (&days.ready_border, "today's outline"),
+                    ] {
+                        opt_color(c, &format!("{what} {part}"))?;
+                    }
+                    size(
+                        days.gap.unwrap_or(0.0),
+                        0.0,
+                        20.0,
+                        &format!("{what}: space between days"),
+                    )?;
+                    size(
+                        days.radius.unwrap_or(0.0),
+                        0.0,
+                        50.0,
+                        &format!("{what}: corner rounding"),
+                    )?;
                 }
             }
         }

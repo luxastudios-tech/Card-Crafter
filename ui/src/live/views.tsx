@@ -8,6 +8,8 @@ import type { ProgressView } from "../progression/goalTypes";
 import { Prize } from "../campaigns/StopScreen";
 import { clock, timeLeft, whenText } from "../shop/dates";
 import { BannerView } from "./Banner";
+import { DAY_WORDS, GiftsScreen, dayState } from "./GiftsScreen";
+import { ownGifts } from "./giftsDesign";
 import type { LiveView, Track } from "./types";
 
 export interface LiveProps {
@@ -62,11 +64,12 @@ export function EventsView({ snap, cards, progress, run, onTracks }: LiveProps &
   );
 }
 
-export function GiftsView({ snap, cards, progress, onTake, busy, untitled }: LiveProps & { onTake?: () => void; busy?: boolean; /** The heading is somewhere else. */ untitled?: boolean }) {
+export function GiftsView({ snap, cards, progress, onTake, busy, untitled, gameName = "", run, onBack }: LiveProps & { onTake?: () => void; busy?: boolean; /** For a page the creator designed. */ gameName?: string; run?: (a: FrontAction) => void; onBack?: () => void; /** The heading is somewhere else. */ untitled?: boolean }) {
   const rules = snap.rules.live?.login;
   const me = progress.live?.login;
   const days = rules?.days ?? [];
   if (!me || !days.length) return <p className="muted">This game has no daily gifts.</p>;
+  if (ownGifts(snap.rules)) return <GiftsScreen snap={snap} cards={cards} state={me} busy={busy} onTake={onTake} gameName={gameName} run={run} onBack={onBack} />;
   const midnight = clock();
   midnight.setHours(24, 0, 0, 0);
   const all = me.taken >= days.length && !me.ready;
@@ -75,9 +78,9 @@ export function GiftsView({ snap, cards, progress, onTake, busy, untitled }: Liv
       {!untitled && <h3>{rules?.name || "Daily gifts"}</h3>}
       <ol className="gift-days" aria-label={rules?.name || "Daily gifts"}>
         {days.map((d, i) => {
-          const state = i < me.taken ? "taken" : i === me.taken && me.ready ? "ready" : "later";
+          const state = dayState(i, me);
           return (
-            <li key={i} className={`gift-day ${state}`} aria-label={`Day ${i + 1}: ${{ taken: "taken", ready: "ready to take", later: "not yet" }[state]}`}>
+            <li key={i} className={`gift-day ${state}`} aria-label={`Day ${i + 1}: ${DAY_WORDS[state]}`}>
               <strong>Day {i + 1}</strong>
               <span className="gift-prizes">{d.rewards?.length ? d.rewards.map((r, k) => <Prize key={k} reward={r} snap={snap} cards={cards} />) : <small>Nothing today</small>}</span>
               {state === "taken" && (

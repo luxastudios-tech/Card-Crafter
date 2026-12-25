@@ -5,11 +5,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Asset, Block, BlockKind, Card, FrontEnd, Screen, SetupSnapshot, TableBox } from "../api/types";
 import type { CampaignPart } from "../campaigns/types";
+import type { GiftPart } from "../live/types";
 import { Icon, type IconName } from "../components/icons";
 import { applyStyle } from "../render/gameStyle";
 import { boxStyle } from "../table/TableRenderer";
 import { BackgroundFields, BlockProperties, Handle } from "./BlockEditor";
-import { BLOCK_LABELS, PART_HELP, PART_LABELS, PLAIN_BLOCKS, clampBox, describeAction, newBlock } from "./model";
+import { BLOCK_LABELS, GIFT_HELP, GIFT_LABELS, PART_HELP, PART_LABELS, PLAIN_BLOCKS, clampBox, describeAction, newBlock } from "./model";
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "./ScreenRenderer";
 import { rest, type Grip, type Guides } from "./snapping";
 import { usePalette } from "./usePalette";
@@ -22,8 +23,10 @@ const FULL: Partial<Record<CampaignPart, TableBox>> = {
   money: { x: 66, y: 4, w: 30, h: 8 },
   continue: { x: 36, y: 84, w: 28, h: 10 },
 };
+const GIFT_BOXES: Record<GiftPart, TableBox> = { name: { x: 15, y: 5, w: 70, h: 12 }, days: { x: 7, y: 26, w: 86, h: 40 }, note: { x: 10, y: 72, w: 80, h: 8 }, take: { x: 35, y: 83, w: 30, h: 11 } };
+const GIFT_ICONS: Record<GiftPart, IconName> = { days: "grid", take: "gift", note: "message", name: "title" };
 
-const BLOCK_ICONS: Record<BlockKind["kind"], IconName> = { image: "image", scenery: "scenery", text: "text", shape: "shape", button: "button", menu: "menu", title: "title", cards: "cards", profile: "person", collection: "grid", campaign: "map" };
+const BLOCK_ICONS: Record<BlockKind["kind"], IconName> = { image: "image", scenery: "scenery", text: "text", shape: "shape", button: "button", menu: "menu", title: "title", cards: "cards", profile: "person", collection: "grid", campaign: "map", gifts: "gift" };
 const BLOCK_HINTS: Partial<Record<BlockKind["kind"], string>> = {
   image: "A picture from your game",
   scenery: "Swaying grass, trees, clouds, water, fire or mist",
@@ -38,8 +41,8 @@ const BLOCK_HINTS: Partial<Record<BlockKind["kind"], string>> = {
 };
 const PART_ICONS: Record<CampaignPart, IconName> = { conversation: "message", choices: "shuffle", rewards: "gift", goods: "shop", money: "coin", continue: "arrowRight", name: "title" };
 
-type Piece = { kind: BlockKind["kind"] } | { part: CampaignPart };
-const labelOf = (p: Piece) => ("part" in p ? PART_LABELS[p.part] : BLOCK_LABELS[p.kind]);
+type Piece = { kind: BlockKind["kind"] } | { part: CampaignPart } | { gift: GiftPart };
+const labelOf = (p: Piece) => ("gift" in p ? GIFT_LABELS[p.gift] : "part" in p ? PART_LABELS[p.part] : BLOCK_LABELS[p.kind]);
 
 export interface ScreenDesignerProps {
   screen: Screen;
@@ -51,6 +54,12 @@ export interface ScreenDesignerProps {
   host: FrontHost;
   /** Parts of a campaign's stop that can be placed here. */
   parts?: CampaignPart[];
+  /** Parts of the daily gifts page that can be placed here. */
+  gifts?: GiftPart[];
+  /** Plain pieces that have no use on this screen. */
+  without?: BlockKind["kind"][];
+  /** The root's class where the screen is shown, for its fonts. */
+  rootClass?: string;
   /** Drawn over the screen and under the handles, such as a map's stops. */
   over?: ReactNode;
   /** More buttons in the toolbar. */
@@ -64,7 +73,7 @@ export interface ScreenDesignerProps {
 const typing = (e: KeyboardEvent) => !!(e.target as HTMLElement)?.closest?.("input, textarea, select, [contenteditable], [role=dialog]");
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-export function ScreenDesigner({ screen, onChange, front, snap, cards, images, host, parts = [], over, tools, before, fields }: ScreenDesignerProps) {
+export function ScreenDesigner({ screen, onChange, front, snap, cards, images, host, parts = [], gifts = [], without = [], rootClass, over, tools, before, fields }: ScreenDesignerProps) {
   const [sel, setSel] = useState<string | null>(null);
   const [drag, setDrag] = useState<Screen | null>(null);
   const [guides, setGuides] = useState<Guides | null>(null);
@@ -92,6 +101,7 @@ export function ScreenDesigner({ screen, onChange, front, snap, cards, images, h
   };
   const make = (p: Piece): Block => {
     if ("kind" in p) return newBlock(p.kind, screen, front);
+    if ("gift" in p) return { ...newBlock("gifts", screen, front), name: GIFT_LABELS[p.gift], part: p.gift, box: GIFT_BOXES[p.gift] } as Block;
     const b = newBlock("campaign", screen, front);
     return { ...b, name: PART_LABELS[p.part], part: p.part, box: FULL[p.part] ?? b.box } as Block;
   };
@@ -311,7 +321,8 @@ export function ScreenDesigner({ screen, onChange, front, snap, cards, images, h
       <div className="stack tight front-canvas" ref={canvas}>
         <section className="pieces" aria-label="Add to the screen">
           {parts.map((p) => tile({ part: p }, PART_ICONS[p], PART_HELP[p], true))}
-          {PLAIN_BLOCKS.map((k) => tile({ kind: k }, BLOCK_ICONS[k], BLOCK_HINTS[k]))}
+          {gifts.map((p) => tile({ gift: p }, GIFT_ICONS[p], GIFT_HELP[p], true))}
+          {PLAIN_BLOCKS.filter((k) => !without.includes(k)).map((k) => tile({ kind: k }, BLOCK_ICONS[k], BLOCK_HINTS[k]))}
         </section>
         <div className="designer-toolbar row wrap" role="toolbar" aria-label="Screen tools">
           {tools}
@@ -330,7 +341,7 @@ export function ScreenDesigner({ screen, onChange, front, snap, cards, images, h
           <span className="spacer" />
           <span className="small muted">Click a piece above or drag it onto the screen. Double-click words to type.</span>
         </div>
-        <FrontRoot front={styled}>
+        <FrontRoot front={styled} className={rootClass}>
           <ScreenView key={`${shown.id}-${plays}`} screen={styled.screens![0]} front={{ ...styled, screens: front.screens }} host={{ ...host, designing: true }} overlay={overlay} />
         </FrontRoot>
       </div>

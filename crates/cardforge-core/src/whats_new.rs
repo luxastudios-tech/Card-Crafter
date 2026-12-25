@@ -272,6 +272,7 @@ fn facts(c: &Card, state: &State, stable: &impl Fn(&str) -> Option<String>) -> V
                 label: match k.as_str() {
                     crate::setup::back::CARD_BACK_KEY => "Back side",
                     crate::setup::leader::CARD_LEADER_KEY => "Leader stats",
+                    crate::setup::living::CARD_LIVING_KEY => "Living artwork",
                     _ => "Other details",
                 }
                 .into(),
