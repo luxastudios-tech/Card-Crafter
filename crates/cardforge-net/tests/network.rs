@@ -380,6 +380,11 @@ async fn a_relay_introduces_players_who_cannot_reach_each_other() {
     // Someone who wants no relay leaves it alone. (This computer finds the
     // host all the same, as on one network.)
     let calls = || server.metrics().server.accepts.get();
+    // The relay counts the host a moment after the host knows it is there.
+    while calls() == 0 {
+        assert!(start.elapsed() < Duration::from_secs(20));
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
     let before = calls();
     let alone = two.guest().await;
     assert_eq!(alone.look(&far).await.unwrap().host, "Ann");
@@ -388,7 +393,7 @@ async fn a_relay_introduces_players_who_cannot_reach_each_other() {
     let joining = Joining::open(&two.ben, &Relay::Public, quiet()).await;
     let joining = joining.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(calls(), before);
+    assert_eq!((calls(), before), (1, 1), "only the host is there");
 
     // The code names the relay, so the guest needs no setting for it.
     assert_eq!(joining.look(&far).await.unwrap().host, "Ann");
