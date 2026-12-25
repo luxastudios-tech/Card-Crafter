@@ -155,6 +155,17 @@ impl ClientSession {
         });
     }
 
+    /// Do something, chosen on the view numbered `version`, which newer ones
+    /// may have followed since.
+    pub fn command_on(&mut self, version: usize, command: Command) -> Result<(), String> {
+        if !self.memory.shown.contains_key(&version) {
+            return Err("the match has moved on; look again".into());
+        }
+        self.memory.sent.push((version, command.clone()));
+        self.out.push(ClientMessage::Command { version, command });
+        Ok(())
+    }
+
     /// Take in one message from the host.
     pub fn receive(&mut self, bytes: &[u8]) -> Result<Option<Update>, Dishonest> {
         let message = decode::<HostMessage>(bytes, MAX_FROM_HOST)

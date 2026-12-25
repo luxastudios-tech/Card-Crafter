@@ -139,6 +139,14 @@ impl HostSession {
         std::mem::take(&mut self.out)
     }
 
+    /// The host stops: nobody waits for a match that will not go on.
+    pub fn end(&mut self) -> Vec<Outgoing> {
+        if !self.is_over() {
+            self.call_off(CloseReason::PlayerLeft, "the host closed the match");
+        }
+        std::mem::take(&mut self.out)
+    }
+
     fn handle(&mut self, conn: ConnId, key: &str, message: ClientMessage) {
         let seat = self.seat_of(conn);
         match (message, seat) {
@@ -569,7 +577,7 @@ impl HostSession {
 }
 
 /// A name fit to show: one line, no invisible characters, not too long.
-fn clean_name(name: &str) -> String {
+pub(crate) fn clean_name(name: &str) -> String {
     let hidden = |c: char| {
         c.is_control()
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')

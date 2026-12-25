@@ -7,15 +7,16 @@
 //!   (one a player) ◄── HostMessage ───   (one a match)
 //! ```
 //!
-//! Nothing here opens a connection: both sides take in bytes and give back
-//! messages to send, so the same code runs in tests, over a local network
-//! and over the internet. See `docs/online.md`.
+//! Neither side opens a connection: they take in bytes and give back messages
+//! to send, so the same code runs in tests and over a network. The
+//! connections are in [`net`]. See `docs/online.md`.
 
 pub mod client;
 pub mod fair;
 mod fresh;
 pub mod game;
 pub mod host;
+pub mod net;
 pub mod protocol;
 pub mod verify;
 
