@@ -30,7 +30,7 @@ vi.mock("./api/client", async (orig) => {
 });
 
 import { App } from "./App";
-import { PRESETS, cleanTable, presetLayout, sampleView } from "./table/designModel";
+import { PRESETS, cleanTable, presetLayout, sampleView, snapBox } from "./table/designModel";
 import { REALMS_PRESETS, isRearranged, realmsPlaces, realmsPreset } from "./table/realmsPlaces";
 import { freeBox, mirrored, seatBox } from "./table/TableRenderer";
 
@@ -112,6 +112,11 @@ describe("table designer model", () => {
     expect(cleanTable({ centerPopups: true, coach: true, replays: true })).toEqual({ centerPopups: true, coach: true, replays: true });
   });
 
+  it("keeps a piece's size when it only moves on the grid", () => {
+    expect(snapBox({ x: 11, y: 21, w: 13, h: 7 }, 5, true)).toEqual({ x: 10, y: 20, w: 13, h: 7 });
+    expect(snapBox({ x: 11, y: 21, w: 13, h: 7 }, 5)).toEqual({ x: 10, y: 20, w: 15, h: 5 });
+  });
+
   it("builds a sample match that hides the other hand", () => {
     const v = sampleView(snap, cards);
     const hands = v.zones.filter((z) => z.role === "hand");
@@ -169,6 +174,21 @@ describe("table designer screen", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Select Hand (yours)" }).style.left).not.toBe(before));
     // 50px of 1000px is 5% of the table.
     expect(parseFloat(screen.getByRole("button", { name: "Select Hand (yours)" }).style.left) - parseFloat(before)).toBeCloseTo(5, 0);
+  });
+
+  it("saves a table look whose colors were cleared", async () => {
+    const user = userEvent.setup();
+    const box = { x: 0, y: 0, w: 10, h: 10 };
+    const table = { mode: "free" as const, theme: { textColor: "" }, zones: { hand: { box, frame: { fill: "" } } }, layers: [{ id: "mat", kind: "shape" as const, fill: "#112233", border: "#445566", box }] };
+    mockApi.getSetup.mockResolvedValue({ ...snap, rules: { ...snap.rules, frontEnd: { tableLooks: [{ id: "dusk", name: "Dusk", table }] } } });
+    window.location.hash = "#/table-designer?look=dusk";
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "mat" }));
+    await user.clear(within(screen.getByRole("group", { name: "Layer properties" })).getAllByRole("textbox").find((x) => (x as HTMLInputElement).value === "#112233")!);
+    await user.click(screen.getByRole("button", { name: "Save table" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    // The core refuses "" as a color.
+    expect(mockApi.saveRules.mock.lastCall![0].frontEnd.tableLooks[0].table).toEqual({ mode: "free", zones: { hand: { box } }, layers: [{ id: "mat", kind: "shape", border: "#445566", box }] });
   });
 
   it("selects several pieces with Shift-click, moves them together and lines them up", async () => {

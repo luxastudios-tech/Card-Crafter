@@ -2,7 +2,7 @@
 // screen of the ready-drawn front end. For each one the creator picks the
 // words, the button, the background, and the five cards and pack it shows.
 // Saves `rules.frontEnd.popups` and nothing else.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, assetUrl, errorMessage } from "../api/client";
 import type { Asset, Card, FrontEnd, SetupSnapshot } from "../api/types";
@@ -232,7 +232,9 @@ function Editor({
   onRemove: () => void;
 }) {
   // A web page stays chosen while its address is still being typed.
-  const [web, setWeb] = useState(!!p.link || (p.kind === "video" && !p.go));
+  const [web, setWeb] = useState(!!p.link || (!p.go && (p.kind === "video" || !!p.button)));
+  /** What the button did before it was to open a web page. */
+  const was = useRef(p.go);
   const usual = p.background?.imageAssetId ? "" : (p.background?.scene ?? "dawn");
   return (
     <>
@@ -261,7 +263,7 @@ function Editor({
         </label>
         <label>
           Button
-          <input value={p.button ?? ""} maxLength={24} placeholder="No button" disabled={disabled} onChange={(e) => onChange({ button: e.target.value })} />
+          <input value={p.button ?? ""} maxLength={24} placeholder="No button" disabled={disabled} onChange={(e) => onChange({ button: e.target.value, ...(!web && !p.go ? { go: { type: "play" } } : {}) })} />
         </label>
         {!!p.button && (
           <>
@@ -272,12 +274,18 @@ function Editor({
                 disabled={disabled}
                 onClick={() => {
                   setWeb(false);
-                  onChange({ link: undefined, go: p.go ?? { type: "play" } });
+                  onChange({ link: undefined, go: p.go ?? was.current ?? { type: "play" } });
                 }}
               >
                 Part of the game
               </button>
-              <button type="button" aria-pressed={web} disabled={disabled} onClick={() => setWeb(true)}>
+              <button type="button" aria-pressed={web} disabled={disabled}
+                onClick={() => {
+                  setWeb(true);
+                  was.current = p.go ?? was.current;
+                  onChange({ go: undefined });
+                }}
+              >
                 A web page
               </button>
             </div>
@@ -285,6 +293,7 @@ function Editor({
               <label>
                 Web address
                 <input type="url" value={p.link ?? ""} maxLength={500} placeholder="https://www.youtube.com/watch?v=…" disabled={disabled} onChange={(e) => onChange({ link: e.target.value.trim() })} />
+                {!p.link && <small className="danger-text">Players see no button until there is an address.</small>}
                 <small className="muted">Players see the address and are asked before their browser opens it.</small>
               </label>
             ) : (

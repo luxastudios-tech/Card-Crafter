@@ -626,6 +626,27 @@ fn shops_have_tabs_and_keep_campaign_packs_to_campaigns() {
         save(&|v| push(v, shop(json!([]), item("chest")))),
         "only for campaigns",
     );
+    // Nor along with something else, for a day's visit, or on a track.
+    says(
+        save(&|v| {
+            let mut bundle = item("base");
+            bundle[0]["with"] = json!([{"type": "packs", "packId": "chest", "count": 1}]);
+            push(v, shop(json!([]), bundle))
+        }),
+        "only for campaigns",
+    );
+    let chest = json!([{"type": "packs", "packId": "chest", "count": 1}]);
+    says(
+        save(&|v| v["live"] = json!({"login": {"days": [{"rewards": chest}]}})),
+        "login gift 1: the pack",
+    );
+    says(
+        save(&|v| {
+            v["live"] = json!({"tracks": [{"id": "t", "name": "T",
+                "steps": [{"id": "s", "points": 5, "rewards": chest}]}]})
+        }),
+        "only for campaigns",
+    );
     says(
         save(&|v| {
             v["progression"]["achievements"] = json!([{"id": "g", "name": "Win", "kind": "win",

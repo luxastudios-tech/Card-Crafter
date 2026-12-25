@@ -143,6 +143,9 @@ function Banners({ list }: { list: Popup[] }) {
   );
 }
 
+/** What a player reads after taking a gift; some days have none. */
+export const giftTaken = (gift: string) => (gift ? `${gift}, for you.` : "A day off: there is no gift today.");
+
 /** Today's gift and quests, each a round picture filling up. */
 function Today() {
   const h = useHub();
@@ -153,7 +156,8 @@ function Today() {
   const quests = rules.progression?.quests;
   const rows = (goals: Goal[] | undefined, states: GoalView[] | undefined) => (states ?? []).flatMap((s) => (goals ?? []).filter((g) => g.id === s.id).map((g) => ({ g, s })));
   const list = [...rows(quests?.daily, data.progress?.daily), ...rows(quests?.weekly, data.progress?.weekly)].slice(0, hasGifts(rules) ? 3 : 4);
-  const day = login ? Math.min(login.taken, days.length - 1) : 0;
+  // After the last gift the first is next, where the calendar starts again.
+  const day = login ? (login.taken < days.length ? login.taken : rules.live?.login?.again ? 0 : days.length - 1) : 0;
   const all = !!login && !login.ready && login.taken >= days.length && !rules.live?.login?.again;
   const gift = rewardsText(h, days[day]?.rewards);
   if (!login && !list.length) return <span />;
@@ -167,9 +171,9 @@ function Today() {
           picture={<img src={CHEST} alt="" draggable={false} />}
           mark={login.ready ? "Open" : "✓"}
           state={login.ready ? "ready" : "done"}
-          title={login.ready ? gift || "Nothing today" : "Collected"}
+          title={login.ready ? gift || "A day off" : "Collected"}
           text={login.ready ? `Day ${day + 1}. A new gift waits every day.` : all ? "You have every gift." : `Tomorrow: ${gift || "a day off"}.`}
-          onClick={() => (login.ready ? void h.act(h.driver.takeGift, `${gift}, for you.`).then((ok) => ok && newsMayHaveCome()) : h.go("events", { at: "gifts" }))}
+          onClick={() => (login.ready ? void h.act(h.driver.takeGift, giftTaken(gift)).then((ok) => ok && newsMayHaveCome()) : h.go("events", { at: "gifts" }))}
         />
       )}
       {list.map(({ g, s }) => (

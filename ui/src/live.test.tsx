@@ -211,6 +211,20 @@ describe("a shop's extras", () => {
     expect(mockPlayer.singleShop).toHaveBeenLastCalledWith("s", "b", undefined);
     expect(await screen.findByText(/You got The title "Boxer".*the deck Fire deck/)).toBeInTheDocument();
   });
+  it("offer nothing that cannot be bought", async () => {
+    vi.useRealTimers();
+    const s = stored.rules.campaigns!.shops![0];
+    // The banner's box is sold in another season, and the limit of the deal is used up.
+    s.items![0].limit = 1;
+    s.items![1].dates = { from: "2001-01-01", until: "2001-02-01" };
+    stored.rules.live!.events = [];
+    mockPlayer.singleShop.mockResolvedValue({ bought: { "s/a": 1 }, money: progress().money, got: [], decks: {}, deals: [{ item: "a", off: 25, price: 6, taken: false }] });
+    mockPlayer.packStatus.mockResolvedValue(null);
+    render(<PlayerShop shopId="s" gameName="Game" />);
+    expect(await screen.findByRole("button", { name: 'The title "Alone" sold out' })).toBeDisabled();
+    expect(screen.getByText("Two for one")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Buy Big box/ })).toBeNull();
+  });
 });
 
 describe("the Player", () => {

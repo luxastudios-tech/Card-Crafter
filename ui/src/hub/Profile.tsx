@@ -243,13 +243,9 @@ function titleList(h: ReturnType<typeof useHub>, mine: string[]): { name: string
   const out = mine.map((name) => ({ name, how: "Yours" }) as { name: string; how: string; locked?: boolean });
   const add = (name: string, how: string) => !have.has(name) && !out.some((t) => t.name === name) && out.push({ name, how, locked: true });
   for (const g of (p?.achievements ?? []) as Goal[]) for (const x of g.rewards ?? []) if (x.type === "title" && !g.secret) add(x.title, `Reach "${g.name}"`);
-  for (const g of h.goods) if (g.buy.type === "item" && g.shelf === "looks" && g.art.type === "star") add(titleSold(h, g.buy.shop, g.buy.item), "In the shop");
+  for (const g of h.goods) if (g.title) add(g.title, "In the shop");
   for (const t of p?.tournaments ?? []) for (const pr of t.prizes ?? []) for (const x of pr.rewards) if (x.type === "title") add(x.title, `Place well in ${t.name}`);
   return out.filter((t) => t.name);
-}
-function titleSold(h: ReturnType<typeof useHub>, shop: string, item: string): string {
-  const s = h.snap.rules.campaigns?.shops?.find((x) => x.id === shop)?.items?.find((i) => i.id === item)?.sells;
-  return s?.type === "title" ? s.title : "";
 }
 
 function Settings({ onQuit, corner }: { onQuit?: () => void; corner?: ReactNode }) {

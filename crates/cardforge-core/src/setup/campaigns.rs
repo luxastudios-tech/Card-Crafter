@@ -980,7 +980,7 @@ pub fn check(
             check_price(r, &i.price, &what)?;
             stays(i.stays, &i.sells, own, &what)?;
             if s.campaign.is_none() {
-                check_outside_campaigns(r, std::slice::from_ref(&i.sells), &what)?;
+                check_outside_campaigns(r, &goods, &what)?;
             }
             words(&i.badge, 20, &what)?;
             i.dates.check(&what)?;

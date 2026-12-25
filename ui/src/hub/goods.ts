@@ -6,7 +6,7 @@ import { itemName } from "../live/model";
 import type { LiveEvent } from "../live/types";
 import { packsToday, shopPacks } from "../packs/pay";
 import { currencies, lookKind, priceText, rewardText } from "../progression/goals";
-import type { Look, Money, Price, Reward } from "../progression/goalTypes";
+import type { Look, LookKind, Money, Price, Reward } from "../progression/goalTypes";
 import { isOn } from "../shop/dates";
 import { openShops } from "../shop/model";
 import type { HubData } from "./driver";
@@ -31,6 +31,10 @@ export interface Good {
   name: string;
   line: string;
   art: Art;
+  /** What kind of cosmetic it is, whatever its picture. */
+  cosmetic?: LookKind | "title";
+  /** The title it gives. */
+  title?: string;
   price: Price;
   /** The price before today's deal. */
   was?: number;
@@ -105,7 +109,7 @@ export function goodsOf(snap: SetupSnapshot, data: HubData, cardName: (id: strin
   const looks = new Set(data.progress?.looks ?? []);
   for (const l of rules.progression?.looks ?? []) {
     if (!l.price || !money.has(l.price.currency ?? "")) continue;
-    out.push({ id: `look:${l.id}`, shelf: "looks", name: l.name, line: l.description || lookKind(l.kind).one, art: { type: "look", look: l }, price: l.price, state: looks.has(l.id) ? "owned" : "sale", buy: { type: "look", look: l.id }, event: eventOf("items", l.id, l.price) });
+    out.push({ id: `look:${l.id}`, shelf: "looks", name: l.name, line: l.description || lookKind(l.kind).one, art: { type: "look", look: l }, cosmetic: l.kind, price: l.price, state: looks.has(l.id) ? "owned" : "sale", buy: { type: "look", look: l.id }, event: eventOf("items", l.id, l.price) });
   }
 
   for (const s of openShops(rules.campaigns)) out.push(...shopItems(s, snap, data, cardName, looks, eventOf));
@@ -139,6 +143,8 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
       state: sold && looks.has(sold) ? "owned" : left === 0 ? "gone" : "sale",
       buy: { type: "item", shop: s.id, item: i.id, deal: false },
       event: eventOf("items", `${s.id}/${i.id}`, i.price),
+      ...(look ? { cosmetic: look.kind } : {}),
+      ...(!bundle && i.sells.type === "title" ? { cosmetic: "title" as const, title: i.sells.title } : {}),
       ...(i.badge ? { badge: i.badge } : {}),
       ...(i.dates ? { dates: i.dates } : {}),
       ...(holds ? { holds } : {}),

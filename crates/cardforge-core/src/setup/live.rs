@@ -6,7 +6,9 @@
 
 use super::campaigns::Banner;
 use super::dates::Dates;
-use super::goals::{check_goal, check_name, check_rewards, id_ok, Exchange, Goal, Reward};
+use super::goals::{
+    check_goal, check_name, check_outside_campaigns, check_rewards, id_ok, Exchange, Goal, Reward,
+};
 use super::hub::{check_backing, Backing};
 use super::model::{GameRules, SetupKind, MAX_PRICE};
 use serde::{Deserialize, Serialize};
@@ -336,7 +338,9 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
         return Err(format!("login gifts: at most {MAX_LOGIN_DAYS} days"));
     }
     for (i, d) in g.days.iter().enumerate() {
-        check_rewards(rules, &d.rewards, &format!("login gift {}", i + 1))?;
+        let what = format!("login gift {}", i + 1);
+        check_rewards(rules, &d.rewards, &what)?;
+        check_outside_campaigns(rules, &d.rewards, &what)?;
     }
     if l.tracks.len() > MAX_TRACKS {
         return Err(format!(
@@ -371,6 +375,7 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
                 return Err(format!("{what}: a prize needs 1 to {MAX_PRICE} points"));
             }
             check_rewards(rules, &s.rewards, &what)?;
+            check_outside_campaigns(rules, &s.rewards, &what)?;
         }
     }
     Ok(())

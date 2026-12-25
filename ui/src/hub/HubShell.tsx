@@ -116,6 +116,8 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   const [asking, setAsking] = useState<HubMatch | null>(null);
   const [zoomed, zoom] = useState<Card | null>(null);
   const [profile, setProfile] = useState<PlayerProfile | null>(props.profile);
+  const stored = useRef(props.profile);
+  const saves = useRef(0);
   useMusic(snap.rules.sound?.menuMusic, props.music !== false && view.type !== "table");
 
   const live = useRef(true);
@@ -221,11 +223,15 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
     driver,
     profile,
     saveProfile: async (p) => {
+      // Shown at once, so a change made before this one is stored builds on it.
+      const n = ++saves.current;
+      setProfile(p);
       try {
-        setProfile(await props.saveProfile(p));
+        stored.current = await props.saveProfile(p);
       } catch (e) {
         setToast(errorMessage(e));
       }
+      if (n === saves.current) setProfile(stored.current);
     },
     goods,
     rank,

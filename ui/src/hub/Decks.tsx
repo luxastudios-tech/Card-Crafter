@@ -359,7 +359,7 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
   }, [d.cards, d.leaderId]);
   const change = (id: string, by: number) => {
     const next = (count.get(id) ?? 0) + by;
-    if (next > allowed(id)) return h.say(`You have ${allowed(id)} ${allowed(id) === 1 ? "copy" : "copies"} of ${h.cards.get(id)?.name}.`);
+    if (by > 0 && next > allowed(id)) return h.say(`You have ${allowed(id)} ${allowed(id) === 1 ? "copy" : "copies"} of ${h.cards.get(id)?.name}.`);
     const rest = d.cards.filter((e) => e.cardId !== id);
     const cards = next > 0 ? [...rest, { cardId: id, count: next }] : rest;
     cards.sort((a, b) => (h.cards.get(a.cardId)?.name ?? "").localeCompare(h.cards.get(b.cardId)?.name ?? ""));

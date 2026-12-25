@@ -13,7 +13,7 @@ import { Notice, PageHeader } from "../components/ui";
 import { Scaled } from "../hub/Scaled";
 import { ColorInput } from "../setup/controls";
 import { TableEditor } from "../setup/TableEditor";
-import { PRESETS, clampBox, newLayer, newLayerId, presetLayout, sampleView, snapBox, withTable, type PresetId } from "../table/designModel";
+import { PRESETS, clampBox, cleanTable, newLayer, newLayerId, presetLayout, sampleView, snapBox, withTable, type PresetId } from "../table/designModel";
 import { SpreadField, ZoneDrawSettings } from "../setup/BattleEditor";
 import { TableFontFace, TableSurface, boxStyle, mirrored, themeStyle, type TableCtx } from "../table/TableRenderer";
 import { PART_IDS, REALMS_PARTS, REALMS_PRESETS, realmsPlaces, realmsPreset, type RealmsPresetId } from "../table/realmsPlaces";
@@ -95,7 +95,7 @@ function withDesignedTable(rules: GameRules, lookId: string | null, table: Table
   if (!lookId) return withTable(rules, table);
   const looks = rules.frontEnd?.tableLooks ?? [];
   if (!looks.some((l) => l.id === lookId)) throw new Error("This table look no longer exists. Save the front end first, or add the look again.");
-  return { ...rules, frontEnd: { ...rules.frontEnd, tableLooks: looks.map((l) => (l.id === lookId ? { ...l, table } : l)) } };
+  return { ...rules, frontEnd: { ...rules.frontEnd, tableLooks: looks.map((l) => (l.id === lookId ? { ...l, table: cleanTable(table) ?? {} } : l)) } };
 }
 
 export function TableDesigner() {
@@ -254,10 +254,10 @@ export function TableDesigner() {
   const isSelected = (s: NonNullable<Selection>) => selection.some((x) => same(x, s));
   const dragTo = (s: Selection) => (b: TableBox, done: boolean) => {
     const old = boxOf(s, doc);
-    const snapped = snapBox(b, grid);
+    const moving = old && b.w === old.w && b.h === old.h;
+    const snapped = snapBox(b, grid, !!moving);
     let next = writeBox(s, snapped, doc);
     // Moving one of several selected pieces moves them all.
-    const moving = old && b.w === old.w && b.h === old.h;
     if (moving && isSelected(s as NonNullable<Selection>) && selection.length > 1) {
       // They stop together at the table's edge, keeping their arrangement.
       const all = selection.map((o) => [o, boxOf(o, doc)] as const).filter((x): x is readonly [NonNullable<Selection>, TableBox] => !!x[1]);
