@@ -1,11 +1,14 @@
 // Playing a run: the road of fights, what to take after a win, and the deck
 // as it grows. Homebrew Player runs it on the player's run, the studio's Test
 // tab on a pretend one; every rule is decided by the core.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
 import { ConfirmDialog, Notice } from "../components/ui";
 import { FrontButton, FrontRoot, ScreenView, type FrontHost } from "../frontend/ScreenRenderer";
+import { Ask } from "../hub/Ask";
+import { HubPage, MapAndSide, useHubMaybe } from "../hub/HubPage";
+import { RunSide } from "../hub/RunSide";
 import { Prize } from "../campaigns/StopScreen";
 import type { Reward } from "../progression/goalTypes";
 import { CardFace } from "../render/CardFace";
@@ -104,6 +107,13 @@ export function RunPlay({ run, current: c, ended, got, best, snap, host, decks, 
   const [showDeck, setShowDeck] = useState(false);
   const [removing, setRemoving] = useState(false);
   const { cards } = host;
+  // Inside the ready-drawn front end everything stands on a page like its tabs.
+  const hub = useHubMaybe();
+  const say = hub?.say;
+  useEffect(() => {
+    if (error) say?.(error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
   const front = snap.rules.frontEnd ?? {};
   const act = (f: () => Promise<void>) => {
     setBusy(true);
@@ -235,7 +245,7 @@ export function RunPlay({ run, current: c, ended, got, best, snap, host, decks, 
     <div className={`run-stage${c ? "" : " start"}`}>
       {c && <Road run={run} wins={c.wins} />}
       {body}
-      {c && mine.length > 0 && !c.offer && (
+      {c && mine.length > 0 && !c.offer && !hub && (
         <ul className="run-mine" aria-label="Your upgrades">
           {mine.map(({ u, n }) => (
             <li key={u.id} title={upgradeText(u, snap, (id) => cards.get(id)?.name)}>
@@ -247,6 +257,27 @@ export function RunPlay({ run, current: c, ended, got, best, snap, host, decks, 
       )}
     </div>
   );
+  const stage = (
+    <FrontRoot front={front} className="camp-root">
+      <ScreenView screen={{ ...(run.screen ?? { id: "run" }), name: run.name }} front={front} host={host} overlay={overlay} />
+    </FrontRoot>
+  );
+  const giveUpText = `End this run after ${c?.wins ?? 0} won ${c?.wins === 1 ? "fight" : "fights"}? You get what those wins are worth, and can set out again.`;
+  const giveUp = () => {
+    setAsking(false);
+    step({ type: "giveUp" });
+  };
+  if (hub)
+    return (
+      <HubPage title={run.name} onBack={onLeave} over={asking && <Ask title="Give up?" text={giveUpText} yes="Give up" onNo={() => setAsking(false)} onYes={giveUp} />}>
+        <MapAndSide
+          label="Your run"
+          side={<RunSide run={run} current={c} best={best} resource={resource || undefined} upgrades={mine.map((m) => ({ ...m, text: upgradeText(m.u, snap, (id) => cards.get(id)?.name) }))} busy={busy} onGiveUp={() => setAsking(true)} />}
+        >
+          {stage}
+        </MapAndSide>
+      </HubPage>
+    );
   return (
     <div className="stack run-play">
       <div className="row wrap camp-bar">
@@ -298,20 +329,15 @@ export function RunPlay({ run, current: c, ended, got, best, snap, host, decks, 
           )}
         </div>
       )}
-      <FrontRoot front={front} className="camp-root">
-        <ScreenView screen={{ ...(run.screen ?? { id: "run" }), name: run.name }} front={front} host={host} overlay={overlay} />
-      </FrontRoot>
+      {stage}
       {asking && (
         <ConfirmDialog
           title="Give up"
-          message={`End this run after ${c?.wins ?? 0} won ${c?.wins === 1 ? "fight" : "fights"}? You get what those wins are worth, and can set out again.`}
+          message={giveUpText}
           confirmLabel="Give up"
           danger
           onCancel={() => setAsking(false)}
-          onConfirm={() => {
-            setAsking(false);
-            step({ type: "giveUp" });
-          }}
+          onConfirm={giveUp}
         />
       )}
     </div>

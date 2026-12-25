@@ -120,8 +120,21 @@ describe("Homebrew help with abilities", () => {
     await list.scrollIntoView({ block: "center" });
     await snap("ability-help-3-checker");
     await press(await list.$("a=Flame Imp"));
-    const hint = await $('ul[aria-label="Ability checker"]');
-    await hint.waitForDisplayed();
+    // The card editor draws itself anew while it loads, and WebKit then loses
+    // the element between finding and naming it. Look again until it stays.
+    let hint;
+    await browser.waitUntil(
+      async () => {
+        try {
+          hint = await $('ul[aria-label="Ability checker"]');
+          return await hint.isDisplayed();
+        } catch (e) {
+          if (/stale element/i.test(e.message)) return false;
+          throw e;
+        }
+      },
+      { timeoutMsg: "the hint shows" },
+    );
     await snap("ability-help-4-hint");
     await press(await hint.$("button=It's fine"));
     await browser.waitUntil(async () => !(await hint.isExisting()), { timeoutMsg: "the hint is gone" });

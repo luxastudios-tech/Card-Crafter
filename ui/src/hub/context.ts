@@ -5,6 +5,9 @@ import type { HubData, HubDriver, HubMatch } from "./driver";
 import type { Good } from "./goods";
 import type { HubTab } from "./types";
 
+/** The height of the header, in the design's pixels. */
+export const HUB_HEAD = 92;
+
 /** Where in a tab to begin. */
 export interface HubPlace {
   /** The part of the tab: a shelf of the shop, a pack, an event … */
@@ -31,7 +34,13 @@ export interface Hub {
   /** Any action a creator can put on a button. */
   run: (a: FrontAction) => void;
   /** A page of its own, even where a tab shows the same thing. */
-  open: (a: FrontAction) => void;
+  open: (a: FrontAction, at?: string) => void;
+  /** Which one the open page was asked for: a tournament. */
+  pageAt?: string;
+  /** From a page to the tab it was opened from. */
+  back: () => void;
+  /** The whole window in the design's pixels, and how much they are scaled. */
+  stage: { width: number; height: number; scale: number };
   play: (m: HubMatch | null) => void;
   say: (text: string) => void;
   /** Asks first, then buys. */

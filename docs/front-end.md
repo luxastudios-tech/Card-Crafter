@@ -58,6 +58,8 @@ are in `ui/src/hub/`:
 | --- | --- |
 | `HubShell.tsx` | The frame: tabs, money, player icon, backgrounds, and the pages that open over them |
 | `Home.tsx`, `Play.tsx`, `Shop.tsx`, `Decks.tsx`, `Packs.tsx`, `Events.tsx`, `Profile.tsx` | One tab each |
+| `HubPage.tsx` | A page over the tabs: title, way back, scenery, and a creator's map in a gold frame with a panel beside it |
+| `CampaignSide.tsx`, `RunSide.tsx`, `Cups.tsx`, `Statistics.tsx` | What Realms adds to a campaign's map, a run, the tournaments and the player's record |
 | `driver.ts` | What the screens need from the program around them (`HubDriver`): the data, buying, opening packs, saving decks, the table |
 | `player/hubDriver.tsx`, `studioHub.tsx` | The two drivers: the real one in Homebrew Player, and one for **Preview as player** that shows everything and changes nothing |
 | `goods.ts`, `ways.ts`, `model.ts` | What is for sale, who can be fought, which pop-ups are of today. No React |
@@ -79,9 +81,14 @@ hidden.
   the reward tracks and the daily gifts.
 - **Shop**: Featured, Events, Decks, Packs, Cards and Cosmetics, filled from every
   shop that is open. A look sold by a shop at its own price is listed once.
-- Pages without a place of their own (campaign maps, runs, tournaments,
-  statistics, the creator's own screens, the match) open in a frame. Back leads to
-  the tab they were opened from.
+- **Campaign maps, runs, tournaments and statistics** open over the tabs, drawn
+  the same way. The components are the ones every front end uses
+  (`CampaignPlay`, `RunPlay`, `PlayerTournaments`, `PlayerStatsScreen`); inside
+  Realms (`useHubMaybe()`) they draw themselves on a `HubPage`. The creator's map,
+  stops and buttons stay as designed, 16 to 9; only parts without a look of their
+  own take the one of Realms (`styles/hub-pages.css`).
+- The creator's own screens, sealed and draft, puzzles, tutorials, replays and the
+  match open in a plain frame. Back leads to the tab they were opened from.
 
 The screens are drawn at a height of 1080 and scaled to the window. They use the
 theme's logo and fonts; the theme's colors, background and buttons are for
