@@ -27,7 +27,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const [i, c, p] = await Promise.all([api.getAppInfo(), api.getConfig(), api.currentProject()]);
       setInfo(i);
       setConfig(c);
-      setProject(p);
+      // The same project stays the same object: screens load again when it
+      // changes, which would throw away what is being edited on them.
+      setProject((was) => (JSON.stringify(was) === JSON.stringify(p) ? was : p));
       setStartupError(null);
     } catch (e) {
       setStartupError(errorMessage(e));
