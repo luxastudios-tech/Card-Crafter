@@ -28,6 +28,7 @@
 use crate::addons::install;
 use crate::crafting::{self, CraftAction, CraftOutcome};
 use crate::decks::{self, Deck, DeckEntry, DeckInput, DeckReport};
+use crate::engine::bench::Bench;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{now_iso, read_json, write_json_atomic};
 use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
@@ -735,10 +736,65 @@ impl Library {
         let bytes = std::fs::read(path).at(path)?;
         let g = game::read_bytes(&bytes)?;
         match self.action(&g) {
-            InstallAction::Refused { reason } => return Err(refuse(reason)),
-            InstallAction::AlreadyInstalled => return self.get(&g.manifest.id),
-            InstallAction::Install | InstallAction::Update { .. } => {}
+            InstallAction::Refused { reason } => Err(refuse(reason)),
+            InstallAction::AlreadyInstalled => self.get(&g.manifest.id),
+            InstallAction::Install | InstallAction::Update { .. } => {
+                self.put_in_library(&g, &bytes, sandbox)
+            }
         }
+    }
+
+    /// Give a game installed by an older Player the ids every computer
+    /// gives it now, which a match between two computers needs. The game is
+    /// installed again from its own file, and a match saved on its table is
+    /// kept. Returns whether anything had to be done. The game must not be
+    /// open.
+    pub fn share_ids(&self, id: &str, sandbox: &Sandbox) -> CoreResult<bool> {
+        let project = self.open(id)?;
+        let old = install::item_ids(&project, id)?;
+        let is_shared = |((kind, key), item): (&(String, String), &String)| {
+            kind != "card" || *item == install::shared_id(id, key)
+        };
+        if old.iter().all(is_shared) {
+            return Ok(false);
+        }
+        let table = Bench::saved_path(&project);
+        let saved: Option<serde_json::Value> = read_json(&table).ok();
+        drop(project);
+        let file = self.game_dir(id)?.join(PACKAGE_FILE);
+        let bytes = std::fs::read(&file).at(&file)?;
+        let g = game::read_bytes(&bytes)?;
+        if g.package_hash != self.get(id)?.package_hash {
+            return Err(refuse(
+                "the installed game's file was changed; install the game again",
+            ));
+        }
+        self.put_in_library(&g, &bytes, sandbox)?;
+        if let Some(mut record) = saved {
+            let project = self.open(id)?;
+            let new = install::item_ids(&project, id)?;
+            let ids: HashMap<&String, &String> = old
+                .iter()
+                .filter_map(|(key, was)| Some((was, new.get(key)?)))
+                .collect();
+            crate::feedback::rename_ids(&mut record, &|was| {
+                ids.get(&was.to_string()).map(|s| s.to_string())
+            });
+            let table = Bench::saved_path(&project);
+            if let Some(dir) = table.parent() {
+                std::fs::create_dir_all(dir).at(dir)?;
+            }
+            write_json_atomic(&table, &record)?;
+        }
+        Ok(true)
+    }
+
+    fn put_in_library(
+        &self,
+        g: &VerifiedGame,
+        bytes: &[u8],
+        sandbox: &Sandbox,
+    ) -> CoreResult<InstalledGame> {
         let id = folder_name(&g.manifest.id)?;
         let games = self.games_dir();
         std::fs::create_dir_all(&games).at(&games)?;
@@ -746,12 +802,12 @@ impl Library {
         std::fs::create_dir(&staging).at(&staging)?;
         let result = (|| -> CoreResult<InstalledGame> {
             // The project folder is named by the game; move it to `project/`.
-            let installed = publish::install_game(&g, &staging.join("tmp"), sandbox)?;
+            let installed = publish::install_game(g, &staging.join("tmp"), sandbox)?;
             let built = installed.project.root().to_path_buf();
             drop(installed);
             std::fs::rename(&built, staging.join(PROJECT_DIR)).at(&built)?;
             let _ = std::fs::remove_dir_all(staging.join("tmp"));
-            std::fs::write(staging.join(PACKAGE_FILE), &bytes).at(&staging)?;
+            std::fs::write(staging.join(PACKAGE_FILE), bytes).at(&staging)?;
             let cover = match &g.cover {
                 Some((t, b)) => {
                     let name = format!("cover.{}", t.extension());
@@ -789,7 +845,7 @@ impl Library {
         };
         // What the update brings. Not worth failing an update over.
         let target = games.join(&id);
-        let news = self.update_news(&g, &target.join(PROJECT_DIR), &staging.join(PROJECT_DIR));
+        let news = self.update_news(g, &target.join(PROJECT_DIR), &staging.join(PROJECT_DIR));
         // Swap: the old version is moved aside, then removed.
         let old = games.join(format!(".old-{}", uuid::Uuid::new_v4().simple()));
         if target.exists() {

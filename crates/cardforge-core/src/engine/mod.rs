@@ -152,7 +152,8 @@ impl MatchSetup {
 pub struct Seat {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub name: String,
-    /// Identifies the player online (Phase 8). Unused in local play.
+    /// Identifies the player online (see the `cardforge-net` crate). Unused
+    /// in local play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
     /// The computer plays this seat, at this level. The engine itself
@@ -600,6 +601,11 @@ impl Game {
         &self.record
     }
 
+    /// Note the published package the match is played on in its record.
+    pub fn set_package_hash(&mut self, hash: &str) {
+        self.record.package_hash = Some(hash.to_string());
+    }
+
     /// SHA-256 of the full state; equal hashes mean identical matches.
     pub fn state_hash(&self) -> String {
         let bytes = serde_json::to_vec(&self.state).unwrap_or_default();
@@ -631,6 +637,18 @@ impl Game {
             v.actions = Some(actions::available(&self.def, &self.state, p));
         }
         Ok(v)
+    }
+
+    /// The player the match waits for (the first one, when several act at
+    /// the same time). Public knowledge.
+    pub fn to_act(&self) -> usize {
+        bench::must_act(&self.state)
+    }
+
+    /// Whether `player` is picking cards in a secret phase, where players
+    /// act at the same time.
+    pub fn picks_secretly(&self, player: usize) -> bool {
+        secret::picks(&self.state, player)
     }
 
     /// Check whether `player` could play a card now, without playing it.
@@ -1660,6 +1678,10 @@ impl Runner<'_> {
                 }
             }
         }
+        // Numbered top to bottom, a card's number would tell when it was
+        // drawn. A program made for cheating online could use that, so there
+        // the numbered cards are shuffled again.
+        let online = setup.seats.iter().any(|s| s.key.is_some());
         for (p, deck) in setup.decks.iter().enumerate() {
             let zone = self.player_zone(&deck_zone, p)?;
             // Shuffle the list before numbering, so instance ids say nothing
@@ -1680,6 +1702,9 @@ impl Runner<'_> {
                     .instances
                     .insert(id, CardInstance::new(id, card_id, p, zone));
                 self.s.zones[zone].cards.push(id);
+            }
+            if online {
+                rng::shuffle(&mut self.s.rng, &mut self.s.zones[zone].cards);
             }
         }
         // Secondary decks, after the primary decks so that matches without
