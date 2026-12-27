@@ -580,7 +580,7 @@ fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<(
         for (name, file, price) in [
             ("Moss Golem", "golem", 0),
             ("Nerissa", "nerissa", 0),
-            ("Aurelia", "aurelia", 0),
+            ("Aurelius", "aurelia", 0),
             ("Zephyra", "zephyra", 0),
             ("Solara", "solara", 40),
             ("Malzeth", "malzeth", 40),
@@ -1386,7 +1386,7 @@ fn add_opponents(project: &Project) -> CoreResult<()> {
     let decks = decks::list(project.db())?;
     for (name, picture, deck, about) in [
         (
-            "Aurelia",
+            "Aurelius",
             "aurelia",
             "Dawnstorm Crusade",
             "Fast Units that strike first and protect each other.",

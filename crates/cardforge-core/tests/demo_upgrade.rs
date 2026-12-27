@@ -233,7 +233,7 @@ fn keeping_the_demo_content_makes_it_the_projects_own() {
 
 #[test]
 fn renamed_demo_items_keep_their_first_addon_key() {
-    let (setup, _) = demo_addon::content().unwrap();
+    let (setup, cards) = demo_addon::content().unwrap();
     let key = |name: &str| {
         setup["items"]
             .as_array()
@@ -249,6 +249,11 @@ fn renamed_demo_items_keep_their_first_addon_key() {
     assert_eq!(key("Artifact"), "cardtype.equipment");
     assert_eq!(key("Artifact frame"), "template.equipment-frame");
     assert_eq!(key("Unit"), "cardtype.unit");
+    // Aurelia became Aurelius.
+    let paladin = (cards["cards"].as_array().unwrap().iter())
+        .find(|c| c["name"] == "Aurelius, Dawn Paladin")
+        .unwrap();
+    assert_eq!(paladin["key"], "card.aurelia-dawn-paladin");
 }
 
 #[test]

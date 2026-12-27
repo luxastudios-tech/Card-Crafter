@@ -34,8 +34,7 @@ New games get **Realms** (`hub.enabled`, see [front-end.md](front-end.md)) with
 three pop-ups filled from the game: its first pack with five of its rarest cards,
 the tutorial, and the campaign. The demo game has paintings of its own for them, its events and
 its packs (`art/demo/`); other games get the plain scenes in `art/scenes/`.
-The characters are cut from public-domain museum paintings; `art/demo/SOURCES.md`
-lists which. A project keeps its own copy of the pictures it was made with.
+`art/demo/SOURCES.md` says how the characters were painted. A project keeps its own copy of the pictures it was made with.
 `Game::scene(demo, plain)` picks between the two. The campaign map, the runs' screen and the demo's
 table use scenes as well. The demo's campaign, run, cup and fair each bring a
 table background of their own.
