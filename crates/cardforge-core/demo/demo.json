@@ -3260,7 +3260,7 @@
     {
       "id": "cf0de007-0000-4000-8000-000000000013",
       "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
-      "name": "Pyra, the Undying Flame",
+      "name": "Pyros, the Undying Flame",
       "values": {
         "cost": {
           "cf0de003-0000-4000-8000-000000000001": 2,
@@ -3583,7 +3583,7 @@
     {
       "id": "cf0de007-0000-4000-8000-000000000019",
       "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
-      "name": "Nerissa, Tide Queen",
+      "name": "Nereus, Tide King",
       "values": {
         "cost": {
           "cf0de003-0000-4000-8000-000000000002": 2,
@@ -4138,7 +4138,7 @@
     {
       "id": "cf0de007-0000-4000-8000-000000000030",
       "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
-      "name": "Zephyra, Queen of Storms",
+      "name": "Zephyr, King of Storms",
       "values": {
         "cost": {
           "cf0de003-0000-4000-8000-000000000004": 2,
@@ -6417,7 +6417,7 @@
     {
       "id": "cf0de007-0000-4000-8000-000000000070",
       "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
-      "name": "Solara, Dawnstorm Herald",
+      "name": "Solaron, Dawnstorm Herald",
       "values": {
         "cost": {
           "cf0de003-0000-4000-8000-000000000001": 1,
@@ -7412,7 +7412,7 @@
     {
       "id": "cf0de007-0000-4000-8000-000000000103",
       "cardTypeId": "cf0de006-0000-4000-8000-000000000001",
-      "name": "Archmage Velira",
+      "name": "Archmage Velor",
       "values": {
         "cost": {
           "cf0de003-0000-4000-8000-000000000007": 2,

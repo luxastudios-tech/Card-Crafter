@@ -429,7 +429,7 @@ fn several_elements_keep_their_order_and_the_setting_converts_cards() {
         "Hexbound Ghoul",
         "Veil Wraith",
         "Sanctum Golem",
-        "Solara, Dawnstorm Herald",
+        "Solaron, Dawnstorm Herald",
         "Malzeth, the Veiled Lich",
     ] {
         let c = d.card(name);

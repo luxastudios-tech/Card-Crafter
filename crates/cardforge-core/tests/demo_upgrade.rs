@@ -249,11 +249,18 @@ fn renamed_demo_items_keep_their_first_addon_key() {
     assert_eq!(key("Artifact"), "cardtype.equipment");
     assert_eq!(key("Artifact frame"), "template.equipment-frame");
     assert_eq!(key("Unit"), "cardtype.unit");
-    // Aurelia became Aurelius.
-    let paladin = (cards["cards"].as_array().unwrap().iter())
-        .find(|c| c["name"] == "Aurelius, Dawn Paladin")
-        .unwrap();
-    assert_eq!(paladin["key"], "card.aurelia-dawn-paladin");
+    // So did the leaders that got another name.
+    for (name, first) in [
+        ("Aurelius, Dawn Paladin", "card.aurelia-dawn-paladin"),
+        ("Solaron, Dawnstorm Herald", "card.solara-dawnstorm-herald"),
+        ("Archmage Velor", "card.archmage-velira"),
+        ("Pyros, the Undying Flame", "card.pyra-the-undying-flame"),
+        ("Nereus, Tide King", "card.nerissa-tide-queen"),
+        ("Zephyr, King of Storms", "card.zephyra-queen-of-storms"),
+    ] {
+        let card = (cards["cards"].as_array().unwrap().iter()).find(|c| c["name"] == name);
+        assert_eq!(card.unwrap_or_else(|| panic!("{name}"))["key"], first);
+    }
 }
 
 #[test]

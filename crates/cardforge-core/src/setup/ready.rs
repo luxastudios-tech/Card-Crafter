@@ -584,13 +584,13 @@ fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<(
         ];
         for (name, file, price) in [
             ("Moss Golem", "golem", 0),
-            ("Nerissa", "nerissa", 0),
+            ("Nereus", "nerissa", 0),
             ("Aurelius", "aurelia", 0),
-            ("Zephyra", "zephyra", 0),
-            ("Solara", "solara", 40),
+            ("Zephyr", "zephyra", 0),
+            ("Solaron", "solara", 40),
             ("Malzeth", "malzeth", 40),
-            ("Velira", "velira", 30),
-            ("Pyra", "pyra", 30),
+            ("Velor", "velira", 30),
+            ("Pyros", "pyra", 30),
             ("Morvane", "morvane", 30),
             ("The Warden", "warden", 30),
         ] {
@@ -792,10 +792,10 @@ const DEMO_STORY: Story = Story {
         ("Old sailor", "Win, and they let you pass. Lose, and you try again. That is all there is to it."),
     ],
     news: [
-        ("Solara", "Well fought. The Crusade will hold the gate behind you."),
-        ("Solara", "The lich is beyond the pass. Look around on the way: travelers left more than bones up there."),
+        ("Solaron", "Well fought. The Crusade will hold the gate behind you."),
+        ("Solaron", "The lich is beyond the pass. Look around on the way: travelers left more than bones up there."),
     ],
-    guard: "Solara's gate",
+    guard: "Solaron's gate",
     boss: "Malzeth, the Veiled Lich",
 };
 
@@ -1269,10 +1269,11 @@ fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult
         });
         if g.is_demo {
             popup["label"] = json!("New set");
-            popup["text"] =
-                json!("Solara rides against the Veiled Lich. The first packs are in the shop now.");
+            popup["text"] = json!(
+                "Solaron rides against the Veiled Lich. The first packs are in the shop now."
+            );
             popup["cards"] = json!(demo_cards(&[
-                "Solara, Dawnstorm Herald",
+                "Solaron, Dawnstorm Herald",
                 "Malzeth, the Veiled Lich",
                 "Ember Crag",
                 "Tidepool Grotto",
@@ -1400,7 +1401,7 @@ fn add_opponents(project: &Project) -> CoreResult<()> {
             "Fast Units that strike first and protect each other.",
         ),
         (
-            "Nerissa",
+            "Nereus",
             "nerissa",
             "Water demo deck",
             "Draws cards and slows you down.",

@@ -220,7 +220,7 @@ describe("test bench setup", () => {
     const s = demoSnapshot();
     s.rules.deck.leader = { label: "Commander" };
     mockApi.getSetup.mockResolvedValue(s);
-    const pyra = cards.find((c) => c.name === "Pyra, the Undying Flame")!;
+    const pyra = cards.find((c) => c.name === "Pyros, the Undying Flame")!;
     // The Water deck has lost its leader.
     const withLeader = decks.map((d, i) => (i === 2 ? { ...d, leaderId: null } : d));
     mockApi.listDecks.mockResolvedValue(withLeader);
@@ -230,7 +230,7 @@ describe("test bench setup", () => {
     const p1 = await screen.findByLabelText("Player 1 setup");
     await user.selectOptions(screen.getByLabelText("Player 1 deck"), decks[0].id);
     await user.selectOptions(screen.getByLabelText("Player 2 deck"), decks[2].id);
-    expect(within(p1).getByLabelText("Player 1 Commander")).toHaveTextContent("Commander: Pyra, the Undying Flame");
+    expect(within(p1).getByLabelText("Player 1 Commander")).toHaveTextContent("Commander: Pyros, the Undying Flame");
     expect(screen.getByLabelText("Player 2 Commander")).toHaveTextContent("none chosen");
     await user.click(screen.getByRole("button", { name: "Start match" }));
     await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());

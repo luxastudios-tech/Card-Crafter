@@ -107,7 +107,7 @@ function closest(name: string, places: { plain: string; place: ArtPlace }[]): Ar
     } else if (d === least && d <= limit) tie = true;
   }
   if (best) return tie ? null : best;
-  // "solara dawnstorm herald sketch": the longest whole card name inside it.
+  // "solaron dawnstorm herald sketch": the longest whole card name inside it.
   const inside = places.filter((p) => p.plain.length >= 5 && name.includes(p.plain)).sort((a, b) => b.plain.length - a.plain.length);
   return inside[0] && inside[0].plain.length !== inside[1]?.plain.length ? inside[0].place : null;
 }
