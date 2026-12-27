@@ -41,6 +41,9 @@ import { WatchButton } from "../theater/ReplayTheater";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, opponentChoice, type OpponentData, type SeatChoice } from "../opponents/model";
 import { chosenTableLook, tableLookFor } from "../frontend/model";
+import { Avatar } from "../frontend/ScreenRenderer";
+import { hasFace, type Face } from "../online/model";
+import { hiddenHandOptions } from "../table/HandPick";
 
 /** The player's place at an online match (src/online). */
 export interface OnlineSeat {
@@ -50,6 +53,8 @@ export interface OnlineSeat {
   live: BenchView;
   /** Above the table: who is away, and whether the match checked out. */
   note?: ReactNode;
+  /** The players' pictures and outlines, by seat. */
+  faces: Face[];
 }
 
 /**
@@ -686,7 +691,19 @@ export function PlayTable({
   const timerSeconds = setup.timer && !online && !puzzle && !tutorial && choice && choice.options.length > 0 ? decisionSeconds(snap) : 0;
   const popupKey = finished ? `end:${table.seed}` : view.choice ? null : view.priority ? `respond:${view.version}` : null;
   const popup = !!layout?.centerPopups && !(puzzle && finished) && popupKey !== null && popupAside !== popupKey;
-  const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={<CardBack layout={layout} label="Face-down card" />} />;
+  const dresses = view.players.map((p) => dressOf(snap.rules, p.style));
+  // Cards to pick from another player's hand lie there in that player's sleeves.
+  const choiceBack = (
+    <DressProvider dresses={dresses}>
+      <CardBack layout={layout} owner={hiddenHandOptions(view)[0]?.zone?.owner} label="Face-down card" />
+    </DressProvider>
+  );
+  // Online, everybody's own picture; a player without one shows as on any table.
+  const faces: Record<number, ReactNode> = {};
+  online?.faces.forEach((f, p) => {
+    if (hasFace(f)) faces[p] = <Avatar profile={{ name: nameOf(p), ...f }} host={{ cards: cardMap, snap }} />;
+  });
+  const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={choiceBack} />;
   const prompts = (
     <>
       {choiceElsewhere && <p className="panel bench-choice">{nameOf(choice.player)} is choosing.</p>}
@@ -873,11 +890,11 @@ export function PlayTable({
       const name = table.ai?.find((a) => a.player === p)?.name;
       return name ? (snap.aiOpponents.find((o) => o.name === name)?.data as OpponentData | undefined)?.iconAssetId : undefined;
     };
-    const portraits: Record<number, ReactNode> = {};
+    const portraits: Record<number, ReactNode> = { ...faces };
     for (const p of view.players) {
       const picture = foe(p.index);
       if (picture) portraits[p.index] = <img src={assetUrl(picture)} alt="" draggable={false} />;
-      else if (face && p.index === (mine ?? 0)) portraits[p.index] = face;
+      else if (face && !online && p.index === (mine ?? 0)) portraits[p.index] = face;
     }
     const passing = !!view.priority && !view.choice;
     const canPass = passing && !busy && (developer || !!can?.pass);
@@ -915,7 +932,7 @@ export function PlayTable({
             </div>
           ) : (
             <>
-              <DressProvider dresses={view.players.map((p) => dressOf(snap.rules, p.style))}>
+              <DressProvider dresses={dresses}>
                 <RealmsSurface
                   ctx={{ ...ctx, portraits }}
                   backdrop={table.background}
@@ -1100,8 +1117,8 @@ export function PlayTable({
         waiting
       ) : (
         <div ref={tableRef} className={`table-layout${layout?.panel === "left" ? " panel-left" : ""}`}>
-            <DressProvider dresses={view.players.map((p) => dressOf(snap.rules, p.style))}>
-              <TableSurface ctx={ctx} />
+            <DressProvider dresses={dresses}>
+              <TableSurface ctx={online ? { ...ctx, portraits: faces } : ctx} />
             </DressProvider>
           {arrowsAndChoice}
           {popup && (

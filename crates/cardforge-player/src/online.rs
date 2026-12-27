@@ -13,7 +13,7 @@ use cardforge_net::net::{
     forget, saved, Hosting, Identity, Invite, Joining, LanLobby, LobbyInfo, NetError, Offer,
     OnChange, Phase, Reach, Relay, SavedMatch, Snapshot, Table,
 };
-use cardforge_net::protocol::TimeLimit;
+use cardforge_net::protocol::{Face, TimeLimit};
 use cardforge_net::{DeckSubmission, OnlineGame, Terms};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -173,6 +173,18 @@ fn open_game(state: &PlayerState) -> Cmd<(String, Arc<OnlineGame>)> {
     })
 }
 
+/// The player's profile picture and its outline, for the others to see.
+fn face(state: &PlayerState) -> Cmd<Face> {
+    state.with_game(|game, p| {
+        let mine = state.library.profile(game, p)?;
+        Ok(Face {
+            avatar_asset_id: mine.avatar_asset_id,
+            avatar_card_id: mine.avatar_card_id,
+            outline_id: mine.outline_id,
+        })
+    })
+}
+
 /// A deck of the player as it is sent to the host, and its format.
 fn submission(
     state: &PlayerState,
@@ -245,6 +257,7 @@ fn offer(state: &PlayerState, id: &str, game: Arc<OnlineGame>) -> Cmd<Offer> {
         publisher: state.library.get(id)?.publisher,
         terms: Terms::default(),
         name: String::new(),
+        face: Face::default(),
         on_lan: false,
         relay: relay(state),
         keep_in: Some(match_folder(state, id)),
@@ -378,6 +391,7 @@ pub async fn online_host(
     let offer = Offer {
         terms,
         name: lobby.name,
+        face: face(&state)?,
         on_lan: lobby.on_lan,
         ..offer(&state, &id, game)?
     };
@@ -540,8 +554,9 @@ pub async fn online_join(
     nothing_saved(&state, &id)?;
     let j = joining(&app, &state, &online).await?;
     let dir = match_folder(&state, &id);
-    let table = j.join(&invite, game, &name, Some(&dir), tell(&app)).await;
-    let table = table.map_err(net)?;
+    let face = face(&state)?;
+    let table = j.join(&invite, game, &name, face, Some(&dir), tell(&app));
+    let table = table.await.map_err(net)?;
     seated(&table).await?;
     let mut live = online.live.lock().await;
     live.guest = Some((table, j));

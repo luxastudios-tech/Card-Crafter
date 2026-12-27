@@ -53,8 +53,14 @@ impl Table {
         host.use_secret("a".repeat(64));
         let mut t = Table {
             host,
-            clients: [0, 1]
-                .map(|p| ClientSession::new(w.games[p].clone(), ["Ann", "Ben"][p], INVITE)),
+            clients: [0, 1].map(|p| {
+                ClientSession::new(
+                    w.games[p].clone(),
+                    ["Ann", "Ben"][p],
+                    w.faces()[p].clone(),
+                    INVITE,
+                )
+            }),
             updates: [vec![], vec![]],
             heard: [vec![], vec![]],
             meddle: Box::new(meddle),
@@ -167,6 +173,15 @@ impl Table {
             self.act(p, c);
             watch(self);
         }
+    }
+
+    /// Who sits where and how they look, as player `p`'s app was told last.
+    fn faces(&self, p: usize) -> &[Face] {
+        let told = self.updates[p].iter().rev().find_map(|u| match u {
+            Update::Lobby { faces, .. } => Some(faces),
+            _ => None,
+        });
+        told.expect("the lobby was shown")
     }
 
     fn verdict(&self, p: usize) -> &Verdict {
@@ -292,6 +307,70 @@ fn a_whole_match_plays_and_checks_out_and_nothing_leaks() {
 }
 
 #[test]
+fn players_see_each_others_picture_outline_and_sleeves() {
+    let w = demo_world();
+    let mut t = Table::new(w);
+    for p in [0, 1] {
+        assert_eq!(t.faces(p), w.faces());
+    }
+    let mut decks = w.apart();
+    decks[0].style.sleeve = "red".into();
+    decks[1].style.sleeve = "blue".into();
+    t.choose(decks);
+    for p in [0, 1] {
+        let sleeve = |of: usize| t.view(p)["players"][of]["style"]["sleeve"].clone();
+        assert_eq!([sleeve(0), sleeve(1)], [json!("red"), json!("blue")]);
+    }
+}
+
+#[test]
+fn a_look_the_game_does_not_have_is_left_out() {
+    let w = demo_world();
+    let strange = || Face {
+        avatar_asset_id: Some("../../secret".into()),
+        avatar_card_id: Some("no such card".into()),
+        // A look, but no outline.
+        outline_id: Some("red".into()),
+    };
+    // From a player with a changed app...
+    let mut host = HostSession::new(w.games[0].clone(), Terms::default(), INVITE.into()).unwrap();
+    let mut sam = ClientSession::new(w.games[1].clone(), "Sam", strange(), INVITE);
+    let out = host.receive(7, "sam", &encode(&sam.outgoing()[0]));
+    let told = out.iter().find_map(|o| match &o.message {
+        HostMessage::Lobby { faces, .. } => Some(faces.clone()),
+        _ => None,
+    });
+    assert_eq!(told.unwrap(), vec![Face::default(); 2]);
+    // ...and from a host with one.
+    let t = Table::with(w, move |_, m| match m {
+        HostMessage::Lobby { seats, .. } => HostMessage::Lobby {
+            seats,
+            faces: vec![strange(); 2],
+        },
+        m => m,
+    });
+    assert_eq!(t.faces(1), vec![Face::default(); 2]);
+}
+
+#[test]
+fn an_app_from_before_there_were_pictures_still_joins() {
+    let w = demo_world();
+    let hello = json!({
+        "type": "hello", "protocol": PROTOCOL_VERSION, "invite": INVITE,
+        "game": w.games[1].tag, "name": "Old",
+    });
+    let mut host = HostSession::new(w.games[0].clone(), Terms::default(), INVITE.into()).unwrap();
+    let out = host.receive(7, "old", hello.to_string().as_bytes());
+    assert!(matches!(out[0].message, HostMessage::Welcome { .. }));
+    // And a host from then is understood.
+    let mut c = ClientSession::new(w.games[1].clone(), "Ben", w.faces()[1].clone(), INVITE);
+    let lobby = c.receive(br#"{"type":"lobby","seats":["Old",null]}"#);
+    let faces = vec![];
+    let players = vec![Some("Old".into()), None];
+    assert_eq!(lobby, Ok(Some(Update::Lobby { players, faces })));
+}
+
+#[test]
 fn players_pick_secretly_at_the_same_time() {
     let w = secret_world();
     let mut t = play_and_search(w, 11, 250);
@@ -345,6 +424,7 @@ fn a_player_who_drops_out_comes_back_to_the_same_match() {
         invite: INVITE.into(),
         game: w.games[1].tag.clone(),
         name: "Ben".into(),
+        face: Face::default(),
     };
     let out = t.host.receive(1, "somebody-else", &encode(&hello));
     assert!(matches!(
@@ -387,6 +467,7 @@ fn the_wrong_game_app_or_invite_is_turned_away_with_a_reason() {
             invite: invite.into(),
             game,
             name: "Sam".into(),
+            face: Face::default(),
         };
         let out = host.receive(9, "sam", &encode(&m));
         assert_eq!(out.len(), 1);
@@ -1007,6 +1088,7 @@ fn both_apps_can_be_closed_and_the_match_goes_on_where_it_was() {
             t = close_and_reopen(t, w, notes.clone());
             assert_eq!(t.dishonest, None);
             assert_eq!(*t.host.game().unwrap().state(), before);
+            assert_eq!([t.faces(0), t.faces(1)], [&w.faces(); 2]);
             // Everybody is back and nobody is told otherwise.
             for u in &t.updates {
                 assert!(!matches!(

@@ -37,6 +37,7 @@ pub struct Outgoing {
 
 struct SeatState {
     name: String,
+    face: Face,
     /// The player's identity, proven by the transport.
     key: String,
     conn: Option<ConnId>,
@@ -88,6 +89,9 @@ pub struct HostHeader {
     pub secret: String,
     pub seats: Vec<SeatPromise>,
     pub openings: Vec<Opening>,
+    /// How the players look, by seat.
+    #[serde(default)]
+    pub faces: Vec<Face>,
 }
 
 /// A command of the match.
@@ -147,10 +151,11 @@ impl HostSession {
             return Err(damaged());
         }
         host.secret = kept.secret;
-        host.seats = (kept.seats.iter().zip(&kept.openings))
-            .map(|(s, opening)| {
+        host.seats = (kept.seats.iter().zip(&kept.openings).enumerate())
+            .map(|(i, (s, opening))| {
                 Some(SeatState {
                     name: s.name.clone(),
+                    face: kept.faces.get(i).cloned().unwrap_or_default(),
                     key: s.key.clone(),
                     conn: None,
                     away_since: Duration::ZERO,
@@ -198,6 +203,7 @@ impl HostSession {
             secret: self.secret.clone(),
             seats: seats.clone(),
             openings: self.openings()?,
+            faces: self.faces(),
         })
     }
 
@@ -300,9 +306,20 @@ impl HostSession {
                     invite,
                     game,
                     name,
+                    face,
                 },
                 None,
-            ) => self.hello(conn, key, protocol, &invite, &game, &name),
+            ) => {
+                // Before anything about the match is told.
+                if invite != self.invite {
+                    return self.turn_away(
+                        conn,
+                        CloseReason::Invite,
+                        "this invite code is not valid any more; ask the host for a new one",
+                    );
+                }
+                self.hello(conn, key, protocol, &game, &name, face)
+            }
             (ClientMessage::Commit { promise }, Some(seat)) => self.commit(conn, seat, promise),
             (ClientMessage::Open { opening }, Some(seat)) => self.open(conn, seat, opening),
             (ClientMessage::Command { version, command }, Some(seat)) => {
@@ -320,18 +337,10 @@ impl HostSession {
         conn: ConnId,
         key: &str,
         protocol: u32,
-        invite: &str,
         game: &GameTag,
         name: &str,
+        face: Face,
     ) {
-        // Before anything about the match is told.
-        if invite != self.invite {
-            return self.turn_away(
-                conn,
-                CloseReason::Invite,
-                "this invite code is not valid any more; ask the host for a new one",
-            );
-        }
         if protocol != PROTOCOL_VERSION {
             return self.turn_away(
                 conn,
@@ -343,6 +352,7 @@ impl HostSession {
         if let Some(why) = self.game.mismatch(game, &name) {
             return self.turn_away(conn, CloseReason::Version, &why);
         }
+        let face = self.game.face(face);
         let taken = self
             .seats
             .iter()
@@ -356,6 +366,7 @@ impl HostSession {
                 let s = self.seats[seat].as_mut().expect("the seat is taken");
                 s.strikes = 0;
                 s.log.clear();
+                s.face = face;
                 if let Some(old) = s.conn.replace(conn) {
                     self.turn_away(
                         old,
@@ -376,6 +387,7 @@ impl HostSession {
         };
         self.seats[seat] = Some(SeatState {
             name,
+            face,
             key: key.to_string(),
             conn: Some(conn),
             away_since: Duration::ZERO,
@@ -404,6 +416,7 @@ impl HostSession {
             let seats = promises.clone();
             self.send(conn, HostMessage::Committed { seats });
         }
+        self.tell_lobby();
         self.show(seat);
         if self.is_over() {
             self.disclose(conn);
@@ -456,7 +469,14 @@ impl HostSession {
             .iter()
             .map(|s| s.as_ref().map(|s| s.name.clone()))
             .collect();
-        self.tell_all(HostMessage::Lobby { seats });
+        let faces = self.faces();
+        self.tell_all(HostMessage::Lobby { seats, faces });
+    }
+
+    fn faces(&self) -> Vec<Face> {
+        let face = |s: &Option<SeatState>| s.as_ref().map(|s| s.face.clone());
+        let seats = self.seats.iter();
+        seats.map(|s| face(s).unwrap_or_default()).collect()
     }
 
     fn commit(&mut self, conn: ConnId, seat: usize, promise: String) {

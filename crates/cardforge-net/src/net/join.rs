@@ -7,7 +7,7 @@ use super::table::{Event, Keeping, QUEUE};
 use super::{link, net_error, Identity, Invite, LobbyInfo, NetError, OnChange, Relay, Table};
 use crate::client::ClientSession;
 use crate::game::OnlineGame;
-use crate::protocol::{encode, MAX_FROM_HOST, MAX_NAME, PROTOCOL_VERSION};
+use crate::protocol::{encode, Face, MAX_FROM_HOST, MAX_NAME, PROTOCOL_VERSION};
 use iroh::endpoint::{Connection, Endpoint, RecvStream};
 use iroh::RelayConfig;
 use iroh_mdns_address_lookup::{DiscoveryEvent, MdnsAddressLookup};
@@ -156,6 +156,7 @@ impl Joining {
         invite: &Invite,
         game: Arc<OnlineGame>,
         name: &str,
+        face: Face,
         keep_in: Option<&Path>,
         on_change: OnChange,
     ) -> Result<Table, NetError> {
@@ -164,7 +165,7 @@ impl Joining {
                 "this is your own invite code; send it to the other player",
             ));
         }
-        let session = ClientSession::new(game, name, &invite.password());
+        let session = ClientSession::new(game, name, face, &invite.password());
         let keeping = keep_in.map(|dir| Keeping {
             keeper: Keeper::place(dir),
             hosting: false,
