@@ -87,6 +87,12 @@ describe("Homebrew's ready-made game", () => {
       await snap(`08-player-${name.toLowerCase()}`);
       await shows(says);
     }
+    await tab("Profile");
+    await press(await shell().$("button=Outline"));
+    await shows("Pick an outline");
+    await press(await shell().$("button*=Bronze ring"));
+    await (await shell().$(".hub-me .outline-art")).waitForExist();
+    await snap("08-player-outline");
   });
 
   it("shows the daily gifts page its creator designed", async () => {

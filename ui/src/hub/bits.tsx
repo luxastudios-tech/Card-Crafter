@@ -4,7 +4,8 @@ import { assetUrl } from "../api/client";
 import type { Card, PlayerProfile, SetupSnapshot } from "../api/types";
 import { PackArt } from "../packs/PackArt";
 import { BackArt, LookArt } from "../progression/lookArt";
-import { currencies, rewardText } from "../progression/goals";
+import { currencies, outlineLook, rewardText } from "../progression/goals";
+import { OutlineArt } from "../progression/outlineArt";
 import type { Look, Reward } from "../progression/goalTypes";
 import { CardFace } from "../render/CardFace";
 import { timeLeft } from "../shop/dates";
@@ -89,19 +90,21 @@ export function HubCard({ card, w, h = w / 0.716, style, className }: { card: Ca
 }
 
 /** A round picture in a gold ring. */
-export function Medal({ src, size, letter = "" }: { src?: string | null; size: number; letter?: string }) {
+export function Medal({ src, size, letter = "", outline }: { src?: string | null; size: number; letter?: string; outline?: Look }) {
   return (
-    <span className="hub-round" style={{ width: size, height: size }}>
+    <span className={cx("hub-round", outline && "outlined")} style={{ width: size, height: size }}>
       {src ? <img src={src} alt="" draggable={false} /> : <i style={{ fontSize: size * 0.5 }}>{letter.slice(0, 1).toUpperCase()}</i>}
+      {outline && <OutlineArt look={outline} />}
     </span>
   );
 }
 
-export function Me({ size, profile }: { size: number; profile?: PlayerProfile | null }) {
+/** The player's picture in its outline. `outline`: another one to show it in; null: none. */
+export function Me({ size, profile, outline }: { size: number; profile?: PlayerProfile | null; outline?: Look | null }) {
   const h = useHub();
   const p = profile === undefined ? h.profile : profile;
   const card = p?.avatarCardId ? h.cards.get(p.avatarCardId) : undefined;
-  return <Medal size={size} src={p?.avatarAssetId ? assetUrl(p.avatarAssetId) : cardPicture(card, h.snap)} letter={p?.name || card?.name || h.gameName} />;
+  return <Medal size={size} src={p?.avatarAssetId ? assetUrl(p.avatarAssetId) : cardPicture(card, h.snap)} letter={p?.name || card?.name || h.gameName} outline={outline === undefined ? outlineLook(h.snap.rules, p?.outlineId) : (outline ?? undefined)} />;
 }
 
 /** The same thing always gets the same scenery. */
@@ -157,6 +160,7 @@ export function ArtBox({ art, w, h }: { art: Art; w: number; h: number }) {
 function LookBox({ look, w, h }: { look: Look; w: number; h: number }) {
   const { snap } = useHub();
   const back = snap.rules.table?.cardBackAssetId ?? undefined;
+  if (look.kind === "outline") return <Me size={Math.min(w, h) * 0.8} outline={look} />;
   if (look.kind === "avatar") return <Medal size={Math.min(w, h)} src={look.assetId ? assetUrl(look.assetId) : null} letter={look.name} />;
   if (look.kind === "sleeve" || look.kind === "cardBack")
     return (

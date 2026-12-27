@@ -36,7 +36,20 @@ export type Reward =
   | { type: "title"; title: string }
   | { type: "look"; lookId: string };
 
-export type LookKind = "avatar" | "deckBox" | "sleeve" | "cardBack" | "playmat" | "table";
+export type LookKind = "avatar" | "outline" | "deckBox" | "sleeve" | "cardBack" | "playmat" | "table";
+
+export type OutlineShape = "metal" | "solid" | "double" | "beads" | "rope" | "rays" | "flames" | "laurel" | "gems";
+
+/** How an outline is drawn. Sizes are percent of the avatar's width. */
+export interface Outline {
+  shape: OutlineShape;
+  color2: string;
+  width: number;
+  /** With a picture: how large it is drawn over the avatar. */
+  scale: number;
+  glow: boolean;
+  motion: "none" | "spin" | "pulse";
+}
 
 export interface Look {
   id: string;
@@ -44,8 +57,10 @@ export interface Look {
   description?: string;
   kind: LookKind;
   assetId?: string;
-  /** The box's color, or the sleeve's edge. */
+  /** The box's or the outline's color, or the sleeve's edge. */
   color: string;
+  /** `outline`: how it is drawn; what is missing is standard. */
+  outline?: Partial<Outline>;
   /** `table`: the table design it unlocks. */
   tableLookId?: string;
   /** Everyone has it from the start. */

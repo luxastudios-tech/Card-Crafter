@@ -5,6 +5,7 @@
 import { applyStyle } from "../render/gameStyle";
 import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
+import { outlineLook } from "../progression/goals";
 import type { Card, CardOwnership, FrontAction, FrontEnd, PlayerProfile, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
 import { CardFace } from "../render/CardFace";
@@ -268,6 +269,7 @@ export function ProfileEditor({
   };
   if (o.enabled === false) return <p className="muted">This game has no player profiles.</p>;
   const avatars = o.avatarAssetIds ?? [];
+  const outlines = (o.outlineIds ?? []).flatMap((id) => outlineLook(snap.rules, id) ?? []);
   const fav = draft.favoriteCardId ? cards.get(draft.favoriteCardId) : undefined;
   return (
     <div className="stack front-profile" aria-label="Profile">
@@ -325,6 +327,20 @@ export function ProfileEditor({
               No avatar
             </button>
           )}
+        </section>
+      )}
+      {outlines.length > 0 && (
+        <section className="stack" aria-label="Outline">
+          <h3>Outline</h3>
+          <ul className="front-avatar-choices front-outline-choices" aria-label="Outlines">
+            {[undefined, ...outlines].map((l) => (
+              <li key={l?.id ?? ""}>
+                <button type="button" aria-pressed={(draft.outlineId ?? undefined) === l?.id} aria-label={l?.name ?? "No outline"} title={l?.name ?? "No outline"} onClick={() => set({ outlineId: l?.id })}>
+                  <Avatar profile={{ ...draft, outlineId: l?.id }} host={{ cards, snap }} size="56px" />
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {o.favoriteCard && (

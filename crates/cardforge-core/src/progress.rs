@@ -768,7 +768,8 @@ pub fn sample(state: &State) -> ProgressView {
 
 impl Library {
     /// The rules with the avatars and titles this player earned added to
-    /// what the profile offers everyone.
+    /// what the profile offers everyone, without the outlines they do not
+    /// have.
     pub(crate) fn offered(&self, game_id: &str, state: &State) -> CoreResult<GameRules> {
         let mut rules = state.rules.clone();
         let store = self.load_collection(game_id)?;
@@ -780,6 +781,7 @@ impl Library {
                 }
             }
         }
+        (rules.progression.looks).retain(|l| l.kind != LookKind::Outline || store.has_look(l));
         for t in &store.progress.titles {
             if !o.titles.iter().any(|x| x.trim() == t) {
                 o.titles.push(t.clone());

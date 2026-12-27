@@ -17,6 +17,24 @@
 .look-art { height: 104px; display: grid; place-items: center; width: 100%; }
 .look.locked .look-art { filter: grayscale(0.8); opacity: 0.6; }
 .look-avatar { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; }
+/* An avatar's outline lies over its edge and may reach past it. */
+.outline-art { position: absolute; inset: -40%; display: block; pointer-events: none; }
+.outline-art > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.outline-art.outline-art > img { position: absolute; left: 50%; top: 50%; max-width: none; border-radius: 0; object-fit: contain; transform: translate(-50%, -50%); }
+.outline-art.glow { filter: drop-shadow(0 0 5px var(--outline)) drop-shadow(0 0 2px var(--outline)); }
+.outline-art.spin { animation: outline-spin 24s linear infinite; }
+.outline-art.pulse { animation: outline-pulse 2.6s ease-in-out infinite; }
+@keyframes outline-spin { to { transform: rotate(1turn); } }
+@keyframes outline-pulse { 50% { filter: drop-shadow(0 0 9px var(--outline)) drop-shadow(0 0 3px var(--outline)) brightness(1.18); } }
+.look-face { position: relative; display: block; flex: none; background: radial-gradient(circle at 50% 41%, #9fb3c4 0 21%, transparent 22%), radial-gradient(ellipse 40% 34% at 50% 98%, #9fb3c4 98%, transparent), radial-gradient(circle at 50% 30%, #35536b, #12212e); }
+.look-art > .look-face { width: 74px; height: 74px; }
+.outline-editor { display: flex; flex-wrap: wrap; gap: 34px; align-items: center; padding: 14px 0; }
+.outline-editor > .look-face { width: 150px; height: 150px; margin: 22px; }
+.outline-editor > .stack { flex: 1; min-width: 280px; }
+.outline-shapes { display: flex; flex-wrap: wrap; gap: 8px; }
+.outline-shapes button { display: grid; justify-items: center; gap: 12px; width: 92px; padding: 16px 4px 8px; font-size: 13px; }
+.outline-shapes button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.outline-shapes .look-face { width: 48px; height: 48px; }
 .look-mat { width: 100%; height: 84px; border-radius: 8px; background-size: cover; background-position: center; }
 
 .look-box { position: relative; display: inline-block; aspect-ratio: 4 / 5; filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.35)); flex: none; }
