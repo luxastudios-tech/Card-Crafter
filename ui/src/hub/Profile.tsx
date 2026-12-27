@@ -13,7 +13,7 @@ import { useHub } from "./context";
 import { backingUrl } from "./scenes";
 import { cardPicture, onTrack } from "./ways";
 
-type Part = "icon" | "table" | "title" | "goals" | "settings";
+type Part = "icon" | "outline" | "table" | "title" | "goals" | "settings";
 
 export function Profile({ at, onQuit, corner }: { at?: string; onQuit?: () => void; corner?: ReactNode }) {
   const h = useHub();
@@ -24,6 +24,7 @@ export function Profile({ at, onQuit, corner }: { at?: string; onQuit?: () => vo
   const titles = titleList(h, front.profile?.titles ?? []);
   const parts = [
     { id: "icon" as const, name: "Player icon", there: on },
+    { id: "outline" as const, name: "Outline", there: on && !!r.progression?.looks?.some((l) => l.kind === "outline") },
     { id: "table" as const, name: "Table design", there: tables.length > 0 },
     { id: "title" as const, name: "Title", there: on && titles.length > 0 },
     { id: "goals" as const, name: "Achievements", there: hasGoals(r) },
@@ -41,6 +42,7 @@ export function Profile({ at, onQuit, corner }: { at?: string; onQuit?: () => vo
         <You />
         <Panel label={parts.find((p) => p.id === part)!.name} className="profile-panel">
           {part === "icon" && <Icons mine={front.profile?.avatarAssetIds ?? []} />}
+          {part === "outline" && <Outlines mine={new Set(front.profile?.outlineIds)} />}
           {part === "table" && <Tables open={new Set((front.tableLooks ?? []).map((t) => t.id))} />}
           {part === "title" && (
             <>
@@ -177,6 +179,38 @@ function Icons({ mine }: { mine: string[] }) {
             </div>
           </>
         )}
+      </div>
+    </>
+  );
+}
+
+function Outlines({ mine }: { mine: Set<string> }) {
+  const h = useHub();
+  const p = me(h.profile);
+  const wear = (outlineId?: string) => void h.saveProfile({ ...p, outlineId });
+  return (
+    <>
+      <h2 className="hub-sec">Pick an outline</h2>
+      <div className="hub-scroll">
+        <div className="profile-icons outlines">
+          <button type="button" aria-pressed={!mine.has(p.outlineId ?? "")} onClick={() => wear()}>
+            <Me size={136} outline={null} />
+            <b>No outline</b>
+          </button>
+          {(h.snap.rules.progression?.looks ?? [])
+            .filter((l) => l.kind === "outline")
+            .map((l) => {
+              const good = h.goods.find((g) => g.buy.type === "look" && g.buy.look === l.id);
+              const ok = mine.has(l.id);
+              return (
+                <button key={l.id} type="button" className={ok ? undefined : "lock"} aria-pressed={ok && p.outlineId === l.id} onClick={() => (ok ? wear(l.id) : good ? h.buy(good) : h.say(`${l.name}: a reward you can still earn.`))}>
+                  <Me size={136} outline={l} />
+                  <b>{l.name}</b>
+                  <em>{ok ? "Yours" : good ? "In the shop" : "Can be earned"}</em>
+                </button>
+              );
+            })}
+        </div>
       </div>
     </>
   );

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameRules, PackStatus, SetupSnapshot } from "./api/types";
+import type { FrontEnd, GameRules, PackStatus, PlayerProfile, SetupSnapshot } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
@@ -21,6 +21,7 @@ vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/c
 
 import { App } from "./App";
 import { PacksScreen } from "./packs/PacksScreen";
+import { ProfileEditor } from "./frontend/FrontEndShell";
 import { presetFrontEnd } from "./frontend/model";
 import { GoalsView, nextQuests, timeUntil } from "./progression/GoalsView";
 import { LooksView } from "./progression/LooksView";
@@ -137,6 +138,37 @@ describe("the Rewards screen", () => {
   });
 });
 
+describe("outlines around avatars", () => {
+  it("are designed on the Rewards screen", async () => {
+    const user = userEvent.setup();
+    window.location.hash = "#/rewards";
+    render(<App />);
+    await screen.findByRole("heading", { name: "Rewards", level: 1 });
+    await user.click(screen.getByRole("button", { name: "Looks" }));
+    await user.selectOptions(screen.getByLabelText("Add a look"), "outline");
+    const look = screen.getByRole("group", { name: "Editing Outline 1" });
+    await user.click(within(look).getByRole("button", { name: "Flames" }));
+    fireEvent.change(within(look).getByLabelText("Thickness"), { target: { value: "12" } });
+    await user.selectOptions(within(look).getByLabelText("Movement"), "pulse");
+    await user.click(within(look).getByLabelText("Glows"));
+    await user.selectOptions(within(look).getByLabelText("How players get it"), "free");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await screen.findByText("Rewards saved.");
+    expect(stored.rules.progression!.looks![0]).toMatchObject({ kind: "outline", free: true, outline: { shape: "flames", width: 12, motion: "pulse", glow: true } });
+  });
+
+  it("are worn in the profile by players who have them", async () => {
+    const user = userEvent.setup();
+    const rules = withRules({ looks: [{ id: "o", name: "Gold ring", kind: "outline", color: "#ffcc00" }, { id: "x", name: "Not yet", kind: "outline", color: "#ff0000" }] });
+    const save = vi.fn(async (p: PlayerProfile) => p);
+    render(<ProfileEditor front={frontFor(rules.rules, { profile: { enabled: true } } as FrontEnd, progress({ looks: ["o"] }))} snap={rules} cards={cardMap} ownership={null} profile={{ name: "Ada" }} onSave={save} />);
+    expect(screen.queryByRole("button", { name: "Not yet" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Gold ring" }));
+    await user.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(save).toHaveBeenCalledWith({ name: "Ada", outlineId: "o" });
+  });
+});
+
 describe("a player's rewards", () => {
   it("shows open goals first and hides secret ones until they are reached", () => {
     const snap = withRules({ achievements: [goal({ id: "a", name: "Done one" }), goal({ id: "b", name: "Open one", count: 4, rewards: [{ type: "title", title: "Hero" }] }), goal({ id: "c", name: "Hidden", secret: true })], quests: { enabled: true, perDay: 1, perWeek: 1, daily: [goal({ id: "q", name: "Today" })] } });
@@ -196,6 +228,7 @@ describe("a player's rewards", () => {
     expect(after.tableLooks!.map((t) => t.id)).toEqual(["t1", "t2"]);
     expect(after.profile!.avatarAssetIds).toContain("pic");
     expect(after.profile!.titles).toContain("Champion");
+    expect(after.profile!.outlineIds).toEqual([]);
     expect(frontFor(stored.rules, front, null)).toBe(front);
   });
 

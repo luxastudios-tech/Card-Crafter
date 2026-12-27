@@ -42,7 +42,7 @@ use crate::project::{OpenOptions, Project};
 use crate::publish::game::{self, DeckMode, GameManifest, VerifiedGame};
 use crate::publish::{self, key};
 use crate::scripting::Sandbox;
-use crate::setup::goals::DeckStyle;
+use crate::setup::goals::{DeckStyle, LookKind};
 use crate::setup::refs::State;
 use crate::setup::versions::{self, Prints};
 use crate::stats::{MatchFacts, PlayerStats};
@@ -422,6 +422,9 @@ struct GameProfileStore {
     /// `asset:<path>` or a card key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     avatar: Option<String>,
+    /// The id of the outline look around it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outline: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
     /// A card key.
@@ -439,10 +442,17 @@ pub struct PlayerProfile {
     pub avatar_asset_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar_card_id: Option<String>,
+    /// The outline around the avatar: a look the player has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub favorite_card_id: Option<String>,
+}
+
+fn offers_outline(rules: &crate::setup::model::GameRules, id: &str) -> bool {
+    (rules.progression.look(id)).is_some_and(|l| l.kind == LookKind::Outline)
 }
 
 /// Check a profile against what a game offers. `owned`: card ids the player
@@ -478,6 +488,11 @@ pub fn check_profile(
         }
         if !usable(c) {
             return Err("you can only pick a card you have as your avatar".into());
+        }
+    }
+    if let Some(id) = &p.outline_id {
+        if !offers_outline(rules, id) {
+            return Err("you do not have that outline".into());
         }
     }
     if let Some(t) = &p.title {
@@ -1000,6 +1015,7 @@ impl Library {
                 out.avatar_card_id = Some(id.clone());
             }
         }
+        out.outline_id = g.outline.filter(|id| offers_outline(&rules, id));
         out.title = g.title.filter(|t| o.titles.iter().any(|x| x.trim() == t));
         out.favorite_card_id = g
             .favorite_card
@@ -1050,6 +1066,7 @@ impl Library {
                     .as_ref()
                     .and_then(|c| card_keys.get(c).cloned())
             });
+        g.outline = p.outline_id.clone();
         g.title = p.title.clone();
         g.favorite_card = p
             .favorite_card_id

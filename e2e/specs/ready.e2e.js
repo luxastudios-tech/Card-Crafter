@@ -87,6 +87,12 @@ describe("Homebrew's ready-made game", () => {
       await snap(`08-player-${name.toLowerCase()}`);
       await shows(says);
     }
+    await tab("Profile");
+    await press(await shell().$("button=Outline"));
+    await shows("Pick an outline");
+    await press(await shell().$("button*=Bronze ring"));
+    await (await shell().$(".hub-me .outline-art")).waitForExist();
+    await snap("08-player-outline");
   });
 
   it("shows the daily gifts page its creator designed", async () => {
@@ -207,7 +213,7 @@ describe("Homebrew's ready-made game", () => {
     await nav("Pop-ups");
     await heading("Pop-ups");
     await press(await $('button[aria-label^="Place 3:"]'));
-    await press(await $('[aria-label="Choices"]').$('button[aria-label="Aurelia, Dawn Paladin"]'));
+    await press(await $('[aria-label="Choices"]').$('button[aria-label="Aurelius, Dawn Paladin"]'));
     await press(await $('button[aria-label^="Pack:"]'));
     await press(await $('[aria-label="Choices"]').$('button[aria-label="Premium pack"]'));
     await snap("08-popups");
@@ -216,7 +222,7 @@ describe("Homebrew's ready-made game", () => {
     const { rules } = await ok("get_setup");
     const [first] = rules.frontEnd.popups.list;
     const cards = await ok("list_cards", { query: {} });
-    assert.equal(cards.find((c) => c.id === first.cards[2]).name, "Aurelia, Dawn Paladin");
+    assert.equal(cards.find((c) => c.id === first.cards[2]).name, "Aurelius, Dawn Paladin");
     assert.equal(rules.packs.packs.find((k) => k.id === first.pack).name, "Premium pack");
   });
 

@@ -546,7 +546,7 @@ fn add_packs(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()>
 fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     add_gems(r, pictures)?;
     let coin = money(r).unwrap_or_default();
-    let ids: Vec<String> = (0..8).map(|_| new_id()).collect();
+    let ids: Vec<String> = (0..13).map(|_| new_id()).collect();
     let priced = |amount: u32| json!({ "currency": coin, "amount": amount });
     let mut looks = json!([
         { "name": "Plain box", "kind": "deckBox", "color": "#7f5539", "free": true },
@@ -557,6 +557,11 @@ fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<(
         { "name": "Golden sleeves", "kind": "sleeve", "color": "#f0b429", "description": "For winning ten matches." },
         { "name": "Forest playmat", "kind": "playmat", "color": "#1f3b28", "assetId": pictures.get("scenes/forest")?, "price": priced(60) },
         { "name": "Champion's playmat", "kind": "playmat", "color": "#5f3dc4", "assetId": pictures.get("scenes/arcane")?, "description": "For finishing the campaign's last fight or winning a tournament." },
+        { "name": "Bronze ring", "kind": "outline", "color": "#a86a35", "outline": { "color2": "#f3c892", "width": 7 }, "free": true },
+        { "name": "Tide pearls", "kind": "outline", "color": "#1c86b8", "outline": { "shape": "beads", "color2": "#d8f4ff", "width": 9 }, "price": priced(30) },
+        { "name": "Royal gems", "kind": "outline", "color": "#d9a441", "outline": { "shape": "gems", "color2": "#8f3fe0", "width": 8 }, "price": priced(45) },
+        { "name": "Ring of fire", "kind": "outline", "color": "#d9360b", "outline": { "shape": "flames", "color2": "#ffc93c", "width": 11, "glow": true, "motion": "pulse" }, "price": priced(60) },
+        { "name": "Victor's laurel", "kind": "outline", "color": "#c98f1f", "outline": { "shape": "laurel", "color2": "#ffe9a8", "width": 10 }, "description": "For winning three matches in a row." },
     ]);
     for (l, id) in looks.as_array_mut().into_iter().flatten().zip(&ids) {
         l["id"] = json!(id);
@@ -580,7 +585,7 @@ fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<(
         for (name, file, price) in [
             ("Moss Golem", "golem", 0),
             ("Nerissa", "nerissa", 0),
-            ("Aurelia", "aurelia", 0),
+            ("Aurelius", "aurelia", 0),
             ("Zephyra", "zephyra", 0),
             ("Solara", "solara", 40),
             ("Malzeth", "malzeth", 40),
@@ -614,11 +619,14 @@ fn add_rewards(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<(
         r.progression.looks = made(looks)?;
     }
     let gold = r.progression.look(&ids[5]).map(|_| gold);
+    let laurel = (r.progression.look(&ids[12])).map(|l| Reward::Look {
+        look_id: l.id.clone(),
+    });
     if r.progression.achievements.is_empty() {
         let mut all = vec![
             json!({ "name": "First steps", "description": "Finish a match.", "kind": "play", "rewards": list(vec![pay(r, 10), Some(title("Newcomer"))]) }),
             json!({ "name": "First victory", "description": "Win a match.", "kind": "win", "rewards": list(vec![pack(r, 1)]) }),
-            json!({ "name": "On a roll", "description": "Win three matches in a row.", "kind": "streak", "count": 3, "rewards": list(vec![pay(r, 30)]) }),
+            json!({ "name": "On a roll", "description": "Win three matches in a row.", "kind": "streak", "count": 3, "rewards": list(vec![pay(r, 30), laurel]) }),
             json!({ "name": "Veteran", "description": "Win ten matches.", "kind": "win", "count": 10, "rewards": list(vec![gold, Some(title("Veteran"))]) }),
             json!({ "name": "Quick work", "description": "Win before round 12.", "kind": "win", "maxTurns": 24, "secret": true, "rewards": list(vec![Some(title("Lightning")) ]) }),
         ];
@@ -1386,7 +1394,7 @@ fn add_opponents(project: &Project) -> CoreResult<()> {
     let decks = decks::list(project.db())?;
     for (name, picture, deck, about) in [
         (
-            "Aurelia",
+            "Aurelius",
             "aurelia",
             "Dawnstorm Crusade",
             "Fast Units that strike first and protect each other.",

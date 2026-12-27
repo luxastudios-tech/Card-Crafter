@@ -1114,7 +1114,8 @@ The **Rewards** tab gives players of your published game something to reach for.
 - **Quests**: goals that come and go. Fill a daily and a weekly list, choose how many come up at a time, and tick **Players get quests**. They change by the player's own clock, without the internet.
 - **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
 - **Tournaments**: brackets or leagues against computer rivals; see below.
-- **Looks**: avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
+- **Looks**: avatars, outlines around avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
+- **Outlines** go around the player's profile picture. Pick a shape (a metal ring, beads, rope, sun rays, flames, a laurel, gems and more), two colors, a thickness, and whether it glows or moves. Or choose your own picture with a see-through middle. Players put one on in their profile.
 - **Currencies**: more currencies next to the shop's, each with its own name, icon, picture and match earnings. A pack or a deck in the shop can be sold for any of them.
 - **As a player** shows the pages the way players see them.
 
@@ -1553,7 +1554,7 @@ Under **Screens** you choose the picture behind each tab and which tabs players 
 - **Moving blocks**: every block has a **Movement** section: how it appears (and after how long), then how it keeps moving, such as swaying around its bottom edge. For your own art, an image can be a **sprite sheet** that plays its frames, or be drawn in **many copies** that each move at their own moment, like a field of your own grass. **Play movement** in the toolbar shows a screen appear again.
 - **Preview as player** runs the whole front end with a test profile, without leaving CardForge.
 
-The player's name, avatar, title and favorite card are kept outside the game, so they survive updates. Full detail: [front-end.md](front-end.md).
+The player's name, avatar, its outline, title and favorite card are kept outside the game, so they survive updates. Full detail: [front-end.md](front-end.md).
 
 ### Themes
 

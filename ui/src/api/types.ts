@@ -1176,6 +1176,8 @@ export interface BinderOptions {
 export interface ProfileOptions {
   enabled?: boolean;
   avatarAssetIds?: string[];
+  /** The outlines this player has. Worked out by `frontFor`, never saved. */
+  outlineIds?: string[];
   cardAvatars?: boolean;
   titles?: string[];
   favoriteCard?: boolean;
@@ -1218,6 +1220,8 @@ export interface PlayerProfile {
   name: string;
   avatarAssetId?: string;
   avatarCardId?: string;
+  /** The outline look around the avatar. */
+  outlineId?: string;
   title?: string;
   favoriteCardId?: string;
 }

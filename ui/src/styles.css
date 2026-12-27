@@ -965,6 +965,10 @@ button.icon.minus { font-size: 16px; line-height: 1; padding: 2px 9px; color: va
 .front-avatar { aspect-ratio: 1; border-radius: 50%; object-fit: cover; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: 0 0 auto; background: rgba(255, 255, 255, 0.12); font-weight: 700; }
 .front-avatar-card svg, .front-avatar-card img { width: 140%; height: auto; }
 .front-avatar-empty { font-size: 1.4em; }
+.front-outlined { position: relative; display: block; flex: 0 0 auto; aspect-ratio: 1; }
+.front-outlined > .front-avatar { width: 100%; }
+.front-outline-choices { gap: 20px; padding: 10px 24px; }
+.front-avatar-choices .front-avatar { width: 56px; height: 56px; }
 .front-panel { background: var(--front-panel); border: 1px solid var(--front-panel-border); border-radius: 10px; }
 .front-collection-block { overflow: auto; padding: 1cqh; font-size: 13px; }
 .front-shell { min-height: 0; }

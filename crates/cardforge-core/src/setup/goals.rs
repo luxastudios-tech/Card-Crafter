@@ -25,7 +25,7 @@ pub struct ProgressionRules {
     /// Currencies besides the shop's.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub currencies: Vec<GameCurrency>,
-    /// Avatars, deck boxes, sleeves, card backs, playmats and table designs
+    /// Avatars and their outlines, deck boxes, sleeves, card backs, playmats and table designs
     /// players have, earn or buy.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub looks: Vec<Look>,
@@ -122,6 +122,8 @@ pub enum Reward {
 pub enum LookKind {
     #[default]
     Avatar,
+    /// Drawn around the player's avatar.
+    Outline,
     DeckBox,
     Sleeve,
     CardBack,
@@ -129,6 +131,61 @@ pub enum LookKind {
     Playmat,
     /// One of the front end's table designs.
     Table,
+}
+
+/// How an outline without a picture of its own is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutlineShape {
+    #[default]
+    Metal,
+    Solid,
+    Double,
+    Beads,
+    Rope,
+    Rays,
+    Flames,
+    Laurel,
+    Gems,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OutlineMotion {
+    #[default]
+    None,
+    Spin,
+    Pulse,
+}
+
+pub const OUTLINE_WIDTH: std::ops::RangeInclusive<u32> = 2..=16;
+pub const OUTLINE_SCALE: std::ops::RangeInclusive<u32> = 100..=200;
+
+/// The line around an avatar. Sizes are percent of the avatar's width.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Outline {
+    pub shape: OutlineShape,
+    /// Second color (`#rrggbb`).
+    pub color2: String,
+    pub width: u32,
+    /// With a picture: how large it is drawn over the avatar.
+    pub scale: u32,
+    pub glow: bool,
+    pub motion: OutlineMotion,
+}
+
+impl Default for Outline {
+    fn default() -> Self {
+        Self {
+            shape: OutlineShape::Metal,
+            color2: "#ffe9b0".into(),
+            width: 8,
+            scale: 130,
+            glow: false,
+            motion: OutlineMotion::None,
+        }
+    }
 }
 
 /// Something that changes only how the game looks to its owner.
@@ -142,8 +199,11 @@ pub struct Look {
     pub kind: LookKind,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asset_id: Option<String>,
-    /// Main color (`#rrggbb`): the box, or the sleeve's edge.
+    /// Main color (`#rrggbb`): the box, the outline, or the sleeve's edge.
     pub color: String,
+    /// `Outline`: how it is drawn. Missing: the standard one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Outline>,
     /// `Table`: the table design it unlocks (a table look's id).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub table_look_id: String,
@@ -164,6 +224,7 @@ impl Default for Look {
             kind: LookKind::Avatar,
             asset_id: None,
             color: "#3b6fd4".into(),
+            outline: None,
             table_look_id: String::new(),
             free: false,
             price: None,
@@ -591,6 +652,20 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
         }
         if !color_ok(&l.color) {
             return Err(format!("{what}: the color must look like #3b6fd4"));
+        }
+        if let Some(o) = &l.outline {
+            if !color_ok(&o.color2) {
+                return Err(format!("{what}: the second color must look like #3b6fd4"));
+            }
+            if !OUTLINE_WIDTH.contains(&o.width) || !OUTLINE_SCALE.contains(&o.scale) {
+                return Err(format!(
+                    "{what}: an outline is {} to {} wide, and its picture {} to {} percent",
+                    OUTLINE_WIDTH.start(),
+                    OUTLINE_WIDTH.end(),
+                    OUTLINE_SCALE.start(),
+                    OUTLINE_SCALE.end()
+                ));
+            }
         }
         if let Some(price) = &l.price {
             check_price(rules, price, &what)?;

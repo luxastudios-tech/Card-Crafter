@@ -52,7 +52,7 @@ const CARD_ART: &[(&str, &[u8])] = art![
     "Nerissa, Tide Queen" => "nerissa",
     "Zephyra, Queen of Storms" => "zephyra",
     "Morvane, the Bone King" => "morvane",
-    "Aurelia, Dawn Paladin" => "aurelia",
+    "Aurelius, Dawn Paladin" => "aurelia",
     "Moss Golem" => "moss-golem",
     "Searing Bolt" => "searing-bolt",
     "Flame Wave" => "flame-wave",
@@ -130,7 +130,20 @@ const FIRST_KEYS: &[(&str, &str)] = &[
         "cf0de008-0000-4000-8000-000000000003",
         "template.equipment-frame",
     ),
+    // "Aurelia, Dawn Paladin" became "Aurelius, Dawn Paladin".
+    (
+        "cf0de007-0000-4000-8000-000000000098",
+        "card.aurelia-dawn-paladin",
+    ),
 ];
+
+/// The addon key of a demo item or card: its first one, or one from its name.
+fn key_of(id: &str, kind: &str, name: &str) -> String {
+    match FIRST_KEYS.iter().find(|(i, _)| *i == id) {
+        Some((_, k)) => k.to_string(),
+        None => format!("{kind}.{}", slug(name)),
+    }
+}
 
 fn kind_of(code: &str) -> Option<SetupKind> {
     SetupKind::ALL.into_iter().find(|k| kind_code(*k) == code)
@@ -148,14 +161,11 @@ fn content_from(demo_json: &str) -> CoreResult<(Value, Value)> {
     for it in d["items"].as_array().into_iter().flatten() {
         let kind = it["kind"].as_str().unwrap_or_default();
         let id = it["id"].as_str().unwrap_or_default();
-        let key = match FIRST_KEYS.iter().find(|(i, _)| *i == id) {
-            Some((_, k)) => k.to_string(),
-            None => format!(
-                "{}.{}",
-                kind.to_lowercase(),
-                slug(it["name"].as_str().unwrap_or_default())
-            ),
-        };
+        let key = key_of(
+            id,
+            &kind.to_lowercase(),
+            it["name"].as_str().unwrap_or_default(),
+        );
         keys.insert(id.to_string(), key);
     }
     let mut text = serde_json::to_string(&d).unwrap_or_default();
@@ -189,7 +199,11 @@ fn content_from(demo_json: &str) -> CoreResult<(Value, Value)> {
         .zip(original_cards)
         .map(|(c, orig)| {
             let mut card = json!({
-                "key": format!("card.{}", slug(c["name"].as_str().unwrap_or_default())),
+                "key": key_of(
+                    orig["id"].as_str().unwrap_or_default(),
+                    "card",
+                    c["name"].as_str().unwrap_or_default(),
+                ),
                 "id": orig["id"],
                 "cardType": c["cardTypeId"],
                 "name": c["name"],

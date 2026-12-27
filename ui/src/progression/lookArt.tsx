@@ -2,6 +2,7 @@
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { assetUrl } from "../api/client";
 import type { GameRules } from "../api/types";
+import { OutlineArt } from "./outlineArt";
 import type { DeckStyle, Look, LookKind } from "./goalTypes";
 
 /** A deck box: a colored box with a lid, and the picture on its front. */
@@ -21,6 +22,12 @@ export function LookArt({ look, defaultBack }: { look: Look; defaultBack?: strin
   if (look.kind === "sleeve" || look.kind === "cardBack")
     return <BackArt back={look.assetId ?? defaultBack} sleeve={look.kind === "sleeve" ? look.color : undefined} label="" />;
   if (look.kind === "avatar") return img ? <img className="look-avatar" src={img} alt="" /> : <span className="look-avatar look-empty" style={{ background: look.color }} />;
+  if (look.kind === "outline")
+    return (
+      <span className="look-avatar look-face">
+        <OutlineArt look={look} />
+      </span>
+    );
   return <span className="look-mat" style={img ? { backgroundImage: `url("${img}")` } : { background: look.color }} aria-hidden />;
 }
 

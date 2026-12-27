@@ -188,7 +188,7 @@ function Looks({ goods }: { goods: Good[] }) {
   const kinds = [...LOOK_KINDS.map((k) => ({ id: k.kind as LookKind | "title", name: k.many })), { id: "title" as const, name: "Titles" }].filter((k) => goods.some((g) => kindOf(g) === k.id));
   const [kind, setKind] = useState(kinds.find((k) => k.id === "sleeve")?.id ?? kinds[0].id);
   const wide = kind === "table" || kind === "playmat";
-  const round = kind === "avatar" || kind === "title";
+  const round = kind === "avatar" || kind === "outline" || kind === "title";
   return (
     <div className="shop-looks">
       {kinds.length > 1 && <Pills label="Kind of cosmetic" list={kinds} value={kind} onPick={setKind} />}

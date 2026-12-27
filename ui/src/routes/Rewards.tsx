@@ -18,6 +18,7 @@ import type { Look, LookKind, ProgressView, ProgressionRules } from "../progress
 import { TournamentList } from "../progression/TournamentEditor";
 import { TournamentsPreview } from "../progression/TournamentsView";
 import { LookArt } from "../progression/lookArt";
+import { OutlineEditor } from "../progression/OutlineEditor";
 import { Check, ColorInput, NumberInput } from "../setup/controls";
 import { EventDays } from "../shop/dates";
 import { useApp } from "../state/AppContext";
@@ -278,8 +279,9 @@ function LookEditor({ rules, looks, images, onChange, onRemove, disabled }: { ru
                 <ImageSelect label="Picture" kind="artwork" value={l.assetId ?? null} images={images} disabled={disabled} onChange={(id) => edit({ assetId: id ?? undefined })} />
               </label>
             )}
-            {l.kind !== "table" && l.kind !== "cardBack" && <ColorInput label={l.kind === "sleeve" ? "Edge color" : "Color"} value={l.color} disabled={disabled} onChange={(color) => edit({ color })} />}
+            {l.kind !== "table" && l.kind !== "cardBack" && <ColorInput label={l.kind === "sleeve" ? "Edge color" : l.kind === "outline" && l.assetId ? "Glow color" : "Color"} value={l.color} disabled={disabled} onChange={(color) => edit({ color })} />}
           </div>
+          {l.kind === "outline" && <OutlineEditor look={l} disabled={disabled} onChange={(outline) => edit({ outline })} />}
           <label>
             Description
             <input value={l.description ?? ""} maxLength={300} disabled={disabled} onChange={(e) => edit({ description: e.target.value })} />
@@ -319,7 +321,7 @@ function LookEditor({ rules, looks, images, onChange, onRemove, disabled }: { ru
               Delete {l.name}
             </button>
           </div>
-          {l.kind === "avatar" && rules.frontEnd?.profile?.enabled === false && <p className="small danger-text">Player profiles are off in the Front End tab, so avatars are not shown.</p>}
+          {(l.kind === "avatar" || l.kind === "outline") && rules.frontEnd?.profile?.enabled === false && <p className="small danger-text">Player profiles are off in the Front End tab, so avatars and their outlines are not shown.</p>}
           {(l.kind === "cardBack" || l.kind === "avatar" || l.kind === "playmat") && !l.assetId && <p className="small muted">Add a picture; without one a plain look is shown.</p>}
         </fieldset>
       )}

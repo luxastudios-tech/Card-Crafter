@@ -2,7 +2,7 @@
 // quests. No React here, so it is easy to test.
 import type { Currency, FrontEnd, GameRules, SetupSnapshot } from "../api/types";
 import { DEFAULT_CURRENCY, amount } from "../packs/ShopSettings";
-import type { CardPick, DeckStyle, Goal, GoalKind, Look, LookKind, Price, ProgressView, ProgressionRules, QuestRules, Reward } from "./goalTypes";
+import type { CardPick, DeckStyle, Goal, GoalKind, Look, LookKind, Outline, OutlineShape, Price, ProgressView, ProgressionRules, QuestRules, Reward } from "./goalTypes";
 import { tidyTournament } from "./tournaments";
 
 export const MAX_REWARDS = 10;
@@ -11,6 +11,7 @@ export const NO_QUESTS: QuestRules = { enabled: false, perDay: 3, perWeek: 2 };
 
 export const LOOK_KINDS: { kind: LookKind; one: string; many: string; about: string }[] = [
   { kind: "avatar", one: "Avatar", many: "Avatars", about: "A picture for the player's profile." },
+  { kind: "outline", one: "Outline", many: "Outlines", about: "Drawn around the player's avatar, wherever it shows. Pick a shape and colors, or use a picture of your own with a see-through middle." },
   { kind: "deckBox", one: "Deck box", many: "Deck boxes", about: "Shown with the deck, and next to the player's name at the table." },
   { kind: "sleeve", one: "Sleeves", many: "Sleeves", about: "A colored edge around every card of the deck. With a picture, the picture is the sleeve's back." },
   { kind: "cardBack", one: "Card back", many: "Card backs", about: "The picture on the deck's face-down cards." },
@@ -18,6 +19,23 @@ export const LOOK_KINDS: { kind: LookKind; one: string; many: string; about: str
   { kind: "table", one: "Table design", many: "Table designs", about: "One of the table looks made in the Front End tab, picked in the player's settings." },
 ];
 export const lookKind = (k: LookKind) => LOOK_KINDS.find((x) => x.kind === k)!;
+
+export const OUTLINE_SHAPES: { shape: OutlineShape; name: string }[] = [
+  { shape: "metal", name: "Metal ring" },
+  { shape: "solid", name: "Plain ring" },
+  { shape: "double", name: "Two rings" },
+  { shape: "beads", name: "Beads" },
+  { shape: "rope", name: "Rope" },
+  { shape: "rays", name: "Sun rays" },
+  { shape: "flames", name: "Flames" },
+  { shape: "laurel", name: "Laurel" },
+  { shape: "gems", name: "Gems" },
+];
+/** As in the core (`Outline::default`). */
+export const OUTLINE: Outline = { shape: "metal", color2: "#ffe9b0", width: 8, scale: 130, glow: false, motion: "none" };
+export const outlineOf = (l: Pick<Look, "outline">): Outline => ({ ...OUTLINE, ...l.outline });
+/** The outline a player wears, if the game still has it. */
+export const outlineLook = (rules: GameRules, id: string | undefined): Look | undefined => (id ? rules.progression?.looks?.find((l) => l.id === id && l.kind === "outline") : undefined);
 
 /** The parts of a deck's style with the kind of look each takes. */
 export const STYLE_SLOTS: { slot: keyof DeckStyle; kind: LookKind; label: string }[] = [
@@ -172,6 +190,7 @@ export function tidyProgression(p: ProgressionRules | undefined): ProgressionRul
     if (!x.description?.trim()) delete x.description;
     if (!x.assetId || x.kind === "table") delete x.assetId;
     if (!x.tableLookId || x.kind !== "table") delete x.tableLookId;
+    if (x.kind !== "outline") delete x.outline;
     if (!x.free) delete x.free;
     if (!x.price || x.free) delete x.price;
     else if (!x.price.currency) x.price = { amount: x.price.amount };
@@ -253,7 +272,7 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
   return out;
 }
 
-/** The front end with the avatars and titles a player earned added, and the table designs they do not have taken out. */
+/** The front end with the avatars, outlines and titles a player earned added, and the table designs they do not have taken out. */
 export function frontFor(rules: GameRules, front: FrontEnd, p: ProgressView | null): FrontEnd {
   const looks = rules.progression?.looks ?? [];
   if (!looks.length && !p?.titles.length) return front;
@@ -266,6 +285,7 @@ export function frontFor(rules: GameRules, front: FrontEnd, p: ProgressView | nu
     profile: {
       ...front.profile,
       avatarAssetIds: add(front.profile?.avatarAssetIds, looks.filter((l) => l.kind === "avatar" && owned.has(l.id)).map((l) => l.assetId)),
+      outlineIds: looks.filter((l) => l.kind === "outline" && owned.has(l.id)).map((l) => l.id),
       titles: add(front.profile?.titles?.map((t) => t.trim()), p?.titles ?? []),
     },
     tableLooks: front.tableLooks?.filter((t) => open.has(t.id) || !locked.has(t.id)),

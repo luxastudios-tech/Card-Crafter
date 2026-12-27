@@ -104,6 +104,10 @@ describe("Homebrew rewards", () => {
     await setValue(await box.$('input[type="color"]'), "#7f5539");
     const mat = await add("Playmat");
     await setValue(await mat.$('input[type="color"]'), "#1c7ed6");
+    const outline = await add("Outline");
+    for (const shape of ["Beads", "Rope", "Laurel", "Flames"]) await press(await outline.$(`button=${shape}`));
+    await outline.scrollIntoView({ block: "center" });
+    await snap("2-outline");
     const decks = (await invoke("list_decks", {})).ok;
     const dress = await $(`[role="group"][aria-label="Look of ${decks[0].name}"]`);
     await choose(dress, "Sleeves", "Sleeves 1");
@@ -123,7 +127,8 @@ describe("Homebrew rewards", () => {
     await press(await $("button=Save changes"));
     await browser.waitUntil(async () => !!(await invoke("get_setup", {})).ok.rules.progression, { timeoutMsg: "saved" });
     const p = (await invoke("get_setup", {})).ok.rules.progression;
-    assert.equal(p.looks.length, 3);
+    assert.equal(p.looks.length, 4);
+    assert.equal(p.looks[3].outline.shape, "flames");
     assert.equal(p.achievements.length, 1);
     assert.equal(Object.keys(p.deckStyles[decks[0].id]).length, 3);
   });

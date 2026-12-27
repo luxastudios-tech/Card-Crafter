@@ -230,7 +230,7 @@ bar.
   rarity filters, "only cards I have", copy counts and completion. Clicking a
   card enlarges it.
 - **Profile**: display name, an avatar (an image the game offers or a card
-  the player has), a title from the game's list, and a favorite card. Saved
+  the player has), an outline around it ([rewards.md](rewards.md)), a title from the game's list, and a favorite card. Saved
   by the Player in `profile.json` (see [player.md](player.md)); the name is
   also used as Player 1's name at the table.
 - **Credits**: artists by name, the cards showing their pictures, other files

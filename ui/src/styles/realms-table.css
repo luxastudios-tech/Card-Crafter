@@ -51,6 +51,7 @@
 .rt-portrait { position: relative; display: grid; place-items: center; overflow: hidden; width: calc(var(--u) * 128); height: calc(var(--u) * 128); margin: 0 calc(var(--u) * 30); border-radius: 50%; background: radial-gradient(circle at 50% 35%, #35536b, #12212e); box-shadow: 0 0 0 calc(var(--u) * 5) #7d6138, 0 8px 22px #000b; transition: box-shadow 0.25s; }
 .rt-portrait > * { width: 100%; height: 100%; }
 .rt-portrait > img { object-fit: cover; }
+.rt-portrait:has(.outline-art) { overflow: visible; }
 .rt-portrait > b { display: grid; place-items: center; font: 700 calc(var(--u) * 66) / 1 var(--rt-head); color: #ffe3ae; }
 .rt-plate.active .rt-portrait { box-shadow: 0 0 0 calc(var(--u) * 5) var(--t-accent), 0 0 calc(var(--u) * 34) color-mix(in srgb, var(--t-accent) 75%, transparent); }
 .rt-plate .badge.good { display: none; }

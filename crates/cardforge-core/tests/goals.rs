@@ -186,6 +186,11 @@ fn game(p: &Project) {
             look("box", LookKind::DeckBox),
             Look {
                 free: true,
+                ..look("ring", LookKind::Outline)
+            },
+            look("fire", LookKind::Outline),
+            Look {
+                free: true,
                 ..look("red", LookKind::Sleeve)
             },
             Look {
@@ -274,7 +279,7 @@ fn a_player_earns_spends_and_keeps_everything_across_an_update() {
     // A new player: the starting amount, the free look, quests on the board.
     let v = lib.progress(id, &project).unwrap();
     assert_eq!(amount(&v, "gems"), 10);
-    assert_eq!(v.looks, ["red"]);
+    assert_eq!(v.looks, ["ring", "red"]);
     assert_eq!((v.daily.len(), v.weekly.len()), (1, 1));
     assert_eq!(v.achievements[3].target, 2, "every card that fits");
     assert!(lib.take_news(id).unwrap().is_empty());
@@ -323,6 +328,18 @@ fn a_player_earns_spends_and_keeps_everything_across_an_update() {
         Some("Champion")
     );
     assert!(lib.save_profile(id, &project, &titled("King")).is_err());
+
+    // So can an outline the player has, and it is kept.
+    let ring = |r: &str| PlayerProfile {
+        outline_id: Some(r.into()),
+        ..titled("Champion")
+    };
+    let saved = lib.save_profile(id, &project, &ring("ring")).unwrap();
+    assert_eq!(saved.outline_id.as_deref(), Some("ring"));
+    for other in ["fire", "box", "gone"] {
+        let e = message(lib.save_profile(id, &project, &ring(other)));
+        assert!(e.contains("do not have that outline"), "{e}");
+    }
 
     // Reward packs open at no cost, twice; they set off the other goals.
     let open = |n, pay| lib.open_packs_paying(id, &project, PACK, n, pay);
@@ -373,7 +390,7 @@ fn a_player_earns_spends_and_keeps_everything_across_an_update() {
     let project = lib.open(id).unwrap();
     let after = lib.progress(id, &project).unwrap();
     assert_eq!(amount(&after, "gems"), 7);
-    assert_eq!(after.looks, ["box", "gold"]);
+    assert_eq!(after.looks, ["box", "ring", "gold"]);
     assert_eq!(after.achievements, v.achievements);
     assert_eq!(after.daily, v.daily);
     let d = named(&project);

@@ -543,6 +543,7 @@ export function FrontEndStudio() {
             <input type="checkbox" checked={p.cardAvatars ?? true} onChange={(e) => setP({ cardAvatars: e.target.checked })} />
             A card the player has can be their avatar
           </label>
+          <p className="muted small">Outlines to wear around it are looks: add them on the Rewards screen.</p>
           <label className="check">
             <input type="checkbox" checked={!!p.favoriteCard} onChange={(e) => setP({ favoriteCard: e.target.checked })} />
             Players pick a favorite card

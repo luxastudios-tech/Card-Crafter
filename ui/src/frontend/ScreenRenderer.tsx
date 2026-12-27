@@ -5,6 +5,8 @@
 // Buttons call `host.run`; the renderer never talks to Tauri itself.
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl } from "../api/client";
+import { outlineLook } from "../progression/goals";
+import { OutlineArt } from "../progression/outlineArt";
 import type { Block, ButtonStyle, Card, CardOwnership, FrontAction, FrontEnd, FrontTheme, MenuBar, MenuItem, PlayerProfile, Screen, SetupSnapshot } from "../api/types";
 import { CardFace } from "../render/CardFace";
 import { ensureFonts } from "../render/fonts";
@@ -153,8 +155,16 @@ export function FrontButton({ label, style, onClick, disabled, className, name }
   );
 }
 
-/** The player's avatar: an image the game offers, or a card they own. */
+/** The player's avatar in its outline: an image the game offers, or a card they own. */
 export function Avatar({ profile, host, size = "100%" }: { profile: PlayerProfile | null; host: Pick<FrontHost, "cards" | "snap">; size?: string }) {
+  const outline = outlineLook(host.snap.rules, profile?.outlineId);
+  if (outline)
+    return (
+      <span className="front-outlined" style={{ height: size }}>
+        <Avatar profile={{ ...profile!, outlineId: undefined }} host={host} />
+        <OutlineArt look={outline} />
+      </span>
+    );
   const card = profile?.avatarCardId ? host.cards.get(profile.avatarCardId) : undefined;
   if (profile?.avatarAssetId) return <img className="front-avatar" style={{ height: size }} src={assetUrl(profile.avatarAssetId)} alt="Avatar" />;
   if (card)

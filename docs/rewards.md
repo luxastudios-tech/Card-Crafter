@@ -11,7 +11,7 @@ and published with the game.
 | Part | What it holds |
 | --- | --- |
 | `currencies` | Up to 20 currencies next to the shop's: name, icon, a picture (`iconAssetId`, shown by the Realms front end; the icon stays for places that are only text), what a new player starts with, and what matches earn (as in the shop) |
-| `looks` | Up to 300 looks: `avatar`, `deckBox`, `sleeve`, `cardBack`, `playmat` or `table` (one of the front end's table looks). Each is `free`, has a `price`, or is only given as a reward |
+| `looks` | Up to 300 looks: `avatar`, `outline`, `deckBox`, `sleeve`, `cardBack`, `playmat` or `table` (one of the front end's table looks). Each is `free`, has a `price`, or is only given as a reward |
 | `deckStyles` | Premade deck id to the `box`, `sleeve`, `back` and `mat` it wears |
 | `achievements` | Goals a player reaches once |
 | `tournaments` | See [tournaments.md](tournaments.md) |
@@ -77,6 +77,19 @@ on the rules and shows nothing hidden.
 
 An avatar look joins the avatars of the profile, a title the titles, and a
 table look appears under Table design only once it is owned.
+
+## Outlines around avatars
+
+An `outline` look is drawn over the edge of the player's avatar wherever it
+shows: the profile, the badge or top bar, their portrait at the table and
+tournaments. `outline` says how: `shape` (`metal`, `solid`, `double`, `beads`,
+`rope`, `rays`, `flames`, `laurel` or `gems`), `color2` next to the look's own
+`color`, `width` (2 to 16 percent of the avatar), `glow` and `motion` (`none`,
+`spin` or `pulse`). What is missing is standard. With a picture (`assetId`),
+that picture is laid over the avatar instead, `scale` percent of its size (100
+to 200). `ui/src/progression/outlineArt.tsx` draws them all. The player's
+choice is `outlineId` in their profile, a look id; the core refuses one they do
+not have. Movement stops when the player turns animations off.
 
 ## What a player has
 
