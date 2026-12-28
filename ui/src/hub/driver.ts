@@ -64,6 +64,8 @@ export interface HubDriver {
   buyDeck: (deck: string) => Promise<unknown>;
   buyLook: (look: string) => Promise<unknown>;
   buyItem: (shop: string, item: string, deal: boolean) => Promise<ShopView>;
+  /** The shop is shown. */
+  shopOpens?: () => void;
   takeGift: () => Promise<unknown>;
   /** Opens the web page of a pop-up, by the pop-up's id. */
   openLink: (popup: string) => Promise<void>;

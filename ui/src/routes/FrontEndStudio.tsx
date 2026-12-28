@@ -31,6 +31,7 @@ import { newBlock, newScreen, newTableLook, startScreen, withButton, withFrontEn
 import { FrontRoot, ScreenView, useStoredState, type FrontHost } from "../frontend/ScreenRenderer";
 import { CupChoices } from "../hub/Cups";
 import { useHubMaybe } from "../hub/HubPage";
+import { LoadingDesigner } from "../frontend/LoadingDesigner";
 import { GiftsDesigner } from "../live/GiftsDesigner";
 import { HubSettings } from "../hub/HubSettings";
 import { Statistics } from "../hub/Statistics";
@@ -40,10 +41,11 @@ import { loadTestCollection } from "./PackTest";
 import { useUnsaved } from "../studio/unsaved";
 
 const HISTORY = 100;
-type Tab = "screens" | "gifts" | "theme" | "menu" | "options" | "looks" | "preview";
+type Tab = "screens" | "gifts" | "loading" | "theme" | "menu" | "options" | "looks" | "preview";
 const TABS: { id: Tab; label: string }[] = [
   { id: "screens", label: "Screens" },
   { id: "gifts", label: "Daily gifts" },
+  { id: "loading", label: "Loading screen" },
   { id: "theme", label: "Theme" },
   { id: "menu", label: "Menu bar" },
   { id: "options", label: "Collection, profile and settings" },
@@ -375,6 +377,8 @@ export function FrontEndStudio() {
     );
   } else if (tab === "gifts") {
     body = <GiftsDesigner front={doc} snap={snap} cards={cards} images={images} host={designHost} onChange={commit} />;
+  } else if (tab === "loading") {
+    body = <LoadingDesigner front={doc} snap={snap} cards={cards} gameName={gameName} images={images} onChange={commit} />;
   } else if (tab === "theme") {
     // Realms brings its own colors: only the logo and the fonts are its to
     // take. The rest is for screens of the creator's own.

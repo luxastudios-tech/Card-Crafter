@@ -1,0 +1,61 @@
+/* The loading screen of a game (frontend/LoadingScreen.tsx). */
+.front-root.loading-root { position: fixed; inset: 0; z-index: 70; width: auto; height: auto; max-width: none; border-radius: 0; background: none; }
+.front-root.loading-root.framed { position: relative; inset: auto; z-index: 0; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; }
+.loading-wait { position: fixed; inset: 0; background: #0d141b; }
+.loading-stage {
+  --bg: var(--loading-bg, var(--front-bg, #10171f));
+  --ink: var(--loading-text, var(--front-text, #f3eee3));
+  --mark: var(--loading-accent, var(--front-accent, #d9a653));
+  position: absolute; inset: 0; container-type: size; overflow: hidden; display: flex; justify-content: center;
+  background: var(--bg); color: var(--ink); font-family: var(--front-font, var(--font, system-ui)); animation: loading-in 0.35s ease-out both;
+}
+.realms .loading-stage { --bg: var(--loading-bg, var(--night-20)); --ink: var(--loading-text, #f6efe2); --mark: var(--loading-accent, var(--metal-82)); font-family: var(--front-font, "Alegreya Sans", "Segoe UI", sans-serif); }
+.loading-stage.pictured { --ink: var(--loading-text, #f8f3e8); }
+.loading-stage:not(.pictured) { background: radial-gradient(90% 80% at 50% 40%, color-mix(in srgb, var(--mark) 14%, var(--bg)), var(--bg)); }
+.loading-back { position: absolute; inset: 0; background-position: center; }
+.loading-back.slow { animation: loading-drift 24s ease-out both; }
+.loading-shade { display: none; position: absolute; inset: 0; background: radial-gradient(70% 70% at 50% 50%, #04080c99, #04080c40 70%, #04080c80); }
+.at-bottom .loading-shade { background: linear-gradient(#04080c33 40%, #04080cd9); }
+.pictured .loading-shade { display: block; }
+.loading-content { position: relative; box-sizing: border-box; width: 100%; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: clamp(8px, 2.4cqh, 26px); padding: 5cqh 5cqw; text-align: center; }
+.at-bottom .loading-content { justify-content: safe flex-end; padding-bottom: 7cqh; }
+.loading-logo { max-width: min(62cqw, 760px); max-height: 34cqh; object-fit: contain; filter: drop-shadow(0 0.8cqh 2.4cqh #000a); }
+.loading-cover { max-width: 44cqw; max-height: 30cqh; border-radius: 1.2cqh; box-shadow: 0 1.2cqh 4cqh #000a; }
+.loading-stage .loading-name { margin: 0; font-family: var(--front-heading-font, var(--front-font, inherit)); font-weight: 700; font-size: calc(clamp(24px, 10cqh, 92px) * var(--style-head-size, 1)); line-height: 1.05; color: inherit; text-wrap: balance; overflow-wrap: anywhere; }
+.realms .loading-stage .loading-name { font-family: var(--front-heading-font, var(--front-font, var(--style-head, "Grenze", Georgia, serif))); }
+.pictured .loading-name, .pictured .loading-text, .pictured .loading-tip { text-shadow: 0 2px 10px #000c; }
+.loading-text { margin: 0; font-size: clamp(12px, 2.8cqh, 24px); }
+.loading-tip { margin: 0; max-width: 60ch; min-height: 2.6em; font-size: clamp(11px, 2.2cqh, 19px); line-height: 1.3; opacity: 0.9; animation: loading-in 0.6s ease-out; }
+.loading-sign i { display: none; }
+.loading-sign.bar { width: min(46cqw, 460px); height: clamp(3px, 0.8cqh, 7px); border-radius: 99px; overflow: hidden; background: color-mix(in srgb, var(--ink) 24%, transparent); }
+.loading-sign.bar i:first-child { display: block; width: 36%; height: 100%; border-radius: inherit; background: var(--mark); animation: loading-run 1.3s ease-in-out infinite alternate; }
+.loading-sign.ring { width: clamp(24px, 7cqh, 60px); aspect-ratio: 1; box-sizing: border-box; border-radius: 50%; border: clamp(3px, 0.7cqh, 6px) solid color-mix(in srgb, var(--ink) 24%, transparent); border-top-color: var(--mark); animation: loading-turn 1s linear infinite; }
+.loading-sign.dots { display: flex; gap: clamp(6px, 1.4cqh, 14px); }
+.loading-sign.dots i { display: block; width: clamp(7px, 1.7cqh, 15px); aspect-ratio: 1; border-radius: 50%; background: var(--mark); animation: loading-hop 1s ease-in-out infinite; }
+.loading-sign.dots i:nth-child(2) { animation-delay: 0.16s; }
+.loading-sign.dots i:nth-child(3) { animation-delay: 0.32s; }
+.loading-stage .loading-skip { min-height: 0; padding: 8px 16px; border: 1px solid color-mix(in srgb, var(--ink) 45%, transparent); border-radius: 99px; background: color-mix(in srgb, var(--bg) 55%, transparent); color: inherit; font: inherit; font-size: clamp(12px, 2cqh, 16px); }
+.loading-stage .loading-skip:hover { border-color: var(--mark); }
+.loading-stage .loading-skip:focus-visible, .loading-panel button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+/* What is asked before the game opens, in its colors. */
+.loading-panel {
+  box-sizing: border-box; width: min(560px, 100%); padding: 22px 26px; border-radius: 14px; text-align: left; font-size: 1rem;
+  background: var(--front-panel, color-mix(in srgb, var(--bg) 92%, #fff)); color: var(--front-text, #f3eee3); border: 1px solid var(--front-panel-border, color-mix(in srgb, var(--mark) 45%, transparent)); box-shadow: 0 18px 60px #0009;
+}
+.realms .loading-panel { background: color-mix(in srgb, var(--night-20) 95%, transparent); color: #f6efe2; border-color: var(--metal-76); }
+.realms .loading-panel h1 { font-family: var(--front-heading-font, var(--front-font, var(--style-head, "Grenze", Georgia, serif))); }
+.loading-panel h1 { margin: 0; font-family: var(--front-heading-font, var(--front-font, inherit)); font-weight: 700; font-size: 1.6rem; line-height: 1.15; color: inherit; }
+.loading-panel p { margin: 0; }
+.loading-panel .muted { color: inherit; opacity: 0.8; }
+.loading-panel button { background: transparent; color: inherit; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); }
+.loading-panel button.primary { background: var(--fb-bg, var(--mark)); color: var(--fb-fg, #14100a); border-color: transparent; }
+.loading-panel progress { width: 100%; accent-color: var(--mark); }
+
+@keyframes loading-in { from { opacity: 0; } }
+@keyframes loading-drift { from { transform: scale(1.08); } to { transform: scale(1); } }
+@keyframes loading-run { from { transform: translateX(-10%); } to { transform: translateX(188%); } }
+@keyframes loading-turn { to { transform: rotate(1turn); } }
+@keyframes loading-hop { 0%, 60%, 100% { transform: none; opacity: 0.55; } 30% { transform: translateY(-60%); opacity: 1; } }
+.front-still .loading-stage, .front-still .loading-stage * { animation: none; }
+.front-still .loading-sign.bar i:first-child { width: 100%; opacity: 0.6; }

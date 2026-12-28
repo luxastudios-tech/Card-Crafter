@@ -15,6 +15,7 @@
 //!   campaigns/<game id>.json  how far the player is in each campaign ([`crate::campaign`])
 //!   tournaments/<game id>.json  the tournament being played ([`crate::tournament`])
 //!   changes/<game id>.json    what each update brought ([`crate::whats_new`])
+//!   live/<game id>.json       what is known about its updates and news ([`crate::updates`])
 //!   replays/<game id>/        the last matches played and the ones kept (see `replays`)
 //!   profile.json              the player's name, and per game their avatar,
 //!                             title and favorite card (by card or asset key)
@@ -46,6 +47,7 @@ use crate::setup::goals::{DeckStyle, LookKind};
 use crate::setup::refs::State;
 use crate::setup::versions::{self, Prints};
 use crate::stats::{MatchFacts, PlayerStats};
+use crate::updates::{self, LiveView, PlayerLive, Release, SeenNews, UpdateOffer};
 use crate::whats_new::{self, VersionChanges};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -81,6 +83,9 @@ pub struct InstalledGame {
     /// A version for testers: players can write reports to the creator.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub tester: bool,
+    /// Where the game looks for updates and news, if its creator set it up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_address: Option<String>,
     /// File name of the cover inside the game's folder.
     pub cover: Option<String>,
     pub published_at: String,
@@ -757,12 +762,20 @@ impl Library {
     /// untouched until the new one is completely installed.
     pub fn install(&self, path: &Path, sandbox: &Sandbox) -> CoreResult<InstalledGame> {
         let bytes = std::fs::read(path).at(path)?;
-        let g = game::read_bytes(&bytes)?;
-        match self.action(&g) {
+        self.install_bytes(&bytes, &game::read_bytes(&bytes)?, sandbox)
+    }
+
+    fn install_bytes(
+        &self,
+        bytes: &[u8],
+        g: &VerifiedGame,
+        sandbox: &Sandbox,
+    ) -> CoreResult<InstalledGame> {
+        match self.action(g) {
             InstallAction::Refused { reason } => Err(refuse(reason)),
             InstallAction::AlreadyInstalled => self.get(&g.manifest.id),
             InstallAction::Install | InstallAction::Update { .. } => {
-                self.put_in_library(&g, &bytes, sandbox)
+                self.put_in_library(g, bytes, sandbox)
             }
         }
     }
@@ -852,6 +865,8 @@ impl Library {
                 deck_mode: m.decks,
                 premade_decks: g.decks.iter().filter(|d| !d.campaign).count(),
                 tester: m.tester,
+                live_address: (m.live.as_ref())
+                    .and_then(|l| crate::updates::check_address(&l.address).ok()),
                 cover,
                 published_at: m.published_at.clone(),
                 installed_at: now_iso(),
@@ -906,6 +921,207 @@ impl Library {
             g.manifest.whats_new.as_ref(),
             sheets.as_ref().ok().map(|(a, b)| (a, b)),
         )
+    }
+
+    // ------------------------------------------------------ live updates
+
+    fn live_file(&self, id: &str) -> CoreResult<PathBuf> {
+        Ok(self
+            .root
+            .join("live")
+            .join(format!("{}.json", folder_name(id)?)))
+    }
+
+    fn load_live(&self, g: &InstalledGame) -> CoreResult<PlayerLive> {
+        let p = self.live_file(&g.id)?;
+        let fresh = PlayerLive {
+            publisher_key: g.publisher_key.clone(),
+            ..PlayerLive::default()
+        };
+        if !p.exists() {
+            return Ok(fresh);
+        }
+        // Nothing here is worth keeping a game from opening.
+        let s: PlayerLive = read_json(&p).unwrap_or_else(|e| {
+            tracing::warn!(id = %g.id, error = %e, "what was known about updates is unreadable");
+            fresh.clone()
+        });
+        Ok(if s.publisher_key == g.publisher_key {
+            s
+        } else {
+            fresh
+        })
+    }
+
+    fn save_live(&self, id: &str, s: &PlayerLive) -> CoreResult<()> {
+        let p = self.live_file(id)?;
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).at(d)?;
+        }
+        write_json_atomic(&p, s)
+    }
+
+    fn live_game(&self, id: &str) -> CoreResult<(InstalledGame, String)> {
+        let g = self.get(id)?;
+        let address = (g.live_address.clone())
+            .ok_or_else(|| refuse("this game has no live updates; ask its creator"))?;
+        Ok((g, address))
+    }
+
+    /// What is known about the game's updates, without looking online.
+    /// `None`: its creator did not set them up.
+    pub fn live(&self, id: &str) -> CoreResult<Option<LiveView>> {
+        let g = self.get(id)?;
+        let Some(address) = &g.live_address else {
+            return Ok(None);
+        };
+        let s = self.load_live(&g)?;
+        let table = self.game_dir(id)?.join(PROJECT_DIR).join("matches");
+        let f = s.file.as_ref();
+        let checks = f.map(|f| f.checks.clone()).unwrap_or_default();
+        let update = (f.map(|f| &f.release))
+            .filter(|r| updates::is_newer(&r.version, &g.version))
+            .map(|r| UpdateOffer {
+                version: r.version.clone(),
+                notes: r.notes.clone(),
+                size: r.size,
+                needs_newer_player: !updates::can_play(&r.min_app_version),
+                unfinished_match: table.join("table.json").exists(),
+            });
+        let news = (f.into_iter().flat_map(|f| &f.news))
+            .map(|n| SeenNews {
+                unread: !s.read.contains(&n.id),
+                item: n.clone(),
+            })
+            .collect();
+        Ok(Some(LiveView {
+            host: updates::host_of(address).into(),
+            allowed: s.allowed,
+            checked_at: s.checked_at,
+            update,
+            news,
+            checks,
+        }))
+    }
+
+    /// Whether the creator wants the address looked at again before an
+    /// online match or when a shop opens.
+    pub fn live_checks_again(&self, id: &str) -> CoreResult<bool> {
+        Ok((self.live(id)?).is_some_and(|l| l.allowed == Some(true) && l.checks.again))
+    }
+
+    /// Whether this copy may begin an online match, by what is known now:
+    /// its file is the one its publisher signed, and it is new enough.
+    pub fn live_ready_for_match(&self, id: &str) -> CoreResult<()> {
+        let g = self.get(id)?;
+        let Some(live) = self.live(id)?.filter(|l| l.allowed == Some(true)) else {
+            return Ok(());
+        };
+        if live.checks.again {
+            let whole = game::read(&self.game_dir(id)?.join(PACKAGE_FILE))
+                .is_ok_and(|v| v.package_hash == g.package_hash);
+            if !whole {
+                return Err(refuse(
+                    "this copy of the game was changed or is damaged; install it again before you play online",
+                ));
+            }
+        }
+        match live.update.filter(|_| live.checks.newest_only) {
+            Some(u) => Err(refuse(format!(
+                "version {} is out, and online matches need it; update the game first",
+                u.version
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// The player's answer to whether this game may look online.
+    pub fn live_allow(&self, id: &str, on: bool) -> CoreResult<()> {
+        let (g, _) = self.live_game(id)?;
+        let mut s = self.load_live(&g)?;
+        s.allowed = Some(on);
+        self.save_live(id, &s)
+    }
+
+    /// The address to look at. Refused unless the player agreed.
+    pub fn live_address(&self, id: &str) -> CoreResult<String> {
+        let (g, address) = self.live_game(id)?;
+        if self.load_live(&g)?.allowed != Some(true) {
+            return Err(refuse("this game may not look online"));
+        }
+        Ok(address)
+    }
+
+    /// Take in a downloaded live file. One that was not signed by the
+    /// game's publisher, or is older than the last one, changes nothing.
+    pub fn live_found(&self, id: &str, bytes: &[u8]) -> CoreResult<()> {
+        let (g, _) = self.live_game(id)?;
+        let f = updates::open_live_file(bytes, id, &g.publisher_key)?;
+        let mut s = self.load_live(&g)?;
+        if s.file.as_ref().is_some_and(|o| f.sequence < o.sequence) {
+            return Err(refuse(
+                "the update file at the game's web address is older than the last one",
+            ));
+        }
+        s.read.retain(|r| f.news.iter().any(|n| n.id == *r));
+        s.checked_at = Some(now_iso());
+        s.file = Some(f);
+        self.save_live(id, &s)
+    }
+
+    /// The player has seen the news.
+    pub fn live_news_read(&self, id: &str) -> CoreResult<()> {
+        let (g, _) = self.live_game(id)?;
+        let mut s = self.load_live(&g)?;
+        s.read = (s.file.iter().flat_map(|f| &f.news))
+            .map(|n| n.id.clone())
+            .collect();
+        self.save_live(id, &s)
+    }
+
+    /// The newer version to download.
+    pub fn live_release(&self, id: &str) -> CoreResult<Release> {
+        let (g, _) = self.live_game(id)?;
+        let r = (self.load_live(&g)?.file.map(|f| f.release))
+            .filter(|r| updates::is_newer(&r.version, &g.version))
+            .ok_or_else(|| refuse("this is already the newest version"))?;
+        if !updates::can_play(&r.min_app_version) {
+            return Err(refuse(format!(
+                "version {} needs a newer Homebrew Player",
+                r.version
+            )));
+        }
+        Ok(r)
+    }
+
+    /// Install a downloaded update, with every check a file opened by hand
+    /// gets. The game must not be open.
+    pub fn live_install(
+        &self,
+        id: &str,
+        release: &Release,
+        bytes: &[u8],
+        sandbox: &Sandbox,
+    ) -> CoreResult<InstalledGame> {
+        let v = updates::check_release(release, bytes)?;
+        if v.manifest.id != id {
+            return Err(refuse("the downloaded game is a different game"));
+        }
+        self.install_bytes(bytes, &v, sandbox)
+    }
+
+    /// Bring the game's events and shop items to where its creator last
+    /// switched them, or back once the player no longer wants that. Returns
+    /// whether anything changed.
+    pub fn live_apply(&self, id: &str, project: &Project) -> CoreResult<bool> {
+        let g = self.get(id)?;
+        let s = self.load_live(&g)?;
+        let on = g.live_address.is_some() && s.allowed == Some(true);
+        let switches = (s.file.filter(|_| on))
+            .map(|f| f.switches)
+            .unwrap_or_default();
+        let kept = self.game_dir(id)?.join(updates::RULES_FILE);
+        updates::switch_rules(project, &kept, &switches)
     }
 
     /// Remove an installed game. The player's own decks for it are kept, so

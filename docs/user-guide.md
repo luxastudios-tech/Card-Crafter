@@ -1520,6 +1520,29 @@ A published game contains only the published parts: draft templates, trashed car
 
 More detail: [publishing.md](publishing.md).
 
+### Live updates
+
+**Live updates** (under Publish) sends new versions, news and events to players who already have your game. The files sit at a web address of your own, and the game looks there. A free web host is enough; **How do I set this up?** on the screen has the steps for Cloudflare Pages, Netlify and your own web site.
+
+**Set it up once:**
+
+1. Choose a host and click **Make a starter folder**, because a host wants something to upload before it gives you an address.
+2. Enter the address, tick **New versions of my game look for updates at this address** and save.
+3. Publish a new version and give it to your players by hand. Copies you gave out before do not know the address.
+
+**For every update:**
+
+1. Publish the new version as usual. News and switches alone need no new version.
+2. Click **Make the update files**, then **Open the folder**.
+3. Upload everything in `upload-this-folder`. `HOW TO UPLOAD.txt` beside it repeats the steps.
+4. Click **Test my address**. Homebrew downloads the update the way a player's game does and says what is wrong, if anything.
+
+**News** is shown to each player once. **Switch events and shop items** turns one off, or on for certain days, without a new version. **When the game checks** decides whether the game shows "Connecting to server" when it opens, whether it checks again before online matches and when a shop opens, and whether online matches need the newest version. **Design the loading screen** opens how "Connecting to server" looks.
+
+Each player is asked once before their game goes online and can say no. Without internet, or when your address is down, the game opens as always. To take back a bad version, publish the older content again with a higher version number.
+
+A web address cannot check what a player owns: collections and coins stay on the player's computer. More detail: [live-updates.md](live-updates.md).
+
 ### A rulebook to print
 
 **Rulebook** (under Share) writes your game's rulebook from its settings and keeps it up to date: how to win, building a deck, setting up, the turn, combat, kinds of cards, keywords and more. Rename, hide, move or rewrite any section, add your own, pick a color, fonts, paper size (also booklet pages) and a card whose parts are explained. Your own text is never replaced; a section is marked **Rules changed** when the game has moved on since you wrote it. Print it, save it as a PDF from the print window, or save it as a web page or text. Details: [game-setup.md](game-setup.md#rulebook).
@@ -1558,6 +1581,7 @@ In a style, whatever has no picture yet still looks finished to players: packs g
 Under **Screens** you choose the picture behind each tab and which tabs players see; a tab your game has nothing for stays away by itself. The logo and the fonts are under **Theme**. **Use another template** switches to screens you design piece by piece:
 
 - **Screens**: click **Templates** and pick a look and a layout to get a complete home screen and play screen, or add a screen of your own. Drag pieces from the strip above onto the screen: images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, and pull any side or corner to resize; lines show when something is centered or level with the rest (hold Alt to place it freely). Double-click a text or button to type in it. When a part of your game has no button yet, such as a new campaign, the page offers to add one. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs (every pack, or only some), a shop, a campaign, the collection, the profile, settings, credits or quit.
+- **Loading screen**: what players see while your game connects to your web address ([live updates](#live-updates)). It follows your theme by itself. Here you can change its words, background, logo, colors, what moves and where it stands, and add tips that take turns; the preview shows it as you go. **Follow the theme again** undoes your changes.
 - **Daily gifts**: the page where players take their daily gift, also with the Realms template. Pick a design to start from, then move, resize, recolor or remove anything on it, and add pictures, texts and buttons. Click the **Gift calendar** to choose how many days stand side by side, the words over each day and the colors of the boxes, and the **Take button** to change its words and look. **Show** switches between a day with a gift to take and one where it is taken. **Use Homebrew's own page** brings the standard page back.
 - **Theme**: colors, fonts, background, logo and the look of buttons, including button images for normal, hover and pressed.
 - **Menu bar**: an optional bar of buttons shown on every screen that asks for it.

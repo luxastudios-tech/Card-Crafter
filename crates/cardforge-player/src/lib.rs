@@ -8,6 +8,7 @@ mod preview;
 mod progress;
 mod protocol;
 mod state;
+mod updates;
 
 use state::PlayerState;
 use tauri::Manager;
@@ -21,6 +22,7 @@ pub fn run() {
             let state = PlayerState::initialize(app.handle())?;
             app.manage(state);
             app.manage(online::Online::default());
+            app.manage(updates::Looked::default());
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 "CardForge Player started"
@@ -122,6 +124,12 @@ pub fn run() {
             commands::close_theater,
             commands::restart_table_match,
             commands::end_table_match,
+            updates::live_status,
+            updates::live_allow,
+            updates::live_check,
+            updates::live_shop_opens,
+            updates::live_news_read,
+            updates::live_update,
             online::online_state,
             online::online_host,
             online::online_look_around,
