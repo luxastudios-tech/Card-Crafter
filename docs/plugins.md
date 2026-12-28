@@ -104,7 +104,20 @@ It runs Qwen3.5 4B (2.6 GB, Apache 2.0) with llama.cpp on the processor.
    or copying are turned down, dropped "+1 Attack and +1 Health" halves are put
    back, and a number or verb of the text that is missing gives a note.
 
-The score on the demo game's own cards is being measured for this version.
+`check/check.py` compares what it makes with what the texts mean. For version
+0.1.0 (4 processor cores, about 9 seconds a card after the first, which takes
+about 50):
+
+| Texts | Right |
+| --- | --- |
+| The demo game's own cards | 64 of 64 |
+| The same kind of things in other words | 11 of 12 |
+| Texts it must turn down | 8 of 8 |
+| New texts it was not adjusted for, at the first try | 9 of 12 |
+
+The first three groups were used while building it, so the last one says most
+about other games. (Two of its three misses are fixed since.) Of the wrong
+answers left, one is refused with a message and one has a note.
 
 ```bash
 cd plugins/assistant

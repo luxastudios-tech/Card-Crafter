@@ -309,7 +309,7 @@ impl Read for Body {
                     Err(RecvTimeoutError::Disconnected) => break vec![],
                     Err(RecvTimeoutError::Timeout) => {
                         if self.stop.load(Ordering::Relaxed) {
-                            return Err(Error::new(ErrorKind::Other, "cancelled"));
+                            return Err(Error::other("cancelled"));
                         }
                         if since.elapsed() > PATIENCE {
                             return Err(ErrorKind::TimedOut.into());
@@ -349,4 +349,42 @@ pub async fn read_card_text(
         })
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_job_runs_once_and_can_be_cancelled() {
+        let jobs = Arc::new(Jobs::default());
+        let job = jobs.start("a".into()).unwrap();
+        assert!(jobs.start("a".into()).is_err());
+        jobs.cancel("b");
+        assert!(!job.stop.load(Ordering::Relaxed));
+        jobs.cancel("a");
+        assert!(job.stop.load(Ordering::Relaxed));
+        drop(job);
+        assert!(jobs.start("a".into()).is_ok());
+    }
+
+    /// Needs the internet: `cargo test -p cardforge-app -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_assistants_model_can_be_downloaded_and_gone_on_with() {
+        let manifest: PluginManifest = serde_json::from_str(include_str!(
+            "../../../plugins/assistant/package/plugin.json"
+        ))
+        .unwrap();
+        let d = &manifest.downloads[0];
+        let start = |have| Body::open(&d.url, have, Arc::default()).unwrap();
+        let (mut body, at) = start(0);
+        let mut magic = [0; 4];
+        body.read_exact(&mut magic).unwrap();
+        assert_eq!((at, &magic), (0, b"GGUF"));
+        let (mut body, at) = start(d.size - 1000);
+        let mut rest = vec![];
+        body.read_to_end(&mut rest).unwrap();
+        assert_eq!((at, rest.len()), (d.size - 1000, 1000));
+    }
 }

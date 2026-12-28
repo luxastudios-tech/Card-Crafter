@@ -142,7 +142,7 @@ export function FromTextDialog({
             <li key={i} className="effect-row">
               <p className="muted small">“{p.text}”</p>
               {p.ability && (
-                <label className="row">
+                <label className="check">
                   <input type="checkbox" checked={picked.has(i)} onChange={() => toggle(i)} />
                   <span>{describeAbility(p.ability, ctx)}</span>
                 </label>

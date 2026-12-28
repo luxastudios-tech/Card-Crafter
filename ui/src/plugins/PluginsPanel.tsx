@@ -181,7 +181,7 @@ export function PluginsPanel() {
                 {p.problem && <p className="warning-text small">{p.problem}</p>}
               </div>
               <div className="actions">
-                <label>
+                <label className="check">
                   <input type="checkbox" checked={p.on} disabled={busy} onChange={(e) => void act(() => pluginApi.switch(p.id, e.target.checked))} /> On
                 </label>
                 {p.previous && (

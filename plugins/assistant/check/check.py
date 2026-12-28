@@ -50,7 +50,8 @@ def norm(abilities, element=None, values=None):
         for s in a["steps"]:
             p = {k: v for k, v in (s.get("params") or {}).items() if k not in ("cap", "zone")}
             if isinstance(p.get("element"), dict):
-                p["element"] = element  # "this card's element"
+                # "This card's element"; a card can have several.
+                p["element"] = element[0] if isinstance(element, list) else element
             if isinstance(p.get("amount"), dict) and "$field" in p["amount"]:
                 p["amount"] = values[p["amount"]["$field"]]
             p = {k: v for k, v in p.items() if not (k in ("count", "amount") and v == 1)}
@@ -93,6 +94,22 @@ OTHER = [
     (SPELL, "Tap an enemy Unit. Draw a card.", [ab(played, fx("tap", "t", mode="tap"), fx("draw", ME), targets=[pick("opponent")])]),
     (UNIT, "Whenever an enemy Unit is destroyed, draw a card.", [ab({"event": "destroyed", "source": {"who": "opponents", "cardTypeId": UNIT}}, fx("draw", ME))]),
 ]
+# Written after the assistant was finished, to see how it does on texts it was
+# never adjusted for. Leave them out when improving it, or write new ones.
+NEW = [
+    (UNIT, "When this Unit blocks, draw a card.", [ab({"event": "blocks"}, fx("draw", ME))]),
+    (UNIT, "At the beginning of your turn, each player draws a card.", [ab(turn, fx("draw", "all"), targets=[{"key": "all", "kind": "player", "player": "any", "chooser": "all", "count": {"min": 0, "max": 20}}])]),
+    (SPELL, "Destroy each enemy Unit. You lose 3 Health.", [ab(played, fx("destroy", "t"), fx("modify-resource", ME, resource=LIFE, amount=3, mode="subtract"), targets=[pick("opponent", "all")])]),
+    (SPELL, "Your Units gain Swift until end of turn.", [ab(played, fx("add-keyword", "t", keyword=next(k["id"] for k in items["keyword"] if k["name"] == "Swift"), duration=eot), targets=[pick("self", "all")])]),
+    (UNIT, "Whenever your opponent plays a Spell, deal 1 damage to them.", [ab({"event": "played", "source": {"who": "opponents", "cardTypeId": SPELL}}, fx("damage", FOE, amount=1, resource=LIFE))]),
+    (UNIT, "When this enters play, destroy an enemy Unit with 2 or less Attack.", []),
+    (SPELL, "Create three Skeletons.", [ab(played, fx("create-token", ME, card=SKELETON, count=3))]),
+    (UNIT, "Whenever this deals damage, gain 1 Health.", [ab({"event": "dealsDamage"}, fx("heal", ME, amount=1, resource=LIFE))]),
+    (SPELL, "Deal 5 damage to a random enemy Unit.", [ab(played, fx("damage", "t", amount=5, field="health"), targets=[pick("opponent", "random")])]),
+    (UNIT, "Pay 2 Fire: this Unit gets +1 Attack this turn.", [ab({"event": "activated"}, fx("modify-value", "this", field="attack", amount=1, duration=eot), cost={"elements": {next(e["id"] for e in items["element"] if e["name"] == "Fire"): 2}})]),
+    (UNIT, "When this is destroyed, return it to your hand.", [ab({"event": "destroyed"}, fx("move", "this", to="hand", side="owner"))]),
+    (SPELL, "Double the Attack of one of your Units this turn.", []),
+]
 # It must say it can't, and not make something up.
 REFUSE = [
     (SPELL, "Swap the Attack and Health of every Unit until end of turn."),
@@ -121,6 +138,8 @@ def cases():
             yield "demo", c["name"], c["cardTypeId"], text, norm(LITERAL.get(c["name"], v["abilities"]), v.get("element"), v)
     for kind, text, want in OTHER:
         yield "other", "", kind, text, norm(want)
+    for kind, text, want in NEW:
+        yield "new", "", kind, text, norm(want)
     for kind, text in REFUSE:
         yield "refuse", "", kind, text, None
 

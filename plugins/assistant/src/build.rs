@@ -234,7 +234,7 @@ const VERBS: &[(&str, &[&str])] = &[
 ];
 
 /// The part of a sentence that says what happens, without its moment or cost.
-fn doing(text: &str) -> String {
+pub fn doing(text: &str) -> String {
     let text = text.to_lowercase();
     if let Some((_, does)) = text.split_once(':') {
         return does.into();

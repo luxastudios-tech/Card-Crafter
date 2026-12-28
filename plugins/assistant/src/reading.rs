@@ -197,20 +197,24 @@ fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Valu
     let discard = has(&["discard", "graveyard", "grave", "trash"])
         || g.discard_name.as_ref().is_some_and(|n| says(&text, n));
     let other = has(&["other", "another"]);
-    let foe = ["enem", "oppo", "foe", "their", "rival", "hostile"]
-        .iter()
-        .any(|w| text.contains(w));
+    let foe = FOE.iter().any(|w| text.contains(w));
     let mine = has(&["your", "my", "yours"]) || text.contains("you control");
     let any = has(&["any", "each", "every", "all"]) || !(foe || mine);
     // "It" after another sentence is the card that one spoke of.
     let this = first || has(&["this"]) || !has(&["it", "that"]);
+    // "Your Units gain Swift" is about all of them.
+    let all_mine = g.card_types.iter().any(|t| {
+        let name = t.name.to_lowercase();
+        text.contains(&format!("your {name}s")) && !text.contains(&format!("of your {name}s"))
+    });
     let to: Vec<&str> = TO
         .iter()
         .copied()
         .filter(|t| match *t {
             "a card in my discard pile" => discard,
-            "another of my cards" | "each of my other cards" => other,
-            "one of my cards" | "each of my cards" => !other,
+            "another of my cards" | "each of my other cards" => other && (mine || !foe),
+            "one of my cards" => !other && !all_mine && (mine || !foe),
+            "each of my cards" => !other && (mine || !foe),
             "a random enemy card" => foe && has(&["random"]),
             "an enemy card" | "each enemy card" => foe,
             "any one card" | "each card" => any,
@@ -221,13 +225,29 @@ fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Valu
     // What ends with the turn is not always on.
     let ends = text.contains("this turn") || text.contains("end of turn");
     // The whole life of a spell is being played.
+    let moment = text
+        .split_once([',', ':'])
+        .map_or(text.as_str(), |(a, _)| a);
+    let moment_foe = FOE.iter().any(|w| moment.contains(w));
+    let moment_mine = !moment_foe && (says(moment, "you") || says(moment, "your"));
+    let event = ["when", "at the", "each time", "every time"]
+        .iter()
+        .any(|w| text.starts_with(w));
+    let moment_other = event
+        && !says(moment, "this")
+        && (moment_foe || moment.contains("you control") || moment.contains("of your"));
     let when: Vec<&str> = WHEN
         .iter()
         .copied()
         .filter(|w| match *w {
             SAME => !first && !starts_moment(&text),
+            // "Whenever a Unit you control is destroyed" is not about this card.
+            w if w.starts_with("this card") && moment_other => false,
             "this card is played" => true,
-            "always" => !leaves && !ends && !after_cost,
+            "my turn starts" | "my turn ends" => !leaves && !moment_foe,
+            "one of my cards is destroyed" | "I play a card" => !leaves && !moment_foe,
+            "an enemy card is destroyed" | "the enemy plays a card" => !leaves && !moment_mine,
+            "always" => !leaves && !ends && !after_cost && !event,
             "I use it, once per turn" => !leaves && once_per_turn(&text),
             "I use it" => !leaves && !once_per_turn(&text) && (text.contains(':') || has(&["pay"])),
             _ => !leaves,
@@ -261,7 +281,17 @@ fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Valu
             p[*k] = v.clone();
             need.push(k);
         }
-        p["to"] = json!({ "enum": to });
+        let players: &[&str] =
+            if has(&["each player", "both players", "all players"]) && !has(&["you"]) {
+                &["each player"]
+            } else {
+                &["me", "the enemy player", "each player"]
+            };
+        p["to"] = if cards {
+            json!({ "enum": to })
+        } else {
+            json!({ "enum": players })
+        };
         need.push("to");
         if cards {
             for (k, v) in which.as_object().into_iter().flatten() {
@@ -325,7 +355,7 @@ fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Valu
     if !keywords.is_empty() {
         steps.push(step(&["give keyword"], &[("name", names(keywords))], true));
     }
-    if !costs.is_empty() {
+    if !costs.is_empty() && !changed {
         steps.push(step(
             &["gain", "lose"],
             &[("n", list(&above)), ("name", names(costs.clone()))],
@@ -352,6 +382,13 @@ fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Valu
         }
     }
 
+    // One thing happens for each "and" or comma, plus one.
+    let doing = crate::build::doing(sentence);
+    let joints: usize = [" and ", ",", " then ", "/", "&"]
+        .iter()
+        .map(|w| doing.matches(w).count())
+        .sum();
+    let most = (1 + joints).min(6);
     let mut does = json!({"when": {"enum": when}, "of": object(which, &[])});
     if text.contains(':') || has(&["pay"]) {
         if has(&["tap", "exhaust", "rotate"]) {
@@ -362,13 +399,16 @@ fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Valu
         }
     }
     does["steps"] =
-        json!({"type": "array", "minItems": 1, "maxItems": 6, "items": {"anyOf": steps}});
+        json!({"type": "array", "minItems": 1, "maxItems": most, "items": {"anyOf": steps}});
     json!({"anyOf": [
         object(does, &["when", "steps"]),
         object(json!({"cannot": {"type": "string", "minLength": 1, "maxLength": 60}}), &["cannot"]),
         object(json!({"skip": {"const": true}}), &["skip"]),
     ]})
 }
+
+/// How cards speak of the other player.
+const FOE: &[&str] = &["enem", "oppo", "foe", "their", "rival", "hostile"];
 
 /// Does the sentence say when it happens?
 fn starts_moment(text: &str) -> bool {
