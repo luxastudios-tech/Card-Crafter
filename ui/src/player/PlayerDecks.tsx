@@ -8,7 +8,9 @@ import type { Card, DeckEntry, DeckKind, DeckReport, PrintCounts, Prints, SetupS
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { ConfirmDialog, Notice, Section } from "../components/ui";
 import { CardSides, useCardHover, useStoredFilters } from "../cards/CardHover";
+import { mayLead } from "../hub/ways";
 import { elementIds } from "../render/resolve";
+import { cardRarity } from "../packs/model";
 import { FormatSelect } from "../setup/FormatSelect";
 import { formatName, hasFormats, rulesFor, snapFor } from "../setup/formats";
 import { CardFace } from "../render/CardFace";
@@ -306,7 +308,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
           <span className="muted">{size(draft.cards)} cards</span>
           {leaderRule && (
             <span className="row" aria-label={leaderLabel}>
-              {leaderLabel}: {leader ? <strong>{leader.name}</strong> : <span className="muted">none</span>}
+              {leaderLabel}: {leader ? <strong>{leader.name}</strong> : <span className="muted">choose your {leaderLabel} from the cards below</span>}
               {leader && (
                 <button type="button" className="link small" onClick={() => setLeader(null)}>
                   Clear
@@ -367,7 +369,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                     {c.name}
                   </button>
                   <span className="spacer" />
-                  {leaderRule && draft.leaderId !== c.id && (
+                  {draft.leaderId !== c.id && mayLead(c, snap, [cardRarity(c, snap) ?? ""]) && (
                     <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setLeader(c.id)}>
                       Make {leaderLabel}
                     </button>

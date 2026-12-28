@@ -318,8 +318,111 @@ describe("the screens, in games out of the ordinary", () => {
     await user.click(await screen.findByRole("button", { name: /^Edit/ }));
     await user.click(screen.getByRole("button", { name: `Add ${own.name}, 2 in the deck` }));
     expect(await screen.findByText(/^You have 1 copy/)).toBeInTheDocument();
+    // The list's own + knows it too.
+    expect(screen.getByRole("button", { name: `Add one more ${own.name}` })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: `Take out one ${own.name}` }));
     expect(screen.getByRole("button", { name: `Add ${own.name}, 1 in the deck` })).toBeInTheDocument();
+  });
+
+  describe("in a game with a leader and a second deck", () => {
+    const [solara, golem, scout, fireball] = ["Solaron, Dawnstorm Herald", "Moss Golem", "Ember Scout", "Fireball"].map(named);
+    const rules = {
+      deck: {
+        ...base.rules.deck,
+        leader: { label: "Captain", eligible: { tags: ["Legendary"] }, leaderStats: true },
+        secondary: { primaryLabel: "Crew", label: "Chest", zone: "command", shuffle: false, required: true, minSize: 1, maxSize: 3, cardTypeIds: [fireball.cardTypeId], onlyThere: true },
+      },
+    } as unknown as Partial<GameRules>;
+    const mine = { ...deck("m", "Mine", [scout]), premade: false, leaderId: solara.id, secondaryId: "s" };
+    const chest = { ...deck("s", "Mine Chest", [fireball]), premade: false, kind: "secondary", leaderId: solara.id } as PlayerDeck;
+    const saveDeckPair = vi.fn(async (): Promise<[PlayerDeck, PlayerDeck]> => [mine, chest]);
+    const pairOf = () => saveDeckPair.mock.lastCall! as unknown as object[];
+    beforeEach(() => saveDeckPair.mockClear());
+
+    it("chooses the leader, then the main deck, then the second deck", async () => {
+      const user = userEvent.setup();
+      show(hub({ saveDeckPair }), rules);
+      await user.click(await tab("Decks"));
+      await user.click(await screen.findByRole("button", { name: "New deck" }));
+      expect(screen.getByRole("heading", { name: "Choose your Captain" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Make Moss Golem the Captain" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: `Make ${solara.name} the Captain` }));
+      // Cards of the second deck only are not offered for the main one, nor the other way around.
+      expect(screen.queryByRole("button", { name: /^Add Fireball/ })).toBeNull();
+      await user.click(screen.getByRole("button", { name: /^Add Moss Golem/ }));
+      await user.click(screen.getByRole("button", { name: "Next: Chest" }));
+      expect(screen.queryByRole("button", { name: /^Add Moss Golem/ })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Add Fireball, 0 in the Chest" }));
+      expect(within(screen.getByRole("group", { name: "Chest list" })).getByRole("button", { name: "Take out one Fireball" })).toBeInTheDocument();
+      await waitFor(() => expect(mockApi.checkDeckCards).toHaveBeenCalledWith([{ cardId: fireball.id, count: 1 }], solara.id, "secondary"));
+      await user.click(screen.getByRole("button", { name: "Save deck" }));
+      await waitFor(() => expect(saveDeckPair).toHaveBeenCalled());
+      expect(pairOf()).toMatchObject([
+        { id: null, leaderId: solara.id, cards: [{ cardId: golem.id, count: 1 }] },
+        { id: null, name: "New deck Chest", kind: "secondary", cards: [{ cardId: fireball.id, count: 1 }] },
+      ]);
+    });
+
+    it("empties the second deck for another leader and keeps the main deck", async () => {
+      const user = userEvent.setup();
+      show(hub({ saveDeckPair }, { decks: [mine, chest] }), rules);
+      await user.click(await tab("Decks"));
+      // The second deck is part of its main deck, not a deck to play with.
+      expect(await screen.findByText("Chest: 2 cards")).toBeInTheDocument();
+      expect(screen.queryByText("Mine Chest")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Edit cards" }));
+      await user.click(screen.getByRole("button", { name: /Change it$/ }));
+      await user.click(screen.getAllByRole("button", { name: /^Make (?!Solaron).* the Captain$/ })[0]);
+      expect(screen.getByText(/The Chest is empty again/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Chest 0" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Save deck" }));
+      await waitFor(() => expect(saveDeckPair).toHaveBeenCalled());
+      expect(pairOf()).toMatchObject([{ id: "m", cards: mine.cards }, { id: "s", cards: [] }]);
+    });
+
+    it("brings the second deck back with the leader it was built for", async () => {
+      const user = userEvent.setup();
+      show(hub({ saveDeckPair }, { decks: [mine, chest] }), rules);
+      await user.click(await tab("Decks"));
+      await user.dblClick(await screen.findByRole("button", { name: /^Mine/ }));
+      await user.click(screen.getByRole("button", { name: /Change it$/ }));
+      await user.click(screen.getByRole("button", { name: `Keep ${solara.name}` }));
+      expect(screen.getByRole("button", { name: "Chest 2" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Without" }));
+      expect(screen.getByRole("button", { name: "Chest 0" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Pick a Captain" }));
+      await user.click(screen.getByRole("button", { name: `Make ${solara.name} the Captain` }));
+      expect(screen.getByRole("button", { name: "Chest 2" })).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Add one more Ember Scout" }));
+      expect(screen.getByRole("button", { name: "Crew 3" })).toBeInTheDocument();
+    });
+
+    it("offers only cards that fit the leader until told otherwise", async () => {
+      const user = userEvent.setup();
+      const fire = base.elements.find((e) => e.name === "Fire")!.id;
+      mockApi.checkDeckCards.mockResolvedValue({ valid: true, problems: [], rules: [], elements: [], leader: { cardId: solara.id, allowedElements: [fire] } });
+      const match = { deck: { ...rules.deck, leader: { ...rules.deck!.leader, matchElements: true } } } as unknown as Partial<GameRules>;
+      show(hub({}, { decks: [mine, chest] }), match);
+      await user.click(await tab("Decks"));
+      await user.click(await screen.findByRole("button", { name: "Edit cards" }));
+      const only = await screen.findByRole("button", { name: "Only cards that fit the Captain" });
+      expect(screen.queryByRole("button", { name: /^Add Moss Golem/ })).toBeNull();
+      await user.click(only);
+      expect(screen.getByRole("button", { name: /^Add Moss Golem/ })).toBeInTheDocument();
+    });
+
+    it("says what the second deck lacks, and deletes it with its main deck", async () => {
+      const user = userEvent.setup();
+      const deleteDeck = vi.fn(async () => undefined);
+      const reports = { m: { valid: true, problems: [] }, s: { valid: false, problems: [{ message: "too few cards" }] } } as never;
+      show(hub({ deleteDeck }, { decks: [mine, chest], reports }), rules);
+      await user.click(await tab("Decks"));
+      expect(await screen.findByText("Chest: too few cards")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Delete this deck" }));
+      expect(screen.getByRole("dialog")).toHaveTextContent("“Mine” and its Chest");
+      await user.click(screen.getByRole("button", { name: "Delete it" }));
+      await waitFor(() => expect(deleteDeck.mock.calls).toEqual([["m"], ["s"]]));
+    });
   });
 
   it("keeps a new name when an icon is picked right after it", async () => {

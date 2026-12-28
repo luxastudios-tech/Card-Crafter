@@ -4,7 +4,6 @@ import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { Card, CardTypeData, Deck, DeckEntry, DeckKind, DeckReport, Prints, SetupItem, SetupSnapshot } from "../api/types";
-import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { TabletopSimDialog } from "../components/TabletopSimDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
@@ -24,7 +23,8 @@ import { DeckVersionsDialog } from "../decks/DeckVersionsDialog";
 import { FinishDeckDialog } from "../decks/FinishDeckDialog";
 import { SampleHands } from "../decks/SampleHands";
 import { studioApi } from "../studio/api";
-import { NO_COLLECTION_FILTERS, anyFilter, passes, type CollectionFilters } from "../decks/filters";
+import { cardElements } from "../decks/identity";
+import { NO_COLLECTION_FILTERS, anyFilter, leaderFit, passes, type CollectionFilters } from "../decks/filters";
 import { tagsInUse } from "../setup/tags";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
 import { termFor } from "../table/terms";
@@ -75,36 +75,6 @@ const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 function fieldText(card: Card, kind: string, type: SetupItem<CardTypeData> | undefined, snap: SetupSnapshot): string {
   const f = type?.data.fields.find((x) => x.kind === kind);
   return f ? formatFieldValue(f, card.values[f.id], snap) : "";
-}
-
-/** Element ids set on a card (any element field of its type). */
-function cardElements(card: Card, type: SetupItem<CardTypeData> | undefined): string[] {
-  const ids: string[] = [];
-  type?.data.fields
-    .filter((f) => f.kind === "element")
-    .forEach((f) => {
-      const v = card.values[f.id];
-      if (typeof v === "string") ids.push(v);
-      else if (Array.isArray(v)) v.forEach((x) => typeof x === "string" && ids.push(x));
-    });
-  return ids;
-}
-
-/** A card's elements for leader checks: its element fields and the elements in its element cost. */
-export function cardIdentity(card: Card, type: SetupItem<CardTypeData> | undefined): { elements: string[]; costElements: string[] } {
-  const costElements: string[] = [];
-  type?.data.fields
-    .filter((f) => f.kind === "elementCost")
-    .forEach((f) => {
-      const v = card.values[f.id];
-      if (v && typeof v === "object" && !Array.isArray(v)) {
-        Object.entries(v as Record<string, unknown>).forEach(([k, n]) => {
-          if (k !== "any" && ((typeof n === "number" && n > 0) || isX(n)) && !costElements.includes(k)) costElements.push(k);
-        });
-      }
-    });
-  const elements = cardElements(card, type);
-  return { elements: [...new Set([...elements, ...costElements])], costElements };
 }
 
 /** Check every deck; a deck that cannot be checked is left out. */
@@ -409,19 +379,14 @@ export function DeckBuilder() {
 
   const words = search.trim().toLowerCase();
   const allowed = report?.leader?.allowedElements ?? [];
-  const canFilterLeader = !!leaderRule?.matchElements && !!report?.leader?.cardId && allowed.length > 0;
-  /** Whether a card fits the leader's elements (the same check as the deck rules). */
-  const fits = (c: Card) => {
-    const id = cardIdentity(c, typeOf.get(c.cardTypeId));
-    if (leaderRule?.onlyElementCosts && id.costElements.length === 0) return true;
-    return id.elements.every((e) => allowed.includes(e));
-  };
+  /** Whether a card fits the leader's elements. */
+  const fits = leaderFit(report, snap);
   const collection = cards.filter(
     (c) =>
       (!words || c.name.toLowerCase().includes(words)) &&
       (!typeId || c.cardTypeId === typeId) &&
       (!elementId || cardElements(c, typeOf.get(c.cardTypeId)).includes(elementId)) &&
-      (!fitsLeader || !canFilterLeader || fits(c)) &&
+      (!fitsLeader || !fits || fits(c)) &&
       passes(c, typeOf.get(c.cardTypeId), filters, snap),
   );
   const leaderCard = draft?.leaderId ? cardById.get(draft.leaderId) : undefined;
@@ -516,7 +481,7 @@ export function DeckBuilder() {
                     ))}
                   </select>
                 )}
-                {canFilterLeader && (
+                {fits && (
                   <label className="check">
                     <input type="checkbox" checked={fitsLeader} onChange={(e) => setFilters({ fitsLeader: e.target.checked })} />
                     Only cards that fit the {leaderLabel}

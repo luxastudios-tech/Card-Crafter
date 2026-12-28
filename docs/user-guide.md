@@ -987,7 +987,7 @@ In games with a leader rule, click **★** next to a card in the collection to m
 
 ### Second decks
 
-In a game with a second deck (a side deck, a spellbook), build it right next to the main deck: the section named after it has **Paired …**. Pick **New …**, then add cards with the second button in the collection. **Save deck** saves both. Playing the main deck then brings its second deck everywhere: at the table, in campaigns, runs and tournaments, and online. That goes for the opponents' decks too, so pair a second deck with every deck an opponent plays. Players have the same section in the published game.
+In a game with a second deck (a side deck, a spellbook), build it right next to the main deck: the section named after it has **Paired …**. Pick **New …**, then add cards with the second button in the collection. **Save deck** saves both. Playing the main deck then brings its second deck everywhere: at the table, in campaigns, runs and tournaments, and online. That goes for the opponents' decks too, so pair a second deck with every deck an opponent plays. Players do the same in the published game: in the Realms front end they choose the leader first, then the main deck, then the second deck.
 
 If leaders set deck rules in your game (**Leaders can set player stats** is on), picking another leader keeps the main deck and empties its second deck, because that was built for the old leader. Nothing is saved until you click **Save deck**.
 

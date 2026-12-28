@@ -1,7 +1,8 @@
 // Filters of the Deck Builder's collection. Pure, no React.
-import type { Card, CardTypeData, FieldKind, SetupItem, SetupSnapshot } from "../api/types";
+import type { Card, CardTypeData, DeckReport, FieldKind, SetupItem, SetupSnapshot } from "../api/types";
 import { scanKeywords } from "../render/resolve";
 import { costOf } from "../routes/DeckStats";
+import { cardIdentity } from "./identity";
 import { cardTags } from "../setup/tags";
 
 export type CollectionFilters = {
@@ -31,6 +32,18 @@ export const NO_COLLECTION_FILTERS: CollectionFilters = {
 };
 
 type Type = SetupItem<CardTypeData> | undefined;
+
+/** Whether a card fits the elements of the checked deck's leader, as the deck rules see it. Null: there is nothing to fit. */
+export function leaderFit(report: DeckReport | null, snap: SetupSnapshot): ((card: Card) => boolean) | null {
+  const rule = snap.rules.deck.leader;
+  const allowed = report?.leader?.allowedElements ?? [];
+  if (!rule?.matchElements || !report?.leader?.cardId || !allowed.length) return null;
+  const types = new Map(snap.cardTypes.map((t) => [t.id, t]));
+  return (card) => {
+    const id = cardIdentity(card, types.get(card.cardTypeId));
+    return (!!rule.onlyElementCosts && id.costElements.length === 0) || id.elements.every((e) => allowed.includes(e));
+  };
+}
 
 /** Ids a card holds in its fields of one kind. */
 export function idsOf(card: Card, type: Type, kind: FieldKind): string[] {

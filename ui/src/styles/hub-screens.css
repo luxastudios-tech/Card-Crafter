@@ -440,6 +440,12 @@
 .decks-list .hub-scroll { display: flex; flex-direction: column; gap: 8px; }
 .hub .decks-line { position: relative; flex: none; display: flex; align-items: center; gap: 12px; height: 50px; overflow: hidden; border-radius: 7px; background: #101f2c; box-shadow: inset 0 0 0 1px #ffffff1f; text-align: left; }
 .hub .decks-line:hover { box-shadow: inset 0 0 0 2px #ffcf7d; }
+.decks-line.wrong { box-shadow: inset 0 0 0 2px #ff9a6b; }
+.hub .decks-line .decks-name { position: relative; border: 0; background: none; box-shadow: none; display: flex; align-items: center; justify-content: flex-start; flex: 1; min-width: 0; height: 100%; padding: 0; text-align: left; white-space: nowrap; overflow: hidden; }
+.hub .decks-line .step { position: relative; display: grid; place-items: center; flex: none; padding: 0; width: 42px; height: 38px; border-radius: 6px; background: #050b12e0; box-shadow: inset 0 0 0 1.5px #d9a65399; color: #ffcf7d; font: 700 26px/1 var(--hub-head); }
+.hub .decks-line .step:last-child { margin-right: 8px; }
+.hub .decks-line .step:hover:enabled { background: #25405a; }
+.hub .decks-line .step:disabled { opacity: 0.35; }
 .decks-leader { flex: none; display: flex; align-items: center; gap: 14px; }
 .hub .decks-leader .decks-line { flex: 1; min-width: 0; height: 58px; padding: 0 14px; box-shadow: inset 0 0 0 1.5px #d9a65399; }
 .hub .decks-leader .decks-line[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #ffcf7d; }
