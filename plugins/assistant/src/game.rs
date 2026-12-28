@@ -38,8 +38,11 @@ pub struct Game {
     pub hand: Option<String>,
     pub discard: Option<String>,
     pub play: Option<String>,
+    pub deck: Option<String>,
     /// What the game calls its discard pile.
     pub discard_name: Option<String>,
+    /// What the game calls its play zone.
+    pub play_name: Option<String>,
     /// Cards whose name the text mentions, for creating copies of them.
     pub cards: Vec<Named>,
 }
