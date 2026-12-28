@@ -262,6 +262,36 @@ fn left_out(steps: &[Step], text: &str) -> Option<&'static str> {
         .map(|(verb, _)| *verb)
 }
 
+/// A name in the text ("your other Knights") that is nowhere in the steps.
+fn unheard(steps: &[Step], text: &str, g: &Game) -> Option<String> {
+    let does = text.get(text.len().checked_sub(doing(text).len())?..)?;
+    let known = [&g.elements, &g.resources, &g.keywords, &g.stats, &g.cards]
+        .into_iter()
+        .flatten()
+        .map(|x| x.name.as_str())
+        .chain(g.card_types.iter().map(|t| t.name.as_str()))
+        .chain(g.discard_name.as_deref())
+        .chain(g.play_name.as_deref())
+        .chain(
+            steps
+                .iter()
+                .flat_map(|s| [s.tribe.as_str(), s.name.as_str()]),
+        )
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    // The first word has a capital anyway.
+    does.split_whitespace()
+        .skip(1)
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && *w != "I")
+        .find(|w| {
+            let one = crate::reading::singular(&w.to_lowercase()).to_lowercase();
+            !known.contains(&one)
+        })
+        .map(String::from)
+}
+
 /// Something that is done, read.
 #[derive(Clone)]
 struct Doing {
@@ -374,6 +404,7 @@ fn read(c: &Clause, lines: &[Line], parts: &[Part], g: &Game) -> Result<Read, Bo
     if let Some(l) = c.when {
         let (p, text) = get(l)?;
         part = Part {
+            tap: p.tap || p.when.starts_with("I use it") && taps(text),
             of: about(p.of.clone(), &p.when, text, g),
             pay: paid(&p, text, g, &mut notes),
             ..p
@@ -383,7 +414,8 @@ fn read(c: &Clause, lines: &[Line], parts: &[Part], g: &Game) -> Result<Read, Bo
     }
     let mut doing = vec![];
     for a in &c.acts {
-        let (p, text) = get(a.line)?;
+        let (mut p, text) = get(a.line)?;
+        p.tap |= p.when.starts_with("I use it") && taps(text);
         if p.skip {
             // Something with a number or a colon is not flavor, and neither
             // is what follows a condition.
@@ -404,6 +436,9 @@ fn read(c: &Clause, lines: &[Line], parts: &[Part], g: &Game) -> Result<Read, Bo
         let steps = all_changes(p.steps.clone(), text, g);
         if let Some(v) = left_out(&steps, text) {
             notes.push(format!("The text says \"{v}\", and the ability does not."));
+        }
+        if let Some(w) = unheard(&steps, text, g) {
+            notes.push(format!("The text says \"{w}\", and the ability does not."));
         }
         let pay = paid(&p, text, g, &mut notes);
         let used: Vec<i64> = {
@@ -503,6 +538,14 @@ fn read(c: &Clause, lines: &[Line], parts: &[Part], g: &Game) -> Result<Read, Bo
     })
 }
 
+/// "Tap, pay 2 Energy: …" has to be tapped, also when the model forgets it.
+fn taps(text: &str) -> bool {
+    text.split_once(':').is_some_and(|(cost, _)| {
+        let cost = cost.to_lowercase();
+        says(&cost, "tap") || says(&cost, "exhaust")
+    })
+}
+
 /// The cost of an ability, as the text spells it out.
 fn paid(p: &Part, text: &str, g: &Game, notes: &mut Vec<String>) -> Vec<Pay> {
     if !p.when.starts_with("I use it") {
@@ -516,8 +559,7 @@ fn paid(p: &Part, text: &str, g: &Game, notes: &mut Vec<String>) -> Vec<Pay> {
     };
     let clause = text.split_once(':').map_or("", |(c, _)| c).to_lowercase();
     let asks = says(&clause, "pay") && pay.is_empty();
-    let taps = (says(&clause, "tap") || says(&clause, "exhaust")) && !p.tap;
-    if asks || taps {
+    if asks {
         notes.push("The text has a cost that the ability does not.".into());
     }
     pay
@@ -1031,7 +1073,7 @@ impl Targets {
     }
 }
 
-fn is_player(to: &str) -> bool {
+pub fn is_player(to: &str) -> bool {
     matches!(to, "me" | "the enemy player" | "each player")
 }
 
@@ -1635,7 +1677,7 @@ pub mod tests {
     fn a_cost_in_the_text_is_never_dropped() {
         let o = read(
             "Tap, pay two Energy and 1 Fire: draw a card.",
-            json!([{"when": "I use it", "tap": true, "steps": [{"do": "draw"}]}]),
+            json!([{"when": "I use it", "steps": [{"do": "draw"}]}]),
         );
         assert_eq!(
             o[0].ability.as_ref().unwrap()["cost"],
@@ -1691,6 +1733,11 @@ pub mod tests {
                 "{o:?}"
             );
         }
+        // Homebrew would do this to every Unit.
+        let all = json!({"when": "always", "steps": [{"do": "change stat", "n": 1, "stat": "Attack", "to": "each of my cards", "type": "Unit"}]});
+        assert!(
+            read("Your brave Knights get +1 Attack.", json!([all]))[0].notes[0].contains("Knights")
+        );
         // However sure the model is.
         let draw = json!({"when": "this card is played", "steps": [{"do": "draw", "to": "me"}]});
         for text in [

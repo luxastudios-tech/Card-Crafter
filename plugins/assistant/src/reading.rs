@@ -364,7 +364,7 @@ fn tribes(g: &Game, text: &str) -> Vec<String> {
 }
 
 /// "elves" is "Elf".
-fn singular(word: &str) -> String {
+pub fn singular(word: &str) -> String {
     let one = match word {
         "elves" => "elf".into(),
         "dwarves" => "dwarf".into(),
@@ -569,6 +569,17 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
         let name = t.name.to_lowercase();
         text.contains(&format!("your {name}s")) && !text.contains(&format!("of your {name}s"))
     });
+    // So is "Enemy Units get -1 Attack", but not "two enemy Units".
+    let all_foe = g.card_types.iter().any(|t| {
+        let name = t.name.to_lowercase();
+        ["enemy ", "opponent's ", "opposing "].iter().any(|foe| {
+            text.match_indices(&format!("{foe}{name}s")).any(|(i, _)| {
+                let before = text[..i].trim_end();
+                let before = before.strip_suffix("your").unwrap_or(before).trim_end();
+                before.is_empty() || before.ends_with([',', ':', '.'])
+            })
+        })
+    });
     // "It gains Swift": the card before it. Not "it deals 2 damage to …".
     let does = crate::build::doing(sentence);
     let of_that = ["it ", "they ", "that unit ", "those units "]
@@ -587,9 +598,16 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
             "another of my cards" | "each of my other cards" => other && (mine || !foe),
             "one of my cards" => !other && !all_mine && (mine || !foe),
             "each of my cards" => !other && (mine || !foe),
+            "an enemy card" | "a random enemy card" if all_foe => false,
             "a random enemy card" => foe && has(&["random"]),
             "an enemy card" | "each enemy card" => foe,
             "any one card" | "each card" => any,
+            // The sentence says whose cards; it is not about a single one.
+            "this card" | "that card"
+                if (all_mine || all_foe) && !has(&["this", "it", "that", "them"]) =>
+            {
+                false
+            }
             "this card" => this,
             _ => true,
         })
@@ -633,6 +651,7 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
             "always" if line.ask == Ask::Lasting => !leaves,
             _ if line.ask == Ask::Lasting && !leaves => false,
             SAME => !first && !starts_moment(&text),
+            _ if !named && after_cost => false,
             w if !named => w == "this card is played" || w == "always" && !leaves && !ends,
             // "Whenever a Unit you control is destroyed" is not about this card.
             w if w.starts_with("this card") && moment_other => false,
@@ -653,7 +672,17 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
         }
     };
     let mut which = json!({});
-    if !kinds.is_empty() {
+    // "Your other Knights" names a kind of creature, not a type.
+    let typed = g.card_types.iter().any(|t| says(&text, &t.name))
+        || has(&[
+            "creature",
+            "minion",
+            "monster",
+            "ally",
+            "allies",
+            "character",
+        ]);
+    if !kinds.is_empty() && typed {
         which["type"] = json!({ "enum": kinds });
     }
     one_of(&mut which, "element", &elements);
@@ -680,6 +709,13 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
             } else {
                 &["me", "the enemy player", "each player"]
             };
+        // Only some things can be done to a player.
+        let hits = matches!(dos[0], "damage" | "heal");
+        let to: Vec<&str> = to
+            .iter()
+            .copied()
+            .filter(|t| hits || !crate::build::is_player(t))
+            .collect();
         p["to"] = if cards {
             json!({ "enum": to })
         } else {
@@ -701,15 +737,15 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
     let mut steps = vec![];
     // "+2 Health" is a change that stays, not healing.
     let heals = !changed || has(&["heal", "restore", "recover"]);
-    steps.push(step(
-        if heals {
-            &["damage", "heal"]
-        } else {
-            &["damage"]
-        },
-        &[("n", list(&above))],
-        true,
-    ));
+    // "Lose 3 Health" is not damage.
+    let hurts = !has(&["lose", "loses"]) || has(&["deal", "deals", "damage"]);
+    let hits: Vec<&str> = [("damage", hurts), ("heal", heals)]
+        .into_iter()
+        .filter_map(|(w, on)| on.then_some(w))
+        .collect();
+    if !hits.is_empty() {
+        steps.push(step(&hits, &[("n", list(&above))], true));
+    }
     steps.push(step(
         &["draw", "discard", "mill"],
         &[("n", list(&above))],
