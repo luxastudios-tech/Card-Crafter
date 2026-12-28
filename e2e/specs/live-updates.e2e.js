@@ -72,6 +72,19 @@ describe("Live updates", () => {
     await says(/publish your game once/);
   });
 
+  it("lets the creator design the loading screen", async () => {
+    await press(await $("a=Design the loading screen"));
+    await $(".loading-text").waitForDisplayed();
+    assert.equal(await $(".loading-text").getText(), "Connecting to server…");
+    await snap("loading-screen-theme");
+    await setValue(await $('[aria-label="Loading text"]'), "Opening the gates");
+    await press(await $('[aria-label="Loading background"] button[aria-label="Lava fields"]'));
+    await browser.waitUntil(async () => (await $(".loading-text").getText()) === "Opening the gates");
+    await snap("loading-screen-own");
+    await press(await $("button=Save front end"));
+    await browser.waitUntil(async () => (await invoke("get_setup", {})).ok.rules.frontEnd.loading?.scene === "ember", { timeoutMsg: "the loading screen is saved" });
+  });
+
   it("makes the folder and tests the address as players use it", async () => {
     await publish("1.0.0");
     await nav("Publish");

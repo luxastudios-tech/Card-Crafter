@@ -63,7 +63,9 @@ checks as a file opened by hand (see [player.md](player.md#installing-and-updati
 - The player is asked once, before the first look, and can change the answer
   in the game's settings or in the library.
 - **When the game opens**, it shows "Connecting to server…" for a few seconds
-  and offers a new version. "Play without connecting" goes straight on.
+  and offers a new version. "Play without connecting" goes straight on. The
+  screen follows the game's theme, and creators can design it: see
+  [The loading screen](front-end.md#the-loading-screen).
 - **Before an online match and when a shop opens**, it looks again, unless it
   did less than 20 seconds ago. Before an online match it also checks that the
   installed copy is still the one the publisher signed.

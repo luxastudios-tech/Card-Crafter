@@ -316,6 +316,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             s.switches.items.insert(item, updates::Switch::Off);
         }
         updates::save_settings(&project, s)?;
+        let mut rules = cardforge_core::setup::get_rules(project.db())?;
+        rules.front_end.loading = serde_json::from_value(serde_json::json!({
+            "scene": "home", "place": "bottom",
+            "tips": ["Units can attack from the turn after you play them.", "Look at a card up close with a right click."]
+        }))?;
+        cardforge_core::setup::save_rules(&project, &rules)?;
     }
     let sandbox = Sandbox::new(Limits::default())?;
     let official = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects");

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { errorMessage } from "../api/client";
 import { Notice, formatBytes, formatDate } from "../components/ui";
+import { LoadingScreen, useLoadingLook } from "../frontend/LoadingScreen";
 import { ExtraSettings } from "../frontend/extraSettings";
 import type { LiveView } from "../updates/types";
 import { playerApi, type InstalledGame } from "./api";
@@ -140,6 +141,10 @@ const Open = createContext<ReactNode>(null);
 /** The open game's updates, or nothing when it has none. */
 export const useLivePanel = () => useContext(Open);
 
+/** So long at least the game says that it connects: a flash would look broken. */
+const SHOWN = 900;
+const gameCover = (id: string) => playerApi.cover(id);
+
 type Stage = "loading" | "ask" | "connecting" | "update" | "open";
 
 /**
@@ -147,10 +152,11 @@ type Stage = "loading" | "ask" | "connecting" | "update" | "open";
  * online, connects when the creator wants that, and offers the update. No
  * answer from the address never keeps anyone from playing.
  */
-export function LiveGate({ game, onUpdated, onChanged, children }: { game: Game; onUpdated: () => void | Promise<void>; /** The creator switched events or shops: show the game anew. */ onChanged: () => void; children: ReactNode }) {
+export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }: { game: Game; onUpdated: () => void | Promise<void>; /** The creator switched events or shops: show the game anew. */ onChanged: () => void; /** Milliseconds. */ shown?: number; children: ReactNode }) {
   const [stage, setStage] = useState<Stage>(game.liveAddress ? "loading" : "open");
   const [live, setLive] = useState<LiveView | null>(null);
   const [offline, setOffline] = useState(false);
+  const scenery = useLoadingLook(!!game.liveAddress, game.id, gameCover);
   /** The player went on without waiting. */
   const passed = useRef(false);
 
@@ -158,6 +164,7 @@ export function LiveGate({ game, onUpdated, onChanged, children }: { game: Game;
     async (wait: boolean) => {
       setStage(wait ? "connecting" : "open");
       let v: LiveView | null = null;
+      const least = wait && shown > 0 ? new Promise((r) => setTimeout(r, shown)) : null;
       try {
         v = await playerApi.liveCheck(game.id, false);
       } catch {
@@ -165,10 +172,11 @@ export function LiveGate({ game, onUpdated, onChanged, children }: { game: Game;
         // What was heard before still counts.
         v = await playerApi.live(game.id).catch(() => null);
       }
+      await least;
       setLive(v);
       if (wait && !passed.current) setStage(v?.update ? "update" : "open");
     },
-    [game.id],
+    [game.id, shown],
   );
   useEffect(() => {
     if (!game.liveAddress) return;
@@ -188,7 +196,7 @@ export function LiveGate({ game, onUpdated, onChanged, children }: { game: Game;
   }, [onChanged]);
 
   if (!game.liveAddress) return <>{children}</>;
-  if (stage === "loading") return <p className="muted">Loading…</p>;
+  if (stage !== "open" && (stage === "loading" || !scenery)) return <div className="loading-wait" role="status" aria-label="Loading" />;
   if (stage === "ask") {
     const answer = (on: boolean) =>
       void playerApi.liveAllow(game.id, on).then(
@@ -196,8 +204,8 @@ export function LiveGate({ game, onUpdated, onChanged, children }: { game: Game;
         () => setStage("open"),
       );
     return (
-      <div className="live-page">
-        <section className="panel stack" aria-label="Online updates">
+      <LoadingScreen look={scenery!} gameName={game.name}>
+        <section className="loading-panel stack" aria-label="Online updates">
           <h1>Get updates for {game.name}?</h1>
           <p>
             The game can look for new versions and news from its creator at <strong>{live?.host}</strong>. It sends nothing about you or how you play. Like any
@@ -213,39 +221,32 @@ export function LiveGate({ game, onUpdated, onChanged, children }: { game: Game;
           </div>
           <p className="small muted">You can change this later in the game's settings or in your library.</p>
         </section>
-      </div>
+      </LoadingScreen>
     );
   }
   if (stage === "connecting")
     return (
-      <div className="live-page">
-        <section className="panel stack live-connecting" aria-label="Connecting">
-          <h1>{game.name}</h1>
-          <p role="status">Connecting to server…</p>
-          <div className="live-bar" aria-hidden />
-          <div>
-            <button
-              type="button"
-              className="small"
-              onClick={() => {
-                passed.current = true;
-                setStage("open");
-              }}
-            >
-              Play without connecting
-            </button>
-          </div>
-        </section>
-      </div>
+      <LoadingScreen look={scenery!} gameName={game.name} connecting>
+        <button
+          type="button"
+          className="loading-skip"
+          onClick={() => {
+            passed.current = true;
+            setStage("open");
+          }}
+        >
+          Play without connecting
+        </button>
+      </LoadingScreen>
     );
   if (stage === "update" && live?.update)
     return (
-      <div className="live-page">
-        <section className="panel stack" aria-label="New version">
+      <LoadingScreen look={scenery!} gameName={game.name}>
+        <section className="loading-panel stack" aria-label="New version">
           <h1>{game.name} has an update</h1>
           <UpdateOffer game={game} update={live.update} later={() => setStage("open")} laterLabel="Play this version" onUpdated={onUpdated} />
         </section>
-      </div>
+      </LoadingScreen>
     );
   const unread = live?.allowed ? live.news.filter((n) => n.unread) : [];
   const read = () => {

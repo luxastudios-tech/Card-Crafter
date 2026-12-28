@@ -21,9 +21,9 @@ const view = (over: Partial<LiveView> = {}): LiveView => ({
 const update = { version: "1.1.0", notes: "More cards", size: 1000, needsNewerPlayer: false, unfinishedMatch: false };
 const onUpdated = vi.fn();
 const onChanged = vi.fn();
-const gate = (g: Partial<typeof game> = {}) =>
+const gate = (g: Partial<typeof game> = {}, shown = 0) =>
   render(
-    <LiveGate game={{ ...game, ...g }} onUpdated={onUpdated} onChanged={onChanged}>
+    <LiveGate shown={shown} game={{ ...game, ...g }} onUpdated={onUpdated} onChanged={onChanged}>
       <p>The game</p>
     </LiveGate>,
   );
@@ -69,6 +69,14 @@ describe("live updates in the Player", () => {
     mockPlayer.liveUpdate.mockResolvedValue({});
     await user.click(screen.getByRole("button", { name: /Update now/ }));
     await waitFor(() => expect(onUpdated).toHaveBeenCalled());
+  });
+
+  it("keeps the loading screen up long enough to be read", async () => {
+    gate({}, 300);
+    expect(await screen.findByText("Connecting to server…")).toBeInTheDocument();
+    await waitFor(() => expect(mockPlayer.liveCheck).toHaveBeenCalled());
+    expect(screen.queryByText("The game")).not.toBeInTheDocument();
+    expect(await screen.findByText("The game")).toBeInTheDocument();
   });
 
   it("opens the game when nothing answers, and says so", async () => {

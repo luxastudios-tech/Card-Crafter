@@ -411,6 +411,9 @@ export function LiveUpdates() {
             </div>
           ))}
           <p className="small muted">If your address does not answer, players can always go on playing. News, switches and these choices reach players with the next upload.</p>
+          <p>
+            The loading screen follows your game's theme. <Link to="/front-end?tab=loading">Design the loading screen</Link>
+          </p>
         </div>
       </Section>
     </>

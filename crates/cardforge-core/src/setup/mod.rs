@@ -39,6 +39,7 @@ pub mod leader;
 pub mod linked;
 pub mod live;
 pub mod living;
+pub mod loading;
 pub mod markets;
 pub mod model;
 pub mod motion;
