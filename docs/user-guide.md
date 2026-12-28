@@ -1599,10 +1599,13 @@ If a lobby can't be reached, check that the host's firewall lets Homebrew Player
 | Addon library | `Documents\CardForge\Addons\` |
 | Your saved card frames | `Documents\CardForge\Frames\` |
 | Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
+| When you agreed to the terms of use | `%APPDATA%\com.cardforge.app\terms.json` |
 | Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
 | Homebrew Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
 
 All of these folders can be changed in **Settings > Folders**. Updating or uninstalling Homebrew never touches them. **Settings > About** shows the exact paths on your computer.
+
+**Terms of use.** Homebrew asks you to agree to its terms of use before the first start, and again when they change. In short: your games are yours, and if you sell them, you are the seller and responsible for following the law. Read them again any time under **Settings > About > Terms of use**.
 
 Inside a project folder, `assets\` holds artwork and fonts, `effects\` holds custom effects that travel with the project, `exports\` holds addons and published games you made, and `backups\` holds backups.
 

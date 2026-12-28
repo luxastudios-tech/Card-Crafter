@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-28 | Homebrew shows nothing until its terms of use (`TERMS.txt`) are agreed to, with a box that starts unticked; the agreement is kept in `terms.json` with the version and hash of the text | Requested by the project owner: creators are the sellers of what they sell. The installer shows the same text, but keeps no record and is skipped by a silent install |
 | 2026-12-25 | Online play uses iroh's free public relays unless a player enters their own or turns relays off. No relay is contacted before a lobby is opened or an invite code is used | Approved plan. They need no account; a relay sees addresses but not the match |
 | 2026-12-25 | A host stays with the relay it found first, and invite codes (now `HB2-`) name it | A saved match can go on with the code the guest already has |
 | 2026-12-25 | A match is kept as two append-only files, one for the match and one for each player's place, written before anything about a move is sent | The app or the computer can stop at any moment without the two sides disagreeing, and the check after the match still works |

@@ -1,0 +1,9 @@
+.terms-page { min-height: 100vh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.terms-card { width: min(760px, 100%); max-height: calc(100vh - 48px); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; margin: 0; }
+.terms-card h1, .terms-card > p { margin: 0; }
+.terms-text { flex: 1 1 auto; min-height: 160px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 4px 18px; line-height: 1.55; }
+.terms-text h2 { font-size: 1rem; margin: 20px 0 6px; }
+.terms-text p { margin: 10px 0; }
+.modal .terms-text { max-height: 55vh; }
+.terms-card .terms-check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 600; }
+.terms-card .terms-check input { width: auto; margin-top: 3px; }

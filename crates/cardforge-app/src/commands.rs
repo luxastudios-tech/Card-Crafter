@@ -36,7 +36,7 @@ use cardforge_core::setup::{
     refs::Usage,
     ruleset, ItemInput, SetupSnapshot,
 };
-use cardforge_core::{CoreError, CoreResult};
+use cardforge_core::{terms, CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
@@ -54,6 +54,8 @@ pub struct AppInfo {
     log_dir: PathBuf,
     official_effects_dir: PathBuf,
     startup_notices: Vec<ConfigNotice>,
+    /// Whether the terms of use in force were agreed to on this computer.
+    terms_accepted: bool,
 }
 
 #[tauri::command]
@@ -67,7 +69,37 @@ pub fn get_app_info(state: State<'_, AppState>) -> AppInfo {
         log_dir: state.paths.log_dir.clone(),
         official_effects_dir: state.paths.official_effects.clone(),
         startup_notices: state.startup_notices.clone(),
+        terms_accepted: state.terms.current().is_some(),
     }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermsView {
+    text: String,
+    agreement: Option<terms::Agreement>,
+}
+
+#[tauri::command]
+pub fn terms_of_use(state: State<'_, AppState>) -> TermsView {
+    TermsView {
+        text: terms::text(),
+        agreement: state.terms.current(),
+    }
+}
+
+#[tauri::command]
+pub fn agree_to_terms(state: State<'_, AppState>) -> Cmd<terms::Agreement> {
+    let a = state.terms.agree(env!("CARGO_PKG_VERSION"))?;
+    tracing::info!(version = a.version, "terms of use agreed to");
+    Ok(a)
+}
+
+/// Close Homebrew, for someone who does not agree to the terms.
+#[tauri::command]
+pub fn quit_app(app: tauri::AppHandle, state: State<'_, AppState>) {
+    state.shutdown();
+    app.exit(0);
 }
 
 #[tauri::command]
