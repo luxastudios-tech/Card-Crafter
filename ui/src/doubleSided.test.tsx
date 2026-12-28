@@ -10,6 +10,7 @@ import { effectLibrary } from "./test/effectLibrary";
 import { TableSurface, type TableCtx } from "./table/TableRenderer";
 import { effectiveHoverZoom } from "./table/battle";
 import { backSideCard, matchSides } from "./render/back";
+import { Inspector } from "./routes/TestBench";
 
 const mockApi = vi.hoisted(() => ({
   getAppInfo: vi.fn(),
@@ -116,7 +117,7 @@ describe("back sides on the table", () => {
     return { instance: 3, cardId: face.id, name: face.name, cardTypeId: face.cardTypeId, owner: 0, controller: 0, values: face.values, changed: [], keywords: [], counters: {}, attachedTo: null, token: false, tapped: false, faceDown: false, hidden: false, activated: [], flipped, canFlip: true, ...extra };
   }
 
-  function draw(card: MatchCardView) {
+  function ctxFor(card: MatchCardView): TableCtx {
     const v: MatchView = {
       viewer: { type: "player", player: 1 },
       turn: 1,
@@ -137,8 +138,15 @@ describe("back sides on the table", () => {
     const layout = { hoverZoom: { delay: 0, size: 50, allZones: true } };
     const s = { ...snap, rules: { ...snap.rules, table: layout } };
     const ctx: TableCtx = { snap: s, cards: map, view: v, seat: 1, selected: null, choosing: null, onSelect: () => {}, layout, hoverZoom: effectiveHoverZoom(layout, true), act: () => {}, dragging: null, setDragging: () => {} };
-    return render(<TableSurface ctx={ctx} />);
+    return ctx;
   }
+
+  const draw = (card: MatchCardView) => render(<TableSurface ctx={ctxFor(card)} />);
+
+  const details = (card: MatchCardView) => {
+    const ctx = ctxFor(card);
+    return <Inspector c={card} ctx={ctx} act={ctx.act} zones={ctx.view.zones} />;
+  };
 
   it("works out both sides of a card in a match", () => {
     expect(matchSides(archer.id, map, snap).other?.name).toBe("Storm Archer");
@@ -177,5 +185,40 @@ describe("back sides on the table", () => {
     const card = screen.getByRole("button", { name: "Face-down card (#3)" });
     fireEvent.mouseEnter(card);
     expect(screen.queryByRole("img", { name: /Enlarged/ })).toBeNull();
+  });
+
+  it("turns a card over in its details, an opponent's too, without flipping it", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(details(inst(twoSided, false)));
+    expect(screen.getByRole("img", { name: "Spark Archer" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("img", { name: "Storm Archer" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Spark Archer" })).toBeNull();
+    // Another card's details start on the side that is up.
+    rerender(details(inst(twoSided, false, { instance: 4 })));
+    expect(screen.getByRole("img", { name: "Spark Archer" })).toBeInTheDocument();
+    // A flipped card has its back side up, and turns to its front.
+    rerender(details(inst(twoSided, true)));
+    expect(screen.getByRole("button", { name: "Back" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Front" }));
+    expect(screen.getByRole("img", { name: "Spark Archer" })).toBeInTheDocument();
+  });
+
+  it("shows the back of a card that only holds more information", async () => {
+    const info: Card = { ...archer, values: { ...archer.values, [CARD_BACK_KEY]: { mode: "info", values: {} } } };
+    map.set(archer.id, info);
+    render(details(inst(info, false, { canFlip: false })));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Back" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("img", { name: "Spark Archer" })).toBeInTheDocument();
+    map.set(archer.id, twoSided);
+  });
+
+  it("offers no other side for one-sided and hidden cards", () => {
+    const { rerender } = render(details(inst(byName("Ember Scout"), false)));
+    expect(screen.queryByRole("group", { name: "Side shown" })).toBeNull();
+    rerender(details(inst(twoSided, false, { hidden: true })));
+    expect(screen.queryByRole("group", { name: "Side shown" })).toBeNull();
+    expect(screen.queryByRole("img", { name: /Archer/ })).toBeNull();
   });
 });

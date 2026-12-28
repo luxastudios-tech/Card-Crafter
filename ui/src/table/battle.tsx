@@ -180,6 +180,37 @@ export function ZoomPreview({ rect, card, foil, other, snap, size, name, prefer 
   );
 }
 
+// ------------------------------------------------------------ counters on cards
+
+/** A card's counters in words, for screen readers: "Debt 3, Charge 1". */
+export const countersText = (counters: Record<string, number>) => Object.entries(counters).map(([name, n]) => `${name} ${n}`).join(", ");
+
+/** What a card on the table says besides its name, for screen readers. */
+export const cardNotes = (c: { counters: Record<string, number> }, canAct: boolean) =>
+  [canAct ? "Can be played or used now" : "", Object.keys(c.counters).length ? `Counters: ${countersText(c.counters)}` : ""].filter(Boolean).join(". ") || undefined;
+
+/**
+ * The counters on a card: the number large on a coin, with the counter's
+ * name. `over` lays them over the card's picture, sized with the card and
+ * along its left edge, which stays in view when cards in a row overlap.
+ */
+export function Counters({ counters, over }: { counters: Record<string, number>; over?: boolean }) {
+  const list = Object.entries(counters);
+  if (!list.length) return null;
+  return (
+    <span className={`card-counters${over ? " over" : ""}`}>
+      <span className="card-counters-list">
+        {list.map(([name, n]) => (
+          <span key={name} className="card-counter" title={`${name}: ${n}`}>
+            <strong>{n}</strong>
+            <span className="card-counter-name">{name}</span>
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 // ------------------------------------------------------------ elements on cards
 
 /** Small element icons for a card on the table, when the game shows them. */

@@ -94,6 +94,34 @@ describe("cards held in a hand", () => {
   });
 });
 
+describe("counters on cards", () => {
+  const counted = (counters: Record<string, number>, extra: Partial<MatchCardView> = {}) => ({ ...inst(3, "Spark Archer", 0), counters, ...extra });
+  const shown = (c: MatchCardView) => {
+    const v = view();
+    const snap = baseSnap;
+    const ctx: TableCtx = { snap, cards: new Map(cards.map((x) => [x.id, x])), view: { ...v, zones: v.zones.map((z) => (z.zone === "field" && z.owner === 0 ? { ...z, cards: [c] } : z)) }, seat: 0, selected: null, choosing: null, onSelect: () => {}, layout: undefined, act: () => {}, dragging: null, setDragging: () => {}, playable: new Set([3]) };
+    return ctx;
+  };
+
+  it("draws each counter on the card with its number and name, on the table and the test bench", () => {
+    const c = counted({ Debt: 3, Charge: 12 });
+    for (const drawn of [<TableSurface ctx={shown(c)} />, <CardTile c={c} ctx={shown(c)} />]) {
+      const { unmount } = render(drawn);
+      const card = screen.getByRole("button", { name: "Spark Archer (#3)" });
+      expect(within(card).getByTitle("Debt: 3")).toHaveTextContent("3Debt");
+      expect(within(card).getByTitle("Charge: 12")).toHaveTextContent("12Charge");
+      expect(card).toHaveAttribute("aria-description", "Can be played or used now. Counters: Debt 3, Charge 12");
+      unmount();
+    }
+  });
+
+  it("draws nothing on a card without counters", () => {
+    const { container } = render(<TableSurface ctx={shown(counted({}))} />);
+    expect(container.querySelector(".card-counters")).toBeNull();
+    expect(screen.getByRole("button", { name: "Spark Archer (#3)" })).toHaveAttribute("aria-description", "Can be played or used now");
+  });
+});
+
 describe("enlarge on hover", () => {
   it("shows the card enlarged after the delay, and hides it when the pointer leaves", () => {
     vi.useFakeTimers();
