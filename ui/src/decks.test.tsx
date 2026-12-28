@@ -304,6 +304,37 @@ describe("deck builder", () => {
     expect(await screen.findByText(/Deleted “Fire demo deck \(copy\)”/)).toBeInTheDocument();
   });
 
+  it("leaves the open deck's spell book alone when that deck is duplicated or another is imported", async () => {
+    const user = userEvent.setup();
+    const snap = demoSnapshot();
+    snap.rules.deck.secondary = { primaryLabel: "Main deck", label: "Spell book", zone: "leader", shuffle: false, required: false, minSize: 0, maxSize: 3 };
+    mockApi.getSetup.mockResolvedValue(snap);
+    const book: Deck = { ...decks[1], id: "book", name: "Fire book", kind: "secondary", isDemo: false };
+    const main: Deck = { ...decks[0], secondaryId: "book" };
+    const all = [main, decks[1], book];
+    mockApi.listDecks.mockResolvedValue(all);
+    go(`#/decks/${main.id}`);
+    expect(await screen.findByLabelText("Spell book name")).toHaveValue("Fire book");
+
+    const book2: Deck = { ...book, id: "book2", name: "Fire book (copy)" };
+    const copy: Deck = { ...main, id: "copy", name: "Fire demo deck (copy)", isDemo: false, secondaryId: "book2" };
+    mockApi.duplicateDeck.mockResolvedValue(copy);
+    mockApi.listDecks.mockResolvedValue([...all, copy, book2]);
+    await user.click(screen.getByRole("button", { name: "Duplicate" }));
+    expect(await screen.findByDisplayValue("Fire demo deck (copy)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Spell book name")).toHaveValue("Fire book (copy)");
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+
+    const imported: Deck = { ...decks[0], id: "imp", name: "Shared", isDemo: false };
+    mockDialogs.pickDeckFile.mockResolvedValue("/tmp/shared.cfdeck");
+    mockApi.importDeck.mockResolvedValue({ deck: imported, matchedByName: [], unmatched: [] });
+    mockApi.listDecks.mockResolvedValue([...all, copy, book2, imported]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Import deck" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Import deck" }));
+    expect(await screen.findByDisplayValue("Shared")).toBeInTheDocument();
+    expect(screen.getByLabelText("Paired Spell book")).toHaveValue("");
+  });
+
   it("imports a deck file and reports cards it could not match", async () => {
     const user = userEvent.setup();
     go();

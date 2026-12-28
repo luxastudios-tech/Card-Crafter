@@ -1423,8 +1423,13 @@ impl Bench {
     }
 
     /// Save the match record (setup and commands) so the match can be
-    /// resumed after a crash or restart.
+    /// resumed after a crash or restart. A match that is over leaves nothing
+    /// to resume.
     pub fn save_record(&self, project: &Project) -> CoreResult<()> {
+        if matches!(self.game.state().status, super::Status::Finished { .. }) {
+            Self::clear_saved(project);
+            return Ok(());
+        }
         let path = Self::saved_path(project);
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)

@@ -21,8 +21,12 @@ export const savedPairOf = (d: Deck | undefined, decks: Deck[]): PairDraft | nul
   return s ? toPair(s) : null;
 };
 
-/** A copy of a paired deck, for a copy of its main deck. */
-export const copiedPair = (p: PairDraft | null): PairDraft | null => p && { ...p, id: null, name: `${p.name} (copy)`.slice(0, 60) };
+/** A copy of a player's paired deck, for a copy of its main deck. `prints`: the looks to give it, as for the main deck's copy. */
+export const copiedPair = (p: PairDraft | null, prints?: Prints): PairDraft | null => {
+  if (!p) return null;
+  const { prints: _all, ...rest } = p;
+  return { ...rest, id: null, name: `${p.name} (copy)`.slice(0, 60), ...(prints ? { prints } : {}) };
+};
 
 /**
  * The paired deck once another leader leads the main deck. Where leaders set

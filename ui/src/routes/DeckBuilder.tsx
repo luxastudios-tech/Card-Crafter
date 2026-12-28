@@ -174,16 +174,20 @@ export function DeckBuilder() {
       setReport(null);
       return;
     }
+    let live = true;
     const t = setTimeout(() => {
       const check = () => {
         if (draft.formatId) return api.checkDeckCards(draft.cards, draft.leaderId, draft.kind, draft.formatId);
         return draft.kind === "secondary" ? api.checkDeckCards(draft.cards, draft.leaderId, "secondary") : api.checkDeckCards(draft.cards, draft.leaderId);
       };
       check()
-        .then(setReport)
-        .catch((e) => setError(errorMessage(e)));
+        .then((r) => live && setReport(r))
+        .catch((e) => live && setError(errorMessage(e)));
     }, 150);
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [draft?.cards, draft?.leaderId, draft?.kind, draft?.formatId]);
 
   // Check the paired secondary deck, built for the main deck's leader.
@@ -192,13 +196,17 @@ export function DeckBuilder() {
       setPairReport(null);
       return;
     }
+    let live = true;
     const t = setTimeout(() => {
       api
         .checkDeckCards(pair.cards, draft?.leaderId ?? null, "secondary", ...(draft?.formatId ? [draft.formatId] : []))
-        .then(setPairReport)
-        .catch((e) => setError(errorMessage(e)));
+        .then((r) => live && setPairReport(r))
+        .catch((e) => live && setError(errorMessage(e)));
     }, 150);
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [pair?.cards, draft?.leaderId, draft?.formatId]);
 
   const typeOf = useMemo(() => new Map((snap?.cardTypes ?? []).map((t) => [t.id, t])), [snap]);
@@ -326,10 +334,13 @@ export function DeckBuilder() {
     act(async () => {
       if (!draft?.id) return;
       const d = await api.duplicateDeck(draft.id);
-      await refreshDecks();
+      const list = await refreshDecks();
       setNotice(<>Made “{d.name}”.</>);
       setSaved(toDraft(d));
       setDraft(toDraft(d));
+      // The copy has a copy of the pair, so changing it leaves the original's alone.
+      setPair(savedPairOf(d, list));
+      setSavedPair(savedPairOf(d, list));
       navigate(`/decks/${d.id}`);
     });
   const remove = () =>
@@ -357,9 +368,12 @@ export function DeckBuilder() {
       const file = await dialogs.pickDeckFile();
       if (!file) return;
       const r = await api.importDeck(file);
-      await refreshDecks();
+      const list = await refreshDecks();
       setSaved(toDraft(r.deck));
       setDraft(toDraft(r.deck));
+      // The pair of the deck that was open stays with that deck.
+      setPair(savedPairOf(r.deck, list));
+      setSavedPair(savedPairOf(r.deck, list));
       navigate(`/decks/${r.deck.id}`);
       setNotice(
         <>

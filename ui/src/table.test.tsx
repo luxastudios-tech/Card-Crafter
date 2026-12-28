@@ -642,6 +642,30 @@ describe("the Realms table", () => {
     expect(back()).toContain("ember");
   });
 
+  const ai = [{ player: 1, name: "Mogrim", level: "normal" }] as unknown as BenchView["ai"];
+  const openAlone = (patch: Partial<MatchView>) => {
+    mockApi.getSetup.mockResolvedValue(realms({ centerPopups: true }));
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0, patch)), ai });
+    go();
+  };
+
+  it("only says that the computer is choosing, without its options", async () => {
+    const players = matchView().players.map((p, i) => ({ ...p, name: ["Ada", "Mogrim"][i] }));
+    openAlone({ players, activePlayer: 1, choice: { player: 1, prompt: "Choose targets for Sacrifice", min: 1, max: 1, source: 5, options: [] } as unknown as MatchView["choice"] });
+    expect(await screen.findByText("Mogrim is choosing.")).toBeInTheDocument();
+    expect(screen.queryByText(/Switch to their view/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  });
+
+  it("says why the player lost, not why the match was over", async () => {
+    const players = matchView().players.map((p, i) => ({ ...p, outcome: i === 0 ? { type: "lost" as const, reason: "conceded" } : null }));
+    openAlone({ players, status: { type: "finished", winners: [1], reason: "every other player lost" } });
+    const over = await screen.findByRole("dialog", { name: "Match over" });
+    expect(over).toHaveTextContent("Defeat");
+    expect(over).toHaveTextContent("You conceded");
+    expect(over).not.toHaveTextContent("Every other player lost");
+  });
+
   it("keeps every card inside its row", () => {
     // Room for all at full height.
     expect(fitCards(3, 1000, 200, 8)).toEqual({ height: 200, overlap: 0 });

@@ -268,6 +268,7 @@ export function PlayTable({
         const its = saved.find((d) => d.id === deck);
         if (its) {
           Object.assign(stored, pickDeck(stored, 1, its.id, saved));
+          if (secondaryMismatch(its, secondaryOf(stored.secondaryIds[1], saved, s), s)) stored.secondaryIds[1] = "";
           stored.format = its.formatId ?? "";
         }
       }
@@ -469,7 +470,9 @@ export function PlayTable({
           { type: "player", player: 0 },
         );
       });
-    if (autoStart) autoRun.current = () => (canStart ? void start() : setError("Pick two decks that follow the deck rules to start the match."));
+    // In words: a deck may be fine and only lack its second one.
+    const lacksSecond = !scenario && !secondaryReady(setup.secondaryIds, decks, snap, setup.deckIds);
+    if (autoStart) autoRun.current = () => (canStart ? void start() : setError(lacksSecond ? `Pick a ${snap.rules.deck.secondary?.label || "secondary"} deck for each player that fits their main deck.` : "Pick two decks that follow the deck rules to start the match."));
     return (
       <div className="stack">
         {header ?? <PageHeader title="Play" subtitle="Play a match of this game at the table: two players on one device, or test both sides yourself." />}
@@ -707,11 +710,13 @@ export function PlayTable({
   online?.faces.forEach((f, p) => {
     if (hasFace(f)) faces[p] = <Avatar profile={{ name: nameOf(p), ...f }} host={{ cards: cardMap, snap }} />;
   });
+  // The options of somebody else's choice are theirs; only a developer may answer for the computer.
+  const choiceOfOther = choiceElsewhere || (choiceByComputer && !developer);
   const choicePanel = choice && <ChoicePanel view={view} picked={picked} setPicked={setPicked} act={act} cardBack={choiceBack} />;
   const prompts = (
     <>
-      {choiceElsewhere && <p className="panel bench-choice">{nameOf(choice.player)} is choosing.</p>}
-      {choice && !centerChoice && !choiceElsewhere && choicePanel}
+      {choice && choiceOfOther && <p className="panel bench-choice">{nameOf(choice.player)} is choosing.</p>}
+      {choice && !centerChoice && !choiceOfOther && choicePanel}
       {!view.choice && view.priority && (
         <div className="panel bench-choice" role="region" aria-label="Respond">
           <p>
@@ -889,6 +894,9 @@ export function PlayTable({
     const next = snap.rules.phases[view.phase.index + 1]?.name;
     const winners = finished?.winners ?? [];
     const result = !finished ? "" : mine === null || developer ? (winners.length ? winnersWords(view, winners, nameOf) : "No winner") : winners.includes(mine) ? "Victory" : winners.length ? "Defeat" : "Draw";
+    // Why the player's own side won or lost, over what ended the match for everybody.
+    const own = mine === null || developer ? null : view.players[mine]?.outcome;
+    const why = !finished ? "" : own && own.type === (result === "Victory" ? "won" : "lost") ? (own.reason === "conceded" ? "You conceded" : own.reason) : finished.reason;
     const resultKey = `end:${table.seed}`;
     const foe = (p: number) => {
       const name = table.ai?.find((a) => a.player === p)?.name;
@@ -1032,7 +1040,7 @@ export function PlayTable({
                 <div className={`rt-result ${result.toLowerCase()}`} role="dialog" aria-label="Match over">
                   <div>
                     <h2>{result}</h2>
-                    <p>{finished.reason.charAt(0).toUpperCase() + finished.reason.slice(1)}</p>
+                    <p>{why.charAt(0).toUpperCase() + why.slice(1)}</p>
                     {afterText && afterText.seed === table.seed && <p aria-label="Match reward">{afterText.text}</p>}
                     {online?.note}
                     <div className="rt-result-buttons">

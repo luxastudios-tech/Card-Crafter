@@ -1966,6 +1966,11 @@ fn the_table_match_is_saved_and_resumes() {
     Bench::clear_saved(&f.project);
     assert_eq!(Bench::saved(&f.project), None);
     assert!(Bench::resume(&f.project, &reg).is_err());
+    // A match that is over is not there to go on with.
+    b.save_record(&f.project).unwrap();
+    b.apply(0, Command::Concede, Viewer::Player(0)).unwrap();
+    b.save_record(&f.project).unwrap();
+    assert_eq!(Bench::saved(&f.project), None);
 }
 
 #[test]

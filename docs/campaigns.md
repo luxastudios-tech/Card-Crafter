@@ -108,6 +108,9 @@ the studio, where the pulls are kept in the test journey only.
 studio's **Test** tab uses the same code with a journey that is kept only on the
 screen, where any stop can be entered and everything can be paid.
 
+- **A campaign is finished** when an end stop is done and no end stop that can
+  still be reached lies further along. A chest or a shop on a side road is an
+  end stop too, but does not finish the campaign.
 - **Battles** have a fixed seed until they are finished. Leaving one deals the
   same cards again and costs nothing more. A finished match counts only if it
   has that seed, and only once. Trying again after a draw is free.

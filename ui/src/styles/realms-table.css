@@ -15,7 +15,7 @@
 .table-preview .rt, .theater-fit .rt, .table-editor .rt, .tdesigner-canvas .rt { height: auto; aspect-ratio: 16 / 9; border-radius: 10px; }
 .rt-in {
   --u: min(calc(100cqw / 1920), calc(100cqh / 1080));
-  position: absolute; inset: 0; display: grid; overflow: hidden;
+  position: absolute; inset: 0; display: grid; overflow: hidden; overflow: clip; /* A card reached with the Tab key must not scroll the table away. */
   grid-template-columns: calc(var(--u) * 232) minmax(0, 1fr) calc(var(--u) * 330);
   font: 500 max(11px, calc(var(--u) * 20)) / 1.25 var(--rt-text, "Alegreya Sans", sans-serif); font-variant-numeric: lining-nums;
 }

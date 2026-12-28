@@ -2,13 +2,14 @@
 // collection.
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import { CARD_LEADER_KEY, type Card, type DeckEntry, type DeckInput, type DeckKind, type DeckReport, type LeaderStats } from "../api/types";
+import { CARD_LEADER_KEY, type Card, type DeckEntry, type DeckInput, type DeckKind, type DeckReport, type LeaderStats, type Prints } from "../api/types";
 import { notFoundYet } from "../campaigns/model";
 import { useCardHover } from "../cards/CardHover";
 import { FinishDeckDialog } from "../decks/FinishDeckDialog";
-import { leaderFit } from "../decks/filters";
+import { countsFor, leaderFit } from "../decks/filters";
 import { copiedPair, pairForLeader, savedPairOf, type PairDraft } from "../decks/PairSection";
 import type { PlayerDeck } from "../player/api";
+import { chosenOnly } from "../player/chosenLooks";
 import { STYLE_SLOTS } from "../progression/goals";
 import { dressOf } from "../progression/lookArt";
 import { elementIds } from "../render/resolve";
@@ -24,6 +25,8 @@ interface Draft {
   description: string;
   cards: DeckEntry[];
   leaderId: string | null;
+  /** A copied deck's chosen foils and versions. */
+  prints?: Prints;
   /** The second deck built with it. An empty name is made from the deck's when it is saved. */
   pair?: PairDraft | null;
 }
@@ -186,7 +189,7 @@ function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id:
             {h.driver.canBuild && (
               <Cta
                 style={{ flex: 1 }}
-                onClick={() => edit(cur.premade ? { id: null, name: `${cur.name} (copy)`.slice(0, 80), description: cur.description, cards: cur.cards, leaderId: cur.leaderId ?? null, pair: copiedPair(savedPairOf(cur, h.data.decks)) } : editing(cur))}
+                onClick={() => edit(cur.premade ? { id: null, name: `${cur.name} (copy)`.slice(0, 80), description: cur.description, cards: cur.cards, leaderId: cur.leaderId ?? null, ...chosenOnly(cur), pair: copiedPair(savedPairOf(cur, h.data.decks), chosenOnly(h.data.decks.find((x) => x.id === cur.secondaryId)).prints) } : editing(cur))}
               >
                 {cur.premade ? "Copy and edit" : "Edit cards"}
               </Cta>
@@ -408,7 +411,8 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
   const leaderName = rule?.label || "Leader";
   const [leading, setLeading] = useState(!!rule && !d.leaderId && d.cards.length === 0);
   /** Card types of the second deck: the leader's own list, else the rule's. */
-  const ownTypes = rule?.leaderStats ? (leader?.values[CARD_LEADER_KEY] as LeaderStats | undefined)?.secondaryCardTypeIds : undefined;
+  const stats = rule?.leaderStats ? (leader?.values[CARD_LEADER_KEY] as LeaderStats | undefined) : undefined;
+  const ownTypes = stats?.secondaryCardTypeIds;
   const secondTypes = ownTypes?.length ? ownTypes : (secondRule?.cardTypeIds ?? []);
   const goesIn = (c: Card) => {
     if (!secondRule || !secondTypes.length) return true;
@@ -417,7 +421,10 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
   const report = useReport(d.cards, d.leaderId, "primary");
   const secondReport = useReport(brought ? pair.cards : null, d.leaderId, "secondary");
   const [anyElement, setAnyElement] = useState(false);
-  const fits = leading || inSecond ? null : leaderFit(report, h.snap);
+  /** Rules that every card of this deck has to match, the game's and the leader's own ("Shadow or Undead cards"). */
+  const only = [...((inSecond ? secondRule!.custom : h.snap.rules.deck.custom) ?? []), ...((inSecond ? stats?.secondaryDeckRules : stats?.deckRules) ?? [])].filter((r) => r.everyCard);
+  const suits = inSecond ? null : leaderFit(report, h.snap);
+  const fits = leading || (!suits && !only.length) ? null : (c: Card) => (!suits || suits(c)) && only.every((r) => countsFor(r, c, h.snap));
   const pool = useCards(f).filter((c) => allowed(c.id) > 0 && (leading ? mayLead(c, h.snap, [h.snap.rarities[h.rank(c)]?.id ?? ""]) : goesIn(c) && (anyElement || !fits || fits(c))));
   const [n, more] = useMore(pool.length, f);
   const count = new Map(list.map((e) => [e.cardId, e.count]));
@@ -457,7 +464,7 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
     void h
       .act(async () => {
         const name = d.name.trim();
-        const main: DeckInput = { id: d.id, name, description: d.description, cards: d.cards, leaderId: d.leaderId };
+        const main: DeckInput = { id: d.id, name, description: d.description, cards: d.cards, leaderId: d.leaderId, ...(d.prints ? { prints: d.prints } : {}) };
         const saved = brought ? (await h.driver.saveDeckPair(main, { ...pair, name: pair.name.trim() || `${name} ${names.secondary}`.slice(0, 80), kind: "secondary" }))[0] : await h.driver.saveDeck(main);
         id = saved.id;
       }, `${d.name.trim()} is saved.`)
@@ -477,7 +484,7 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
         <Filters value={f} onChange={setF} />
         {fits && (
           <button type="button" className="decks-fil" aria-pressed={!anyElement} onClick={() => setAnyElement(!anyElement)}>
-            Only cards that fit the {leaderName}
+            Only cards that fit the {leader ? leaderName : "deck"}
           </button>
         )}
       </div>
