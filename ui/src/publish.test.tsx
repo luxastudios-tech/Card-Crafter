@@ -126,6 +126,7 @@ describe("publish", () => {
     mockApi.backupPublisherKey.mockResolvedValue(key({ backedUpAt: "2026-12-08T01:00:00Z" }));
     await openPublish();
     expect(screen.getByText(/Back up your publisher key/)).toBeInTheDocument();
+    expect(screen.getByText("pk")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Back up key…" }));
     expect(mockApi.backupPublisherKey).toHaveBeenCalledWith("/tmp/key.cfkey");
     await vi.waitFor(() => expect(screen.queryByText(/Back up your publisher key/)).not.toBeInTheDocument());

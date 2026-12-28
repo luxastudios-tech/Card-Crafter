@@ -137,7 +137,7 @@ its own, so Homebrew builds and tests without them.
 3. The signed file is what people install.
 
 The official key is the owner's publisher key (`docs/publishing.md`). Its public
-half is listed in `official-keys.json`; the private half never leaves the
+half (Publish, "Public key, safe to share") is listed in `official-keys.json`; the private half never leaves the
 owner's computer, and never goes into this repository or CI. Whoever has it can
 make programs that Homebrew runs, so keep its backup safe. To replace a lost or
 leaked key, change the list and release a new Homebrew.
