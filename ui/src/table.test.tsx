@@ -32,6 +32,7 @@ vi.mock("./api/client", async (orig) => {
 });
 
 import { App } from "./App";
+import { PlayTable } from "./routes/GameTable";
 import { fitCards } from "./table/RealmsTable";
 import { themeStyle, zoneArea, zoneDisplay } from "./routes/GameTable";
 
@@ -613,5 +614,21 @@ describe("the Realms table", () => {
       expect(card * n + 8 * (n - 1) - overlap * (n - 1)).toBeLessThanOrEqual(1001);
       expect(height).toBeGreaterThanOrEqual(130);
     }
+  });
+});
+
+describe("a match set up by a front end", () => {
+  it("brings each deck's paired deck, the opponent's hidden one too", async () => {
+    const s = demoSnapshot();
+    s.rules.deck.secondary = { primaryLabel: "Main deck", label: "Side deck", zone: "command", shuffle: false, required: true, minSize: 0, maxSize: 15 };
+    mockApi.getSetup.mockResolvedValue(s);
+    const side = (id: string, count: number): Deck => ({ ...decks[0], id, name: id, kind: "secondary", leaderId: null, cards: [{ cardId: byName("Fireball").id, count }] });
+    const mine = { ...decks[0], leaderId: null, secondaryId: "s1" };
+    const rival = { ...decks[1], leaderId: null, secondaryId: "s2" };
+    mockApi.listDecks.mockResolvedValue([mine, side("s1", 1)]);
+    mockApi.startTableMatch.mockResolvedValue(bench(matchView()));
+    render(<PlayTable projectId="p" player autoStart preset={{ mode: "computer", computer: "normal", decks: [mine.id, rival.id], rival, rivalSecond: side("s2", 2) }} />);
+    await waitFor(() => expect(mockApi.startTableMatch).toHaveBeenCalled());
+    expect(mockApi.startTableMatch.mock.lastCall![0].secondary.map((d: string[]) => d.length)).toEqual([1, 2]);
   });
 });

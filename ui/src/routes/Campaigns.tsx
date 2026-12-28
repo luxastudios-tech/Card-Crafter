@@ -307,7 +307,7 @@ export function Campaigns() {
     ) : (
       <CampaignTest key={`${campaign.id}:${from ?? ""}`} projectId={project.summary.id} campaign={campaign} snap={now} cards={cards} decks={decks} host={host} at={from} />
     );
-  else if (tab === "settings") body = <CampaignSettings campaign={campaign} cards={cards} decks={decks} images={images} disabled={readOnly} onChange={(c) => commit(setCampaign(c))} />;
+  else if (tab === "settings") body = <CampaignSettings campaign={campaign} snap={now} cards={cards} decks={decks} images={images} disabled={readOnly} onChange={(c) => commit(setCampaign(c))} />;
   else if (tab === "ground")
     body = (
       <ScreenDesigner

@@ -287,6 +287,37 @@ pub fn save_deck(state: State<'_, PlayerState>, input: DeckInput) -> Cmd<PlayerD
     state.with_game(|game, p| state.library.save_deck(game, p, input))
 }
 
+/// Save a main deck and the secondary deck built together with it.
+#[tauri::command]
+pub fn save_deck_pair(
+    state: State<'_, PlayerState>,
+    primary: DeckInput,
+    secondary: DeckInput,
+) -> Cmd<(PlayerDeck, PlayerDeck)> {
+    state.with_game(|game, p| state.library.save_deck_pair(game, p, primary, secondary))
+}
+
+/// Check a deck that is being built.
+#[tauri::command]
+pub fn check_deck_cards(
+    state: State<'_, PlayerState>,
+    cards: Vec<DeckEntry>,
+    leader_id: Option<String>,
+    kind: Option<cardforge_core::decks::DeckKind>,
+    format_id: Option<String>,
+) -> Cmd<DeckReport> {
+    state.with_game(|game, p| {
+        state.library.check_cards(
+            game,
+            p,
+            &cards,
+            leader_id.as_deref(),
+            kind.unwrap_or_default(),
+            format_id.as_deref(),
+        )
+    })
+}
+
 #[tauri::command]
 pub fn set_deck_prints(
     state: State<'_, PlayerState>,

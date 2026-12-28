@@ -102,6 +102,29 @@ impl Deck {
     }
 }
 
+/// A deck with the cards of the secondary deck it is paired with, for
+/// giving a player everything in it.
+pub fn with_pair(deck: &Deck, all: &[Deck]) -> Deck {
+    let mut out = deck.clone();
+    let pair = (deck.secondary_id.as_ref()).and_then(|id| all.iter().find(|d| d.id == *id));
+    let Some(pair) = pair else {
+        return out;
+    };
+    for e in &pair.cards {
+        match out.cards.iter_mut().find(|x| x.card_id == e.card_id) {
+            Some(x) => x.count += e.count,
+            None => out.cards.push(e.clone()),
+        }
+    }
+    for (card, prints) in &pair.prints {
+        let mine = out.prints.entry(card.clone()).or_default();
+        for (print, n) in prints {
+            *mine.entry(print.clone()).or_default() += n;
+        }
+    }
+    out
+}
+
 /// What the editor sends to save a deck. Without an id a new deck is made.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

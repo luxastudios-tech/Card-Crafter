@@ -145,6 +145,10 @@ update replaces the game but keeps the decks. A deck card that is no longer
 in the new version is reported as missing, and the deck rules decide if
 the deck can still be used.
 
+In a game with a second deck, a player's main deck names the secondary deck
+built together with it (`secondary` in the file), and every match brings both.
+See [decks.md](decks.md#building-a-main-deck-and-its-secondary-deck-together).
+
 ## Standalone games
 
 On the Publish screen, **Standalone game** packs a published `.cfgame` into

@@ -32,6 +32,7 @@ const mockDialogs = vi.hoisted(() => ({ pickDeckFile: vi.fn(), saveDeckFile: vi.
 vi.mock("./api/dialogs", () => ({ dialogs: mockDialogs }));
 
 import { App } from "./App";
+import { pairForLeader } from "./decks/PairSection";
 
 const cards = demoCards();
 const byName = (n: string) => cards.find((c) => c.name === n)!;
@@ -150,6 +151,34 @@ describe("deck builder", () => {
     expect(b).toEqual({ id: null, name: "Tim Spell book", description: "", cards: [{ cardId: byName("Fireball").id, count: 2 }], kind: "secondary" });
     expect(mockApi.saveDeck).not.toHaveBeenCalled();
     expect(await screen.findByText(/Saved “Tim” and its Spell book “Tim Spell book”/)).toBeInTheDocument();
+  });
+
+  it("empties the paired deck when another leader leads, and leaves the main deck", async () => {
+    const user = userEvent.setup();
+    const snap = demoSnapshot();
+    snap.rules.deck.leader = { label: "Commander", leaderStats: true };
+    snap.rules.deck.secondary = { primaryLabel: "Main deck", label: "Spell book", zone: "command", shuffle: false, required: true, minSize: 0, maxSize: 3 };
+    mockApi.getSetup.mockResolvedValue(snap);
+    const pyra = byName("Pyra, the Undying Flame");
+    const next = byName("Moss Golem");
+    const fireball = [{ cardId: byName("Fireball").id, count: 1 }];
+    const main: Deck = { id: "m", name: "Hero", description: "", isDemo: false, cards: fireball, leaderId: pyra.id, secondaryId: "b", createdAt: "", updatedAt: "" };
+    const book: Deck = { id: "b", name: "Book", description: "", isDemo: false, cards: fireball, kind: "secondary", leaderId: pyra.id, createdAt: "", updatedAt: "" };
+    mockApi.listDecks.mockResolvedValue([main, book]);
+    mockApi.checkDeck.mockResolvedValue(report(fireball));
+    mockApi.saveDeckPair.mockResolvedValue([main, book]);
+    go("#/decks/m");
+    const deck = await screen.findByLabelText("Deck");
+    const section = within(deck).getByLabelText("Spell book built with this deck");
+    expect(within(section).getByLabelText("Fireball copies in the Spell book")).toHaveTextContent("1");
+    await user.click(within(screen.getByLabelText("Collection")).getByRole("button", { name: `Make ${next.name} the Commander` }));
+    expect(await screen.findByText(/The Spell book is empty again/)).toBeInTheDocument();
+    expect(within(section).queryByLabelText("Fireball copies in the Spell book")).not.toBeInTheDocument();
+    await user.click(within(deck).getByRole("button", { name: "Save deck" }));
+    await waitFor(() => expect(mockApi.saveDeckPair).toHaveBeenCalled());
+    const [a, b] = mockApi.saveDeckPair.mock.lastCall!;
+    expect(a).toMatchObject({ id: "m", leaderId: next.id, cards: fireball });
+    expect(b).toMatchObject({ id: "b", cards: [] });
   });
 
   it("picks a leader when the game has a leader rule and checks the deck with it", async () => {
@@ -324,6 +353,29 @@ describe("deck builder", () => {
     await user.click(btn);
     expect(await screen.findByText("Added 5 demo decks.")).toBeInTheDocument();
     expect(within(screen.getByLabelText("Decks")).getByRole("button", { name: "Air demo deck" })).toBeInTheDocument();
+  });
+});
+
+describe("a paired deck under another leader", () => {
+  const snap = demoSnapshot();
+  snap.rules.deck.leader = { label: "Commander", leaderStats: true };
+  const pair = { id: "b", name: "Book", description: "", cards: [{ cardId: "c", count: 2 }], prints: { c: { foil: 1 } } };
+  const main = { id: "m", secondaryId: "b" } as Deck;
+
+  it("starts again empty, except for the first leader or the same one", () => {
+    expect(pairForLeader(pair, "x", "y", "m", [main], snap)).toEqual({ id: "b", name: "Book", description: "", cards: [] });
+    expect(pairForLeader(pair, null, "y", "m", [main], snap)).toBe(pair);
+    expect(pairForLeader(pair, "x", "x", "m", [main], snap)).toBe(pair);
+  });
+
+  it("leaves a deck another main deck uses alone", () => {
+    expect(pairForLeader(pair, "x", "y", "m", [main, { ...main, id: "other" }], snap)).toMatchObject({ id: null, name: "Book (new)", cards: [] });
+  });
+
+  it("stays as it is where leaders don't set its rules", () => {
+    const plain = demoSnapshot();
+    plain.rules.deck.leader = { label: "Commander" };
+    expect(pairForLeader(pair, "x", "y", "m", [main], plain)).toBe(pair);
   });
 });
 

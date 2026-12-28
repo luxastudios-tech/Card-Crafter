@@ -7,6 +7,7 @@ import { Fold } from "../frontend/BlockEditor";
 import { RewardsEditor } from "../progression/RewardsEditor";
 import { currencies, newId } from "../progression/goals";
 import { Check, ColorInput, MoveButtons, NumberInput, moveItem } from "../setup/controls";
+import { rulesFor } from "../setup/formats";
 import { PriceField } from "./PriceField";
 import { STOP_TYPES, mergeRewards, newKind, stopType } from "./model";
 import type { After, Campaign, CampaignRules, Shop, Stop, StopKind, StopType } from "./types";
@@ -49,6 +50,26 @@ export function DeckSelect({ label, value, decks, empty, onChange, disabled }: {
           ))}
       </select>
     </label>
+  );
+}
+
+/** Which secondary deck a picked deck brings, or that it lacks one; nothing in games without the rule. */
+export function BringsSecond({ deck, decks, snap }: { deck: string | undefined; decks: Deck[]; snap: SetupSnapshot }) {
+  const d = decks.find((x) => x.id === deck);
+  const rule = d && rulesFor(snap.rules, d.formatId).deck.secondary;
+  if (!d || !rule) return null;
+  const label = rule.label || "Secondary";
+  const second = decks.find((x) => x.id === d.secondaryId);
+  if (second)
+    return (
+      <p className="small muted">
+        “{d.name}” brings its {label}: {second.name}.
+      </p>
+    );
+  return (
+    <p className={rule.required ? "small danger-text" : "small muted"}>
+      “{d.name}” has no {label}. Pair one with it in the Deck Builder.
+    </p>
   );
 }
 
@@ -155,6 +176,7 @@ export function StopInspector(p: InspectorProps) {
             </label>
             <DeckSelect label="Plays this deck" value={does.deck || undefined} decks={decks} empty="Choose a deck…" disabled={disabled} onChange={(id) => setDoes({ deck: id ?? "" })} />
           </div>
+          <BringsSecond deck={does.deck} decks={decks} snap={snap} />
           <p className="small muted">Make opponents with their own way of playing, a face, lines to say and a handicap under AI Opponents.</p>
           <div className="row wrap">
             <DeckSelect label="The player uses" value={does.playerDeck} decks={decks} empty={ownDeck ? "Their campaign deck" : "A deck of their own"} disabled={disabled} onChange={(id) => setDoes({ playerDeck: id })} />
@@ -168,6 +190,7 @@ export function StopInspector(p: InspectorProps) {
             </label>
             <BoardSelect value={does.scenario} snap={snap} disabled={disabled} onChange={(scenario) => setDoes({ scenario })} />
           </div>
+          <BringsSecond deck={does.playerDeck} decks={decks} snap={snap} />
           <Check
             label="Trying again after a loss costs something"
             checked={!!does.retry}

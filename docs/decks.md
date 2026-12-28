@@ -107,7 +107,10 @@ A main deck can be paired with a secondary deck (`secondaryId` on the main deck)
 - Picking a paired main deck on the Test bench or the Play screen also picks its secondary deck (which can still be changed).
 - Duplicating a paired main deck copies its secondary deck too, so the copies can change without touching the originals. Renaming keeps the pair.
 - Deleting the secondary deck leaves its main deck unpaired.
-- Deck files, published games and Homebrew Player don't carry the pairing yet: each deck travels on its own.
+- Published games keep the pairing (`secondary` on a deck in `decks.json`, naming the other deck's id). Wherever a main deck is played, its secondary deck comes along: campaign battles, runs, tournaments, the opponents' own decks and online matches. A secondary deck that nobody ticked for publishing is sent along with its main deck. It is listed where a main deck shown to the player uses it, and bought together with it.
+- In Homebrew Player, players build their own secondary deck in the same section (`Library::save_deck_pair`). A game that needs a second deck starts a new deck with an empty one.
+- **Another leader**: where leaders can set deck rules (`leaderStats`), picking another leader for a main deck keeps its cards and empties the paired secondary deck, which was built for the old leader. Nothing is saved until **Save deck**. A secondary deck that another main deck also uses is left alone, and a new one takes its place. In games whose leaders don't set deck rules, nothing is emptied.
+- Deck files (`.cfdeck`) don't carry the pairing: each deck travels on its own.
 
 `decks::check_kind` checks a deck as its kind. A secondary deck can name the leader it is built for (optional, picked with ★ like a leader): that card's leader stats can then set the secondary deck's size, card types and rules. It never starts the match; the deck pickers refuse a secondary deck built for another leader than the player's main deck. The Test bench and the Play screen show a second picker for each player under the primary deck, and start the match with `secondary` in the match setup (card ids per player); those cards start in the rule's zone after the primary decks are shuffled, so matches without secondary decks replay exactly as before. Deck files, published games and Homebrew Player keep a deck's kind.
 
@@ -198,7 +201,7 @@ The test bench and the game table pick a saved deck for each player, and show ea
 
 ## App commands
 
-`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `save_deck_pair` (a main deck and its paired secondary deck), `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`, and `write_png` (with `dpi` for print sheets). The Player has `export_deck`, `import_deck` and `write_png` with the same names.
+`list_decks`, `get_deck`, `add_demo_decks`, `save_deck`, `save_deck_pair` (a main deck and its paired secondary deck), `rename_deck`, `duplicate_deck`, `delete_deck`, `check_deck` (a saved deck), `check_deck_cards` (unsaved cards and leader, for the editor), `export_deck`, `import_deck`, and `write_png` (with `dpi` for print sheets). The Player has `export_deck`, `import_deck`, `save_deck_pair`, `check_deck_cards` and `write_png` with the same names.
 
 ## Print-shop files
 

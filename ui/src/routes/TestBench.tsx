@@ -37,7 +37,8 @@ import type {
 } from "../api/types";
 import { ConfirmDialog, Notice, PageHeader, Section } from "../components/ui";
 import { CardFace } from "../render/CardFace";
-import { DeckBadge, checkAll } from "./DeckBuilder";
+import { DeckBadge } from "../decks/DeckBadge";
+import { checkAll } from "./DeckBuilder";
 import { useApp } from "../state/AppContext";
 import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, TeamBadge, type MoreSeat } from "../table/seats";
 import { benchConnection } from "../table/connection";

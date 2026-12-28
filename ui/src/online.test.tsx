@@ -58,6 +58,12 @@ describe("online lobby", () => {
     expect(screen.getByText("Waiting for a player…")).toBeInTheDocument();
   });
 
+  it("checks the paired deck too", async () => {
+    answers.check_deck = ({ id }: { id: string }) => ({ valid: id !== "s1", problems: [] });
+    render(<OnlineLobby gameId="g" deck={deck} name="Ann" />);
+    expect(await screen.findByText(/The deck paired with “Fire” does not follow the deck rules yet/)).toBeInTheDocument();
+  });
+
   it("joins a listed lobby and brings the deck", async () => {
     const user = userEvent.setup();
     answers.online_find = () => ({ info: info("1.0"), have: "same", installed: "1.0" });

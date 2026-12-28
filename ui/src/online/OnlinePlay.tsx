@@ -362,18 +362,20 @@ export function OnlineLobby({ gameId, deck, name, code, onOtherGame }: { gameId:
   useEffect(() => {
     if (!seated) lookForSaved();
   }, [seated, gameId]);
-  const [report, setReport] = useState<{ id: string; r: DeckReport } | null>(null);
+  const [report, setReport] = useState<{ id: string; r: DeckReport; /** The problem is in the paired deck. */ paired?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!deck) return;
     let live = true;
-    void api.checkDeck(deck.id).then((r) => live && setReport({ id: deck.id, r }), () => undefined);
+    // The secondary deck it is paired with is brought along, and has to be right too.
+    const all = [deck.id, ...(deck.secondaryId ? [deck.secondaryId] : [])].map((id) => api.checkDeck(id));
+    void Promise.all(all).then((rs) => live && setReport({ id: deck.id, r: rs.find((r) => !r.valid) ?? rs[0], paired: rs[0].valid }), () => undefined);
     return () => {
       live = false;
     };
   }, [deck]);
-  const problem = !deck ? "Pick a deck first." : report?.id === deck.id && !report.r.valid ? `“${deck.name}” does not follow the deck rules yet.` : null;
+  const problem = !deck ? "Pick a deck first." : report?.id === deck.id && !report.r.valid ? `${report.paired ? `The deck paired with “${deck.name}”` : `“${deck.name}”`} does not follow the deck rules yet.` : null;
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);

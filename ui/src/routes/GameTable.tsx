@@ -27,7 +27,7 @@ import { checkAll } from "./DeckBuilder";
 import { FightPanel } from "../table/fight";
 import { SecretPanel } from "../table/secret";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
-import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryOf, secondaryReady } from "./TestBench";
+import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryMismatch, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
 import { FullHeight, MatchMenu, PlayerFace, RealmsSurface, tableBackdrop, useLogOpen, withBackdrop } from "../table/RealmsTable";
 import { PlayPick } from "../table/PlayPick";
@@ -180,7 +180,7 @@ export function PlayTable({
   /** Player 1's name when none was typed (the player's profile name). */
   defaultName?: string;
   /** A front end's play button: who plays the other side ("computer" with an optional creator-made opponent). */
-  preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string; /** Both decks, picked already. */ decks?: [string, string]; /** A deck only the opponent has. */ rival?: Deck; /** Any choice for Player 2 (not only a creator-made opponent). */ computer?: SeatChoice };
+  preset?: { mode?: "choose" | "hotseat" | "computer"; opponent?: string; /** Both decks, picked already. */ decks?: [string, string]; /** A deck only the opponent has. */ rival?: Deck; /** The secondary deck it is paired with. */ rivalSecond?: Deck; /** Any choice for Player 2 (not only a creator-made opponent). */ computer?: SeatChoice };
   /** The match was ended from the table; missing: the setup shows for another. */
   onEnded?: () => void;
   /** Away from the table; a match that is not over waits. */
@@ -245,7 +245,7 @@ export function PlayTable({
   const viewer: Viewer = developer && seeAll ? { type: "developer" } : { type: "player", player: seat };
 
   /** The game's decks, and the one only the chosen opponent has. */
-  const listAll = async () => [...(await api.listDecks()), ...(preset?.rival ? [preset.rival] : [])];
+  const listAll = async () => [...(await api.listDecks()), ...[preset?.rival, preset?.rivalSecond].filter((d): d is Deck => !!d)];
   const load = useCallback(async () => {
     if (!projectId) return;
     setError(null);
@@ -262,13 +262,17 @@ export function PlayTable({
         const deck = opponentDeck(s.aiOpponents.find((o) => o.id === preset.opponent) as SetupItem<OpponentData> | undefined);
         const its = saved.find((d) => d.id === deck);
         if (its) {
-          stored.deckIds = [stored.deckIds[0], its.id];
+          Object.assign(stored, pickDeck(stored, 1, its.id, saved));
           stored.format = its.formatId ?? "";
         }
       }
       if (preset?.computer) stored.computer = asSeatChoice(preset.computer);
       if (preset?.decks) {
-        stored.deckIds = preset.decks;
+        preset.decks.forEach((id, i) => {
+          Object.assign(stored, pickDeck(stored, i, id, saved));
+          // One from an earlier match that is built for another leader.
+          if (secondaryMismatch(saved.find((d) => d.id === id), secondaryOf(stored.secondaryIds[i], saved, s), s)) stored.secondaryIds[i] = "";
+        });
         stored.format = saved.find((d) => d.id === preset.decks![0])?.formatId ?? "";
         // A quick match: nothing from an earlier, more special setup.
         Object.assign(stored, { mode: "hotseat", scenario: "", seed: "" });
@@ -493,7 +497,7 @@ export function PlayTable({
                 <DeckChoice
                   key={i}
                   index={i}
-                  decks={i === 0 && preset?.rival ? decks.filter((d) => d.id !== preset.rival!.id) : decks}
+                  decks={i === 0 && preset?.rival ? decks.filter((d) => d.id !== preset.rival!.id && d.id !== preset.rivalSecond?.id) : decks}
                   cards={cardMap}
                   reports={reports}
                   value={setup.deckIds[i]}
@@ -574,7 +578,7 @@ export function PlayTable({
                 const deck = opponentDeck(o);
                 const its = allDecks.find((d) => d.id === deck);
                 // An opponent with a deck of its own plays that deck's format.
-                saveSetup({ ...setup, computer: v, ...(its ? { deckIds: [setup.deckIds[0], its.id], format: its.formatId ?? "" } : {}) });
+                saveSetup({ ...(its ? { ...pickDeck(setup, 1, its.id, allDecks), format: its.formatId ?? "" } : setup), computer: v });
               }}
             />
             <BossFighters snap={snap} choices={["", setup.computer]} value={setup.fighters} onChange={(fighters) => saveSetup({ ...setup, fighters })} />

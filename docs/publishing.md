@@ -29,7 +29,7 @@ A zip with exactly these files:
 | `game.json` | Manifest: game id, name, version, description, publisher name and public key, publish time, compatibility (minimum Homebrew version, content format, rules engine version, scripting API), deck mode, cover path, the notes of past versions (`whatsNew`), and the SHA-256 of every other file |
 | `game.sig` | Ed25519 signature of the exact bytes of `game.json` |
 | `content/game.cfaddon` | The whole game as a complete `game` addon (rules, every setup item, every card, the published template versions, referenced assets and the custom Lua effects in use), built by the addon exporter with every item copied in, so nothing depends on another addon |
-| `content/decks.json` | The premade decks the author picked, naming cards by their addon keys |
+| `content/decks.json` | The premade decks the author picked and the decks battles need, naming cards by their addon keys. `secondary` on a deck is the id of the secondary deck it is paired with, which is always included |
 | `content/faces.json` | Per-card layout adjustments (text size, crop, replacement text, hidden parts), by card key, which the addon format does not carry |
 | `cover.png/jpg/webp` | Optional cover image |
 
@@ -51,6 +51,8 @@ Shown live on the Publish screen; any error blocks the publish:
   review the update on the card first).
 - Premade-only games pick at least one deck, and every picked deck follows
   the deck rules.
+- In a game with a second deck, a picked deck without the secondary deck the
+  game needs, or whose secondary deck breaks the rules, is a warning.
 - Everything the addon exporter checks: rules exist, every custom effect
   can run, every referenced asset exists, no dependency on another addon.
 - The cover is a PNG, JPEG or WebP image of at most 20 MB.

@@ -8,7 +8,7 @@ import { isX } from "../api/types";
 import { PrintSheetDialog } from "../components/PrintSheetDialog";
 import { TabletopSimDialog } from "../components/TabletopSimDialog";
 import { ConfirmDialog, Notice, PageHeader } from "../components/ui";
-import { CardSides, useCardHover, useStoredFilters, type CardHoverHandlers } from "../cards/CardHover";
+import { CardSides, useCardHover, useStoredFilters } from "../cards/CardHover";
 import { PrintPicker } from "../cards/PrintPicker";
 import { allPrints, capPrints } from "../render/versions";
 import { formatFieldValue } from "../setup/format";
@@ -16,6 +16,8 @@ import { FormatSelect } from "../setup/FormatSelect";
 import { decksFor, formatName, hasFormats, rulesFor, snapFor } from "../setup/formats";
 import { useApp } from "../state/AppContext";
 import { DeckStatsPanel } from "./DeckStats";
+import { DeckBadge } from "../decks/DeckBadge";
+import { PairSection, pairForLeader, savedPairOf, toPair, type PairDraft } from "../decks/PairSection";
 import { DeckPictureDialog } from "../decks/DeckPictureDialog";
 import { DeckTextDialog } from "../decks/DeckTextDialog";
 import { DeckVersionsDialog } from "../decks/DeckVersionsDialog";
@@ -68,21 +70,6 @@ function FilterSelect({ label, all, value, items, onChange }: { label: string; a
   );
 }
 
-/** The secondary deck built together with the open main deck. */
-interface PairDraft {
-  id: string | null;
-  name: string;
-  description: string;
-  cards: DeckEntry[];
-  /** Which copies are foils or other versions. */
-  prints?: Prints;
-}
-const toPair = (d: Deck): PairDraft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, ...(d.prints ? { prints: d.prints } : {}) });
-/** The open deck's paired secondary deck, as saved. */
-const savedPairOf = (d: Deck | undefined, decks: Deck[]): PairDraft | null => {
-  const s = d?.secondaryId ? decks.find((x) => x.id === d.secondaryId && x.kind === "secondary") : undefined;
-  return s ? toPair(s) : null;
-};
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
 function fieldText(card: Card, kind: string, type: SetupItem<CardTypeData> | undefined, snap: SetupSnapshot): string {
@@ -129,14 +116,6 @@ export async function checkAll(decks: Deck[]): Promise<Record<string, DeckReport
     if (r) out[d.id] = r;
   });
   return out;
-}
-
-/** A small "valid / N problems" badge. */
-export function DeckBadge({ report }: { report: DeckReport | undefined }) {
-  if (!report) return null;
-  if (report.valid) return <span className="badge good">Valid</span>;
-  const n = report.problems.length;
-  return <span className="badge bad">{n === 1 ? "1 problem" : `${n} problems`}</span>;
 }
 
 export function DeckBuilder() {
@@ -305,6 +284,14 @@ export function DeckBuilder() {
         }}
       />
     );
+  };
+  /** Another leader for the deck. Its secondary deck may have to start again. */
+  const setLeader = (leaderId: string | null, more: Partial<Draft> = {}) => {
+    if (!draft) return;
+    const next = draft.kind === "secondary" ? pair : pairForLeader(pair, draft.leaderId, leaderId, draft.id, decks, snap);
+    if (pair && next !== pair && pair.cards.length > 0) setNotice(<>The {kindLabel("secondary")} is empty again: it was built for another {leaderLabel}. Nothing is saved until you save the deck.</>);
+    setPair(next);
+    setDraft({ ...draft, ...more, leaderId });
   };
   const countOf = (id: string) => draft?.cards.find((e) => e.cardId === id)?.count ?? 0;
   const setCount = (id: string, n: number) => {
@@ -570,7 +557,7 @@ export function DeckBuilder() {
                       {n > 0 && <span className="badge">{n}</span>}
                       {draft.leaderId === c.id && <span className="badge good">{leaderLabel}</span>}
                       {leaderRule && draft.leaderId !== c.id && (
-                        <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setDraft({ ...draft, leaderId: c.id })} title={`Make this card the deck's ${leaderLabel}`}>
+                        <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setLeader(c.id)} title={`Make this card the deck's ${leaderLabel}`}>
                           ★
                         </button>
                       )}
@@ -691,7 +678,7 @@ export function DeckBuilder() {
                       {report?.leader && report.leader.elements.length > 0 && (
                         <span className="muted small">{report.leader.elements.map((e) => snap.elements.find((x) => x.id === e)?.name ?? "?").join(" / ")}</span>
                       )}
-                      <button type="button" onClick={() => setDraft({ ...draft, leaderId: null })}>
+                      <button type="button" onClick={() => setLeader(null)}>
                         Clear
                       </button>
                     </div>
@@ -853,8 +840,8 @@ export function DeckBuilder() {
           onClose={() => setTool(null)}
           onUse={(list, leaderId, message) => {
             setTool(null);
-            setDraft({ ...draft, cards: list, leaderId });
             setNotice(message);
+            setLeader(leaderId, { cards: list });
           }}
         />
       )}
@@ -867,9 +854,10 @@ export function DeckBuilder() {
           onClose={() => setTool(null)}
           onRestored={(d, message) => {
             setTool(null);
+            setNotice(message);
+            setLeader(d.leaderId ?? null);
             setSaved(toDraft(d));
             setDraft(toDraft(d));
-            setNotice(message);
             void refreshDecks();
           }}
         />
@@ -922,115 +910,6 @@ export function DeckBuilder() {
             setNotice(m);
           }}
         />
-      )}
-    </div>
-  );
-}
-
-/** The secondary deck (a side deck or spell book) built together with a main deck. */
-function PairSection({
-  label,
-  mainName,
-  pair,
-  decks,
-  report,
-  cardById,
-  onPreview,
-  hover,
-  onChange,
-  onCount,
-  looks,
-}: {
-  label: string;
-  mainName: string;
-  pair: PairDraft | null;
-  decks: Deck[];
-  report: DeckReport | null;
-  cardById: Map<string, Card>;
-  onPreview: (id: string) => void;
-  hover: (card: Card | undefined) => CardHoverHandlers;
-  onChange: (p: PairDraft | null) => void;
-  onCount: (id: string, n: number) => void;
-  /** The version and foil choice of a card's copies. */
-  looks: (card: Card, count: number) => ReactNode;
-}) {
-  const choices = decks.filter((d) => d.kind === "secondary");
-  const value = pair ? (pair.id ?? "__new") : "";
-  return (
-    <div className="deck-pair stack" aria-label={`${label} built with this deck`}>
-      <h4>{label}</h4>
-      <p className="muted small">Build a {label} together with this deck. Picking this deck for a match picks its {label} too.</p>
-      <label>
-        Paired {label}
-        <select
-          value={value}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (!v) onChange(null);
-            else if (v === "__new") onChange({ id: null, name: `${mainName.trim() || "Deck"} ${label}`.slice(0, 60), description: "", cards: [] });
-            else {
-              const d = choices.find((x) => x.id === v);
-              if (d) onChange(toPair(d));
-            }
-          }}
-        >
-          <option value="">None</option>
-          <option value="__new">New {label}</option>
-          {choices.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {pair && (
-        <>
-          <label>
-            {label} name
-            <input value={pair.name} maxLength={60} onChange={(e) => onChange({ ...pair, name: e.target.value })} />
-          </label>
-          {report && (
-            <p className="small">
-              <strong>{report.size} cards</strong> <span className="muted">({report.maxSize !== null ? `${report.minSize}–${report.maxSize}` : `at least ${report.minSize}`} allowed)</span> <DeckBadge report={report} />
-            </p>
-          )}
-          {report && report.problems.length > 0 && (
-            <ul className="plain-list small deck-problems">
-              {report.problems.map((p, i) => (
-                <li key={i} className="danger-text">
-                  {p.message}
-                </li>
-              ))}
-            </ul>
-          )}
-          {pair.cards.length === 0 && <p className="muted small">Add cards with “+ {label}” in the collection.</p>}
-          <ul className="deck-cards">
-            {pair.cards.map((e) => {
-              const c = cardById.get(e.cardId);
-              return (
-                <li key={e.cardId} className="row" {...hover(c)}>
-                  {c ? (
-                    <button type="button" className="link grow" onClick={() => onPreview(c.id)}>
-                      {c.name}
-                    </button>
-                  ) : (
-                    <span className="grow muted">A deleted card</span>
-                  )}
-                  <button type="button" aria-label={`Remove one ${c?.name ?? "card"} from the ${label}`} onClick={() => onCount(e.cardId, e.count - 1)}>
-                    −
-                  </button>
-                  <span className="bench-count" aria-label={`${c?.name ?? "card"} copies in the ${label}`}>
-                    {e.count}
-                  </span>
-                  <button type="button" aria-label={`Add one ${c?.name ?? "card"} to the ${label}`} onClick={() => onCount(e.cardId, e.count + 1)}>
-                    +
-                  </button>
-                  {c && looks(c, e.count)}
-                </li>
-              );
-            })}
-          </ul>
-        </>
       )}
     </div>
   );

@@ -20,7 +20,7 @@ use crate::addons::export::{self, ExportDetails, ExportRequest, ItemRef};
 use crate::addons::install::{self, InstallOptions, RulesChoice};
 use crate::addons::manifest::{AddonType, CONTENT_FORMAT};
 use crate::assets::{self, detect_type, FileType};
-use crate::decks::{self, DeckEntry, DeckInput};
+use crate::decks::{self, DeckEntry, DeckInput, DeckKind};
 use crate::engine::puzzle::PuzzleState;
 use crate::engine::ENGINE_RULES_VERSION;
 use crate::error::{CoreError, CoreResult, IoContext};
@@ -422,6 +422,7 @@ pub fn check(
                 why.join("; ")
             ));
         }
+        c.warnings.extend(pair_warning(project, &deck)?);
         c.decks += 1;
     }
     // Campaigns bring the decks their battles use, whatever players may pick.
@@ -681,7 +682,20 @@ fn build(
         .map(String::from)
         .chain(opponent_decks(project)?)
         .collect();
+    // The secondary decks they were built with come along, for the computer's
+    // decks and the ones players are given.
+    let mut pairs = vec![];
     for id in req.decks.iter().chain(&extra) {
+        pairs.extend(decks::get(project.db(), id)?.secondary_id);
+    }
+    // Demo decks share ids with other demo content. The rules name such a
+    // deck by that content's key once exported, so it goes by the same key
+    // here.
+    let file_id = |id: String| match built.keys.iter().find(|(_, i, _)| *i == id) {
+        Some((_, _, key)) => key.clone(),
+        None => id,
+    };
+    for id in req.decks.iter().chain(&extra).chain(&pairs) {
         if !seen.insert(id) {
             continue;
         }
@@ -726,13 +740,8 @@ fn build(
             leader,
             kind: deck.kind,
             format_id: deck.format_id,
-            // Demo decks share ids with other demo content. The rules name
-            // such a deck by that content's key once exported, so it goes by
-            // the same key here.
-            id: Some(match built.keys.iter().find(|(_, id, _)| *id == deck.id) {
-                Some((_, _, key)) => key.clone(),
-                None => deck.id,
-            }),
+            secondary: deck.secondary_id.map(file_id),
+            id: Some(file_id(deck.id)),
             campaign: !req.decks.contains(id),
         });
     }
@@ -860,6 +869,35 @@ fn build(
     })
 }
 
+/// What a premade deck lacks to be played with its secondary deck.
+fn pair_warning(project: &Project, deck: &decks::Deck) -> CoreResult<Option<String>> {
+    let mut rules = crate::setup::get_rules(project.db())?;
+    let known = rules.use_format(deck.format_id.as_deref()).is_ok();
+    let Some(rule) = rules
+        .deck
+        .secondary
+        .filter(|_| known && deck.kind.is_primary())
+    else {
+        return Ok(None);
+    };
+    let label = rule.label.trim();
+    let Some(id) = &deck.secondary_id else {
+        return Ok(rule.required.then(|| {
+            format!(
+                "deck \"{}\" has no {label} deck paired with it, and every player must bring one",
+                deck.name
+            )
+        }));
+    };
+    let report = decks::check_deck(project, id)?;
+    Ok(report.problems.first().map(|p| {
+        format!(
+            "the {label} deck of \"{}\" does not follow the deck rules: {}",
+            deck.name, p.message
+        )
+    }))
+}
+
 /// Decks the computer opponents always play. A deleted one is left out: such
 /// an opponent says so when a match starts.
 fn opponent_decks(project: &Project) -> CoreResult<Vec<String>> {
@@ -970,7 +1008,19 @@ pub fn install_game(
         let mut deck_ids = vec![];
         let mut battle_decks = vec![];
         let mut shop_ids: HashMap<String, String> = HashMap::new();
-        for (n, d) in game.decks.iter().enumerate() {
+        let ids_of: Vec<String> = (game.decks.iter().enumerate())
+            .map(|(n, d)| install::shared_id(&m.id, &format!("deck {n} {}", d.name)))
+            .collect();
+        let pair_of = |d: &PublishedDeck| {
+            let n = (game.decks.iter())
+                .position(|x| x.kind == DeckKind::Secondary && x.id == d.secondary)?;
+            Some(ids_of[n].clone())
+        };
+        // Secondary decks first: a primary deck names the one it is paired with.
+        let mut order: Vec<usize> = (0..game.decks.len()).collect();
+        order.sort_by_key(|n| game.decks[*n].kind.is_primary());
+        for n in order {
+            let d = &game.decks[n];
             let mut entries = vec![];
             for c in &d.cards {
                 entries.push(DeckEntry {
@@ -986,14 +1036,14 @@ pub fn install_game(
             let deck = decks::save(
                 &project,
                 DeckInput {
-                    id: Some(install::shared_id(&m.id, &format!("deck {n} {}", d.name))),
+                    id: Some(ids_of[n].clone()),
                     prints,
                     name: d.name.clone(),
                     description: d.description.clone(),
                     cards: entries,
                     leader_id: d.leader.as_deref().map(card_id).transpose()?,
                     kind: d.kind,
-                    secondary_id: None,
+                    secondary_id: d.secondary.as_ref().and_then(|_| pair_of(d)),
                     format_id: d.format_id.clone(),
                 },
             )?;
@@ -1002,10 +1052,12 @@ pub fn install_game(
                 let named = named.map_or(old, |(_, id)| id).clone();
                 shop_ids.insert(named, deck.id.clone());
             }
+        }
+        for (d, id) in game.decks.iter().zip(&ids_of) {
             if d.campaign {
-                battle_decks.push(deck.id);
+                battle_decks.push(id.clone());
             } else {
-                deck_ids.push(deck.id);
+                deck_ids.push(id.clone());
             }
         }
         // The shop and the decks' looks name decks by the publisher's ids: point it at the
