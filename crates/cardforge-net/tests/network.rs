@@ -45,6 +45,7 @@ impl Two {
             publisher: "Test Studio".into(),
             terms: Terms::default(),
             name: "Ann".into(),
+            face: demo_world().faces()[0].clone(),
             on_lan: false,
             relay: Relay::Off,
             keep_in: Some(self.saves("ann")),
@@ -72,7 +73,14 @@ impl Two {
     async fn join(&self, joining: &Joining, invite: &Invite) -> Table {
         let game = demo_world().games[1].clone();
         let keep = self.saves("ben");
-        let t = joining.join(invite, game, "Ben", Some(&keep), quiet());
+        let t = joining.join(
+            invite,
+            game,
+            "Ben",
+            demo_world().faces()[1].clone(),
+            Some(&keep),
+            quiet(),
+        );
         t.await.unwrap()
     }
 }
@@ -225,7 +233,7 @@ async fn who_does_not_fit_is_turned_away_with_a_reason() {
     tag.version = "1.3.0".into();
     let newer = with_tag(tag);
     let invite = sent(&h);
-    let g = joining.join(&invite, newer, "Ben", None, quiet());
+    let g = joining.join(&invite, newer, "Ben", Face::default(), None, quiet());
     let g = g.await.unwrap();
     let s = until(&g, "a refusal", |s| s.phase == Phase::Closed).await;
     let closed = s.closed.unwrap();
@@ -311,6 +319,10 @@ async fn both_players_can_close_the_app_and_go_on() {
     until(&g, "the way back", |s| s.phase == Phase::Playing).await;
     until(&h.table, "word of it", |s| s.away.is_empty()).await;
     play(&h, &g, &mut r, 15).await;
+
+    for t in [&h.table, &g] {
+        assert_eq!(t.snapshot().faces, demo_world().faces());
+    }
 
     // The host does. The guest is told that the match is saved.
     let version = h.table.snapshot().version;

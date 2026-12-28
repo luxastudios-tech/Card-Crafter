@@ -1568,6 +1568,8 @@ Two players can play from two computers, on one network or over the internet. Th
 2. One player presses **Open a lobby** and sends the invite code to the other. With **Show it on my network** on, the lobby also shows by itself on computers in the same network, and anyone there can join it.
 3. The other player picks the lobby or pastes the code, and presses **Join**. If they don't have the game, or have another version, they can get it from the host. They see who published it before it is installed. Without any game, start at **Join a match…** in the library.
 
+Each player sees the other's profile picture with its outline, in the lobby and during the match, and the sleeves, card back, deck box and playmat of the other's deck. Choose yours in your profile and under your decks before you open or join a lobby.
+
 Both players need the same version of the game and of Homebrew Player. The match runs on the host's computer, so host for people you trust: a host with a changed app could look at the other hand. Afterwards each computer plays the match again and says whether the shuffles and moves were fair.
 
 **Time limits.** Before opening a lobby, the host can open the line under the button to set a time for each turn or for the whole match. A player whose turn time runs out passes, and the third time in a row they lose. With a time for the whole match, whoever uses it up loses.

@@ -82,7 +82,7 @@ export function OnlineMatch({ projectId, online, onLeave }: { projectId: string;
   );
   return (
     <>
-      <PlayTable projectId={projectId} player header={<span />} online={{ seat: t.seat, conn: onlineConnection, live, note }} onLeave={() => (over ? onLeave() : setLeaving(true))} />
+      <PlayTable projectId={projectId} player header={<span />} online={{ seat: t.seat, conn: onlineConnection, live, note, faces: t.faces }} onLeave={() => (over ? onLeave() : setLeaving(true))} />
       {leaving && (
         <ConfirmDialog
           title="Leave the match"

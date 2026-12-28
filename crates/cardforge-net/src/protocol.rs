@@ -85,6 +85,26 @@ pub enum TimeLimit {
     Match { total: u32 },
 }
 
+/// How a player looks to the others: their profile picture (an image the
+/// game offers, or a card) and the outline around it, by the game's ids.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Face {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_asset_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar_card_id: Option<String>,
+    /// An outline look.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline_id: Option<String>,
+}
+
+impl Face {
+    pub fn is_empty(&self) -> bool {
+        *self == Face::default()
+    }
+}
+
 /// The deck a player brings, by card id.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -133,6 +153,9 @@ pub enum ClientMessage {
         invite: String,
         game: GameTag,
         name: String,
+        /// Older apps send none, and hosts that are older leave it out.
+        #[serde(default, skip_serializing_if = "Face::is_empty")]
+        face: Face,
     },
     /// Fixes the player's deck and secret without showing them.
     Commit { promise: String },
@@ -176,8 +199,15 @@ pub enum HostMessage {
         /// `fair::host_promise`: fixes the host's part of the shuffle.
         host_promise: String,
     },
-    /// Who sits where, for the lobby screen.
-    Lobby { seats: Vec<Option<String>> },
+    /// Who sits where and how they look. Also sent when a player comes back
+    /// to a match.
+    Lobby {
+        seats: Vec<Option<String>>,
+        /// One for each seat, an empty one for an empty seat. Missing: the
+        /// host's app is older.
+        #[serde(default)]
+        faces: Vec<Face>,
+    },
     /// Everyone has committed. Nothing in it can change any more.
     Committed { seats: Vec<SeatPromise> },
     #[serde(rename_all = "camelCase")]

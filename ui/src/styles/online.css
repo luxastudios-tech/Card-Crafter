@@ -17,6 +17,9 @@
 .online-more[open] > summary { margin-bottom: 10px; }
 .online-more > summary { cursor: pointer; }
 .online-more > label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.online-who { display: flex; align-items: center; gap: 24px; }
+.online-face { flex: none; width: 64px; height: 64px; margin: 14px; }
+.online-face > * { width: 100%; height: 100%; }
 .online-note { display: flex; flex-direction: column; gap: 8px; }
 .online-note:empty { display: none; }
 /* On any table, dark or light. */

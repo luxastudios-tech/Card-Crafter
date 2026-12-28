@@ -279,9 +279,15 @@ export function PlayerInfo({ player, ctx, style, portrait }: { player: MatchView
   const { view } = ctx;
   const box = useDress(player.index)?.box;
   const fight = useFightDrop(ctx, { type: "player", player: player.index });
+  const face = ctx.portraits?.[player.index];
   return (
     <div ref={fight.ref} className={`table-side-head${fight.open ? " fight-target" : ""}`} style={style} data-player={player.index} data-drop-zone={fight.open ? `player:${player.index}` : undefined}>
-      {portrait}
+      {portrait ??
+        (face && (
+          <span className="table-face" aria-hidden>
+            {face}
+          </span>
+        ))}
       {box && <DeckBoxArt look={box} size={24} label={`Deck box: ${box.name}`} />}
       <strong>{player.name || playerName(player.index)}</strong>
       <TeamBadge view={view} player={player.index} />
