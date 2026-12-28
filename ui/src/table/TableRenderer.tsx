@@ -13,7 +13,7 @@ import { CardFace } from "../render/CardFace";
 import { backingUrl } from "../hub/scenes";
 import type { Backing } from "../hub/types";
 import { useCardHover } from "./CardHelp";
-import { AmountView, ElementChips, handSlotStyle } from "./battle";
+import { Counters, cardNotes, AmountView, ElementChips, handSlotStyle } from "./battle";
 import { BoardCards, onBoard, tableZones, useCardDrop } from "./board";
 import { canFight, fightBadge, fightDrop } from "./fight";
 import { printLook } from "../render/versions";
@@ -230,7 +230,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
         aria-pressed={ctx.selected === c.instance}
-        aria-description={canAct ? "Can be played or used now" : undefined}
+        aria-description={cardNotes(c, canAct)}
         title={hz ? undefined : name}
         data-draggable={draggable || undefined}
         draggable={false}
@@ -248,7 +248,7 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
       >
         {c.hidden ? <CardBack layout={ctx.layout} owner={c.owner} label="Face-down card" /> : backArt ? <CardBack layout={ctx.layout} owner={c.owner} label={`${name} (back side)`} /> : face ? <CardFace card={face} snap={ctx.snap} foil={foil} fallback={<span className="table-card-text">{name}</span>} /> : <span className="table-card-text">{name}</span>}
         {face && <ElementChips card={face} snap={ctx.snap} layout={ctx.layout} />}
-        {(c.faceDown && !c.hidden) || fighting || c.price || c.token || c.leader || c.flipped || Object.keys(c.counters).length > 0 ? (
+        {(c.faceDown && !c.hidden) || fighting || c.price || c.token || c.leader || c.flipped ? (
           <span className="table-card-badges">
             <PriceBadge card={c} snap={ctx.snap} />
             {isPlaced(ctx.view, c.instance) && <span className="badge good">placed</span>}
@@ -257,13 +257,9 @@ function TableCard({ c, ctx, draggable, role, slotStyle }: { c: MatchCardView; c
             {c.flipped && <span className="badge">flipped</span>}
             {c.faceDown && !c.hidden && <span className="badge">{termLower(ctx.view.terms, "faceDown")}</span>}
             {c.token && <span className="badge">token</span>}
-            {Object.entries(c.counters).map(([k, n]) => (
-              <span key={k} className="badge">
-                {k} {n}
-              </span>
-            ))}
           </span>
         ) : null}
+        <Counters counters={c.counters} over />
       </button>
       {/* On the page itself: a table that is a container would place it from its own corner. */}
       {drag.pos &&

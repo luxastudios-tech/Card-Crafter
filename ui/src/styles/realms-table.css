@@ -224,6 +224,7 @@
 .rt-card .panel { width: 100%; min-height: 0; max-height: none; overflow: auto; box-shadow: none; scrollbar-width: thin; }
 .rt-card .bench-inspect-face { display: block; width: min(100%, calc(var(--u) * 260)); margin-inline: auto; }
 .rt-card .panel-head { padding-right: 40px; }
+.game-table .rt .panel .bench-inspect-sides button[aria-pressed="true"] { background: #ffb84f; color: #2a1503; }
 .game-table .rt button.rt-close { position: absolute; z-index: 2; right: 10px; top: 10px; }
 .rt.flipped .rt-in { direction: rtl; }
 .rt.flipped .rt-in > * { direction: ltr; }

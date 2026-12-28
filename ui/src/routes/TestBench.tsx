@@ -50,7 +50,7 @@ import { WatchButton } from "../theater/ReplayTheater";
 import { ComputerStatus, ComputerStudy, MatchLog, OpponentPicker, asSeatChoice, opponentDeck, seatsForStart, useComputerTurns, LossReportPanel } from "../table/computer";
 import { choiceOpponentId, type OpponentData, type SeatChoice } from "../opponents/model";
 import type { SetupItem } from "../api/types";
-import { effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
+import { Counters, cardNotes, effectiveHoverZoom, hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 import { CardHelpBody, hasCardHelp, useCardHover } from "../table/CardHelp";
 import { TableArrows } from "../table/Arrows";
 import { useMatchTools } from "../table/MatchPanel";
@@ -332,7 +332,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         className={cls}
         data-instance={c.instance}
         aria-label={`${name} (#${c.instance})`}
-        aria-description={canAct ? "Can be played or used now" : undefined}
+        aria-description={cardNotes(c, canAct)}
         aria-pressed={ctx.selected === c.instance}
         onClick={() => ctx.onSelect(c)}
         onMouseEnter={(e) => zoom.enter(e.currentTarget)}
@@ -348,6 +348,7 @@ export function CardTile({ c, ctx, role }: { c: MatchCardView; ctx: Ctx; role?: 
         ) : (
           <span className="bench-card-text">{name}</span>
         )}
+        <Counters counters={c.counters} over />
         <span className="bench-card-caption small">
           {name}
           {c.leader && <span className="badge good">{leaderLabel(ctx.snap)}</span>}
@@ -434,7 +435,12 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const { snap, view } = ctx;
   const unexplained = c.changed.filter((k) => !c.explain?.some((e) => e.field === k));
   const zone = zones.find((z) => z.cards?.some((x) => x.instance === c.instance));
-  const printed = matchSides(c.cardId, ctx.cards, snap).face;
+  // A hidden card says nothing about its other side.
+  const sides = c.hidden ? null : matchSides(c.cardId, ctx.cards, snap);
+  const printed = sides?.face;
+  const other = sides?.other;
+  // Looking at the side that faces down; the card itself does not flip.
+  const [turned, setTurned] = useState(false);
   const ty = snap.cardTypes.find((t) => t.id === c.cardTypeId);
   const playZones = snap.rules.zones.filter((z) => (ty?.data.restrictions.playZones.length ? ty.data.restrictions.playZones.includes(z.id) : z.role === "play"));
   const [playZone, setPlayZone] = useState("");
@@ -448,6 +454,7 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
   const [position, setPosition] = useState<Position>("top");
   const [field, setField] = useState("");
   const [value, setValue] = useState("");
+  useEffect(() => setTurned(false), [c.instance, c.cardId]);
   useEffect(() => {
     setPlayZone("");
     setOnto("");
@@ -513,7 +520,21 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
           {c.x !== undefined && c.x !== null ? ` · X = ${c.x}` : ""}
         </span>
       </div>
-      {printed && !c.hidden && <CardFace {...printLook({ ...printed, name: c.name, values: c.values }, c.print, snap.rules.packs?.foils ?? [], printed)} snap={snap} className="bench-inspect-face" />}
+      {other && turned ? (
+        <CardFace card={other} snap={snap} className="bench-inspect-face" fallback={<p className="muted small">{other.name} has no template to draw it with.</p>} />
+      ) : (
+        printed && <CardFace {...printLook({ ...printed, name: c.name, values: c.values }, c.print, snap.rules.packs?.foils ?? [], printed)} snap={snap} className="bench-inspect-face" />
+      )}
+      {other && (
+        <div className="segmented bench-inspect-sides" role="group" aria-label="Side shown">
+          {/* A flipped card has its back side up. */}
+          {[false, true].map((back) => (
+            <button key={String(back)} type="button" aria-pressed={(turned !== !!c.flipped) === back} onClick={() => setTurned(back !== !!c.flipped)}>
+              {back ? "Back" : "Front"}
+            </button>
+          ))}
+        </div>
+      )}
       {c.keywords.length > 0 && (
         <p className="small">
           Keywords:{" "}
@@ -542,14 +563,9 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
         </p>
       )}
       {Object.keys(c.counters).length > 0 && (
-        <p className="small">
-          Counters:{" "}
-          {Object.entries(c.counters).map(([k, n]) => (
-            <span key={k} className="badge">
-              {k} {n}
-            </span>
-          ))}
-        </p>
+        <div className="row wrap small">
+          Counters: <Counters counters={c.counters} />
+        </div>
       )}
 
       <RememberedLine card={c} />

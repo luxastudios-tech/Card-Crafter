@@ -161,3 +161,14 @@ body:has(.hub-window, .rt, .theater) .report-button { right: 0; bottom: auto; to
 .boss-mark { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: var(--text); }
 .boss-mark.begun { opacity: 0.35; }
 @media (prefers-reduced-motion: reduce) { .boss-fill { transition: none; } }
+
+/* Counters on cards: a coin with the number, and the counter's name. */
+.card-counters-list { display: flex; flex-wrap: wrap; gap: 4px; font-size: 16px; }
+.card-counter { display: inline-flex; align-items: center; max-width: 100%; border-radius: 1em; background: #14100af0; color: #fff; box-shadow: 0 0 0 0.09em #ffd36b, 0 0.15em 0.4em #000a; line-height: 1; }
+.card-counter strong { flex: none; min-width: 1.6em; height: 1.6em; padding: 0 0.35em; box-sizing: border-box; display: grid; place-items: center; border-radius: 1em; background: #ffd36b; color: #221503; font: 800 1em/1 "Alegreya Sans", system-ui, sans-serif; font-variant-numeric: lining-nums; }
+.card-counter-name { min-width: 0; padding: 0 0.7em 0 0.4em; font-size: 0.7em; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Over a card: sized with it, over the picture, below the name. */
+.card-counters.over { position: absolute; inset: 0; container-type: size; pointer-events: none; }
+.card-counters.over .card-counters-list { position: absolute; left: 3cqw; right: 3cqw; top: 17cqh; flex-direction: column; align-items: flex-start; gap: 3cqw; font-size: max(15px, 17cqw); }
+.bench-card { position: relative; }
+.bench-card .card-counters.over { bottom: auto; aspect-ratio: 5 / 7; }
