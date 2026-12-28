@@ -230,6 +230,7 @@ Each field has a **key** (a short internal name such as `attack`, used by templa
 - **Default template**: how cards of this type look (see [Templates](#10-templates-how-cards-look)).
 - **Color**: used by templates that paint by card type.
 - **Copies per deck**: overrides the game's copy limit for this type (for example 1 for Heroes).
+- **Keep these cards out of decks and the collection**: for tokens and other cards that only appear during a match, such as a creature an ability creates. Players don't see them in the deck builder or their collection, no pack, reward or crafting gives them, and a deck that holds one is not valid. Abilities can still create and use them. For a single card, tick **Keep this card out of decks and the collection** in its Card configuration.
 - **Play zones**: where cards of this type go when played. Leave empty to allow any zone with the Play role.
 - **After play**: a zone the card moves to after its "when played" abilities resolve. Spells usually go to the discard pile.
 - **Summoning requirements** that every card of this type must meet.

@@ -222,6 +222,18 @@ describe("the screens", () => {
     expect(await screen.findByText(/Table: computer/)).toBeInTheDocument();
   });
 
+  it("looks again at what the player has after a page, also when another tab is pressed", async () => {
+    const user = userEvent.setup();
+    const hub = driver({}, { match: "saved" });
+    show(hub);
+    await user.click(await screen.findByRole("button", { name: "Decks" }));
+    await user.click(screen.getByRole("button", { name: "Import, export and print" }));
+    vi.mocked(hub.load).mockResolvedValue(data());
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await user.click(await screen.findByRole("button", { name: "Play" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Continue your match" })).not.toBeInTheDocument());
+  });
+
   it("connects to nobody online in the preview", async () => {
     const user = userEvent.setup();
     const hub = driver();

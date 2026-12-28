@@ -74,6 +74,8 @@ export function CardSvg({ template: designed, card, ctx, width, className, title
       aria-label={title ?? card.name}
       onPointerDown={onPointerDown}
       onDoubleClick={onDoubleClick}
+      // Text keeps its proportions at every size: lines are broken for the card's full size, and a small card must not cut them off.
+      textRendering="geometricPrecision"
       style={{ display: "block", height: "auto" }}
     >
       {styleText && <style>{styleText}</style>}

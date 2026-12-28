@@ -18,6 +18,7 @@ import { ArtBox, Cta, cx, HubCard, Lock, num, Panel, Pills, sceneFor } from "./b
 import { Ask } from "./Ask";
 import { useHub } from "./context";
 import { cardPicture, deckElements, deckFace, deckSize, mayLead } from "./ways";
+import { keptOut } from "../cards/keptOut";
 
 interface Draft {
   id: string | null;
@@ -43,7 +44,7 @@ export function Decks({ at }: { at?: string }) {
         <h1 className="hub-title">{part === "decks" ? "Decks" : "Collection"}</h1>
         <span className="hub-space" />
         {part === "cards" && h.front.collection?.binder && <Cta onClick={() => h.open({ type: "collection" })}>Binders</Cta>}
-        {part === "cards" && h.snap.rules.packs?.crafting?.enabled && <Cta onClick={() => h.open({ type: "packs" })}>Craft cards</Cta>}
+        {part === "cards" && h.snap.rules.packs?.crafting?.enabled && <Cta onClick={() => h.open({ type: "packs" }, "craft")}>Craft cards</Cta>}
         {part === "decks" && <Cta onClick={() => h.open({ type: "decks" })}>Import, export and print</Cta>}
         <Pills
           label="Decks or collection"
@@ -271,7 +272,7 @@ function useCards(f: Filter) {
   const find = useDeferredValue(f.find.trim().toLowerCase());
   const all = useMemo(() => {
     const secret = notFoundYet(h.snap.rules, h.data.packs?.cards);
-    return [...h.cards.values()].filter((c) => !c.deletedAt && !secret.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
+    return [...h.cards.values()].filter((c) => !c.deletedAt && !keptOut(c, h.snap) && !secret.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
   }, [h.cards, h.snap, h.data.packs]);
   return useMemo(() => {
     const rarity = h.snap.rarities.findIndex((r) => r.id === f.rarity);

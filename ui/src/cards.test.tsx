@@ -293,6 +293,19 @@ describe("card editor", () => {
     expect(screen.getByLabelText("Cost Fire")).toHaveValue(1);
   });
 
+  it("keeps unsaved changes when the type changes and changes back", async () => {
+    const user = userEvent.setup();
+    mockApi.getCard.mockResolvedValue(byName("Ember Scout"));
+    go(`#/cards/${byName("Ember Scout").id}`);
+    await screen.findByDisplayValue("Ember Scout");
+    const attack = () => screen.getByRole("spinbutton", { name: /^Attack/ });
+    await user.clear(attack());
+    await user.type(attack(), "7");
+    await user.selectOptions(screen.getByLabelText("Card type"), "Spell");
+    await user.selectOptions(screen.getByLabelText("Card type"), "Unit");
+    expect(attack()).toHaveValue(7);
+  });
+
   it("shows parked values with put back and discard", async () => {
     const user = userEvent.setup();
     const scout = byName("Ember Scout");
@@ -418,6 +431,36 @@ describe("trash", () => {
     expect(screen.queryByText(/\$visuals/)).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Effects" }));
     expect(screen.getByRole("tabpanel", { name: "Effects" })).toHaveTextContent(/uses what Unit sets/);
+  });
+});
+
+describe("kept out of decks", () => {
+  const box = async () => {
+    await userEvent.click(await screen.findByRole("tab", { name: "Card configuration" }));
+    return screen.findByRole("checkbox", { name: /Keep this card out of decks/ });
+  };
+
+  it("is set for one card, and stays when its type changes", async () => {
+    const user = userEvent.setup();
+    const fireball = byName("Fireball");
+    mockApi.getCard.mockResolvedValue(fireball);
+    mockApi.saveCard.mockImplementation(async (c: Card) => ({ ...fireball, ...c }));
+    go(`#/cards/${fireball.id}`);
+    await user.click(await box());
+    await user.selectOptions(screen.getByLabelText("Card type"), "Unit");
+    expect(await box()).toBeChecked();
+    await user.selectOptions(screen.getByLabelText("Card type"), "Spell");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockApi.saveCard.mock.calls[0][0].values.$keptOut).toBe(true);
+  });
+
+  it("follows the card type", async () => {
+    const fireball = byName("Fireball");
+    mockApi.getCard.mockResolvedValue(fireball);
+    mockApi.getSetup.mockResolvedValue({ ...snap, cardTypes: snap.cardTypes.map((t) => ({ ...t, data: { ...t.data, restrictions: { ...t.data.restrictions, keptOut: true } } })) });
+    go(`#/cards/${fireball.id}`);
+    expect(await box()).toBeChecked();
+    expect(await box()).toBeDisabled();
   });
 });
 

@@ -201,6 +201,20 @@ fn activate(id: InstanceId, ability: &str) -> Command {
     }
 }
 
+/// A card anywhere in a match view.
+fn find_card(v: &Value, id: InstanceId) -> Option<&Value> {
+    match v {
+        Value::Object(m)
+            if m.get("instance") == Some(&json!(id)) && m.contains_key("activated") =>
+        {
+            Some(v)
+        }
+        Value::Object(m) => m.values().find_map(|x| find_card(x, id)),
+        Value::Array(l) => l.iter().find_map(|x| find_card(x, id)),
+        _ => None,
+    }
+}
+
 fn pool(g: &Game, p: usize, e: &str) -> i64 {
     g.state().players[p].pools.get(e).copied().unwrap_or(0)
 }
@@ -218,8 +232,21 @@ fn a_land_taps_for_its_element_and_pays_for_a_card() {
     let err = g.apply(0, Command::play(i, None)).unwrap_err().to_string();
     assert!(err.contains("element cost"), "{err}");
 
+    // In the hand its ability is shown, but cannot be used there.
+    let only_in = |g: &Game| {
+        let view = serde_json::to_value(g.view(Viewer::Developer).unwrap()).unwrap();
+        find_card(&view, l).unwrap()["activated"][0]["onlyIn"].clone()
+    };
+    assert_eq!(only_in(&g), json!("play"));
+    let err = g.apply(0, activate(l, "mana")).unwrap_err().to_string();
+    assert_eq!(
+        err,
+        "cannot use this ability: it can only be used while the card is in play"
+    );
+
     g.apply(0, Command::play(l, None)).unwrap();
     assert_eq!(zone_of(&g, l), "lands", "lands go to their own zone");
+    assert_eq!(only_in(&g), Value::Null);
     // The ability comes from the card type, not the card.
     let view = g.view(Viewer::Developer).unwrap();
     assert!(

@@ -321,6 +321,8 @@ export interface CardTypeData {
     playZones: string[];
     /** Cards of this type each player may play per turn; missing = no limit. */
     maxPlaysPerTurn?: number | null;
+    /** Cards of this type only come up during a match (tokens): not for decks or the collection. */
+    keptOut?: boolean;
   };
   templateId?: string | null;
   /** Template the back sides of these cards use unless a card picks one. */
@@ -2150,6 +2152,8 @@ export interface ActivatedView {
   fromFaceDown: boolean;
   /** "Pay X": the player picks X when using it. */
   xCost?: XCost;
+  /** It can't be used where the card is, only in this zone ("play": any zone cards are played to). */
+  onlyIn?: string;
 }
 /** How one changed value on a card was reached (`engine::explain`). */
 export interface ValueExplain {
@@ -2880,6 +2884,9 @@ export interface LivingArt {
 /** Depth layers by image field, stored in a card's values (or those of its back side or a version) under CARD_LIVING_KEY. Looks only. */
 export type Living = Record<string, LivingArt>;
 export const CARD_LIVING_KEY = "$living";
+
+/** `true` in a card's values keeps that one card out of decks and the collection. */
+export const CARD_KEPT_OUT_KEY = "$keptOut";
 
 /** Rules text written from the card's abilities, stored in its values (or its back side's) under CARD_AUTO_TEXT_KEY. */
 export interface AutoText {

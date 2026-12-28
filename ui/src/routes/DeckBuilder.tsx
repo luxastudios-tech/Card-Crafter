@@ -28,6 +28,7 @@ import { NO_COLLECTION_FILTERS, anyFilter, leaderFit, passes, type CollectionFil
 import { tagsInUse } from "../setup/tags";
 import { SaveImagesDialog } from "../studio/SaveImagesDialog";
 import { termFor } from "../table/terms";
+import { keptOut } from "../cards/keptOut";
 
 interface Draft {
   id: string | null;
@@ -397,6 +398,7 @@ export function DeckBuilder() {
   const fits = leaderFit(report, snap);
   const collection = cards.filter(
     (c) =>
+      !keptOut(c, snap) &&
       (!words || c.name.toLowerCase().includes(words)) &&
       (!typeId || c.cardTypeId === typeId) &&
       (!elementId || cardElements(c, typeOf.get(c.cardTypeId)).includes(elementId)) &&

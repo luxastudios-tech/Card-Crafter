@@ -611,6 +611,22 @@ describe("the Realms table", () => {
     expect(screen.queryByLabelText("Match log")).toBeNull();
   });
 
+  it("offers no restart or other match in a campaign, run or tournament", async () => {
+    mockApi.getSetup.mockResolvedValue(realms());
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0)), ai: [{ player: 1, level: "normal", study: [] }] });
+    for (const staged of [false, true]) {
+      const { unmount } = render(
+        <MemoryRouter>
+          <PlayTable projectId="p" player staged={staged} onLeave={() => undefined} />
+        </MemoryRouter>,
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "Match options" }));
+      expect(screen.getByRole("button", { name: "Concede" })).toBeInTheDocument();
+      for (const name of ["Restart", "New match"]) expect(screen.queryAllByRole("button", { name })).toHaveLength(staged ? 0 : 1);
+      unmount();
+    }
+  });
+
   it("ends the turn, and keeps the rest behind the menu", async () => {
     const user = await open();
     expect(await screen.findByText("Your turn")).toBeInTheDocument();

@@ -1265,6 +1265,9 @@ pub enum EngineError {
     /// A card cannot be played; each entry is one unmet condition.
     #[error("cannot play this card: {}", .0.join("; "))]
     PlayRefused(Vec<String>),
+    /// An ability cannot be used; each entry is one unmet condition.
+    #[error("cannot use this ability: {}", .0.join("; "))]
+    UseRefused(Vec<String>),
     #[error("replay diverged at command {index}: {message}")]
     Replay { index: usize, message: String },
     /// The command was chosen on an older view of the match.

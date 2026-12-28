@@ -262,11 +262,7 @@ impl Runner<'_> {
 
     /// Whether a card's abilities work where it is now.
     pub(crate) fn works_in(&self, inst: &CardInstance, zone: &Option<String>) -> bool {
-        match zone {
-            _ if super::is_boon(&self.s, inst) => true,
-            Some(z) => self.s.zones[inst.zone].zone_id == *z,
-            None => self.is_play_zone(inst.zone),
-        }
+        super::works_in(self.def, &self.s, inst, zone)
     }
 
     pub(crate) fn source_matches(
@@ -1886,7 +1882,7 @@ impl Runner<'_> {
             }
         }
         if !reasons.is_empty() {
-            return Err(EngineError::PlayRefused(reasons));
+            return Err(EngineError::UseRefused(reasons));
         }
         for n in notes {
             self.note(n);

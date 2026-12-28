@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import demoDecks from "../../crates/cardforge-core/demo/decks.json";
-import { CARD_BACK_KEY, type Deck, type DeckEntry, type DeckInput, type DeckReport } from "./api/types";
+import { CARD_BACK_KEY, CARD_KEPT_OUT_KEY, type Deck, type DeckEntry, type DeckInput, type DeckReport } from "./api/types";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import { config, info, projectView } from "./test/fixtures";
 
@@ -259,6 +259,19 @@ describe("deck builder", () => {
     await user.selectOptions(within(collection).getByLabelText("Card type filter"), "Spell");
     expect(within(collection).queryByRole("button", { name: "Add Ember Scout" })).toBeNull();
     expect(within(collection).getByRole("button", { name: "Add Fireball" })).toBeInTheDocument();
+  });
+
+  it("leaves out cards that only come up during a match", async () => {
+    const snap = demoSnapshot();
+    const spell = snap.cardTypes.find((t) => t.name === "Spell")!;
+    spell.data = { ...spell.data, restrictions: { ...spell.data.restrictions, keptOut: true } };
+    mockApi.getSetup.mockResolvedValue(snap);
+    mockApi.listCards.mockResolvedValue(cards.map((c) => (c.name === "Ember Scout" ? { ...c, values: { ...c.values, [CARD_KEPT_OUT_KEY]: true } } : c)));
+    go("#/decks/new");
+    const collection = await screen.findByLabelText("Collection");
+    expect(await within(collection).findByRole("button", { name: "Add Stone Brute" })).toBeInTheDocument();
+    expect(within(collection).queryByRole("button", { name: "Add Ember Scout" })).toBeNull();
+    expect(within(collection).queryByRole("button", { name: "Add Fireball" })).toBeNull();
   });
 
   it("asks before discarding unsaved changes", async () => {

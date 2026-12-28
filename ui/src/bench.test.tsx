@@ -254,6 +254,18 @@ describe("test bench setup", () => {
     await waitFor(() => expect(mockApi.startTestMatch).toHaveBeenCalled());
   });
 
+  it("says where an ability works instead of offering it elsewhere", async () => {
+    const user = userEvent.setup();
+    const v = matchView();
+    for (const z of v.zones) z.cards = z.cards?.map((c) => ({ ...c, activated: c.activated.map((a) => ({ ...a, onlyIn: "play" })) })) ?? null;
+    mockApi.testMatchView.mockResolvedValue(bench(v));
+    go();
+    await user.click(within(await screen.findByLabelText("Player 1")).getByRole("button", { name: "Ember Scout (#2)" }));
+    const ability = within(screen.getByLabelText("Card details")).getByRole("button", { name: "Attack the player" });
+    expect(ability).toBeDisabled();
+    expect(ability).toHaveAttribute("title", "Only while the card is in play");
+  });
+
   it("points to the Deck Builder when there are no decks", async () => {
     mockApi.listDecks.mockResolvedValue([]);
     go();

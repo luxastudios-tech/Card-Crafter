@@ -255,9 +255,25 @@ export function componentText(c: Component, card: CardLike, snap: SetupSnapshot,
 export type Segment = StyledRun;
 
 /**
+ * The keyword a `{…}` token names (without braces), and the values after its
+ * name ("2" in "Rally 2"). The longest name wins; case is ignored (same as
+ * the engine).
+ */
+function matchKeyword(token: string, snap: SetupSnapshot) {
+  const t = token.trim().toLowerCase();
+  let best: SetupSnapshot["keywords"][number] | undefined;
+  for (const k of snap.keywords) {
+    const n = k.name.trim().toLowerCase();
+    if (n && (t === n || t.startsWith(`${n} `)) && n.length > (best?.name.trim().length ?? 0)) best = k;
+  }
+  return best && { keyword: best, rest: token.trim().slice(best.name.trim().length).trim() };
+}
+
+/**
  * Split card text into styled runs: formatting markup (see markup.ts) and
  * keywords. `{Name}` that matches a keyword (case-insensitive) becomes the
- * keyword's name in bold; other braces stay as typed.
+ * keyword's name in bold, with its values (`{Rally 2}`); other braces stay
+ * as typed.
  */
 export function keywordSegments(text: string, snap: SetupSnapshot): Segment[] {
   const out: Segment[] = [];
@@ -273,10 +289,10 @@ export function keywordSegments(text: string, snap: SetupSnapshot): Segment[] {
     const { text: t, ...style } = run;
     let last = 0;
     for (const m of t.matchAll(re)) {
-      const kw = snap.keywords.find((k) => k.name.toLowerCase() === m[1].trim().toLowerCase());
+      const kw = matchKeyword(m[1], snap);
       if (!kw) continue;
       if (m.index! > last) out.push({ ...style, text: t.slice(last, m.index) });
-      out.push({ ...style, text: kw.name, bold: true });
+      out.push({ ...style, text: kw.rest ? `${kw.keyword.name} ${kw.rest}` : kw.keyword.name, bold: true });
       last = m.index! + m[0].length;
     }
     if (last < t.length) out.push({ ...style, text: t.slice(last) });
@@ -324,13 +340,13 @@ export function unknownIcons(text: string, snap: SetupSnapshot): string[] {
   return out;
 }
 
-/** Keyword ids written as `{Name}` in a text, and the braced words that match no keyword. */
+/** Keyword ids written as `{Name}` or `{Name values}` in a text, and the braced words that match no keyword. */
 export function scanKeywords(text: string, snap: SetupSnapshot): { found: string[]; unknown: string[] } {
   const found: string[] = [];
   const unknown: string[] = [];
   for (const m of text.matchAll(/\{([^{}\n]{1,60})\}/g)) {
     const token = m[1].trim();
-    const kw = snap.keywords.find((k) => k.name.toLowerCase() === token.toLowerCase());
+    const kw = matchKeyword(token, snap)?.keyword;
     if (kw) {
       if (!found.includes(kw.id)) found.push(kw.id);
     } else if (token && !unknown.includes(token)) unknown.push(token);

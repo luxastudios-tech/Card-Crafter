@@ -171,6 +171,7 @@ export function PlayTable({
   preset,
   onEnded,
   onLeave,
+  staged = false,
   defaultName,
   puzzles,
   tutorials,
@@ -190,6 +191,8 @@ export function PlayTable({
   onEnded?: () => void;
   /** Away from the table; a match that is not over waits. */
   onLeave?: () => void;
+  /** The match belongs to a campaign, run, tournament or event: it is fought once, with the decks given (no Restart, no New match). */
+  staged?: boolean;
   projectId: string;
   player?: boolean;
   header?: ReactNode;
@@ -793,7 +796,7 @@ export function PlayTable({
     <button type="button" disabled={busy || !!finished || handOver} onClick={() => act({ type: "concede" }, seat)}>
       Concede
     </button>
-    {!online && (
+    {!online && !staged && (
       <>
         <button type="button" disabled={busy} title={player ? "Same decks, dealt again" : "Same decks, dealt again, with the project as it is now"} onClick={() => void restart()}>
           Restart

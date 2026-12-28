@@ -430,11 +430,11 @@ pub fn start_limited_match(
     start_table(&state, setup)
 }
 
-/// Deal a match an event or a tournament set up.
+/// Deal a match an event or a tournament set up, or go on with it.
 pub(crate) fn start_table(state: &PlayerState, setup: BenchSetup) -> Cmd<BenchView> {
     let reg = registry(state)?;
     let table = state.with_game(|_, p| {
-        let t = Bench::start(p, &reg, setup)?;
+        let t = Bench::start_or_go_on(p, &reg, setup)?;
         save_table(&t, p);
         Ok(t)
     })?;
@@ -462,7 +462,7 @@ pub fn start_puzzle(
         state.with_game(|game, p| state.library.puzzle_setup(game, p, &id, &player_name))?;
     let reg = registry(&state)?;
     let table = state.with_game(|_, p| {
-        let t = Bench::start(p, &reg, setup)?;
+        let t = Bench::start_or_go_on(p, &reg, setup)?;
         save_table(&t, p);
         Ok(t)
     })?;
@@ -503,7 +503,7 @@ pub fn start_tutorial(
     let setup = state.with_game(|_, p| state.library.tutorial_setup(p, &id, &player_name))?;
     let reg = registry(&state)?;
     let table = state.with_game(|_, p| {
-        let t = Bench::start(p, &reg, setup)?;
+        let t = Bench::start_or_go_on(p, &reg, setup)?;
         save_table(&t, p);
         Ok(t)
     })?;

@@ -13,6 +13,7 @@ import { TournamentBoard, TournamentChoices, TournamentHistory } from "../progre
 import type { TournamentsState } from "../progression/tournamentTypes";
 import { formatName, hasFormats, rulesFor } from "../setup/formats";
 import { playerApi, type PlayerDeck } from "./api";
+import { useNewMatch } from "./useNewMatch";
 
 const LAST_DECK = "homebrew:tournament-deck";
 
@@ -22,6 +23,7 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
   const [deck, setDeck] = useState(() => localStorage.getItem(LAST_DECK) ?? "");
   const [second, setSecond] = useState("");
   const [leaving, setLeaving] = useState(false);
+  const { begin, question } = useNewMatch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const hub = useHubMaybe();
@@ -76,7 +78,7 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
   const play = () =>
     void run(async () => {
       if (v!.decks === "own") localStorage.setItem(LAST_DECK, chosen);
-      await playerApi.startTournamentMatch(v!.decks === "own" ? chosen : null, second || null, playerName);
+      if (!(await begin(() => playerApi.startTournamentMatch(v!.decks === "own" ? chosen : null, second || null, playerName)))) return;
       onPlay();
     });
   const leave = () => void run(() => playerApi.tournamentLeave());
@@ -135,7 +137,8 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
         onLeave={() => setLeaving(true)}
         onDone={leave}
         over={
-          leaving && (
+          question ||
+          (leaving && (
             <Ask
               title="Leave the tournament?"
               text={warning}
@@ -146,13 +149,14 @@ export function PlayerTournaments({ onPlay, playerName = "" }: { /** A game star
                 leave();
               }}
             />
-          )
+          ))
         }
       />
     );
 
   return (
     <div className="stack" aria-label="Tournament hall">
+      {question}
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
           {error}

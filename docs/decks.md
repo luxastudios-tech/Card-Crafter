@@ -23,7 +23,7 @@ A deck may be saved while it breaks the game's rules, so unfinished decks can be
 | `copies` | Too many copies of one card. The limit is set by a keyword of the card with **Copies in a deck** (see below), else the card type's "copies per deck", else the lowest limit of the card's rarities, else the game's "copies of a card" |
 | `element` | A card has an element that is not in the allowed list (an empty list allows every element) |
 | `elementCount` | The deck mixes more elements than "most elements in one deck" |
-| `rule` | A custom rule's count is below its minimum or above its maximum |
+| `rule` | A custom rule's count is below its minimum or above its maximum, or the deck holds a card that is kept out of decks (its type's `restrictions.keptOut` or the card's own `$keptOut` is on) |
 | `leader` | The game has a leader rule and the deck has no leader, its leader was deleted, or its leader may not lead |
 | `leaderElement` | A card does not match the leader's elements (with "match the leader's elements" on) |
 | `section` | With a secondary deck rule: a card type that may not be in a secondary deck, or one that may only be there found in a primary deck |

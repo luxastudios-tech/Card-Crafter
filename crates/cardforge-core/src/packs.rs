@@ -10,7 +10,7 @@ use crate::crafting::{self, CraftAction, CraftOutcome, CraftStatus};
 use crate::decks::{card_rarities, DeckEntry, DeckProblem, ProblemKind};
 use crate::engine::rng;
 use crate::error::{CoreError, CoreResult};
-use crate::setup::cards::refs_of_kind;
+use crate::setup::cards::{kept_out, refs_of_kind};
 use crate::setup::dates::Dates;
 use crate::setup::model::{
     Card, CardPack, CollectionMode, FieldKind, FoilKind, GameRules, PackRules,
@@ -77,7 +77,7 @@ pub fn pool_ids(state: &State, pack: &CardPack) -> Vec<String> {
         state
             .cards
             .iter()
-            .filter(|c| c.deleted_at.is_none() && fits(c))
+            .filter(|c| c.deleted_at.is_none() && !kept_out(state, c) && fits(c))
             .map(|c| c.id.clone())
             .collect()
     };
@@ -100,7 +100,7 @@ pub fn odds(state: &State, pack: &CardPack) -> Vec<(String, u32)> {
             let card = state
                 .cards
                 .iter()
-                .find(|c| c.id == id && c.deleted_at.is_none())?;
+                .find(|c| c.id == id && c.deleted_at.is_none() && !kept_out(state, c))?;
             let rarities = card_rarities(state, card);
             let w = rarities
                 .iter()
@@ -478,7 +478,7 @@ pub fn ownership(
     state
         .cards
         .iter()
-        .filter(|c| c.deleted_at.is_none())
+        .filter(|c| c.deleted_at.is_none() && !kept_out(state, c))
         .map(|c| {
             let n = pulled.get(&c.id).copied().unwrap_or(0);
             CardOwnership {

@@ -23,6 +23,7 @@ import { amount } from "./ShopSettings";
 import { CraftPanel } from "../progression/CraftPanel";
 import { guaranteeText, sparesWorth } from "../progression/model";
 import type { CraftAction, CraftOutcome } from "../progression/types";
+import { keptOut } from "../cards/keptOut";
 
 export interface PacksScreenProps {
   snap: SetupSnapshot;
@@ -37,9 +38,11 @@ export interface PacksScreenProps {
   collectionTitle?: string;
   /** Show only these packs, for a button that opens certain ones. */
   only?: string[];
+  /** Opened to craft: only the collection, without packs and decks to buy. */
+  craftOnly?: boolean;
 }
 
-export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, craft, collectionTitle = "Your collection", only }: PacksScreenProps) {
+export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, craft, collectionTitle = "Your collection", only, craftOnly }: PacksScreenProps) {
   const [opening, setOpening] = useState<{ pack: CardPack; count: number; pay: PackPayment } | null>(null);
   const [carousel, setCarousel] = useState(false);
   const [deckOpening, setDeckOpening] = useState<{ deck: ShopDeckView; cards: DeckCardView[] } | null>(null);
@@ -51,7 +54,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const [preview, setPreview] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "unlocked" | "locked" | "foils" | "versions" | "craft">("all");
   const binder = snap.rules.frontEnd?.collection?.binder;
-  const [asBinder, setAsBinder] = useState(!!binder);
+  const [asBinder, setAsBinder] = useState(!!binder && !craftOnly);
   const [previewPrint, setPreviewPrint] = useState<string | null>(null);
   const [breaking, setBreaking] = useState(false);
   const [craftNote, setCraftNote] = useState<{ bad: boolean; text: string } | null>(null);
@@ -59,7 +62,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
   const byId = useMemo(() => new Map(every.map((c) => [c.id, c])), [every]);
   const cards = useMemo(() => {
     const secret = notFoundYet(snap.rules, status.cards);
-    return secret.size ? every.filter((c) => !secret.has(c.id)) : every;
+    return every.filter((c) => !secret.has(c.id) && !keptOut(c, snap));
   }, [every, snap, status]);
   const own = useMemo(() => new Map(status.cards.map((c) => [c.cardId, c])), [status]);
 
@@ -201,7 +204,7 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
 
   return (
     <div className="stack" aria-label="Packs">
-      <Section
+      {!craftOnly && <Section
         title="Open packs"
         actions={
           packs.length > 0 ? (
@@ -248,9 +251,9 @@ export function PacksScreen({ snap, cards: every, status, openPacks, buyDeck, cr
             ))}
           </ul>
         )}
-      </Section>
+      </Section>}
 
-      {shop && decksToday.length > 0 && (
+      {!craftOnly && shop && decksToday.length > 0 && (
         <Section title="Shop">
           {balances}
           {buyError && <p className="small danger-text">{buyError}</p>}

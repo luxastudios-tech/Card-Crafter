@@ -5,6 +5,7 @@ import type { BinderOptions, Card, CardOwnership, CardVersion, SetupSnapshot } f
 import { elementIds } from "../render/resolve";
 import { printKey, splitPrint, versionsOf } from "../render/versions";
 import { cardRarity, cardSetId } from "./model";
+import { keptOut } from "../cards/keptOut";
 
 export const DEFAULT_BINDER: BinderOptions = { columns: 3, rows: 3, versions: true, names: true };
 
@@ -66,7 +67,7 @@ export function binders(snap: SetupSnapshot, cards: Card[], ownership: CardOwner
     return i < 0 ? list.length : i;
   };
   const place = (c: Card) => (options.order === "rarity" ? at(snap.rarities, cardRarity(c, snap)) : options.order === "cardType" ? at(snap.cardTypes, c.cardTypeId) : options.order === "element" ? at(snap.elements, elementIds(c, snap)[0]) : 0);
-  const sorted = cards.map((c) => ({ c, at: place(c) })).sort((a, b) => a.at - b.at || a.c.name.localeCompare(b.c.name));
+  const sorted = cards.filter((c) => !keptOut(c, snap)).map((c) => ({ c, at: place(c) })).sort((a, b) => a.at - b.at || a.c.name.localeCompare(b.c.name));
   const by = new Map<string, Card[]>();
   for (const { c } of sorted) {
     const id = cardSetId(c, snap) ?? "";

@@ -144,7 +144,7 @@ describe("pack generator", () => {
   it("with nothing to build around makes one pack of the allowed cards", () => {
     const { ideas, short } = run({ around: [] });
     expect(ideas).toHaveLength(1);
-    expect(ideas[0].cardIds).toHaveLength(cards.length);
+    expect(ideas[0].cardIds).toHaveLength(cards.filter((c) => !c.values.$keptOut).length);
     expect(short).toBe(true);
   });
 

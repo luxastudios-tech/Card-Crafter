@@ -28,6 +28,8 @@ import { FRONT_PRESETS, collectionEntries, completion, presetFrontEnd, startScre
 
 const snap = demoSnapshot();
 const cards = demoCards();
+// The demo's Skeleton is made by abilities only: no collection counts it.
+const shown = cards.filter((c) => !c.values.$keptOut);
 
 beforeEach(() => {
   Object.values(mockApi).forEach((f) => f.mockReset());
@@ -147,7 +149,7 @@ describe("Front End tab", () => {
     const home = await screen.findByRole("region", { name: "Home" });
     await user.click(within(home).getByRole("button", { name: "Collection" }));
     expect(await screen.findByRole("heading", { name: "Collection" })).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "Cards" })).getAllByRole("listitem").length).toBe(cards.length);
+    expect(within(screen.getByRole("list", { name: "Cards" })).getAllByRole("listitem").length).toBe(shown.length);
     await user.click(screen.getByRole("button", { name: "← Back" }));
     await user.click(within(screen.getByRole("region", { name: "Home" })).getByRole("button", { name: "Your profile" }));
     await user.type(screen.getByRole("textbox", { name: "Your name" }), "Sam");
@@ -194,8 +196,9 @@ describe("front end shell", () => {
     expect(renderBuiltIn).toHaveBeenLastCalledWith("packs", { type: "packs" }, expect.any(Function), expect.any(Function));
     await user.click(screen.getByRole("button", { name: "← Back" }));
     await user.click(within(screen.getByRole("region", { name: "Home" })).getByRole("button", { name: "Collection" }));
-    expect(screen.getAllByRole("button", { name: /\(locked\)/ }).length).toBe(Math.floor(cards.length / 2) + (cards.length % 2));
-    expect(screen.getByLabelText("Collection completion")).toHaveTextContent(`${Math.floor(cards.length / 2)} of ${cards.length} cards`);
+    const had = shown.filter((c) => cards.indexOf(c) % 2).length;
+    expect(screen.getAllByRole("button", { name: /\(locked\)/ }).length).toBe(shown.length - had);
+    expect(screen.getByLabelText("Collection completion")).toHaveTextContent(`${had} of ${shown.length} cards`);
     await user.click(screen.getByRole("checkbox", { name: "Only cards I have" }));
     expect(screen.queryAllByRole("button", { name: /\(locked\)/ })).toHaveLength(0);
   });

@@ -530,6 +530,44 @@ impl Bench {
         Ok(Bench::with_game(project, game))
     }
 
+    /// Start the match a campaign, a run, a tournament or a tutorial set up,
+    /// or go on with it when it is the one that was left. Refuses to end
+    /// another match that is not over ([`CoreError::MatchWaiting`]); forget
+    /// that one first with [`Bench::clear_saved`].
+    pub fn start_or_go_on(
+        project: &Project,
+        registry: &Registry,
+        setup: BenchSetup,
+    ) -> CoreResult<Bench> {
+        let seeded = setup.seed.is_some();
+        if let Some(left) = Self::left(project) {
+            let new = match_setup(project, setup.clone())?;
+            let same = seeded
+                && left.seed == new.seed
+                && left.decks == new.decks
+                && left.leaders == new.leaders
+                && left.secondary == new.secondary;
+            if !same {
+                return Err(CoreError::MatchWaiting);
+            }
+            // After an update the match may not play out as it did; it is
+            // then dealt again.
+            if let Ok(b) = Self::resume(project, registry) {
+                return Ok(b);
+            }
+        }
+        Self::start(project, registry, setup)
+    }
+
+    /// The match that was left and can be gone on with. Puzzles and
+    /// tutorials do not count: they start from the beginning anyway.
+    fn left(project: &Project) -> Option<MatchSetup> {
+        crate::fsutil::read_json::<MatchRecord>(&Self::saved_path(project))
+            .ok()
+            .filter(|r| !super::puzzle::is_puzzle(r) && !super::tutorial::is_tutorial(r))
+            .map(|r| r.setup)
+    }
+
     /// A bench for a match that belongs to no open screen (Quick check).
     pub(crate) fn detached(game: Game) -> Bench {
         let mut b = Bench {

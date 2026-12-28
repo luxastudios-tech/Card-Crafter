@@ -21,6 +21,7 @@ import { DeckBadge } from "../decks/DeckBadge";
 import { copiedPair, PairSection, pairForLeader, savedPairOf, type PairDraft } from "../decks/PairSection";
 import { chosenOnly } from "./chosenLooks";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
+import { keptOut } from "../cards/keptOut";
 
 interface Draft {
   id: string | null;
@@ -114,11 +115,12 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
         (!q || c.name.toLowerCase().includes(q)) &&
         (!typeId || c.cardTypeId === typeId) &&
         (!elementId || !snap || elementIds(c, snap).includes(elementId)) &&
+        (!snap || !keptOut(c, snap)) &&
         allowedOf(c.id) > 0,
     );
   }, [cards, search, typeId, elementId, snap, allowedOf]);
   const secret = snap ? notFoundYet(snap.rules, owned?.cards) : null;
-  const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0 && !secret?.has(c.id)).length : 0;
+  const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0 && !(snap && keptOut(c, snap)) && !secret?.has(c.id)).length : 0;
 
   if (!game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
