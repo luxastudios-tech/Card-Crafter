@@ -4,7 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import type { BenchView, MatchCommand, MatchView } from "../api/types";
+import type { BenchView, MatchCommand, MatchView, PlayerProfile } from "../api/types";
 import type { MatchConnection } from "../table/connection";
 import type { InstallCheck } from "../player/api";
 
@@ -27,6 +27,12 @@ export interface Terms {
 
 /** Who introduces two computers that are not on one network. */
 export type Relay = { kind: "public" } | { kind: "own"; url: string } | { kind: "off" };
+
+/** How a player looks to the others, by ids of the game both have. */
+export type Face = Pick<PlayerProfile, "avatarAssetId" | "avatarCardId" | "outlineId">;
+
+/** Whether there is anything to show besides the name. */
+export const hasFace = (f: Face | undefined): f is Face => !!(f?.avatarAssetId || f?.avatarCardId || f?.outlineId);
 
 /** An unfinished match of the open game. */
 export interface SavedMatch {
@@ -58,6 +64,8 @@ export interface OnlineTable {
   seat: number;
   terms: Terms;
   players: (string | null)[];
+  /** How they look, by seat; missing for players with an older app. */
+  faces: Face[];
   /** Seats without a connection to the host. */
   away: number[];
   /** While someone is away: milliseconds until this player may claim the win. */

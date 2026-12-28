@@ -2,6 +2,7 @@
 //! picks moves from nothing but their own view.
 #![allow(dead_code)]
 
+use cardforge_core::assets::{self, AssetKind, ImportOutcome};
 use cardforge_core::decks;
 use cardforge_core::engine::Command;
 use cardforge_core::extensions::{self, EffectSource, Registry};
@@ -25,6 +26,8 @@ pub struct World {
     pub games: [Arc<OnlineGame>; 2],
     pub decks: Vec<DeckSubmission>,
     pub names: HashMap<String, String>,
+    /// The id of the avatar picture, which is a look, on both computers.
+    pub avatar: String,
     /// The published `.cfgame`.
     pub file: Vec<u8>,
 }
@@ -47,6 +50,22 @@ pub fn world(change: impl FnOnce(&mut Value)) -> World {
     demo::add(&project).unwrap();
     decks::add_demo(&project).unwrap();
     let mut rules = serde_json::to_value(setup::get_rules(project.db()).unwrap()).unwrap();
+    let picture = assets::import_bytes(
+        &project,
+        "hero.png",
+        include_bytes!("../../../../crates/cardforge-app/icons/32x32.png"),
+        AssetKind::Artwork,
+        Default::default(),
+    );
+    let Ok(ImportOutcome::Imported { asset }) = picture else {
+        panic!("the picture is imported");
+    };
+    rules["progression"]["looks"] = json!([
+        {"id": "hero", "name": "Hero", "kind": "avatar", "color": "#112233", "assetId": asset.id, "free": true},
+        {"id": "ring", "name": "Ring", "kind": "outline", "color": "#ffcc00", "free": true},
+        {"id": "red", "name": "Red", "kind": "sleeve", "color": "#ff0000", "free": true},
+        {"id": "blue", "name": "Blue", "kind": "sleeve", "color": "#0000ff", "free": true},
+    ]);
     change(&mut rules);
     let rules: GameRules = serde_json::from_value(rules).unwrap();
     setup::save_rules(&project, &rules).unwrap();
@@ -60,16 +79,22 @@ pub fn world(change: impl FnOnce(&mut Value)) -> World {
         .unwrap()
         .path;
     let mut out = vec![];
+    let mut avatars = vec![];
     let games = [0, 1].map(|_| {
         let data = tempfile::tempdir().unwrap();
         let lib = Library::new(data.path());
         let g = lib.install(&file, &sandbox()).unwrap();
         let p = lib.open(&g.id).unwrap();
         out = decks::list(p.db()).unwrap();
+        let looks = setup::get_rules(p.db()).unwrap().progression.looks;
+        let hero = looks.iter().find(|l| l.id == "hero").unwrap();
+        avatars.push(hero.asset_id.clone().unwrap());
         Arc::new(OnlineGame::load(&p, &registry(&p), &g).unwrap())
     });
+    assert_eq!(avatars[0], avatars[1], "both computers call it the same");
     let def = &games[0].format(None).unwrap().def;
     World {
+        avatar: avatars.remove(0),
         file: std::fs::read(&file).unwrap(),
         names: def
             .cards
@@ -116,6 +141,29 @@ pub fn secret_world() -> &'static World {
 }
 
 impl World {
+    /// How Ann and Ben look: a picture in an outline, and a card's
+    /// picture.
+    pub fn faces(&self) -> [Face; 2] {
+        // One that is in neither deck, so that a search for hidden cards
+        // does not mistake the picture for one.
+        let decks = self.apart().map(|d| kinds(&d));
+        let mut free = self
+            .names
+            .keys()
+            .filter(|id| !decks.iter().any(|d| d.contains(*id)));
+        [
+            Face {
+                avatar_asset_id: Some(self.avatar.clone()),
+                outline_id: Some("ring".into()),
+                ..Default::default()
+            },
+            Face {
+                avatar_card_id: free.next().cloned(),
+                ..Default::default()
+            },
+        ]
+    }
+
     /// The two decks with the fewest cards in common.
     pub fn apart(&self) -> [DeckSubmission; 2] {
         let mut pairs: Vec<_> = (self.decks.iter())

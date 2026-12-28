@@ -26,8 +26,11 @@ pub enum Update {
         /// The same seat as before the connection was lost.
         again: bool,
     },
-    /// Who sits where.
-    Lobby(Vec<Option<String>>),
+    /// Who sits where, and how they look.
+    Lobby {
+        players: Vec<Option<String>>,
+        faces: Vec<Face>,
+    },
     /// The match as the player sees it now.
     View {
         version: usize,
@@ -103,6 +106,8 @@ pub enum Why {
 pub struct ClientHeader {
     pub game: GameTag,
     pub name: String,
+    #[serde(default)]
+    pub face: Face,
     pub invite: String,
     pub opening: Opening,
     pub seat: usize,
@@ -122,6 +127,7 @@ pub enum ClientNote {
 pub struct ClientSession {
     game: Arc<OnlineGame>,
     name: String,
+    face: Face,
     invite: String,
     welcomed: bool,
     opening: Option<Opening>,
@@ -146,10 +152,11 @@ const LEEWAY: Duration = Duration::from_secs(2);
 
 impl ClientSession {
     /// Join a match; send what [`ClientSession::outgoing`] gives.
-    pub fn new(game: Arc<OnlineGame>, name: &str, invite: &str) -> ClientSession {
+    pub fn new(game: Arc<OnlineGame>, name: &str, face: Face, invite: &str) -> ClientSession {
         let mut c = ClientSession {
             game,
             name: name.to_string(),
+            face,
             invite: invite.to_string(),
             welcomed: false,
             opening: None,
@@ -178,7 +185,7 @@ impl ClientSession {
                 "this game, or Homebrew Player, was changed since; the match can't go on".into(),
             );
         }
-        let mut c = ClientSession::new(game, &kept.name, &kept.invite);
+        let mut c = ClientSession::new(game, &kept.name, kept.face, &kept.invite);
         c.welcomed = true;
         c.opened = true;
         c.opening = Some(kept.opening);
@@ -212,6 +219,7 @@ impl ClientSession {
         Some(ClientHeader {
             game: self.game.tag.clone(),
             name: self.name.clone(),
+            face: self.face.clone(),
             invite: self.invite.clone(),
             opening: self.opening.clone()?,
             seat: m.seat,
@@ -251,6 +259,7 @@ impl ClientSession {
             invite: self.invite.clone(),
             game: self.game.tag.clone(),
             name: self.name.clone(),
+            face: self.face.clone(),
         });
     }
 
@@ -345,7 +354,10 @@ impl ClientSession {
                 m.host_promise = host_promise;
                 Some(Update::Seated { seat, terms, again })
             }
-            HostMessage::Lobby { seats } => Some(Update::Lobby(seats)),
+            HostMessage::Lobby { seats, faces } => Some(Update::Lobby {
+                players: seats,
+                faces: faces.into_iter().map(|f| self.game.face(f)).collect(),
+            }),
             HostMessage::Committed { seats } => {
                 self.committed(seats)?;
                 None
