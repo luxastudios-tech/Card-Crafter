@@ -24,8 +24,9 @@ use crate::project::Project;
 use crate::scripting::Sandbox;
 use crate::setup::cards::{self, CardInput};
 use crate::setup::model::{GameRules, SetupKind};
+use crate::setup::ready::rules_to_play;
 use crate::setup::refs::{self, kind_code, State};
-use crate::setup::{list_items, load_rules_row, templates, validate};
+use crate::setup::{list_items, templates, validate};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -328,7 +329,7 @@ fn plan_conn(
     }
 
     if report.status != AddonStatus::Invalid {
-        let rules = load_rules_row(conn)?;
+        let rules = rules_to_play(conn)?;
         if let Some(r) = &rules {
             for z in &report.requires_zones {
                 if !r.zones.iter().any(|x| &x.id == z) {
@@ -1144,7 +1145,7 @@ fn install_tx(
         let rules: GameRules =
             serde_json::from_value(v).map_err(|e| refuse(format!("game rules: {e}")))?;
         validate::rules(&rules)?;
-        let has_rules = load_rules_row(tx)?.is_some();
+        let has_rules = rules_to_play(tx)?.is_some();
         if has_rules && ctx.opts.rules == RulesChoice::Keep {
             report.rules = "This project's game rules were kept.".into();
         } else {
@@ -1158,6 +1159,7 @@ fn install_tx(
             }
             let mut stored = rules.clone();
             crate::setup::linked::keep(tx, &mut stored)?;
+            crate::setup::ready::keep_screens(tx, &mut stored)?;
             tx.execute(
                 "INSERT INTO game_rules(id, is_demo, data, updated_at) VALUES (1, ?1, ?2, ?3)
                  ON CONFLICT(id) DO UPDATE SET is_demo = excluded.is_demo, data = excluded.data, updated_at = excluded.updated_at",

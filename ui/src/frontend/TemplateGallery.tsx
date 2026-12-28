@@ -2,6 +2,7 @@
 // drawn with the game's own cards.
 import { useMemo, useState } from "react";
 import type { FrontEnd, GameRules } from "../api/types";
+import { AUTO } from "../hub/styles";
 import type { FrontHost } from "./ScreenRenderer";
 import { ScreenThumb } from "./ScreenThumb";
 import { LAYOUTS, LOOKS, fromTemplate, replaces, withLook } from "./templates";
@@ -15,7 +16,7 @@ export function TemplateGallery({ front, rules, host, cards, onPick }: { front: 
   const gone = replaces(front);
   /** Drawn screens take over from the ready-drawn ones, whose settings stay. */
   const classic = (f: FrontEnd) => onPick(f.hub?.enabled ? { ...f, hub: { ...f.hub, enabled: false } } : f);
-  const realms = () => onPick({ ...front, enabled: true, hub: { ...front.hub, enabled: true } });
+  const realms = () => onPick({ ...front, enabled: true, hub: { ...front.hub, enabled: true, style: front.hub ? front.hub.style : AUTO } });
   return (
     <div className="templates">
       {!front.hub?.enabled && (

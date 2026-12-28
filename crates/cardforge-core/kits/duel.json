@@ -7,6 +7,7 @@
   "Your Mana fills up at the start of your turn: 1 in the first round, 2 in the second, up to 8. Spend it on Units and Spells.",
   "Units can attack from the turn after they arrive. The other player may block with their own Units, and Units that fight damage each other."
  ],
+ "wholeGame": true,
  "changeFirst": "Change the cards and the two factions first, then try your own keywords.",
  "items": [
   {
@@ -314,39 +315,63 @@
       "w": 750,
       "h": 1050,
       "fill": {
+       "type": "fixed",
+       "color": "#0c1016"
+      },
+      "radius": 36
+     },
+     {
+      "id": "edge",
+      "name": "Colored edge",
+      "kind": "shape",
+      "x": 12,
+      "y": 12,
+      "w": 726,
+      "h": 1026,
+      "fill": {
        "type": "elements",
        "fallback": "#8a8f98"
       },
-      "radius": 36
+      "radius": 28
      },
      {
       "id": "panel",
       "name": "Inner panel",
       "kind": "shape",
-      "x": 24,
-      "y": 24,
-      "w": 702,
-      "h": 1002,
+      "x": 20,
+      "y": 20,
+      "w": 710,
+      "h": 1010,
       "fill": {
        "type": "fixed",
-       "color": "#fbfaf7"
+       "color": "#171d27"
       },
-      "radius": 24
+      "radius": 21
      },
      {
       "id": "name_bar",
       "name": "Name bar",
       "kind": "shape",
-      "x": 40,
+      "x": 36,
       "y": 40,
-      "w": 670,
+      "w": 678,
       "h": 84,
       "fill": {
        "type": "element",
        "fallback": "#8a8f98"
       },
-      "radius": 16,
-      "opacity": 0.92
+      "radius": 12,
+      "opacity": 1,
+      "shadow": {
+       "color": {
+        "type": "fixed",
+        "color": "#000000"
+       },
+       "blur": 10,
+       "x": 0,
+       "y": 4,
+       "opacity": 0.6
+      }
      },
      {
       "id": "name",
@@ -359,7 +384,7 @@
       "field": "name",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 44,
        "weight": 700,
        "italic": false,
@@ -372,7 +397,17 @@
        },
        "autoShrink": true,
        "minSize": 24,
-       "uppercase": false
+       "uppercase": false,
+       "shadow": {
+        "color": {
+         "type": "fixed",
+         "color": "#000000"
+        },
+        "blur": 4,
+        "x": 0,
+        "y": 2,
+        "opacity": 0.7
+       }
       }
      },
      {
@@ -406,21 +441,21 @@
       "id": "art",
       "name": "Artwork",
       "kind": "image",
-      "x": 40,
+      "x": 36,
       "y": 136,
-      "w": 670,
+      "w": 678,
       "h": 470,
       "imageField": "art",
       "fill": {
        "type": "fixed",
-       "color": "#e9e6df"
+       "color": "#0f141c"
       },
       "stroke": {
        "type": "element",
        "fallback": "#8a8f98"
       },
-      "strokeWidth": 4,
-      "radius": 12
+      "strokeWidth": 5,
+      "radius": 8
      },
      {
       "id": "elements",
@@ -453,20 +488,20 @@
       "id": "type_line",
       "name": "Type line",
       "kind": "text",
-      "x": 40,
+      "x": 36,
       "y": 618,
-      "w": 670,
+      "w": 678,
       "h": 56,
       "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
       "fill": {
        "type": "fixed",
-       "color": "#eeeae2"
+       "color": "#222b38"
       },
-      "radius": 12,
+      "radius": 8,
       "padding": 18,
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 28,
        "weight": 600,
        "italic": false,
@@ -475,12 +510,26 @@
        "valign": "center",
        "color": {
         "type": "fixed",
-        "color": "#3a3a3c"
+        "color": "#f1e6cf"
        },
        "autoShrink": true,
        "minSize": 18,
        "uppercase": false
       }
+     },
+     {
+      "id": "text_box",
+      "name": "Text box",
+      "kind": "shape",
+      "x": 36,
+      "y": 676,
+      "w": 678,
+      "h": 248,
+      "fill": {
+       "type": "fixed",
+       "color": "#f3ead6"
+      },
+      "radius": 10
      },
      {
       "id": "keywords",
@@ -493,7 +542,7 @@
       "field": "keywords",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 28,
        "weight": 700,
        "italic": true,
@@ -520,7 +569,7 @@
       "field": "text",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 32,
        "weight": 400,
        "italic": false,
@@ -681,39 +730,63 @@
       "w": 750,
       "h": 1050,
       "fill": {
+       "type": "fixed",
+       "color": "#0c1016"
+      },
+      "radius": 36
+     },
+     {
+      "id": "edge",
+      "name": "Colored edge",
+      "kind": "shape",
+      "x": 12,
+      "y": 12,
+      "w": 726,
+      "h": 1026,
+      "fill": {
        "type": "elements",
        "fallback": "#8a8f98"
       },
-      "radius": 36
+      "radius": 28
      },
      {
       "id": "panel",
       "name": "Inner panel",
       "kind": "shape",
-      "x": 24,
-      "y": 24,
-      "w": 702,
-      "h": 1002,
+      "x": 20,
+      "y": 20,
+      "w": 710,
+      "h": 1010,
       "fill": {
        "type": "fixed",
-       "color": "#fbfaf7"
+       "color": "#171d27"
       },
-      "radius": 24
+      "radius": 21
      },
      {
       "id": "name_bar",
       "name": "Name bar",
       "kind": "shape",
-      "x": 40,
+      "x": 36,
       "y": 40,
-      "w": 670,
+      "w": 678,
       "h": 84,
       "fill": {
        "type": "element",
        "fallback": "#8a8f98"
       },
-      "radius": 16,
-      "opacity": 0.92
+      "radius": 12,
+      "opacity": 1,
+      "shadow": {
+       "color": {
+        "type": "fixed",
+        "color": "#000000"
+       },
+       "blur": 10,
+       "x": 0,
+       "y": 4,
+       "opacity": 0.6
+      }
      },
      {
       "id": "name",
@@ -726,7 +799,7 @@
       "field": "name",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 44,
        "weight": 700,
        "italic": false,
@@ -739,7 +812,17 @@
        },
        "autoShrink": true,
        "minSize": 24,
-       "uppercase": false
+       "uppercase": false,
+       "shadow": {
+        "color": {
+         "type": "fixed",
+         "color": "#000000"
+        },
+        "blur": 4,
+        "x": 0,
+        "y": 2,
+        "opacity": 0.7
+       }
       }
      },
      {
@@ -773,21 +856,21 @@
       "id": "art",
       "name": "Artwork",
       "kind": "image",
-      "x": 40,
+      "x": 36,
       "y": 136,
-      "w": 670,
+      "w": 678,
       "h": 470,
       "imageField": "art",
       "fill": {
        "type": "fixed",
-       "color": "#e9e6df"
+       "color": "#0f141c"
       },
       "stroke": {
        "type": "element",
        "fallback": "#8a8f98"
       },
-      "strokeWidth": 4,
-      "radius": 12
+      "strokeWidth": 5,
+      "radius": 8
      },
      {
       "id": "elements",
@@ -820,20 +903,20 @@
       "id": "type_line",
       "name": "Type line",
       "kind": "text",
-      "x": 40,
+      "x": 36,
       "y": 618,
-      "w": 670,
+      "w": 678,
       "h": 56,
       "text": "[{supertype} ]{type}[ - {subtypes}][  ·  {element}]",
       "fill": {
        "type": "fixed",
-       "color": "#eeeae2"
+       "color": "#222b38"
       },
-      "radius": 12,
+      "radius": 8,
       "padding": 18,
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 28,
        "weight": 600,
        "italic": false,
@@ -842,12 +925,26 @@
        "valign": "center",
        "color": {
         "type": "fixed",
-        "color": "#3a3a3c"
+        "color": "#f1e6cf"
        },
        "autoShrink": true,
        "minSize": 18,
        "uppercase": false
       }
+     },
+     {
+      "id": "text_box",
+      "name": "Text box",
+      "kind": "shape",
+      "x": 36,
+      "y": 682,
+      "w": 678,
+      "h": 318,
+      "fill": {
+       "type": "fixed",
+       "color": "#f3ead6"
+      },
+      "radius": 10
      },
      {
       "id": "rules",
@@ -860,7 +957,7 @@
       "field": "text",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 32,
        "weight": 400,
        "italic": false,

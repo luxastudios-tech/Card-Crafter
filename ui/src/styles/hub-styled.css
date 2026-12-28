@@ -1,0 +1,58 @@
+/* What a style of the Realms screens (hub/styles.ts) adds to them: letters,
+   button shapes, and the wrappers and card backs drawn for games without
+   pictures of their own (hub/Styled.tsx). A game without a style has none of it. */
+.hub.styled { --hub-head: var(--front-heading-font, var(--front-font, var(--style-head))); --hub-gold: var(--metal-76); --hub-bright: var(--metal-88); --hub-night: var(--night-20); }
+:root[data-front-end="realms"] .game-table.realms { --rt-head: var(--table-font, var(--style-head, "Grenze", Georgia, serif)); }
+/* Wide letters run a little smaller, so words take the room they always had. */
+.hub.styled .hub-tab { font-size: calc(22px * var(--style-head-size)); }
+.hub.styled .hub-title { font-size: calc(58px * var(--style-head-size)); }
+.hub.styled .hub-sec { font-size: calc(32px * var(--style-head-size)); }
+.hub.styled .hub-pill { font-size: calc(26px * var(--style-head-size)); }
+.hub.styled .hub-cta { font-size: calc(27px * var(--style-head-size)); }
+.hub.styled .hub-go { font-size: calc(54px * var(--style-head-size)); }
+.hub.styled .hub-go.small { font-size: calc(40px * var(--style-head-size)); }
+.hub.styled .pop-words h2 { font-size: calc(82px * var(--style-head-size)); }
+.hub.styled .pop-words h2.long { font-size: calc(60px * var(--style-head-size)); }
+.hub.styled .hub-tile b { font-size: calc(34px * var(--style-head-size)); }
+.hub.styled .hub-good b { font-size: calc(29px * var(--style-head-size)); }
+.hub.styled .home-goal strong { font-size: calc(25px * var(--style-head-size)); }
+.hub.styled .hub-name { font-size: calc(29px * var(--style-head-size)); gap: 10px; }
+.hub.styled .hub-name svg { filter: drop-shadow(0 2px 6px #000a); }
+
+/* The shape of buttons and panels */
+.hub.shape-round .hub-go::before, .hub.shape-round .hub-go::after { clip-path: none; border-radius: 99px; }
+.hub.shape-round :is(.hub-cta, .hub-pill) { border-radius: 99px; }
+.hub.shape-round :is(.hub-panel, .pop-frame, .pop-shade, .hub-box) { border-radius: 26px; }
+.hub.shape-round :is(.hub-good, .hub-tile, .home-track) { border-radius: 20px; }
+.hub.shape-round .hub-arrow, .hub.shape-round .hub-back { border-radius: 50%; }
+.hub.shape-plate .hub-go::before { clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px); }
+.hub.shape-plate .hub-go::after { clip-path: polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px); }
+.hub.shape-plate :is(.hub-panel, .pop-frame, .pop-shade, .hub-box, .hub-good, .hub-tile, .home-track, .hub-cta, .hub-pill, .hub-arrow, .hub-back) { border-radius: 4px; }
+.hub.shape-cut .hub-go::before { clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 30px 100%, 0 calc(100% - 30px)); }
+.hub.shape-cut .hub-go::after { clip-path: polygon(0 0, calc(100% - 28px) 0, 100% 28px, 100% 100%, 28px 100%, 0 calc(100% - 28px)); }
+.hub.shape-cut :is(.hub-panel, .pop-frame, .pop-shade, .hub-box, .hub-good, .hub-tile, .home-track, .hub-arrow, .hub-back) { border-radius: 3px; }
+.hub.shape-cut :is(.hub-cta, .hub-pill) { border-radius: 2px; }
+
+/* A pack without a picture. Sizes follow the pack's own letters. */
+.pack-art.styled { background: none; border-radius: 0; box-shadow: none; overflow: visible; filter: drop-shadow(0 6px 10px #0007); }
+.spack { position: absolute; inset: 0; overflow: hidden; display: block; background: var(--deep);
+  clip-path: polygon(0 0.8%, 2.5% 0, 5% 0.8%, 7.5% 0, 10% 0.8%, 12.5% 0, 15% 0.8%, 17.5% 0, 20% 0.8%, 22.5% 0, 25% 0.8%, 27.5% 0, 30% 0.8%, 32.5% 0, 35% 0.8%, 37.5% 0, 40% 0.8%, 42.5% 0, 45% 0.8%, 47.5% 0, 50% 0.8%, 52.5% 0, 55% 0.8%, 57.5% 0, 60% 0.8%, 62.5% 0, 65% 0.8%, 67.5% 0, 70% 0.8%, 72.5% 0, 75% 0.8%, 77.5% 0, 80% 0.8%, 82.5% 0, 85% 0.8%, 87.5% 0, 90% 0.8%, 92.5% 0, 95% 0.8%, 97.5% 0, 100% 0.8%, 100% 99.2%, 97.5% 100%, 95% 99.2%, 92.5% 100%, 90% 99.2%, 87.5% 100%, 85% 99.2%, 82.5% 100%, 80% 99.2%, 77.5% 100%, 75% 99.2%, 72.5% 100%, 70% 99.2%, 67.5% 100%, 65% 99.2%, 62.5% 100%, 60% 99.2%, 57.5% 100%, 55% 99.2%, 52.5% 100%, 50% 99.2%, 47.5% 100%, 45% 99.2%, 42.5% 100%, 40% 99.2%, 37.5% 100%, 35% 99.2%, 32.5% 100%, 30% 99.2%, 27.5% 100%, 25% 99.2%, 22.5% 100%, 20% 99.2%, 17.5% 100%, 15% 99.2%, 12.5% 100%, 10% 99.2%, 7.5% 100%, 5% 99.2%, 2.5% 100%, 0 99.2%); }
+.spack i { position: absolute; display: block; }
+.spack-scene { inset: 5% 0 5%; background-size: cover; background-position: 50% 40%; }
+.spack-tint { inset: 0; background: linear-gradient(100deg, #0006, #fff3 14%, #fff0 30% 74%, #ffffff2e 90%, #0007), linear-gradient(color-mix(in srgb, var(--c1) 40%, transparent), color-mix(in srgb, var(--c2) 18%, transparent) 45%, var(--deep) 76%); }
+.pack-art .spack-sign { position: absolute; left: 16%; top: 17%; width: 68%; height: auto; filter: drop-shadow(0 0 0.7em #0009); }
+.spack-name { position: absolute; left: 6%; right: 6%; bottom: 17%; text-align: center; text-wrap: balance; font: 700 1.95em/0.95 var(--style-head, var(--front-font, serif)); color: inherit; text-shadow: 0 0.06em 0 #0008, 0 0.1em 0.4em #000; overflow-wrap: anywhere; }
+.spack-name.long { font-size: 1.45em; }
+.spack-line { position: absolute; left: 6%; right: 6%; bottom: 10.500%; text-align: center; font: 700 0.78em/1 var(--front-font, "Alegreya Sans", sans-serif); letter-spacing: 0.14em; text-transform: uppercase; color: inherit; opacity: 0.82; }
+.spack-crimp { left: 0; right: 0; height: 6%; background: repeating-linear-gradient(90deg, #fff5 0 1.2%, #0003 1.2% 2.5%), linear-gradient(90deg, var(--metal-64), var(--metal-88) 22%, var(--metal-64) 50%, var(--metal-88) 78%, var(--metal-55)); }
+.spack-crimp.top { top: 0; box-shadow: 0 0.12em 0.4em #000a; }
+.spack-crimp.bottom { bottom: 0; box-shadow: 0 -0.12em 0.4em #000a; }
+
+/* The back of a card without a picture */
+.sback.table-back-plain { background: none; border: 0; }
+.in-style { display: contents; }
+.sback { position: relative; display: block; overflow: hidden; border-radius: 5%; }
+.sback svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* On a table the height is given: WebKit makes it 0 now and then when it has only the proportions. */
+.table-stage .sback.table-back, .rt .sback.table-back { height: var(--card-h); }
+.pack-flip-back .sback { position: absolute; inset: 0; border-radius: inherit; }

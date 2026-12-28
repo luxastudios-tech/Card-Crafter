@@ -27,5 +27,7 @@ export default defineConfig({
     // The usual 5 s are too few for a long typing flow while GitHub's Windows
     // runner is busy. A test that hangs still fails.
     testTimeout: 15000,
+    // The styles read their colors from a style sheet (hub/styles.ts).
+    css: { include: [/\?raw/] },
   },
 });

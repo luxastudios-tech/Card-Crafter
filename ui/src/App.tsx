@@ -49,6 +49,7 @@ import { Settings } from "./routes/Settings";
 import { TemplateDesigner } from "./routes/TemplateDesigner";
 import { Templates } from "./routes/Templates";
 import { AppProvider, useApp } from "./state/AppContext";
+import { TermsGate } from "./terms/Terms";
 import { GuidePanel } from "./guide/GuidePanel";
 import { HelpPanel, HelpProvider, useHelp } from "./studio/HelpPanel";
 import { UndoButtons } from "./studio/UndoButtons";
@@ -269,7 +270,9 @@ export function App() {
     <AppProvider>
       <HashRouter>
         <HelpProvider>
-          <Shell />
+          <TermsGate>
+            <Shell />
+          </TermsGate>
         </HelpProvider>
       </HashRouter>
     </AppProvider>

@@ -4,6 +4,7 @@ use cardforge_core::config::{AppConfig, ConfigNotice, ConfigStore};
 use cardforge_core::plugins::host::Host;
 use cardforge_core::plugins::manifest::RunsIn;
 use cardforge_core::project::Project;
+use cardforge_core::terms::TermsStore;
 use cardforge_core::{CoreError, CoreResult};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -18,6 +19,7 @@ pub struct Paths {
 pub struct AppState {
     pub paths: Paths,
     store: ConfigStore,
+    pub terms: TermsStore,
     config: Mutex<AppConfig>,
     project: Mutex<Option<Project>>,
     /// The effect test bench match, if one is running.
@@ -86,6 +88,7 @@ impl AppState {
         }));
 
         let store = ConfigStore::new(&config_dir, &documents);
+        let terms = TermsStore::new(&config_dir);
         let (config, notices) = store.load();
         for n in &notices {
             tracing::info!(message = %n.message, kind = ?n.kind, "configuration notice");
@@ -107,6 +110,7 @@ impl AppState {
                 official_effects,
             },
             store,
+            terms,
             config: Mutex::new(config),
             project: Mutex::new(None),
             bench: Mutex::new(None),

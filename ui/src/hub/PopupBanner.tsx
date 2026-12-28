@@ -6,8 +6,9 @@ import { assetUrl } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
 import { PackArt } from "../packs/PackArt";
 import { CardFace } from "../render/CardFace";
-import { cardShape } from "./model";
+import { bestCards, cardShape } from "./model";
 import { backingUrl } from "./scenes";
+import { useStyled } from "./Styled";
 import type { Popup } from "./types";
 
 export const BANNER = { width: 1040, height: 580 };
@@ -36,6 +37,9 @@ const at = (p: { x: number; y: number; w: number; turn: number }, ratio = UPRIGH
 export function PopupBanner({ popup: p, snap, cards, onGo, edit }: { popup: Popup; snap: SetupSnapshot; cards: Map<string, Card>; onGo?: () => void; /** The editor: every place can be picked. */ edit?: { place: Place | null; onPlace: (p: Place) => void } }) {
   const pack = snap.rules.packs?.packs?.find((x) => x.id === p.pack);
   const showsCards = p.shows === "cards";
+  const styled = useStyled();
+  // A banner nobody chose cards for shows the game's best ones, as it grows.
+  const own = styled && !edit && showsCards && !pack && !p.cards?.some(Boolean) ? bestCards([...cards.values()], snap) : p.cards;
   const place = (where: Place, style: CSSProperties, name: string, inner: React.ReactNode) => {
     const cls = `pop-place${inner ? "" : " none"}`;
     if (!edit) return inner ? <span key={where} className={cls} style={style}>{inner}</span> : null;
@@ -47,7 +51,7 @@ export function PopupBanner({ popup: p, snap, cards, onGo, edit }: { popup: Popu
   };
   return (
     <div className={`pop-banner${p.shows === "nothing" ? " plain" : ""}`}>
-      <div className="pop-frame" style={{ backgroundImage: `url("${backingUrl(p.background, "dawn")}")` }} />
+      <div className="pop-frame" style={{ backgroundImage: `url("${backingUrl(p.background, styled?.style.backgrounds.shop ?? "dawn")}")` }} />
       {p.shows === "picture" && p.pictureAssetId && (
         <div className="pop-figure">
           <img src={assetUrl(p.pictureAssetId)} alt="" />
@@ -57,7 +61,7 @@ export function PopupBanner({ popup: p, snap, cards, onGo, edit }: { popup: Popu
       {showsCards && (
         <div className="pop-cards">
           {PLACES.map((where, i) => {
-            const card = cards.get(p.cards?.[i] ?? "");
+            const card = cards.get(own?.[i] ?? "");
             return place(i, at(where, card ? cardShape(card, snap) : UPRIGHT), card ? `Card ${i + 1}: ${card.name}` : `Card ${i + 1}: empty`, card ? <CardFace card={card} snap={snap} fallback={<span className="pop-plain-card">{card.name}</span>} /> : null);
           })}
           {place("pack", at(PACK, 0.62), pack ? `Pack: ${pack.name}` : "Pack: empty", pack ? <PackArt look={pack.look} name={pack.name} imageUrl={pack.look.imageAssetId ? assetUrl(pack.look.imageAssetId) : null} width={PACK.w} /> : null)}

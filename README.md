@@ -72,3 +72,5 @@ docs/                   documentation (start with docs/architecture.md)
 Homebrew's source code is **all rights reserved** (source-available). You can read it and use official releases to make and play your own games, but you can't copy or redistribute the code without permission. See [LICENSE](LICENSE).
 
 Anything you make with Homebrew, such as games, cards, templates, artwork, decks, addons and custom Lua effects, belongs to you. The license makes no claim on it.
+
+Using Homebrew means agreeing to the [terms of use](TERMS.txt), which Homebrew shows before the first start.

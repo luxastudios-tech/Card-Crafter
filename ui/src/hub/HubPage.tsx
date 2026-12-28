@@ -4,6 +4,7 @@
 import { useContext, type ReactNode } from "react";
 import { Arrow } from "./bits";
 import { HubContext, HUB_HEAD, useHub } from "./context";
+import { useStyled } from "./Styled";
 import { backingUrl, USUAL } from "./scenes";
 
 /** Room left and right, above, below and under the title. */
@@ -37,12 +38,13 @@ export interface HubPageProps {
 
 export function HubPage({ title, onBack, backLabel, actions, picture, children, flat, over }: HubPageProps) {
   const h = useHub();
+  const usual = useStyled()?.style.backgrounds ?? USUAL;
   const { scale, width, height } = h.stage;
   const transform = `scale(${scale})`;
   return (
     <div className="hub-sheet">
       <div className="hub-backdrop">
-        <i style={{ backgroundImage: `url("${picture ?? backingUrl(h.front.hub?.backgrounds?.events, USUAL.events)}")` }} />
+        <i style={{ backgroundImage: `url("${picture ?? backingUrl(h.front.hub?.backgrounds?.events, usual.events)}")` }} />
       </div>
       <div className="hub-stage" style={{ width, height: height - HUB_HEAD, transform }}>
         <div className="hub-page">

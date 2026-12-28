@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-28 | Homebrew shows nothing until its terms of use (`TERMS.txt`) are agreed to, with a box that starts unticked; the agreement is kept in `terms.json` with the version and hash of the text | Requested by the project owner: creators are the sellers of what they sell. The installer shows the same text, but keeps no record and is skipped by a silent install |
 | 2026-12-25 | Online play uses iroh's free public relays unless a player enters their own or turns relays off. No relay is contacted before a lobby is opened or an invite code is used | Approved plan. They need no account; a relay sees addresses but not the match |
 | 2026-12-25 | A host stays with the relay it found first, and invite codes (now `HB2-`) name it | A saved match can go on with the code the guest already has |
 | 2026-12-25 | A match is kept as two append-only files, one for the match and one for each player's place, written before anything about a move is sent | The app or the computer can stop at any moment without the two sides disagreeing, and the check after the match still works |
@@ -345,3 +346,8 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-28 | Only plugins signed with a key listed in the source are run; the key is the owner's publisher key and signing happens in Homebrew on their computer | A plugin has the user's own rights, so its maker is the only protection; nobody has to handle key files, and CI never sees a secret |
 | 2026-12-28 | The assistant starts with the 2.7 GB model Qwen3.5 4B; a trained model under 500 MB follows before a public release | Agreed with the project owner: untrained small models got 1 of 16 texts right |
 | 2026-12-28 | The assistant's model fills in a small vocabulary; code turns it into abilities and turns down what the vocabulary can't say | A wrong ability that looks right costs a creator more than "build this one yourself" |
+| 2026-12-28 | The Realms screens have styles (`hub.style`); new games get the one that goes with their elements, and games without a style are drawn exactly as before | Requested by the project owner: any game should look finished from the start. One choice changes colors, letters, buttons and pictures together, and nobody's game changes by itself |
+| 2026-12-28 | A style only turns hues; its lightness comes from the usual colors | Every style is as readable as the first look, without checking each screen in each style |
+| 2026-12-28 | Pictures for packs, card backs and cards without art are drawn for players and never saved | A new game looks finished, the project holds only what its creator made, and the studio still shows what is missing |
+| 2026-12-28 | Every new project starts with the front end, also an empty one and one from a starter kit | Requested by the project owner. An empty project with nothing else still takes the rules of an addon or the demo |
+| 2026-12-28 | Three more typefaces come with the app: Cinzel, Oxanium and Lilita One (SIL Open Font License, from fontsource) | Headings are what tells the styles apart most, and games have to look the same offline |

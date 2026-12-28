@@ -14,7 +14,7 @@ changes no rules and no rules version.
 
 - **Realms**, the default for new games: seven screens (Home, Play, Shop,
   Decks, Packs, Events, Profile) that Homebrew draws from what the game has.
-  The creator picks backgrounds, which tabs show, the logo, the fonts and the
+  The creator picks a [style](#styles), backgrounds, which tabs show, the logo, the fonts and the
   [pop-ups](#pop-ups), and may add screens of their own next to them.
 - **Screens to design yourself**: the templates Classic, Arcade, Minimal,
   Adventure and Showcase, or an empty screen.
@@ -34,7 +34,7 @@ like every other id in the rules.
 | Part | What it holds |
 | --- | --- |
 | `enabled` | Homebrew Player shows the front end (needs at least one screen, or `hub`) |
-| `hub` | The ready-drawn screens ("Realms"): `enabled`, `backgrounds` by tab, `hidden` tabs. See [Realms](#realms) |
+| `hub` | The ready-drawn screens ("Realms"): `enabled`, `style`, `backgrounds` by tab, `hidden` tabs. See [Realms](#realms) |
 | `gifts` | The creator's own daily gifts page, a screen with gift parts. Missing: Homebrew draws it. See [The daily gifts page](#the-daily-gifts-page) |
 | `popups` | The banners on the Realms Home: `seconds` each one stays (missing: 7) and a `list` of up to 5. See [Pop-ups](#pop-ups) |
 | `theme` | Background color or image, text, highlight and panel colors, font files (body and heading) or an installed font's name, logo, and the button look |
@@ -62,6 +62,7 @@ are in `ui/src/hub/`:
 | `CampaignSide.tsx`, `RunSide.tsx`, `Cups.tsx`, `Statistics.tsx` | What Realms adds to a campaign's map, a run, the tournaments and the player's record |
 | `driver.ts` | What the screens need from the program around them (`HubDriver`): the data, buying, opening packs, saving decks, the table |
 | `player/hubDriver.tsx`, `studioHub.tsx` | The two drivers: the real one in Homebrew Player, and one for **Preview as player** that shows everything and changes nothing |
+| `styles.ts`, `Styled.tsx` | The [styles](#styles), and what they draw where the creator has no picture yet |
 | `goods.ts`, `ways.ts`, `model.ts` | What is for sale, who can be fought, which pop-ups are of today. No React |
 
 Nothing here knows a certain game: every word, card, price and picture comes
@@ -118,6 +119,39 @@ page in a designed front end, and in the window that offers the gift when a game
 opens. In that window buttons that lead elsewhere stay away. Saving refuses a page
 without a visible `take`, and a page without a way back gets a Back button. While
 the front end is off, players get Homebrew's own page.
+
+### Styles
+
+`hub.style` names one of seven styles (`HUB_STYLES` in `hub/styles.ts`): Gilded,
+Emberforge, Wildwood, Frostbound, Moonveil, Signal and Sunny. A style is colors,
+the letters of headings, a button shape, an emblem, usual backgrounds and two
+pairs of pack colors.
+
+- **`auto`** is what new games have: the style that goes with the element most
+  cards have (`autoStyle`), so it follows the game while it is being made. A name
+  this version does not know falls back to the same.
+- **Missing** is the first look of these screens. Games from before the styles,
+  and the demo game, have none and look exactly as they did: nothing about a
+  style is drawn or set for them.
+
+The colors of all Realms style sheets are variables in `styles/hub-colors.css`, in
+three families: night (panels), metal (frames and small words) and fire (buttons).
+A style turns the hue and the strength of a family in OKLCH and leaves the
+lightness, so words are as readable in every style. `styleVars` puts the result
+on whatever holds the screens; new CSS for Realms should use these variables, not
+colors of its own.
+
+Inside `StyledGame` a missing picture is drawn instead of left out: card packs get
+a painted wrapper, card backs an emblem, and cards without art a painting in the
+light of their element (one of the scenes or the demo's spells, always the same
+for a card). They are only drawn, never saved: a picture the creator adds takes
+their place, and pack colors other than the ones packs start with stay. The
+studio's lists, editors and card export do not draw them, so a missing picture is
+plain to see there. The match table is part of it (`InStyle` around the Realms
+table), in Homebrew's Game Studio too.
+
+A new style needs an entry in `HUB_STYLES`; `hubStyles.test.ts` checks that its
+pictures exist and its words can be read.
 
 ## Pop-ups
 

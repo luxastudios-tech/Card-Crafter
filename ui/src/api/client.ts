@@ -51,6 +51,8 @@ import type {
   DeckReport,
   AppConfig,
   AppInfo,
+  TermsAgreement,
+  TermsView,
   Asset,
   AssetKind,
   BackupEntry,
@@ -202,6 +204,9 @@ export const call = async <T>(cmd: string, args?: Record<string, unknown>): Prom
 
 export const api = {
   getAppInfo: () => call<AppInfo>("get_app_info"),
+  termsOfUse: () => call<TermsView>("terms_of_use"),
+  agreeToTerms: () => call<TermsAgreement>("agree_to_terms"),
+  quitApp: () => call<void>("quit_app"),
   getConfig: () => call<AppConfig>("get_config"),
   updateSettings: (patch: SettingsPatch) => call<AppConfig>("update_settings", { patch }),
 
