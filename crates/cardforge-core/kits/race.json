@@ -83,39 +83,63 @@
       "w": 750,
       "h": 1050,
       "fill": {
+       "type": "fixed",
+       "color": "#0c1016"
+      },
+      "radius": 36
+     },
+     {
+      "id": "edge",
+      "name": "Colored edge",
+      "kind": "shape",
+      "x": 12,
+      "y": 12,
+      "w": 726,
+      "h": 1026,
+      "fill": {
        "type": "cardType",
        "fallback": "#8a8f98"
       },
-      "radius": 36
+      "radius": 28
      },
      {
       "id": "panel",
       "name": "Inner panel",
       "kind": "shape",
-      "x": 24,
-      "y": 24,
-      "w": 702,
-      "h": 1002,
+      "x": 20,
+      "y": 20,
+      "w": 710,
+      "h": 1010,
       "fill": {
        "type": "fixed",
-       "color": "#fbfaf7"
+       "color": "#171d27"
       },
-      "radius": 24
+      "radius": 21
      },
      {
       "id": "name_bar",
       "name": "Name bar",
       "kind": "shape",
-      "x": 40,
+      "x": 36,
       "y": 40,
-      "w": 670,
+      "w": 678,
       "h": 84,
       "fill": {
        "type": "cardType",
        "fallback": "#8a8f98"
       },
-      "radius": 16,
-      "opacity": 0.92
+      "radius": 12,
+      "opacity": 1,
+      "shadow": {
+       "color": {
+        "type": "fixed",
+        "color": "#000000"
+       },
+       "blur": 10,
+       "x": 0,
+       "y": 4,
+       "opacity": 0.6
+      }
      },
      {
       "id": "name",
@@ -128,7 +152,7 @@
       "field": "name",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 44,
        "weight": 700,
        "italic": false,
@@ -141,7 +165,17 @@
        },
        "autoShrink": true,
        "minSize": 24,
-       "uppercase": false
+       "uppercase": false,
+       "shadow": {
+        "color": {
+         "type": "fixed",
+         "color": "#000000"
+        },
+        "blur": 4,
+        "x": 0,
+        "y": 2,
+        "opacity": 0.7
+       }
       }
      },
      {
@@ -175,40 +209,40 @@
       "id": "art",
       "name": "Artwork",
       "kind": "image",
-      "x": 40,
+      "x": 36,
       "y": 136,
-      "w": 670,
+      "w": 678,
       "h": 470,
       "imageField": "art",
       "fill": {
        "type": "fixed",
-       "color": "#e9e6df"
+       "color": "#0f141c"
       },
       "stroke": {
        "type": "cardType",
        "fallback": "#8a8f98"
       },
-      "strokeWidth": 4,
-      "radius": 12
+      "strokeWidth": 5,
+      "radius": 8
      },
      {
       "id": "type_line",
       "name": "Type line",
       "kind": "text",
-      "x": 40,
+      "x": 36,
       "y": 618,
-      "w": 670,
+      "w": 678,
       "h": 56,
       "text": "{type}[ - {subtypes}][  ·  {points} Points]",
       "fill": {
        "type": "fixed",
-       "color": "#eeeae2"
+       "color": "#222b38"
       },
-      "radius": 12,
+      "radius": 8,
       "padding": 18,
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 28,
        "weight": 600,
        "italic": false,
@@ -217,12 +251,26 @@
        "valign": "center",
        "color": {
         "type": "fixed",
-        "color": "#3a3a3c"
+        "color": "#f1e6cf"
        },
        "autoShrink": true,
        "minSize": 18,
        "uppercase": false
       }
+     },
+     {
+      "id": "text_box",
+      "name": "Text box",
+      "kind": "shape",
+      "x": 36,
+      "y": 682,
+      "w": 678,
+      "h": 318,
+      "fill": {
+       "type": "fixed",
+       "color": "#f3ead6"
+      },
+      "radius": 10
      },
      {
       "id": "rules",
@@ -235,7 +283,7 @@
       "field": "text",
       "font": {
        "assetId": null,
-       "family": "sans",
+       "family": "serif",
        "size": 32,
        "weight": 400,
        "italic": false,

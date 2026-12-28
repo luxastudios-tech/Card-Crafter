@@ -338,7 +338,7 @@ pub fn defaults(project: &Project) -> CoreResult<ExportDefaults> {
                 .map(move |(id, _)| ItemRef { kind: k, id })
         })
         .collect();
-    let rules_configured = crate::setup::load_rules_row(&conn)?.is_some();
+    let rules_configured = crate::setup::ready::rules_to_play(&conn)?.is_some();
     match previous(&conn)? {
         Some(prev) => {
             let mut items = vec![];
@@ -634,7 +634,7 @@ fn build(
         }
     }
     if req.include_rules {
-        if crate::setup::load_rules_row(&conn)?.is_none() {
+        if crate::setup::ready::rules_to_play(&conn)?.is_none() {
             plan.errors
                 .push("this project has no game rules yet, so they cannot be included".into());
         }

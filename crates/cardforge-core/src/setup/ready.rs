@@ -130,6 +130,8 @@ pub struct Added {
 
 /// A project's cards and decks, sorted for use.
 struct Game {
+    /// What the creator called it.
+    name: String,
     state: State,
     /// Primary decks: first the ones players start with.
     decks: Vec<Deck>,
@@ -167,10 +169,10 @@ impl Game {
             }
         }
         all.sort_by_key(|d| (broken.contains(&d.id), deck_place(d)));
-        Ok(Game::new(state, all))
+        Ok(Game::new(project.manifest().name.clone(), state, all))
     }
 
-    fn new(state: State, decks: Vec<Deck>) -> Game {
+    fn new(name: String, state: State, decks: Vec<Deck>) -> Game {
         let live: Vec<&Card> = (state.cards.iter())
             .filter(|c| c.deleted_at.is_none())
             .collect();
@@ -248,6 +250,7 @@ impl Game {
         let cards = own.iter().map(|c| c.id.clone()).collect();
         let is_demo = decks.iter().any(|d| d.is_demo) || live.iter().any(|c| c.is_demo);
         Game {
+            name,
             cards,
             find,
             rarities,
@@ -1252,7 +1255,12 @@ fn add_events(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()
 
 /// The ready-drawn screens, and pop-ups about what the game has. The other
 /// templates are in the Front End tab.
-fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
+/// The small line over the banner of a game that has nothing to announce yet.
+const WELCOME: &str = "Welcome to";
+
+/// Banners for Home from what the game has: its first pack or simply its own
+/// cards, the lesson, and the campaign.
+fn add_popups(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
     let tutorial = (g.state.scenarios.iter()).any(|(_, d)| d.tutorial.is_some());
     let campaign = r.campaigns.list.first();
     let first_pack = (r.packs.packs.iter()).find(|p| r.packs.enabled && !p.campaign_only);
@@ -1281,6 +1289,14 @@ fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult
             ])?);
         }
         popups.push(popup);
+    } else if !g.is_demo {
+        // Without cards of its own the banner shows the game's best ones.
+        let title: String = g.name.trim().chars().take(40).collect();
+        popups.push(json!({
+            "id": new_id(), "kind": "custom", "label": WELCOME, "title": title, "button": "Build a deck",
+            "text": "Look through the cards, put a deck together, and play your first match.",
+            "go": { "type": "decks" }, "cards": g.wares(5),
+        }));
     }
     if tutorial {
         let mut popup = json!({
@@ -1309,10 +1325,22 @@ fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult
         popups.push(popup);
     }
 
+    r.front_end.popups = made(json!({ "list": popups }))?;
+    Ok(())
+}
+
+fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult<()> {
+    if r.front_end.popups.is_default() {
+        add_popups(r, g, pictures)?;
+    }
     // Looks, options and table designs the creator set already stay.
     let mut out: FrontEnd = std::mem::take(&mut r.front_end);
     out.enabled = true;
     out.hub.enabled = true;
+    // The demo's paintings are made for the first look of these screens.
+    if !g.is_demo && out.hub.is_first_look() {
+        out.hub.style = super::hub::AUTO_STYLE.into();
+    }
     // The match looks like the rest; a table the creator placed zone by zone stays.
     if r.table.mode == TableMode::Auto {
         r.table.mode = TableMode::Realms;
@@ -1321,9 +1349,6 @@ fn add_front_end(r: &mut GameRules, g: &Game, pictures: &Pictures) -> CoreResult
         if l.table.mode == TableMode::Auto {
             l.table.mode = TableMode::Realms;
         }
-    }
-    if out.popups.is_default() {
-        out.popups = made(json!({ "list": popups }))?;
     }
     if out.collection.is_default() {
         out.collection.binder = Some(Default::default());
@@ -1511,7 +1536,8 @@ fn packs_off(r: &GameRules) -> bool {
 pub fn add(project: &Project, parts: &[Part]) -> CoreResult<Added> {
     let mut g = Game::load(project)?;
     let mut rules = g.state.rules.clone();
-    let own_front = Part::FrontEnd.there(&rules);
+    // Realms has a place for everything; designed screens need a button.
+    let own_front = Part::FrontEnd.there(&rules) && !rules.front_end.hub.enabled;
     let mut added = Added::default();
     let pictures = Pictures(project);
     for p in Part::ALL {
@@ -1534,11 +1560,35 @@ pub fn add(project: &Project, parts: &[Part]) -> CoreResult<Added> {
             added.no_button.push(p);
         }
     }
+    // The screens came first, and nobody has changed their one banner: it makes
+    // room for what there is to show now.
+    if !added.parts.is_empty()
+        && !added.parts.contains(&Part::FrontEnd)
+        && rules.front_end.hub.enabled
+        && only_welcome(&rules, &g)
+    {
+        add_popups(&mut rules, &g, &pictures)?;
+    }
     if !added.parts.is_empty() {
         super::save_rules(project, &rules)?;
     }
     g.state.rules = rules;
     Ok(added)
+}
+
+/// The banners are still the ones a game without any parts begins with.
+fn only_welcome(r: &GameRules, g: &Game) -> bool {
+    match &r.front_end.popups.list[..] {
+        [p] => p.label == WELCOME && p.title == g.name.trim() && p.button == "Build a deck",
+        _ => false,
+    }
+}
+
+/// Finished screens for a new game: with `whole`, every part; else the front
+/// end alone, for whatever the creator makes.
+pub fn dress(project: &Project, whole: bool) -> CoreResult<()> {
+    let parts: &[Part] = if whole { &Part::ALL } else { &[Part::FrontEnd] };
+    add(project, parts).map(|_| ())
 }
 
 /// The demo game: the demo content with every part set up around it.
@@ -1573,6 +1623,47 @@ pub(crate) fn after_demo(rules: GameRules) -> Option<GameRules> {
     (left != GameRules::default()).then_some(left)
 }
 
+/// The rules are nothing but the finished screens an empty new project starts
+/// with, untouched. Such a project still has no rules to play by.
+fn only_screens(r: &GameRules) -> bool {
+    let f = &r.front_end;
+    let fresh = f.hub.enabled
+        && f.hub.style == super::hub::AUTO_STYLE
+        && f.hub.backgrounds.is_empty()
+        && f.hub.hidden.is_empty()
+        && f.screens.is_empty()
+        && f.theme == Default::default()
+        && matches!(&f.popups.list[..], [p] if p.label == WELCOME);
+    fresh && without_screens(r.clone()) == GameRules::default()
+}
+
+fn without_screens(mut r: GameRules) -> GameRules {
+    r.front_end = FrontEnd::default();
+    if r.table.mode == TableMode::Realms {
+        r.table.mode = TableMode::Auto;
+    }
+    r
+}
+
+/// The project's rules, if it has any to play by.
+pub(crate) fn rules_to_play(conn: &rusqlite::Connection) -> CoreResult<Option<GameRules>> {
+    Ok(super::load_rules_row(conn)?.filter(|r| !only_screens(r)))
+}
+
+/// Rules that come into a project in place of none keep its screens, unless
+/// they bring a front end of their own.
+pub(crate) fn keep_screens(conn: &rusqlite::Connection, new: &mut GameRules) -> CoreResult<()> {
+    if let Some(own) = super::load_rules_row(conn)?.filter(only_screens) {
+        if new.front_end == FrontEnd::default() {
+            new.front_end = own.front_end;
+            if new.table.mode == TableMode::Auto {
+                new.table.mode = own.table.mode;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Add the demo content with `add`. If the game's rules are nothing but
 /// parts, left by an earlier demo, the demo's rules come back around them.
 pub(crate) fn with_demo_rules<T>(
@@ -1581,8 +1672,11 @@ pub(crate) fn with_demo_rules<T>(
 ) -> CoreResult<T> {
     let own = super::get_rules(project.db())?;
     let none = GameRules::default();
-    let only_parts = own != none && with_parts(own.clone(), none.clone()) == none;
-    let demo = demo::demo_file()?.rules;
+    let only_parts = own != none && without_screens(with_parts(own.clone(), none.clone())) == none;
+    let mut demo = demo::demo_file()?.rules;
+    if let Some(d) = demo.as_mut().filter(|d| d.table.mode == TableMode::Auto) {
+        d.table.mode = own.table.mode;
+    }
     let (true, Some(demo)) = (only_parts, demo) else {
         return add();
     };

@@ -16,7 +16,7 @@ use cardforge_core::setup::cards::{self, CardInput};
 use cardforge_core::setup::model::{GameRules, SetupKind, TableMode};
 use cardforge_core::setup::ready::{self, Part};
 use cardforge_core::setup::refs::State;
-use cardforge_core::setup::{self, demo, ItemInput};
+use cardforge_core::setup::{self, demo, kits, ItemInput};
 use serde_json::json;
 use std::path::Path;
 
@@ -397,4 +397,78 @@ fn a_new_player_can_start_everywhere_in_the_demo_game() {
     let fight = lib.run_fight(&game, &gp, "Ada").unwrap();
     assert_eq!(fight.background.scene, "ember");
     Bench::start(&gp, &registry(), fight).unwrap();
+}
+
+#[test]
+fn a_new_game_has_finished_screens_in_a_style() {
+    let d = tempfile::tempdir().unwrap();
+    // Empty: the screens are there, and rules can still come in.
+    let p = Project::create(d.path(), "Blank", "").unwrap();
+    ready::dress(&p, false).unwrap();
+    let r = rules(&p);
+    assert!(r.front_end.enabled && r.front_end.hub.enabled);
+    assert_eq!(r.front_end.hub.style, "auto");
+    assert_eq!(r.front_end.popups.list[0].title, "Blank");
+    assert!(r.packs.packs.is_empty() && r.live.is_default());
+    assert!(!setup::snapshot(p.db()).unwrap().rules_configured);
+    demo::add(&p).unwrap();
+    let now = rules(&p);
+    assert!(setup::snapshot(p.db()).unwrap().rules_configured);
+    assert_eq!(now.front_end, r.front_end);
+    assert_eq!(now.table.mode, r.table.mode);
+    assert!(!now.zones.is_empty());
+
+    // The same with a rule set from a file.
+    let p = Project::create(d.path(), "From a file", "").unwrap();
+    ready::dress(&p, false).unwrap();
+    let mut file = demo::demo_file().unwrap();
+    file.cards.clear();
+    let options = setup::ruleset::ImportOptions {
+        include_rules: true,
+        ..Default::default()
+    };
+    let own = rules(&p).front_end;
+    setup::ruleset::import(&p, &file, options).unwrap();
+    assert!(!rules(&p).zones.is_empty());
+    assert_eq!(rules(&p).front_end, own);
+
+    // Every starter kit, bare and, where it can be, as a whole game.
+    for kit in kits::list().unwrap() {
+        for whole in [false, true] {
+            if whole && !kit.whole_game {
+                continue;
+            }
+            let p = Project::create(d.path(), &format!("{} {whole}", kit.name), "").unwrap();
+            kits::add(&p, &kit.id).unwrap();
+            ready::dress(&p, whole).unwrap();
+            let r = rules(&p);
+            assert_eq!(r.front_end.hub.style, "auto", "{}", kit.name);
+            assert_eq!(r.packs.enabled, whole, "{}", kit.name);
+            assert_eq!(problems(&p), Vec::<String>::new(), "{}", kit.name);
+            // Packs later on: the one banner nobody changed makes room.
+            if !whole && kit.whole_game {
+                let added = ready::add(&p, &[Part::Packs]).unwrap();
+                assert_eq!(added.no_button, [], "Realms has a tab for them");
+                assert_eq!(rules(&p).front_end.popups.list[0].title, "Booster pack");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_front_end_from_before_keeps_its_look() {
+    let d = tempfile::tempdir().unwrap();
+    // The demo game is drawn for the first look.
+    assert_eq!(rules(&demo_game(d.path())).front_end.hub.style, "");
+    // Nobody's choice changes when parts are added.
+    let p = Project::create(d.path(), "Older", "").unwrap();
+    demo::add(&p).unwrap();
+    let mut r = rules(&p);
+    r.front_end =
+        serde_json::from_value(json!({"enabled": true, "hub": {"enabled": true}})).unwrap();
+    setup::save_rules(&p, &r).unwrap();
+    ready::add(&p, &Part::ALL).unwrap();
+    assert_eq!(rules(&p).front_end, r.front_end);
+    let text = serde_json::to_string(&rules(&p).front_end).unwrap();
+    assert!(!text.contains("style"), "{text}");
 }

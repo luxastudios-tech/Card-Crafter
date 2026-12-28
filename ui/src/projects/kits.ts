@@ -13,9 +13,11 @@ export interface StarterKit {
   cards: number;
   decks: number;
   opponents: number;
+  /** Packs, a campaign and the rest can be set up around it. */
+  wholeGame: boolean;
 }
 
 export const kitsApi = {
   list: () => call<StarterKit[]>("starter_kits"),
-  create: (name: string, description: string, kit: string) => call<ProjectView>("create_project_from_kit", { name, description, kit }),
+  create: (name: string, description: string, kit: string, whole: boolean) => call<ProjectView>("create_project_from_kit", { name, description, kit, whole }),
 };
