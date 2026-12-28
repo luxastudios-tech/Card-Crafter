@@ -186,7 +186,7 @@ describe("deck builder", () => {
     const snap = demoSnapshot();
     snap.rules.deck.leader = { label: "Commander", matchElements: true, eligible: { tags: ["Legendary"] } };
     mockApi.getSetup.mockResolvedValue(snap);
-    const pyra = byName("Pyra, the Undying Flame");
+    const pyra = byName("Pyros, the Undying Flame");
     const fire = snap.elements.find((e) => e.name === "Fire")!.id;
     mockApi.checkDeckCards.mockImplementation(async (entries: DeckEntry[], leaderId?: string | null) => ({
       ...report(entries),
@@ -196,9 +196,9 @@ describe("deck builder", () => {
     const collection = await screen.findByLabelText("Collection");
     const panel = screen.getByLabelText("Commander");
     expect(within(panel).getByText(/Choose one with ★/)).toBeInTheDocument();
-    await user.click(within(collection).getByRole("button", { name: "Make Pyra, the Undying Flame the Commander" }));
+    await user.click(within(collection).getByRole("button", { name: "Make Pyros, the Undying Flame the Commander" }));
     await waitFor(() => expect(mockApi.checkDeckCards).toHaveBeenLastCalledWith([], pyra.id));
-    expect(within(panel).getByRole("button", { name: "Pyra, the Undying Flame" })).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Pyros, the Undying Flame" })).toBeInTheDocument();
     expect(await within(panel).findByText(/Cards must use only Fire/)).toBeInTheDocument();
     // Filter the collection to cards that fit the leader.
     await user.click(await within(collection).findByLabelText("Only cards that fit the Commander"));
@@ -207,8 +207,8 @@ describe("deck builder", () => {
     expect(within(collection).getByRole("button", { name: "Iron Blade" })).toBeInTheDocument();
 
     const deck = screen.getByLabelText("Deck");
-    await user.type(within(deck).getByLabelText("Deck name"), "Pyra");
-    mockApi.saveDeck.mockResolvedValue({ id: "d-pyra", name: "Pyra", description: "", isDemo: false, cards: [], leaderId: pyra.id, createdAt: "", updatedAt: "" });
+    await user.type(within(deck).getByLabelText("Deck name"), "Pyros");
+    mockApi.saveDeck.mockResolvedValue({ id: "d-pyra", name: "Pyros", description: "", isDemo: false, cards: [], leaderId: pyra.id, createdAt: "", updatedAt: "" });
     await user.click(within(deck).getByRole("button", { name: "Save deck" }));
     await waitFor(() => expect(mockApi.saveDeck).toHaveBeenCalled());
     expect(mockApi.saveDeck.mock.lastCall![0].leaderId).toBe(pyra.id);

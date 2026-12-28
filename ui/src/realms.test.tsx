@@ -121,7 +121,7 @@ describe("what the screens work out", () => {
   it("knows which cards may lead a deck", () => {
     const rules = { ...base.rules, deck: { ...base.rules.deck, leader: { eligible: { tags: ["Legendary"] } } } } as unknown as GameRules;
     const snap = { ...base, rules };
-    expect(mayLead(named("Solara, Dawnstorm Herald"), snap, [])).toBe(true);
+    expect(mayLead(named("Solaron, Dawnstorm Herald"), snap, [])).toBe(true);
     expect(mayLead(named("Ember Scout"), snap, [])).toBe(false);
   });
 

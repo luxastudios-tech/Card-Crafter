@@ -132,7 +132,7 @@ A deck exports to a JSON file (`.cfdeck`):
   "name": "Fire demo deck",
   "description": "...",
   "cards": [{ "cardId": "cf0de007-...", "key": "ember-scout", "name": "Ember Scout", "count": 3, "prints": { "v:3f9a01bc": 1 } }],
-  "leader": { "cardId": "cf0de007-...", "key": "pyra-the-undying-flame", "name": "Pyra, the Undying Flame", "count": 1 }
+  "leader": { "cardId": "cf0de007-...", "key": "pyros-the-undying-flame", "name": "Pyros, the Undying Flame", "count": 1 }
 }
 ```
 

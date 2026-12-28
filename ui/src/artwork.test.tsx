@@ -22,7 +22,7 @@ const card = (id: string, name: string, values: Card["values"] = {}): Card => ({
 const file = (fileName: string): ArtFile => ({ path: `/art/${fileName}`, fileName, name: fileName.replace(/\.\w+$/, ""), sizeBytes: 10 });
 const cards = [
   card("1", "Ember Scout", { [image]: "old" }),
-  card("2", "Solara, Dawnstorm Herald", { $back: { name: "Night", values: {} } }),
+  card("2", "Solaron, Dawnstorm Herald", { $back: { name: "Night", values: {} } }),
   card("3", "Fall Back"),
   card("4", "Élan & Fury"),
   card("5", "Twin"),
@@ -35,10 +35,10 @@ const matched = (...names: string[]) => matchArt(names.map(file), artPlaces(card
 describe("matching pictures to cards", () => {
   it("ignores case, accents, spaces and punctuation", () => {
     expect(plainName("Élan & Fury")).toBe("elanandfury");
-    expect(matched("ember_scout.png", "elan-and-fury.jpg", "SolaraDawnstormHerald.webp")).toEqual([
+    expect(matched("ember_scout.png", "elan-and-fury.jpg", "SolaronDawnstormHerald.webp")).toEqual([
       ["Ember Scout", "exact", true],
       ["Élan & Fury", "exact", true],
-      ["Solara, Dawnstorm Herald", "exact", true],
+      ["Solaron, Dawnstorm Herald", "exact", true],
     ]);
   });
 
@@ -48,8 +48,8 @@ describe("matching pictures to cards", () => {
   });
 
   it("finds backs, and leaves a card whose own name ends in back", () => {
-    expect(matched("Solara Dawnstorm Herald (back).png", "Fall Back.png", "Stone Wall back.png")).toEqual([
-      ["Solara, Dawnstorm Herald (back)", "exact", true],
+    expect(matched("Solaron Dawnstorm Herald (back).png", "Fall Back.png", "Stone Wall back.png")).toEqual([
+      ["Solaron, Dawnstorm Herald (back)", "exact", true],
       ["Fall Back", "exact", true],
       [null, null, false],
     ]);

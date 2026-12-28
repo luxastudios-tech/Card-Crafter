@@ -2,7 +2,7 @@
   {
     "id": "cf0de00c-0000-4000-8000-000000000001",
     "name": "Fire demo deck",
-    "description": "Demo, 75 cards with 30 lands. Fire Imps and burn spells, led by Pyra, the Undying Flame, who gives your other Imps +1 Attack and burns the enemy whenever you play a Fire Spell.",
+    "description": "Demo, 75 cards with 30 lands. Fire Imps and burn spells, led by Pyros, the Undying Flame, who gives your other Imps +1 Attack and burns the enemy whenever you play a Fire Spell.",
     "leaderId": "cf0de007-0000-4000-8000-000000000013",
     "cards": [
       {
@@ -130,7 +130,7 @@
   {
     "id": "cf0de00c-0000-4000-8000-000000000003",
     "name": "Water demo deck",
-    "description": "Demo, 75 cards with 30 lands. Card draw, healing and bounce, led by Nerissa, Tide Queen, who heals and draws at the start of your turn.",
+    "description": "Demo, 75 cards with 30 lands. Card draw, healing and bounce, led by Nereus, Tide King, who heals and draws at the start of your turn.",
     "leaderId": "cf0de007-0000-4000-8000-000000000019",
     "cards": [
       {
@@ -194,7 +194,7 @@
   {
     "id": "cf0de00c-0000-4000-8000-000000000004",
     "name": "Air demo deck",
-    "description": "Demo, 75 cards with 30 lands. Fast Birds that strike first, led by Zephyra, Queen of Storms, who gives your other Birds Swift.",
+    "description": "Demo, 75 cards with 30 lands. Fast Birds that strike first, led by Zephyr, King of Storms, who gives your other Birds Swift.",
     "leaderId": "cf0de007-0000-4000-8000-000000000030",
     "cards": [
       {
@@ -322,7 +322,7 @@
   {
     "id": "cf0de00c-0000-4000-8000-000000000006",
     "name": "Dawnstorm Crusade",
-    "description": "Demo, 75 cards with 30 lands, Fire, Air and Light. Led by Solara, Dawnstorm Herald: wide boards of Knights, Angels and Swift Units, pushed by spells. Most cards use one or two of the three elements.",
+    "description": "Demo, 75 cards with 30 lands, Fire, Air and Light. Led by Solaron, Dawnstorm Herald: wide boards of Knights, Angels and Swift Units, pushed by spells. Most cards use one or two of the three elements.",
     "leaderId": "cf0de007-0000-4000-8000-000000000070",
     "cards": [
       {
@@ -610,7 +610,7 @@
   {
     "id": "cf0de00c-0000-4000-8000-000000000009",
     "name": "Arcane demo deck",
-    "description": "Demo, 75 cards with 30 lands. Mages and spells that draw cards, led by Archmage Velira, who gives your other Mages +1 Attack and draws a card whenever you play a Spell.",
+    "description": "Demo, 75 cards with 30 lands. Mages and spells that draw cards, led by Archmage Velor, who gives your other Mages +1 Attack and draws a card whenever you play a Spell.",
     "leaderId": "cf0de007-0000-4000-8000-000000000103",
     "cards": [
       {

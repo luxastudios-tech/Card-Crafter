@@ -80,7 +80,7 @@ describe("Homebrew demo game", () => {
     const deck = await $('section[aria-label="Deck"]');
     await deck.$("span=Valid").waitForDisplayed();
     await deck.$("strong=75 cards").waitForDisplayed();
-    await (await $('[aria-label="Leader"]')).$("button=Solara, Dawnstorm Herald").waitForDisplayed();
+    await (await $('[aria-label="Leader"]')).$("button=Solaron, Dawnstorm Herald").waitForDisplayed();
     await snap("1-dawnstorm-crusade");
     await (await $('aside[aria-label="Decks"]')).$("button=Veilborn Covenant").click();
     await (await $('[aria-label="Leader"]')).$("button=Malzeth, the Veiled Lich").waitForDisplayed();
@@ -107,7 +107,7 @@ describe("Homebrew demo game", () => {
     const v = (await invoke("test_match_view", { viewer: { type: "player", player: 0 } })).ok.view;
     const leaderZone = v.zones.find((z) => z.zone === "command" && z.owner === 0);
     assert.equal(leaderZone.name, "Leader zone");
-    assert.equal(leaderZone.cards[0].name, "Solara, Dawnstorm Herald");
+    assert.equal(leaderZone.cards[0].name, "Solaron, Dawnstorm Herald");
     // With Fire, Air and Light in the pool in the Main phase, the leader can be played from its zone.
     const send = (command) => invoke("test_match_command", { player: 0, command, viewer: { type: "player", player: 0 } });
     let view = (await send({ type: "nextPhase" })).ok.view;

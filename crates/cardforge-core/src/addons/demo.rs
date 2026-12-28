@@ -45,12 +45,12 @@ macro_rules! art {
     };
 }
 const CARD_ART: &[(&str, &[u8])] = art![
-    "Solara, Dawnstorm Herald" => "solara",
+    "Solaron, Dawnstorm Herald" => "solara",
     "Malzeth, the Veiled Lich" => "malzeth",
-    "Archmage Velira" => "velira",
-    "Pyra, the Undying Flame" => "pyra",
-    "Nerissa, Tide Queen" => "nerissa",
-    "Zephyra, Queen of Storms" => "zephyra",
+    "Archmage Velor" => "velira",
+    "Pyros, the Undying Flame" => "pyra",
+    "Nereus, Tide King" => "nerissa",
+    "Zephyr, King of Storms" => "zephyra",
     "Morvane, the Bone King" => "morvane",
     "Aurelius, Dawn Paladin" => "aurelia",
     "Moss Golem" => "moss-golem",
@@ -134,6 +134,28 @@ const FIRST_KEYS: &[(&str, &str)] = &[
     (
         "cf0de007-0000-4000-8000-000000000098",
         "card.aurelia-dawn-paladin",
+    ),
+    // Pyra became Pyros, Nerissa Nereus, Zephyra Zephyr, Solara Solaron and
+    // Velira Velor.
+    (
+        "cf0de007-0000-4000-8000-000000000070",
+        "card.solara-dawnstorm-herald",
+    ),
+    (
+        "cf0de007-0000-4000-8000-000000000013",
+        "card.pyra-the-undying-flame",
+    ),
+    (
+        "cf0de007-0000-4000-8000-000000000019",
+        "card.nerissa-tide-queen",
+    ),
+    (
+        "cf0de007-0000-4000-8000-000000000103",
+        "card.archmage-velira",
+    ),
+    (
+        "cf0de007-0000-4000-8000-000000000030",
+        "card.zephyra-queen-of-storms",
     ),
 ];
 

@@ -14,5 +14,6 @@ game.
 - The wrapper edges of `packs` and the frame of `sleeves/dawn` are drawn.
 
 Pictures not named here (spells, scenery, the other sleeves) are the earlier
-drawn ones. `aurelia` in a file name is the paladin Aurelius: the demo's first
-name for him, kept so the files keep their place.
+drawn ones. Some file names are a character's first name, kept so the files
+keep their place: `aurelia` is Aurelius, `solara` Solaron, `pyra` Pyros,
+`nerissa` Nereus, `velira` Velor and `zephyra` Zephyr.
