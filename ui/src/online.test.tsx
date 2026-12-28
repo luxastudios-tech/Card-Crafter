@@ -28,7 +28,7 @@ vi.mock("./routes/GameTable", () => ({
 }));
 
 const deck = { id: "d1", name: "Fire", cards: [], secondaryId: "s1" } as unknown as PlayerDeck;
-const table = (x: Partial<OnlineTable>): OnlineTable => ({ change: 1, phase: "lobby", seat: 1, terms: {}, players: ["Ann", "Ben"], away: [], claimIn: null, timeLeft: [], timeRuns: [], endedBy: null, ready: false, reconnecting: false, version: 0, toAct: 0, view: null, refused: null, refusals: 0, fair: null, unfairBecause: null, closed: null, ...x });
+const table = (x: Partial<OnlineTable>): OnlineTable => ({ change: 1, phase: "lobby", seat: 1, terms: {}, players: ["Ann", "Ben"], faces: [], away: [], claimIn: null, timeLeft: [], timeRuns: [], endedBy: null, ready: false, reconnecting: false, version: 0, toAct: 0, view: null, refused: null, refusals: 0, fair: null, unfairBecause: null, closed: null, ...x });
 const info = (version: string) => ({ host: "Ann", game: { id: "g", name: "Realms", version, packageHash: "h" }, publisher: "Studio", terms: {}, fileSize: 2_500_000 });
 
 let state: OnlineState;
@@ -74,6 +74,20 @@ describe("online lobby", () => {
     await user.click((await screen.findAllByRole("button", { name: "Join" }))[0]);
     await waitFor(() => expect(called("online_deck")).toEqual([{ deckId: "d1", secondaryId: "s1" }]));
     expect(called("online_join")).toEqual([{ code: "HB2-LAN", name: "Ben" }]);
+  });
+
+  it("shows the other player's picture and outline in the lobby", async () => {
+    const looks = [{ id: "ring", name: "Ring", kind: "outline", color: "#ffcc00" }];
+    answers.get_setup = () => ({ rules: { progression: { looks } } });
+    answers.list_cards = () => [];
+    state = { ...state, table: table({ faces: [{ avatarAssetId: "hero", outlineId: "ring" }, {}] }) };
+    render(<OnlineLobby gameId="g" deck={deck} />);
+    await set({});
+    const face = await screen.findByRole("img", { name: "Ann's picture" });
+    expect(face.querySelector("img")).toHaveAttribute("src", expect.stringContaining("hero"));
+    expect(face.querySelector(".outline-art")).not.toBeNull();
+    // Ben sits here; their own picture is no news to them.
+    expect(screen.queryByRole("img", { name: "Ben's picture" })).toBeNull();
   });
 
   it("asks for another deck when the host plays another format", async () => {

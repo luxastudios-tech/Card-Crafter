@@ -1,6 +1,6 @@
 //! A game as this computer has it, ready for online matches.
 
-use crate::protocol::{DeckSubmission, GameTag};
+use crate::protocol::{DeckSubmission, Face, GameTag};
 use cardforge_core::decks::{self, DeckEntry, DeckKind};
 use cardforge_core::engine::bench::game_def;
 use cardforge_core::engine::{GameDef, ENGINE_RULES_VERSION, MAX_DECK_CARDS};
@@ -8,6 +8,7 @@ use cardforge_core::error::CoreResult;
 use cardforge_core::extensions::Registry;
 use cardforge_core::player::InstalledGame;
 use cardforge_core::project::Project;
+use cardforge_core::setup::goals::LookKind;
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::versions::{print_exists, Prints};
 use std::collections::BTreeMap;
@@ -69,6 +70,29 @@ impl OnlineGame {
         }
     }
 
+    /// `face` with only what this game has. Whether the player earned it is
+    /// not known here, as with the looks of a deck.
+    pub fn face(&self, face: Face) -> Face {
+        let state = &self.main.state;
+        let looks = &state.rules.progression.looks;
+        let offered = &state.rules.front_end.profile;
+        let picture = |id: &String| {
+            offered.avatar_asset_ids.contains(id)
+                || (looks.iter())
+                    .any(|l| l.kind == LookKind::Avatar && l.asset_id.as_ref() == Some(id))
+        };
+        let card = |id: &String| offered.card_avatars && self.main.has_card(id);
+        let outline =
+            |id: &String| (looks.iter()).any(|l| l.kind == LookKind::Outline && l.id == *id);
+        let avatar_asset_id = face.avatar_asset_id.filter(picture);
+        Face {
+            avatar_card_id: (face.avatar_card_id)
+                .filter(|id| avatar_asset_id.is_none() && card(id)),
+            avatar_asset_id,
+            outline_id: face.outline_id.filter(outline),
+        }
+    }
+
     /// Why a computer with `other` cannot join a match of this game.
     pub fn mismatch(&self, other: &GameTag, name: &str) -> Option<String> {
         let mine = &self.tag;
@@ -105,6 +129,11 @@ impl OnlineGame {
 }
 
 impl Format {
+    fn has_card(&self, id: &str) -> bool {
+        let cards = &self.state.cards;
+        cards.iter().any(|c| c.id == id && c.deleted_at.is_none())
+    }
+
     /// Check a deck against the game's rules for decks. The same check runs
     /// on the player's own computer, the host's, and after the match.
     pub fn check_deck(&self, deck: &DeckSubmission) -> Result<(), String> {
@@ -112,14 +141,8 @@ impl Format {
         if deck.cards.len() > MAX_DECK_CARDS || deck.secondary.len() > MAX_DECK_CARDS {
             return Err(format!("a deck can have at most {MAX_DECK_CARDS} cards"));
         }
-        let known = |id: &str| {
-            self.state
-                .cards
-                .iter()
-                .any(|c| c.id == id && c.deleted_at.is_none())
-        };
         let all = deck.cards.iter().chain(&deck.secondary);
-        if !all.chain(&deck.leader).all(|id| known(id)) {
+        if !all.chain(&deck.leader).all(|id| self.has_card(id)) {
             return Err("the deck has a card that is not in the game".into());
         }
         if deck.leader.is_some() && rules.deck.leader.is_none() {

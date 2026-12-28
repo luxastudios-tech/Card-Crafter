@@ -3,13 +3,14 @@
 // have, it can be fetched from the host and is installed like any other file:
 // after the signature was checked and its publisher shown.
 import { listen } from "@tauri-apps/api/event";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, errorMessage } from "../api/client";
-import type { DeckReport, SetupSnapshot } from "../api/types";
+import type { Card, DeckReport, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
+import { Avatar } from "../frontend/ScreenRenderer";
 import { playerApi, type InstallCheck, type PlayerDeck } from "../player/api";
 import { formatName } from "../setup/formats";
-import { limitText, onlineApi, useOnline, waitText, type Found, type LobbyInfo, type OnlineState, type Relay, type SavedMatch, type TimeLimit } from "./model";
+import { hasFace, limitText, onlineApi, useOnline, waitText, type Found, type LobbyInfo, type OnlineState, type Relay, type SavedMatch, type TimeLimit } from "./model";
 
 const NAME = "online-name";
 const readName = () => {
@@ -286,6 +287,37 @@ const agreed = (o: OnlineState) => {
   return `${limitText(terms.timeLimit)}. Whoever drops out has ${waitText(terms)} to come back.`;
 };
 
+/** Who else is in the lobby: their picture in its outline, beside what is said about them. */
+function Others({ online, children }: { online: OnlineState; children: ReactNode }) {
+  const t = online.table!;
+  const shown = t.players.flatMap((name, i) => (name && i !== t.seat && hasFace(t.faces[i]) ? [{ i, name, face: t.faces[i] }] : []));
+  const [game, setGame] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
+  const wanted = shown.length > 0;
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    // Without them the names still show.
+    void Promise.all([api.getSetup(), api.listCards({})]).then(
+      ([snap, cards]) => live && setGame({ snap, cards: new Map(cards.map((c) => [c.id, c])) }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+  return (
+    <div className="online-who">
+      {game &&
+        shown.map((p) => (
+          <span key={p.i} className="online-face" role="img" aria-label={`${p.name}'s picture`}>
+            <Avatar profile={{ name: p.name, ...p.face }} host={game} />
+          </span>
+        ))}
+      {children}
+    </div>
+  );
+}
+
 /** A lobby this player sits in. */
 function Lobby({ online, deck, deckProblem }: { online: OnlineState; deck: PlayerDeck | undefined; deckProblem: string | null }) {
   const t = online.table!;
@@ -322,11 +354,15 @@ function Lobby({ online, deck, deckProblem }: { online: OnlineState; deck: Playe
               {copied === online.code ? "Copied" : "Copy the code"}
             </button>
           </div>
-          <p role="status">{others.length ? `${others.join(", ")} is here and picks a deck.` : "Waiting for a player…"}</p>
+          <Others online={online}>
+            <p role="status">{others.length ? `${others.join(", ")} is here and picks a deck.` : "Waiting for a player…"}</p>
+          </Others>
         </>
       ) : (
         <>
-          <h3>{t.players[0] ? `${t.players[0]}'s lobby` : "Joining…"}</h3>
+          <Others online={online}>
+            <h3>{t.players[0] ? `${t.players[0]}'s lobby` : "Joining…"}</h3>
+          </Others>
           {t.reconnecting ? <p role="status">The connection is lost. Trying again…</p> : t.ready ? <p role="status">Your deck is in. The match starts in a moment.</p> : <p>Pick a deck to begin.</p>}
           {!t.ready && (
             <div className="online-row">

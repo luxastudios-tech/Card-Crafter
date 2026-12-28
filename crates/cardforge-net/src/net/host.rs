@@ -8,7 +8,7 @@ use super::{link, net_error, relay, Identity, LobbyInfo, NetError, OnChange, Rel
 use crate::client::ClientSession;
 use crate::game::OnlineGame;
 use crate::host::{ConnId, HostSession, Outgoing};
-use crate::protocol::{encode, Terms, MAX_FROM_CLIENT, PROTOCOL_VERSION};
+use crate::protocol::{encode, Face, Terms, MAX_FROM_CLIENT, PROTOCOL_VERSION};
 use iroh::endpoint::{Connection, Endpoint, Incoming};
 use iroh::{RelayMode, RelayUrl};
 use iroh_mdns_address_lookup::MdnsAddressLookup;
@@ -49,6 +49,8 @@ pub struct Offer {
     pub terms: Terms,
     /// The host's name.
     pub name: String,
+    /// The host's profile picture.
+    pub face: Face,
     /// List the lobby on the host's own network, where anyone can join it
     /// without the code.
     pub on_lan: bool,
@@ -145,7 +147,12 @@ impl Hosting {
             .map_err(NetError)?;
         // The host's own player sits down first and goes the same way as
         // everybody else, only without a network in between.
-        let own = ClientSession::new(offer.game.clone(), &offer.name, &password);
+        let own = ClientSession::new(
+            offer.game.clone(),
+            &offer.name,
+            offer.face.clone(),
+            &password,
+        );
         let start = Start {
             secret,
             session,

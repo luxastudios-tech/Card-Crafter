@@ -12,6 +12,8 @@ const APP = process.env.CARDFORGE_PLAYER_APP ?? path.resolve(import.meta.dirname
 const PORT = 4454;
 let driver;
 let ben;
+/** The cards Ann and Ben have as their pictures. */
+const pictures = [];
 
 async function snap(who, name) {
   const dir = process.env.E2E_SCREENSHOTS;
@@ -54,6 +56,12 @@ const type = async (who, selector, value) => {
 };
 const invoke = (who, cmd, args = {}) =>
   who.executeAsync((cmd, args, done) => window.__TAURI_INTERNALS__.invoke(cmd, args).then((r) => done({ ok: r }), (e) => done({ err: e })), cmd, args);
+/** Give the player at `who` a card of the open game as their picture; answers its id. */
+const wear = async (who, name, nth) => {
+  const card = (await invoke(who, "list_cards", { query: {} })).ok[nth].id;
+  assert.equal((await invoke(who, "save_profile", { profile: { name, avatarCardId: card } })).ok?.avatarCardId, card);
+  return card;
+};
 const table = async (who) => (await invoke(who, "online_state")).ok.table;
 
 describe("Homebrew Player online", () => {
@@ -76,6 +84,7 @@ describe("Homebrew Player online", () => {
 
   it("opens a lobby with an invite code", async () => {
     await (await $("h1=Five Realms")).waitForDisplayed({ timeout: 30000 });
+    pictures[0] = await wear(browser, "Ann", 0);
     await press(browser, "button=Play online");
     await type(browser, ".online-name input", "Ann");
     await snap(browser, "online-start");
@@ -104,8 +113,11 @@ describe("Homebrew Player online", () => {
     await press(ben, "button=Install");
     // The game opens. Ann has to know who comes, then only a deck is missing.
     await type(ben, ".online-name input", "Ben");
+    pictures[1] = await wear(ben, "Ben", 1);
     await press(ben, "button=Join the lobby");
     await there(ben, "h3=Ann's lobby", { timeout: 30000 });
+    await there(ben, "[aria-label=\"Ann's picture\"]", { timeout: 30000 });
+    await there(browser, "[aria-label=\"Ben's picture\"]", { timeout: 30000 });
     await snap(ben, "online-joined");
     await press(ben, "button*=Play with");
   });
@@ -115,6 +127,11 @@ describe("Homebrew Player online", () => {
     const [a, b] = [await table(browser), await table(ben)];
     assert.deepEqual([a.seat, b.seat], [0, 1]);
     assert.deepEqual(a.players, ["Ann", "Ben"]);
+    // Both see both pictures.
+    for (const [who, t] of [[browser, a], [ben, b]]) {
+      assert.deepEqual(t.faces, pictures.map((avatarCardId) => ({ avatarCardId })));
+      for (const p of [0, 1]) await there(who, `[data-player="${p}"] .front-avatar-card`, { timeout: 30000 });
+    }
     for (const [t, own] of [[a, 0], [b, 1]]) {
       const hand = (p) => t.view.zones.find((z) => z.role === "hand" && z.owner === p);
       assert.ok(hand(own).cards.length > 0);

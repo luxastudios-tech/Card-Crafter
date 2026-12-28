@@ -5,7 +5,7 @@
 use super::saved::{Keeper, PlaceHeader};
 use super::{net_error, NetError, OnChange};
 use crate::client::{ClientSession, Update};
-use crate::protocol::{encode, CloseReason, DeckSubmission, EndedBy, Terms};
+use crate::protocol::{encode, CloseReason, DeckSubmission, EndedBy, Face, Terms};
 use crate::verify::Verdict;
 use cardforge_core::engine::{Command, MatchRecord};
 use serde::Serialize;
@@ -40,6 +40,8 @@ pub struct Snapshot {
     pub terms: Terms,
     /// Who sits where; empty places are null.
     pub players: Vec<Option<String>>,
+    /// How they look, by seat; may be shorter than `players`.
+    pub faces: Vec<Face>,
     /// Which of them have no connection to the host right now.
     pub away: Vec<usize>,
     /// While someone is away: how many milliseconds until this player may
@@ -392,7 +394,10 @@ fn apply(s: &mut Snapshot, update: Update) {
                 s.ready = false;
             }
         }
-        Update::Lobby(players) => s.players = players,
+        Update::Lobby { players, faces } => {
+            s.players = players;
+            s.faces = faces;
+        }
         Update::View {
             version,
             to_act,

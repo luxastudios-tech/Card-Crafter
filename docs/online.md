@@ -115,6 +115,15 @@ without it, others cannot reach a lobby hosted there.
 7. **Finished.** The host sends the secrets, the decks and every command, and
    each app plays the match again to check it.
 
+**How players look.** `Hello` also carries the player's `Face`: the ids of
+their profile picture (an image the game offers, or a card) and its outline.
+The host passes everybody's on with `Lobby`, again when somebody comes back to
+a match, and keeps them with a saved match. Pictures are never sent, only ids of
+the game both have; host and player leave out ids the game does not know. A
+deck's sleeves, card back, box and playmat travel with the deck (`DeckSubmission::style`)
+and are part of the players' views. Faces are not part of the check after the
+match. Apps from before this neither send nor show them and can still play.
+
 A player who loses the connection during the match says hello again with the
 same key and gets the same seat and the current view.
 
@@ -176,7 +185,8 @@ you trust; a separate server that no player controls comes later.
 
 Two more things the host cannot check, because they are kept on the player's
 own computer: whether a player has unlocked the cards in their deck (games
-with card packs), and whether they own the foils and looks they show.
+with card packs), and whether they own the foils and looks they show, their picture and its outline
+included.
 
 ## The same game on both computers
 

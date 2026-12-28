@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import demoDecks from "../../crates/cardforge-core/demo/decks.json";
 import type { BenchView, Card, Deck, DeckReport, MatchCardView, MatchView } from "./api/types";
@@ -34,7 +35,9 @@ vi.mock("./api/client", async (orig) => {
 import { App } from "./App";
 import { PlayTable } from "./routes/GameTable";
 import { fitCards } from "./table/RealmsTable";
-import { themeStyle, zoneArea, zoneDisplay } from "./routes/GameTable";
+import { PlayTable, themeStyle, zoneArea, zoneDisplay } from "./routes/GameTable";
+import type { Look } from "./progression/goalTypes";
+import type { MatchConnection } from "./table/connection";
 
 const snap = demoSnapshot();
 const cards = demoCards();
@@ -218,6 +221,42 @@ describe("game table online-ready behavior", () => {
     expect(await screen.findByRole("button", { name: "End turn" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Next phase" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Ember Scout (#2)" })).toHaveAttribute("draggable", "false");
+  });
+});
+
+describe("an online match at the table", () => {
+  it("shows every player's own picture, outline and sleeves, on every kind of table", async () => {
+    const looks = [
+      { id: "ring", name: "Ring", kind: "outline", color: "#ffcc00" },
+      { id: "red", name: "Red", kind: "sleeve", color: "#ff0000" },
+    ] as Look[];
+    const v = seen(0);
+    const view = { ...v, players: v.players.map((p) => (p.index === 1 ? { ...p, name: "Ben", style: { sleeve: "red" } } : p)) };
+    const live = bench(view);
+    const conn = { view: () => Promise.resolve(live) } as unknown as MatchConnection;
+    const faces = [{ avatarCardId: byName("Fireball").id }, { avatarAssetId: "hero", outlineId: "ring" }];
+    for (const mode of ["realms", undefined] as const) {
+      const rules = { ...snap.rules, progression: { looks }, table: { ...snap.rules.table, mode } } as typeof snap.rules;
+      mockApi.getSetup.mockResolvedValue({ ...snap, rules });
+      const { container, unmount } = render(
+        <MemoryRouter>
+          <PlayTable projectId="p" player online={{ seat: 0, conn, live, faces }} />
+        </MemoryRouter>,
+      );
+      await screen.findByText("Ben");
+      const heads = [...container.querySelectorAll<HTMLElement>(".table-side-head")];
+      const [me, ben] = [0, 1].map((p) => heads.find((h) => h.dataset.player === String(p))!);
+      expect(ben.querySelector("img.front-avatar")).toHaveAttribute("src", expect.stringContaining("hero"));
+      expect(ben.querySelector(".outline-art")).not.toBeNull();
+      expect(me.querySelector(".front-avatar-card")).not.toBeNull();
+      expect(me.querySelector(".outline-art")).toBeNull();
+      // Ben's hand and deck are in Ben's sleeves, the player's own are not.
+      const backs = (owner: number) => [...container.querySelectorAll<HTMLElement>(`[data-owner="${owner}"] .table-back`)];
+      expect(backs(1).length).toBeGreaterThan(1);
+      expect(backs(1).every((b) => b.style.getPropertyValue("--sleeve") === "#ff0000")).toBe(true);
+      expect(backs(0).some((b) => b.classList.contains("sleeved"))).toBe(false);
+      unmount();
+    }
   });
 });
 
