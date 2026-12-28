@@ -2,7 +2,7 @@ HOMEBREW TERMS OF USE
 
 Version 1, 28 December 2026
 
-These terms are an agreement between you and luxastudios-tech ("we", "us"), the maker of Homebrew. "Homebrew" means the Homebrew studio, Homebrew Player and the official addons and plugins we make for them. Some files still use Homebrew's earlier name, CardForge.
+These terms are an agreement between you and LUXA Studios ("we", "us"), the maker of Homebrew. "Homebrew" means the Homebrew studio, Homebrew Player and the official addons and plugins we make for them. Some files still use Homebrew's earlier name, CardForge.
 
 By choosing "I agree", you accept these terms. If you do not accept them, do not install or use Homebrew.
 
@@ -68,6 +68,6 @@ We may update these terms, for example when Homebrew gains new features or the l
 
 13. General
 
-These terms are governed by the laws of the place where luxastudios-tech is established, without taking away the protection of mandatory consumer laws where you live. If part of these terms turns out to be unenforceable, the rest still applies. If we do not enforce a part right away, we may still do so later.
+These terms are governed by the laws of the place where LUXA Studios is established, without taking away the protection of mandatory consumer laws where you live. If part of these terms turns out to be unenforceable, the rest still applies. If we do not enforce a part right away, we may still do so later.
 
 Questions about these terms can be sent through Homebrew's page: https://github.com/luxastudios-tech/card-crafter
