@@ -225,7 +225,7 @@ fn demo_decks_skip_cards_the_project_lacks() {
 fn size_and_copy_limits_are_checked() {
     let (_d, p) = demo_project();
     let scout = card_id(&p, "Ember Scout");
-    let pyra = card_id(&p, "Pyra, the Undying Flame");
+    let pyra = card_id(&p, "Pyros, the Undying Flame");
     // Demo rules: 15 to 40 cards, 4 copies, Rare at most 2.
     assert_eq!(kinds(&p, &[entry(&scout, 3)]), vec![ProblemKind::TooFew]);
     let state = State::load(&p.db().conn()).unwrap();
@@ -398,7 +398,7 @@ fn custom_rules_count_matching_cards() {
         .find(|x| x.message.starts_with("Spells"))
         .unwrap();
     assert_eq!(spells.card_ids, vec![bolt.clone(), fireball.clone()]);
-    let pyra = card_id(&p, "Pyra, the Undying Flame");
+    let pyra = card_id(&p, "Pyros, the Undying Flame");
     assert!(decks::check(&state, &[entry(&bolt, 2), entry(&pyra, 1)], None).valid);
 }
 
@@ -454,7 +454,7 @@ fn deck_files_round_trip_and_match_by_name() {
     assert_eq!(file.format, "cardforge-deck");
     assert_eq!(
         file.leader.as_ref().unwrap().name,
-        "Pyra, the Undying Flame"
+        "Pyros, the Undying Flame"
     );
     let json = serde_json::to_string(&file).unwrap();
     let back: DeckFile = serde_json::from_str(&json).unwrap();
@@ -495,7 +495,7 @@ fn deck_files_round_trip_and_match_by_name() {
         leader: Some(DeckFileEntry {
             card_id: None,
             key: None,
-            name: "pyra, the undying flame".into(),
+            name: "pyros, the undying flame".into(),
             count: 1,
             prints: Default::default(),
         }),
@@ -504,11 +504,11 @@ fn deck_files_round_trip_and_match_by_name() {
     assert_eq!(imp.deck.cards, vec![entry(&card_id(&p, "Ember Scout"), 2)]);
     assert_eq!(
         imp.deck.leader_id,
-        Some(card_id(&p, "Pyra, the Undying Flame"))
+        Some(card_id(&p, "Pyros, the Undying Flame"))
     );
     assert_eq!(
         imp.matched_by_name,
-        vec!["ember scout", "pyra, the undying flame"]
+        vec!["ember scout", "pyros, the undying flame"]
     );
     assert_eq!(imp.unmatched, vec!["Unknown Card"]);
 
@@ -560,7 +560,7 @@ fn check_with_leader(p: &Project, cards: &[DeckEntry], leader: Option<&str>) -> 
 #[test]
 fn leader_rule_checks_the_leader_and_its_elements() {
     let (_d, p) = demo_project();
-    let pyra = card_id(&p, "Pyra, the Undying Flame");
+    let pyra = card_id(&p, "Pyros, the Undying Flame");
     let scout = card_id(&p, "Ember Scout");
     let sprite = card_id(&p, "Brook Sprite");
     let warden = card_id(&p, "Tide Warden"); // Water and Earth
@@ -672,14 +672,14 @@ fn leader_rule_checks_the_leader_and_its_elements() {
         .any(|x| x.kind == ProblemKind::LeaderElement));
 
     // Saved decks keep their leader; a deleted leader is reported.
-    let mut i = input("Pyra", base.clone());
+    let mut i = input("Pyros", base.clone());
     i.leader_id = Some(pyra.clone());
     let d = decks::save(&p, i).unwrap();
     assert_eq!(d.leader_id.as_deref(), Some(pyra.as_str()));
     let c = decks::duplicate(&p, &d.id).unwrap();
     assert_eq!(c.leader_id, d.leader_id);
     let f = decks::export(&p, &d.id).unwrap();
-    assert_eq!(f.leader.unwrap().name, "Pyra, the Undying Flame");
+    assert_eq!(f.leader.unwrap().name, "Pyros, the Undying Flame");
     cards::trash(&p, std::slice::from_ref(&pyra)).unwrap();
     let r = decks::check_deck(&p, &d.id).unwrap();
     assert!(r
@@ -760,7 +760,7 @@ fn an_unpublished_projects_deck_file_names_the_project() {
 #[test]
 fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
     let (_d, p) = demo_project();
-    let pyra = card_id(&p, "Pyra, the Undying Flame");
+    let pyra = card_id(&p, "Pyros, the Undying Flame");
     let scout = card_id(&p, "Ember Scout");
     let sprite = card_id(&p, "Brook Sprite");
     let deck = vec![
@@ -769,7 +769,7 @@ fn leader_stats_add_deck_rules_for_the_decks_they_lead() {
         entry(&card_id(&p, "Flame Imp"), 4),
         entry(&card_id(&p, "Spark Archer"), 3),
     ];
-    // Pyra cannot use Water and needs at least 10 Fire cards.
+    // Pyros cannot use Water and needs at least 10 Fire cards.
     let c = cards::get(p.db(), &pyra).unwrap();
     let mut values = c.values.clone();
     values.insert(

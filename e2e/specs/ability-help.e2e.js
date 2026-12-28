@@ -98,7 +98,7 @@ describe("Homebrew help with abilities", () => {
     const units = await choice.$$("label").map(async (l) => [l, await l.getText()]);
     assert.ok(units.length > 0);
     // A card with more than 1 Health, so that it stays.
-    const [pick] = units.find(([, t]) => /Aurelius|Golem|Velira|Mage|Sentinel/.test(t)) ?? units[0];
+    const [pick] = units.find(([, t]) => /Aurelius|Golem|Velor|Mage|Sentinel/.test(t)) ?? units[0];
     await press(await pick.$("input"));
     await press(await choice.$("button=Confirm"));
     const after = await panel.$('section[aria-label="After"]');

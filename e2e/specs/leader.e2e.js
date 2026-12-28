@@ -97,16 +97,16 @@ describe("Homebrew leader rule", () => {
     await heading("Deck Builder");
     await (await $('aside[aria-label="Decks"]')).$("button=Fire demo deck").click();
     const deck = await $('section[aria-label="Deck"]');
-    // The demo deck is led by Pyra.
+    // The demo deck is led by Pyros.
     await deck.$("span=Valid").waitForDisplayed();
-    await (await $('[aria-label="Commander"]')).$("button=Pyra, the Undying Flame").waitForDisplayed();
+    await (await $('[aria-label="Commander"]')).$("button=Pyros, the Undying Flame").waitForDisplayed();
     await (await $('[aria-label="Commander"]')).$("button=Clear").click();
     await deck.$("li*=choose a Commander for the deck").waitForDisplayed();
     // A card without the Legendary tag cannot lead.
     const collection = await $('section[aria-label="Collection"]');
     await click(await collection.$('button[aria-label="Make Ember Scout the Commander"]'));
     await deck.$("li*=Ember Scout cannot be the Commander").waitForDisplayed();
-    await click(await collection.$('button[aria-label="Make Pyra, the Undying Flame the Commander"]'));
+    await click(await collection.$('button[aria-label="Make Pyros, the Undying Flame the Commander"]'));
     await deck.$("p*=Cards must use only").waitForDisplayed();
     // A Water card breaks the rule; an Earth card is an allowed exception.
     const search = await collection.$('input[aria-label="Search cards"]');

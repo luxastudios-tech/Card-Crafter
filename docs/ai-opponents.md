@@ -184,7 +184,7 @@ The report (`engine::report::loss_report`, `BenchView.aiReport`) is worked out o
 - **Matchup**: the main element of each deck (at least half its cards) and the elements' relations: the winner's element "strong" against the loser's, or the loser's "weak" against the winner's, is a bad matchup.
 - **The verdict** picks the first that applies: lost on purpose, conceded, bad draws, a costly deliberate mistake in the round it fell behind, many more deliberate mistakes than the winner, a bad matchup, behind from the start, outplayed from round N.
 
-Example (Easy with the Fire deck against Normal with the Water deck): "Its own mistakes: it made 14 deliberate ones (its level or settings allow them) to Water demo deck's 0." Points: at its best it was ahead by about 5 cards (round 7); it fell behind for good in round 8, when Water played Tide Seer and Brook Sprite and it lost Pyra; its draws were about normal; its Fire deck is weak against Water.
+Example (Easy with the Fire deck against Normal with the Water deck): "Its own mistakes: it made 14 deliberate ones (its level or settings allow them) to Water demo deck's 0." Points: at its best it was ahead by about 5 cards (round 7); it fell behind for good in round 8, when Water played Tide Seer and Brook Sprite and it lost Pyros; its draws were about normal; its Fire deck is weak against Water.
 
 ## The demo's opponents
 

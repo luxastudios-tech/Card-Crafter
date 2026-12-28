@@ -1565,11 +1565,11 @@ fn demo_units_tap_to_attack_and_legendaries_work() {
         "attacking tapped it"
     );
 
-    // Pyra: Fire Spells also burn the enemy for 1.
+    // Pyros: Fire Spells also burn the enemy for 1.
     from_deck(&mut g, 0, PYRA, "field");
     let bolt = from_deck(&mut g, 0, SEARING_BOLT, "hand");
     g.apply(0, Command::play(bolt, None)).unwrap();
-    assert_eq!(res(&g, 1, HEALTH), 13, "2 from the bolt, 1 from Pyra");
+    assert_eq!(res(&g, 1, HEALTH), 13, "2 from the bolt, 1 from Pyros");
 
     // Stone Brute leads the Golems: +1/+1 to the other Golems only.
     let golem = from_deck(&mut g, 1, PEBBLE_GOLEM, "field");
@@ -1592,7 +1592,7 @@ fn demo_units_tap_to_attack_and_legendaries_work() {
     assert_eq!(
         value(&g, imp, "attack"),
         3,
-        "Pyra gives other Imps +1 Attack"
+        "Pyros gives other Imps +1 Attack"
     );
     activate(&mut g, 0, imp, ATTACK_UNIT).unwrap();
     let choice = g
@@ -1623,7 +1623,7 @@ fn demo_units_tap_to_attack_and_legendaries_work() {
         "the Golem strikes back for 2 and the Imp is destroyed"
     );
 
-    // Nerissa: at the start of your turn, heal 2 and draw.
+    // Nereus: at the start of your turn, heal 2 and draw.
     let mut g = demo_match(&f, 2, 2);
     from_deck(&mut g, 1, NERISSA, "field");
     g.apply(
@@ -1639,7 +1639,7 @@ fn demo_units_tap_to_attack_and_legendaries_work() {
     assert_eq!(
         (value(&g, sprite, "attack"), value(&g, sprite, "health")),
         (2, 3),
-        "Nerissa gives other Spirits +1/+1"
+        "Nereus gives other Spirits +1/+1"
     );
     let hand = zone(&g, "hand", 1).cards.len();
     g.apply(0, Command::EndTurn).unwrap();
@@ -1647,7 +1647,7 @@ fn demo_units_tap_to_attack_and_legendaries_work() {
     assert_eq!(
         zone(&g, "hand", 1).cards.len(),
         hand + 2,
-        "the turn's draw plus Nerissa's"
+        "the turn's draw plus Nereus's"
     );
 }
 
@@ -1671,7 +1671,7 @@ fn air_and_shadow_decks_play_differently() {
     to_main(&mut g);
     fill_pools(&mut g, 0);
 
-    // Air: Zephyra gives other Birds Swift, so a Roc played after her attacks at once.
+    // Air: Zephyr gives other Birds Swift, so a Roc played after her attacks at once.
     from_deck(&mut g, 0, ZEPHYRA, "field");
     let roc = from_deck(&mut g, 0, CLOUD_ROC, "hand");
     g.apply(0, Command::play(roc, None)).unwrap();
