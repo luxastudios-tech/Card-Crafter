@@ -10,7 +10,15 @@ By choosing "I agree", you accept these terms. If you do not accept them, do not
 
 1. Who can agree
 
-You must be at least 18 years old and old enough to enter into a binding agreement where you live. If you are not, a parent or guardian must read these terms, agree to them for you, and take responsibility for your use of Homebrew. If you use Homebrew for a company or other organization, you confirm that you may agree on its behalf, and "you" includes it.
+You must be at least 18 years old and old enough to enter into a binding agreement where you live. If you are not, you may use Homebrew only if a parent or guardian reads these terms and chooses "I agree" for you. Do not choose "I agree" yourself.
+
+By choosing "I agree", you confirm that you are at least 18 years old, and we rely on that.
+
+If you agree as the parent or guardian of someone under 18, or let someone under 18 use your copy of Homebrew, you accept these terms for yourself too. To the fullest extent the law allows, you are responsible for what that person does with Homebrew, including the games and other content they make, share or sell, as if you had done it yourself. Section 14 then covers claims caused by them.
+
+If we learn that someone under 18 agreed without a parent or guardian, their permission to use Homebrew ends until a parent or guardian agrees.
+
+If you use Homebrew for a company or other organization, you confirm that you may agree on its behalf, and "you" includes it.
 
 2. Your games belong to you
 
@@ -46,6 +54,8 @@ Your terms may not contradict these terms, and they may not promise anything on 
 5. Selling to your players
 
 If you sell your game, or anything inside it, you do so as an independent seller. The sale is between you, your players and the payment provider you choose. We are not the seller, an agent, a partner, an employer, a payment processor or a party to the sale, and we do not receive, hold or refund the money.
+
+Only a person who is at least 18 years old may sell, or turn on sales in a game. If someone under 18 made the game, a parent or guardian may sell it, in their own name and with a payment account of their own, and is then the seller.
 
 As the seller, you alone are responsible for:
 
@@ -89,6 +99,8 @@ HOMEBREW IS PROVIDED "AS IS" AND "AS AVAILABLE", WITH ALL FAULTS. TO THE FULLEST
 
 TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE OR CONSEQUENTIAL LOSSES, OR FOR LOST PROFITS, REVENUE, DATA OR GOODWILL. THIS INCLUDES LOSSES FROM A CREATOR'S GAME OR CONDUCT, FROM PAYMENTS, REFUNDS, CHARGEBACKS, OR FAILED OR MISTAKEN DELIVERY OF PURCHASED ITEMS, AND FROM A CREATOR'S FAILURE TO FOLLOW THE LAW.
 
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR WHAT A PERSON UNDER 18 DOES WITH HOMEBREW, OR FOR LOSSES THAT ARISE BECAUSE SOMEONE GAVE A FALSE AGE OR AGREED TO THESE TERMS WITHOUT THE PARENT OR GUARDIAN THEY NEEDED.
+
 TO THE FULLEST EXTENT THE LAW ALLOWS, OUR TOTAL LIABILITY FOR ALL CLAIMS ABOUT HOMEBREW IS LIMITED TO THE GREATER OF THE AMOUNT YOU PAID US FOR HOMEBREW IN THE 12 MONTHS BEFORE THE CLAIM AROSE AND 50 US DOLLARS.
 
 THESE LIMITS APPLY TO EVERY KIND OF CLAIM, INCLUDING CONTRACT, WARRANTY, STRICT LIABILITY AND OUR OWN NEGLIGENCE, AND EVEN IF WE KNEW THAT THE LOSS WAS POSSIBLE. THEY DO NOT APPLY TO GROSS NEGLIGENCE, OR TO WILLFUL OR FRAUDULENT CONDUCT.
@@ -111,7 +123,7 @@ To the extent the law allows, a claim about Homebrew must be started within one 
 
 16. Rights that cannot be taken away
 
-Some laws give people, consumers in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. If you are a consumer protected by the Kansas Consumer Protection Act, or by a similar law where you live, then the parts of sections 10 to 15 that such a law does not allow, including limits on implied warranties and on the remedies for them, do not apply to you. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud.
+Some laws give people, consumers and people under 18 in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. If you are a consumer protected by the Kansas Consumer Protection Act, or by a similar law where you live, then the parts of sections 10 to 15 that such a law does not allow, including limits on implied warranties and on the remedies for them, do not apply to you. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud.
 
 17. The record of your agreement
 
@@ -119,7 +131,7 @@ Agreeing on screen counts the same as signing on paper. When you agree, Homebrew
 
 18. Changes and ending
 
-We may update these terms, for example when Homebrew gains new features or the law changes. Homebrew will show you the new version and ask you to agree before you go on using it. A new version does not change what applied to events before you agreed to it. You may stop using Homebrew at any time. If you break these terms in a serious way, your permission to use Homebrew ends. Your content stays yours, and sections 2 to 8 and 10 to 19 continue to apply.
+We may update these terms, for example when Homebrew gains new features or the law changes. Homebrew will show you the new version and ask you to agree before you go on using it. A new version does not change what applied to events before you agreed to it. You may stop using Homebrew at any time. If you break these terms in a serious way, your permission to use Homebrew ends. Your content stays yours, and sections 1 to 8 and 10 to 19 continue to apply.
 
 19. General
 

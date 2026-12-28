@@ -31,8 +31,11 @@ pub struct Terms {
     pub publisher_key: Option<String>,
 }
 
+/// Whoever ticks this says that they are an adult. An "or" here would leave
+/// open which half was meant, and a minor who gave a false age can be held to
+/// an agreement in Kansas only when they claimed to be of age (K.S.A. 38-103).
 const OF_AGE: &str =
-    "I am at least 18 years old, or my parent or guardian has read these terms and agrees to them for me.";
+    "I am at least 18 years old. If someone under 18 will use this program, I am their parent or guardian, I agree for them too, and I am responsible for what they do with it.";
 
 /// The same line ends on every computer, so that the hash is the same too.
 pub(crate) fn plain(text: &str) -> String {

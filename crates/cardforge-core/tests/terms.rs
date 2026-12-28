@@ -16,12 +16,12 @@ fn a_changed_text_needs_a_new_version() {
         (
             Terms::homebrew(),
             "2",
-            "03e5b55915e54f9b60b5d5e3c70cb2ef51a6b4b4c5de58bfb66a782b4f7483b8",
+            "474705b1f146df7aea090afdfc6edd86c6fced1f8afa4180a5d8888364b42f08",
         ),
         (
             Terms::player(),
             "1",
-            "d1af44a2bf6a106bc324370b742018baa47b978597c2395ae44562665fda6e73",
+            "c6d929f08c4eecad11db6dc793413468f79783bd28f487ed53c9170473913310",
         ),
     ] {
         assert_eq!(
@@ -34,6 +34,25 @@ fn a_changed_text_needs_a_new_version() {
         // The Windows installer reads the file in the computer's own code page.
         assert!(t.text.is_ascii(), "{}", t.title);
     }
+}
+
+/// Whoever agrees says plainly that they are an adult, and answers for a
+/// minor they agree for.
+#[test]
+fn only_an_adult_agrees() {
+    for t in [Terms::homebrew(), Terms::player()] {
+        assert!(t.statements[1].starts_with("I am at least 18 years old. "));
+        for part in [
+            "you confirm that you are at least 18 years old, and we rely on that",
+            "you are responsible for what that person does with",
+            "WE ARE NOT LIABLE FOR WHAT A PERSON UNDER 18 DOES",
+        ] {
+            assert!(t.text.contains(part), "{}: {part}", t.title);
+        }
+    }
+    assert!(Terms::homebrew()
+        .text
+        .contains("Only a person who is at least 18 years old may sell"));
 }
 
 /// The boxes name sections of the text by number.

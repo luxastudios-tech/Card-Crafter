@@ -10,7 +10,11 @@ By choosing "I agree", you accept these terms. If you do not accept them, do not
 
 1. Who can agree
 
-You must be at least 18 years old and old enough to enter into a binding agreement where you live. If you are not, a parent or guardian must read these terms, agree to them for you, and take responsibility for your use of Homebrew Player and for anything you buy in a game.
+You must be at least 18 years old and old enough to enter into a binding agreement where you live. If you are not, you may use Homebrew Player only if a parent or guardian reads these terms and chooses "I agree" for you. Do not choose "I agree" yourself.
+
+By choosing "I agree", you confirm that you are at least 18 years old, and we rely on that.
+
+If you agree as the parent or guardian of someone under 18, or let someone under 18 use your copy of Homebrew Player, you accept these terms for yourself too. To the fullest extent the law allows, you are responsible for what that person does with Homebrew Player, including anything they buy in a game.
 
 2. Games come from their creators
 
@@ -38,6 +42,8 @@ HOMEBREW PLAYER IS PROVIDED "AS IS" AND "AS AVAILABLE", WITH ALL FAULTS, AND YOU
 
 TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE OR CONSEQUENTIAL LOSSES, OR FOR LOST DATA, PROGRESS, ITEMS OR PURCHASES. THIS INCLUDES LOSSES FROM A GAME, FROM WHAT A CREATOR OR ANOTHER PLAYER DOES OR FAILS TO DO, AND FROM PAYMENTS, REFUNDS OR CHARGEBACKS.
 
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR WHAT A PERSON UNDER 18 DOES WITH HOMEBREW PLAYER, OR FOR LOSSES THAT ARISE BECAUSE SOMEONE GAVE A FALSE AGE OR AGREED TO THESE TERMS WITHOUT THE PARENT OR GUARDIAN THEY NEEDED.
+
 TO THE FULLEST EXTENT THE LAW ALLOWS, OUR TOTAL LIABILITY FOR ALL CLAIMS ABOUT HOMEBREW PLAYER IS LIMITED TO THE GREATER OF THE AMOUNT YOU PAID US FOR IT IN THE 12 MONTHS BEFORE THE CLAIM AROSE AND 50 US DOLLARS.
 
 THESE LIMITS APPLY TO EVERY KIND OF CLAIM, INCLUDING CONTRACT, WARRANTY, STRICT LIABILITY AND OUR OWN NEGLIGENCE. THEY DO NOT APPLY TO GROSS NEGLIGENCE, OR TO WILLFUL OR FRAUDULENT CONDUCT.
@@ -56,7 +62,7 @@ These terms are governed by the laws of the State of Kansas, United States, wher
 
 10. Rights that cannot be taken away
 
-Some laws give people, consumers in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. If you are a consumer protected by the Kansas Consumer Protection Act, or by a similar law where you live, then the parts of sections 6 to 9 that such a law does not allow, including limits on implied warranties and on the remedies for them, do not apply to you. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud.
+Some laws give people, consumers and people under 18 in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. If you are a consumer protected by the Kansas Consumer Protection Act, or by a similar law where you live, then the parts of sections 6 to 9 that such a law does not allow, including limits on implied warranties and on the remedies for them, do not apply to you. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud.
 
 11. The record of your agreement
 
@@ -64,7 +70,7 @@ Agreeing on screen counts the same as signing on paper. When you agree to these 
 
 12. Changes and general
 
-We may update these terms. Homebrew Player will show you the new version and ask you to agree before you go on using it. A new version does not change what applied to events before you agreed to it. You may stop using Homebrew Player at any time. If you break these terms in a serious way, your permission to use it ends. Sections 2, 3 and 5 to 12 continue to apply.
+We may update these terms. Homebrew Player will show you the new version and ask you to agree before you go on using it. A new version does not change what applied to events before you agreed to it. You may stop using Homebrew Player at any time. If you break these terms in a serious way, your permission to use it ends. Sections 1 to 3 and 5 to 12 continue to apply.
 
 These terms are the whole agreement between you and us about Homebrew Player. We may hand our rights and duties under them to whoever takes over Homebrew. We are not responsible for delays or failures caused by events outside our reasonable control. If a part of these terms cannot be enforced, it applies as far as the law allows, and the rest still applies. If we do not enforce a part right away, we may still do so later.
 

@@ -23,6 +23,14 @@ on the screen.
 The screens are not the only guard: Homebrew Player's `open_game` and
 `install_game_file` commands refuse without the agreements.
 
+The age box makes the person who ticks it say that they are an adult, for
+themselves or as the parent or guardian of the user. A minor can cancel most
+agreements in Kansas (K.S.A. 38-102), except after claiming to be of age when
+the other side had good reason to believe it (K.S.A. 38-103). So the box is a
+plain statement without an "or". Homebrew does not check ages. The terms
+allow only adults to sell; the purchases addon has to ask for that when it is
+built.
+
 ## The record
 
 `crates/cardforge-core/src/agreements.rs` keeps every "I agree" in the app's
