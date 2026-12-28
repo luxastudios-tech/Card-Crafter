@@ -24,6 +24,7 @@ const duel = {
   cards: 22,
   decks: 2,
   opponents: 1,
+  wholeGame: true,
 };
 
 async function open() {
@@ -59,10 +60,21 @@ describe("starter kits", () => {
     expect(dialog.getByText(/22 cards, 2 ready decks and 1 computer opponent\./)).toBeInTheDocument();
     // A kit is a whole game, so the demo is not offered beside it.
     expect(dialog.queryByLabelText(/Include demo content/)).toBeNull();
+    await user.click(dialog.getByLabelText(/Set up a whole game/));
     await user.click(dialog.getByRole("button", { name: "Create project" }));
-    expect(mockKits.create).toHaveBeenCalledWith("Mine", "", "duel");
+    expect(mockKits.create).toHaveBeenCalledWith("Mine", "", "duel", false);
     expect(app.setProject).toHaveBeenCalledWith(projectView);
     expect(mockApi.createProject).not.toHaveBeenCalled();
+  });
+
+  it("offers a whole game only around kits it suits", async () => {
+    mockKits.list.mockResolvedValue([duel, { ...duel, id: "coop", name: "Cooperative", wholeGame: false }]);
+    const { user, dialog } = await open();
+    const pick = await dialog.findByLabelText("Start from a small working game");
+    await user.selectOptions(pick, "Duel");
+    expect(dialog.getByLabelText(/Set up a whole game/)).toBeChecked();
+    await user.selectOptions(pick, "Cooperative");
+    expect(dialog.queryByLabelText(/Set up a whole game/)).toBeNull();
   });
 
   it("starts as before without a kit, also when the kits cannot be read", async () => {

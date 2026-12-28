@@ -5,6 +5,7 @@ import { dialogs } from "../api/dialogs";
 import type { EffectRegistry, RevealTarget, SettingsPatch, Theme } from "../api/types";
 import { Notice, PageHeader, Section } from "../components/ui";
 import { useApp } from "../state/AppContext";
+import { TermsDialog } from "../terms/Terms";
 import { GuideSettingsSection } from "../guide/GuideInvite";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 
@@ -12,6 +13,7 @@ export function Settings() {
   const { config, info, setConfig } = useApp();
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [terms, setTerms] = useState(false);
   if (!config || !info) return null;
 
   async function apply(patch: SettingsPatch) {
@@ -153,7 +155,9 @@ export function Settings() {
         <div className="actions">
           <button onClick={() => reveal("config")}>Show settings folder</button>
           <button onClick={() => reveal("logs")}>Show logs</button>
+          <button onClick={() => setTerms(true)}>Terms of use</button>
         </div>
+        {terms && <TermsDialog onClose={() => setTerms(false)} />}
       </Section>
     </>
   );

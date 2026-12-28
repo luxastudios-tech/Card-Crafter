@@ -27,6 +27,8 @@ import { HUB_TABS, hubOf } from "./model";
 import { Packs } from "./Packs";
 import { Play } from "./Play";
 import { Profile } from "./Profile";
+import { EmblemMark, StyledGame, useHubStyle } from "./Styled";
+import { styleClass, styleVars } from "./styles";
 import { backingUrl, USUAL } from "./scenes";
 import { useSize } from "./Scaled";
 import { Shop } from "./Shop";
@@ -101,6 +103,9 @@ export function placeOf(a: FrontAction, tabs: HubTab[]): { tab: HubTab; place?: 
 
 export function HubShell(props: ShellProps & { hub: HubDriver }) {
   const { front, snap, hub: driver } = props;
+  const style = useHubStyle(snap, props.cards, front);
+  const scenes = style?.backgrounds ?? USUAL;
+  const vars = styleVars(style);
   const [ref, size] = useSize<HTMLDivElement>();
   const scale = Math.min((size.h || DESIGN.height) / DESIGN.height, (size.w || 1920) / DESIGN.width);
   const stage = { width: (size.w || 1920) / scale, height: (size.h || DESIGN.height) / scale };
@@ -134,11 +139,15 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   const inPreview = !!driver.preview;
   useEffect(() => {
     if (inPreview) return;
-    document.documentElement.dataset.frontEnd = "realms";
+    const page = document.documentElement;
+    page.dataset.frontEnd = "realms";
+    const set = Object.entries((vars ?? {}) as Record<string, string>);
+    for (const [k, v] of set) page.style.setProperty(k, v);
     return () => {
-      delete document.documentElement.dataset.frontEnd;
+      delete page.dataset.frontEnd;
+      for (const [k] of set) page.style.removeProperty(k);
     };
-  }, [inPreview]);
+  }, [inPreview, vars]);
   useEffect(() => {
     live.current = true;
     void load();
@@ -149,7 +158,7 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
     };
   }, [load]);
   // Backgrounds are fetched ahead, so changing tabs never shows a dark page.
-  const backings = HUB_TABS.map((t) => backingUrl(hubOf(front).backgrounds?.[t.id], USUAL[t.id])).join("\n");
+  const backings = HUB_TABS.map((t) => backingUrl(hubOf(front).backgrounds?.[t.id], scenes[t.id])).join("\n");
   useEffect(() => {
     for (const url of backings.split("\n")) new Image().src = url;
   }, [backings]);
@@ -274,6 +283,8 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
       <button type="button" className="hub-name" aria-label={`${props.gameName}, Home`} onClick={home}>
         {front.theme?.logoAssetId ? (
           <img src={assetUrl(front.theme.logoAssetId)} alt="" />
+        ) : style ? (
+          <EmblemMark style={style} size={54} />
         ) : (
           <svg width="46" height="46" viewBox="0 0 46 46" aria-hidden>
             <path d="M23 1l5 17 17 5-17 5-5 17-5-17-17-5 17-5z" fill="#f0c878" />
@@ -304,62 +315,64 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
 
   return (
     <HubContext.Provider value={hub}>
-      <div ref={ref} className={cx("hub hub-window", !motionOn() && "still")} style={{ ["--hub-scale" as string]: scale }}>
-        {view.type === "tab" && (
-          <div className="hub-backdrop">
-            <i style={{ backgroundImage: `url("${backingUrl(hubOf(front).backgrounds?.[view.tab], USUAL[view.tab])}")` }} className={view.tab === "home" ? "home" : undefined} />
-          </div>
-        )}
-        <div className="hub-stage" style={{ ...stage, ...(framed ? { height: HEAD } : {}), transform: `scale(${scale})` }}>
-          {header}
+      <StyledGame style={style} snap={snap} cards={props.cards}>
+        <div ref={ref} className={cx("hub hub-window", styleClass(style), !motionOn() && "still")} style={{ ...vars, ["--hub-scale" as string]: scale }}>
           {view.type === "tab" && (
-            <div key={visit} className={`hub-page ${view.tab}`} style={{ top: HEAD }}>
-              {screens[view.tab]()}
+            <div className="hub-backdrop">
+              <i style={{ backgroundImage: `url("${backingUrl(hubOf(front).backgrounds?.[view.tab], scenes[view.tab])}")` }} className={view.tab === "home" ? "home" : undefined} />
+            </div>
+          )}
+          <div className="hub-stage" style={{ ...stage, ...(framed ? { height: HEAD } : {}), transform: `scale(${scale})` }}>
+            {header}
+            {view.type === "tab" && (
+              <div key={visit} className={`hub-page ${view.tab}`} style={{ top: HEAD }}>
+                {screens[view.tab]()}
+              </div>
+            )}
+          </div>
+          {framed && (
+            <div className="hub-frame" style={{ top: view.type === "table" ? 0 : HEAD * scale }}>
+              <div className="hub-frame-head">
+                <button type="button" className="hub-back" aria-label="Back" onClick={view.type === "table" ? leaveTable : back}>
+                  <Arrow left />
+                </button>
+                <h1>{view.type === "page" ? (view.page === "gifts" && snap.rules.live?.login?.name) || (view.at === "craft" && "Craft cards") || PAGE_TITLES[view.page] : view.type === "table" ? "Match" : front.screens?.find((s) => s.id === view.id)?.name}</h1>
+              </div>
+              {view.type === "screen" ? (
+                <div className="hub-frame-screen">
+                  <ScreenView screen={front.screens!.find((s) => s.id === view.id)!} front={front} host={{ gameName: props.gameName, snap, cards, profile, ownership: data.packs?.cards ?? props.ownership, run }} />
+                </div>
+              ) : (
+                <div className="hub-frame-body front-page-body front-panel">{view.type === "table" ? driver.table(view.match, leaveTable) : page()}</div>
+              )}
+            </div>
+          )}
+          {(buying || asking || zoomed || toast) && (
+            <div className="hub-over" style={{ ...stage, transform: `scale(${scale})` }}>
+              {buying && <BuyDialog good={buying.good} count={buying.count} onClose={() => setBuying(null)} />}
+              {asking && (
+                <Ask
+                  title="Start a new match?"
+                  text="You have a match that is not over yet. Starting a new one ends it."
+                  yes="End it and start"
+                  onNo={() => setAsking(null)}
+                  onYes={() => {
+                    const m = asking;
+                    setAsking(null);
+                    void act(driver.endMatch).then((ok) => ok && show({ type: "table", match: m }));
+                  }}
+                />
+              )}
+              {zoomed && <CardDialog card={zoomed} onClose={() => zoom(null)} />}
+              {toast && (
+                <div className="hub-toast" role="status">
+                  {toast}
+                </div>
+              )}
             </div>
           )}
         </div>
-        {framed && (
-          <div className="hub-frame" style={{ top: view.type === "table" ? 0 : HEAD * scale }}>
-            <div className="hub-frame-head">
-              <button type="button" className="hub-back" aria-label="Back" onClick={view.type === "table" ? leaveTable : back}>
-                <Arrow left />
-              </button>
-              <h1>{view.type === "page" ? (view.page === "gifts" && snap.rules.live?.login?.name) || (view.at === "craft" && "Craft cards") || PAGE_TITLES[view.page] : view.type === "table" ? "Match" : front.screens?.find((s) => s.id === view.id)?.name}</h1>
-            </div>
-            {view.type === "screen" ? (
-              <div className="hub-frame-screen">
-                <ScreenView screen={front.screens!.find((s) => s.id === view.id)!} front={front} host={{ gameName: props.gameName, snap, cards, profile, ownership: data.packs?.cards ?? props.ownership, run }} />
-              </div>
-            ) : (
-              <div className="hub-frame-body front-page-body front-panel">{view.type === "table" ? driver.table(view.match, leaveTable) : page()}</div>
-            )}
-          </div>
-        )}
-        {(buying || asking || zoomed || toast) && (
-          <div className="hub-over" style={{ ...stage, transform: `scale(${scale})` }}>
-            {buying && <BuyDialog good={buying.good} count={buying.count} onClose={() => setBuying(null)} />}
-            {asking && (
-              <Ask
-                title="Start a new match?"
-                text="You have a match that is not over yet. Starting a new one ends it."
-                yes="End it and start"
-                onNo={() => setAsking(null)}
-                onYes={() => {
-                  const m = asking;
-                  setAsking(null);
-                  void act(driver.endMatch).then((ok) => ok && show({ type: "table", match: m }));
-                }}
-              />
-            )}
-            {zoomed && <CardDialog card={zoomed} onClose={() => zoom(null)} />}
-            {toast && (
-              <div className="hub-toast" role="status">
-                {toast}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
+      </StyledGame>
     </HubContext.Provider>
   );
 }

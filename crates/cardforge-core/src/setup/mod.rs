@@ -170,10 +170,10 @@ pub struct ItemInput {
 pub fn snapshot(db: &Database) -> CoreResult<SetupSnapshot> {
     let conn = db.conn();
     let list = |k| list_items(&conn, k);
-    let (rules, rules_configured) = match load_rules_row(&conn)? {
-        Some(r) => (r, true),
-        None => (GameRules::default(), false),
-    };
+    let (rules, rules_configured) = (
+        load_rules_row(&conn)?.unwrap_or_default(),
+        ready::rules_to_play(&conn)?.is_some(),
+    );
     let card_count: i64 = conn.query_row(
         "SELECT count(*) FROM cards WHERE deleted_at IS NULL",
         [],

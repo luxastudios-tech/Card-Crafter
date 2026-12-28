@@ -152,9 +152,9 @@ function Ring({ part, rate }: { part: number; rate: string }) {
   return (
     <div className="stats-ring" role="img" aria-label={`Win rate ${rate}`}>
       <svg viewBox="0 0 240 240" aria-hidden>
-        <circle cx="120" cy="120" r={r} fill="#08121c" stroke="#223646" strokeWidth="18" />
+        <circle cx="120" cy="120" r={r} fill="var(--night-18)" stroke="var(--night-32)" strokeWidth="18" />
         {part > 0 && <circle cx="120" cy="120" r={r} fill="none" stroke="#f5a441" strokeWidth="18" strokeDasharray={`${part * round} ${round}`} transform="rotate(-90 120 120)" />}
-        <circle cx="120" cy="120" r="117" fill="none" stroke="#c99849" strokeWidth="2.5" />
+        <circle cx="120" cy="120" r="117" fill="none" stroke="var(--metal-71)" strokeWidth="2.5" />
       </svg>
       <span aria-hidden>
         <b>{rate}</b>

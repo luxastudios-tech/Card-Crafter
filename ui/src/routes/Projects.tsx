@@ -212,7 +212,8 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
         });
         setProject(r.project);
       } else if (kit) {
-        setProject(await kitsApi.create(name.trim(), description.trim(), kit));
+        readyChoice.set(readyMade);
+        setProject(await kitsApi.create(name.trim(), description.trim(), kit, readyMade));
       } else if (includeDemo) {
         readyChoice.set(readyMade);
         setProject(await (readyMade ? readyApi.create(name.trim(), description.trim()) : api.createProject(name.trim(), description.trim(), true)));
@@ -253,7 +254,7 @@ function CreateProjectModal({ onClose, onCreated }: { onClose: () => void; onCre
           </div>
         ) : (
           <>
-            <KitPicker value={kit} onChange={setKit} />
+            <KitPicker value={kit} onChange={setKit} whole={readyMade} onWhole={setReadyMade} />
             {!kit && (
               <label className="check">
                 <input type="checkbox" checked={includeDemo} onChange={(e) => setIncludeDemo(e.target.checked)} />

@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-28 | Homebrew shows nothing until its terms of use (`TERMS.txt`) are agreed to, with a box that starts unticked; the agreement is kept in `terms.json` with the version and hash of the text | Requested by the project owner: creators are the sellers of what they sell. The installer shows the same text, but keeps no record and is skipped by a silent install |
 | 2026-12-25 | Online play uses iroh's free public relays unless a player enters their own or turns relays off. No relay is contacted before a lobby is opened or an invite code is used | Approved plan. They need no account; a relay sees addresses but not the match |
 | 2026-12-25 | A host stays with the relay it found first, and invite codes (now `HB2-`) name it | A saved match can go on with the code the guest already has |
 | 2026-12-25 | A match is kept as two append-only files, one for the match and one for each player's place, written before anything about a move is sent | The app or the computer can stop at any moment without the two sides disagreeing, and the check after the match still works |
@@ -343,3 +344,8 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-27 | Another leader empties the paired secondary deck only in games whose leaders can set deck rules | Requested by the project owner. The second deck is then built for its leader; elsewhere it has nothing to do with the leader and stays |
 | 2026-12-28 | Cards can be kept out of decks and the collection, for a whole card type (`restrictions.keptOut`) or one card (`$keptOut`) | Requested by the project owner for tokens. A card type's setting covers its cards and cannot be undone on one card; abilities still create them |
 | 2026-12-28 | A campaign, run or tournament fight that was left goes on where it was, and starting any other match asks before it ends one | "Leave, and go on later" started the fight over, and other matches were lost without a word |
+| 2026-12-28 | The Realms screens have styles (`hub.style`); new games get the one that goes with their elements, and games without a style are drawn exactly as before | Requested by the project owner: any game should look finished from the start. One choice changes colors, letters, buttons and pictures together, and nobody's game changes by itself |
+| 2026-12-28 | A style only turns hues; its lightness comes from the usual colors | Every style is as readable as the first look, without checking each screen in each style |
+| 2026-12-28 | Pictures for packs, card backs and cards without art are drawn for players and never saved | A new game looks finished, the project holds only what its creator made, and the studio still shows what is missing |
+| 2026-12-28 | Every new project starts with the front end, also an empty one and one from a starter kit | Requested by the project owner. An empty project with nothing else still takes the rules of an addon or the demo |
+| 2026-12-28 | Three more typefaces come with the app: Cinzel, Oxanium and Lilita One (SIL Open Font License, from fontsource) | Headings are what tells the styles apart most, and games have to look the same offline |

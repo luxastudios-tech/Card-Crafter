@@ -9,6 +9,7 @@ export const info: AppInfo = {
   logDir: "C:/Users/me/AppData/Roaming/com.cardforge.app/logs",
   officialEffectsDir: "C:/Program Files/CardForge/builtin/effects",
   startupNotices: [],
+  termsAccepted: true,
 };
 
 export const config: AppConfig = {

@@ -67,8 +67,10 @@ Each game is a **project**: a folder of its own with a database, its artwork and
 
 1. Open **Projects** and click **New project**.
 2. Give it a name and an optional description.
-3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty. With the demo content, **Set up a whole game around it** adds a front end, packs, a shop and more ([the ready-made game](#the-ready-made-game)).
+3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty. With the demo content and some kits, **Set up a whole game around it** adds a front end, packs, a shop and more ([the ready-made game](#the-ready-made-game)).
 4. Click **Create project**.
+
+Every new game starts with finished screens: a home page, a play menu, decks and a match table, in a [style](#designing-what-players-see-front-end) that goes with its elements. **Preview as player** on the **Front End** page shows them.
 
 You can also start from a game someone shared as an addon: **New project**, then **Start from an addon…** (see [Addons](#17-addons-sharing-parts-of-a-game)).
 
@@ -1550,6 +1552,10 @@ New games use the **Realms** template. Its screens draw themselves from your gam
 - **Play** offers the campaign, a match against the computer and a match on one device. **Play online** hosts a match or joins one (see [Homebrew Player](#19-homebrew-player)). To let players fight an opponent of yours here, tick **Can be fought from Play, under Against the computer** at that opponent. If it has no deck of its own, the player picks one for it.
 - **Decks**, **Packs**, **Shop**, **Events** and **Profile** show the player's cards and decks, their packs, everything for sale, everything that is on, and their icon, table, title and settings.
 
+A **style** gives all these screens and the match table their colors, letters, buttons and pictures in one click: **Gilded** (gold on midnight blue), **Emberforge** (copper and coals), **Wildwood** (brass and forest green), **Frostbound** (silver and ice), **Moonveil** (violet night), **Signal** (science fiction) and **Sunny** (bright and round). Pick one under **Front End → Screens**. **Automatic**, which new games start with, goes with the element most of your cards have. **First look** is how these screens looked before there were styles; games you made earlier keep it until you pick another.
+
+In a style, whatever has no picture yet still looks finished to players: packs get a painted wrapper, card backs an emblem, and cards a painting in the color of their element. Your own pictures and colors always take their place.
+
 Under **Screens** you choose the picture behind each tab and which tabs players see; a tab your game has nothing for stays away by itself. The logo and the fonts are under **Theme**. **Use another template** switches to screens you design piece by piece:
 
 - **Screens**: click **Templates** and pick a look and a layout to get a complete home screen and play screen, or add a screen of your own. Drag pieces from the strip above onto the screen: images, text, shapes, buttons, menus, the game's title, a card showcase, the player's profile and the collection. Drag to move, and pull any side or corner to resize; lines show when something is centered or level with the rest (hold Alt to place it freely). Double-click a text or button to type in it. When a part of your game has no button yet, such as a new campaign, the page offers to add one. Each button says what it does: open another screen, go back, play (with a choice of hotseat or the computer), decks, packs (every pack, or only some), a shop, a campaign, the collection, the profile, settings, credits or quit.
@@ -1600,10 +1606,13 @@ If a lobby can't be reached, check that the host's firewall lets Homebrew Player
 | Addon library | `Documents\CardForge\Addons\` |
 | Your saved card frames | `Documents\CardForge\Frames\` |
 | Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
+| When you agreed to the terms of use | `%APPDATA%\com.cardforge.app\terms.json` |
 | Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
 | Homebrew Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
 
 All of these folders can be changed in **Settings > Folders**. Updating or uninstalling Homebrew never touches them. **Settings > About** shows the exact paths on your computer.
+
+**Terms of use.** Homebrew asks you to agree to its terms of use before the first start, and again when they change. In short: your games are yours, and if you sell them, you are the seller and responsible for following the law. Read them again any time under **Settings > About > Terms of use**.
 
 Inside a project folder, `assets\` holds artwork and fonts, `effects\` holds custom effects that travel with the project, `exports\` holds addons and published games you made, and `backups\` holds backups.
 

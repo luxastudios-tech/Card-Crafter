@@ -54,6 +54,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
+            commands::terms_of_use,
+            commands::agree_to_terms,
+            commands::quit_app,
             look_commands::set_asset_credit,
             look_commands::list_frames,
             look_commands::template_families,

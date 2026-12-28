@@ -352,9 +352,27 @@ function TextBlock({ c, text, card, ctx, uid, measure, keywords }: { c: Componen
   );
 }
 
+/** What stands in for the artwork a card does not have, where the game's style brings one. */
+function Painting({ c, card, painting, uid }: { c: Component; card: CardLike; painting: NonNullable<RenderContext["painting"]>; uid: string }) {
+  const p = painting(card);
+  const clip = `paint-${uid}-${c.id}`;
+  const w = c.w * p.zoom;
+  const h = c.h * p.zoom;
+  return (
+    <>
+      <clipPath id={clip}>
+        <ShapeOutline shape={c.shape === "custom" ? "rect" : c.shape} x={c.x} y={c.y} w={c.w} h={c.h} radius={c.radius} />
+      </clipPath>
+      <g clipPath={`url(#${clip})`}>
+        <image href={p.url} x={c.x - (w - c.w) * p.x} y={c.y - (h - c.h) * p.y} width={w} height={h} preserveAspectRatio="xMidYMid slice" transform={p.flip ? `translate(${2 * c.x + c.w} 0) scale(-1 1)` : undefined} />
+      </g>
+    </>
+  );
+}
+
 function ImageBlock({ c, card, ctx, uid }: { c: Component; card: CardLike; ctx: RenderContext; uid: string }) {
   const asset = imageAsset(c, card);
-  if (!asset) return null;
+  if (!asset) return c.imageField && ctx.painting ? <Painting c={c} card={card} painting={ctx.painting} uid={uid} /> : null;
   const crop = card.layout?.[c.id]?.crop ?? c.crop;
   const clip = `img-${uid}-${c.id}`;
   // At most to the middle, so something of the picture always shows.

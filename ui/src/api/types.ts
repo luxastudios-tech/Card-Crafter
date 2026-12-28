@@ -63,6 +63,22 @@ export interface AppInfo {
   logDir: string;
   officialEffectsDir: string;
   startupNotices: ConfigNotice[];
+  /** Whether the terms of use in force were agreed to on this computer. */
+  termsAccepted: boolean;
+}
+
+/** One "I agree" to the terms of use. */
+export interface TermsAgreement {
+  version: number;
+  textSha256: string;
+  agreedAt: string;
+  appVersion: string;
+}
+
+export interface TermsView {
+  text: string;
+  /** The agreement to the version in force, if there is one. */
+  agreement: TermsAgreement | null;
 }
 
 export interface ProjectSummary {

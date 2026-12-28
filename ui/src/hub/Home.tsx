@@ -198,9 +198,9 @@ function Round({ name, line, part, picture, mark, state, title, text, onClick }:
       <button type="button" onClick={onClick} aria-label={`${name}: ${line}. ${text} ${title}`}>
         <span className="ring">
           <svg width="138" height="138" viewBox="0 0 138 138" aria-hidden>
-            <circle cx="69" cy="69" r="63" fill="#07111bd9" stroke="#33495a" strokeWidth="7" />
-            <circle cx="69" cy="69" r="63" fill="none" stroke="#ffb950" strokeWidth="7" strokeDasharray={`${Math.min(1, part) * around} ${around}`} transform="rotate(-90 69 69)" />
-            <circle cx="69" cy="69" r="56" fill="none" stroke="#d9a65370" strokeWidth="1.5" />
+            <circle cx="69" cy="69" r="63" style={{ fill: "color-mix(in srgb, var(--night-round) 85.1%, transparent)", stroke: "var(--night-ring)" }} strokeWidth="7" />
+            <circle cx="69" cy="69" r="63" fill="none" style={{ stroke: "var(--fire-ring)" }} strokeWidth="7" strokeDasharray={`${Math.min(1, part) * around} ${around}`} transform="rotate(-90 69 69)" />
+            <circle cx="69" cy="69" r="56" fill="none" style={{ stroke: "color-mix(in srgb, var(--metal-76) 44%, transparent)" }} strokeWidth="1.5" />
           </svg>
           <span className="in">{picture}</span>
           <b>{mark}</b>

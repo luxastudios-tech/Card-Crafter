@@ -26,6 +26,8 @@ export interface RenderContext {
   snap: SetupSnapshot;
   /** URL for an asset id (cfasset URL on screen, data URL when exporting). */
   assetHref: (id: string) => string;
+  /** A stand-in for the artwork a card does not have (hub/Styled.tsx); missing: the window stays empty. */
+  painting?: (card: CardLike) => { url: string; x: number; y: number; zoom: number; flip: boolean };
 }
 
 /** The card's values as seen by a template. */

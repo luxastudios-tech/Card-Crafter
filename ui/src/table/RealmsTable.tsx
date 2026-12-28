@@ -10,6 +10,7 @@ import { assetUrl } from "../api/client";
 import type { MatchView, MatchZoneView, TableBox, TableLayout } from "../api/types";
 import { useSize } from "../hub/Scaled";
 import { backingUrl } from "../hub/scenes";
+import { useStyled } from "../hub/Styled";
 import type { Backing } from "../hub/types";
 import { matStyle, useDress } from "../progression/lookArt";
 import { playerName } from "../routes/TestBench";
@@ -27,21 +28,31 @@ const isSet = (b: Backing | undefined) => !!(b?.imageAssetId || b?.scene);
 
 /**
  * What lies behind the match: the match's own background (its campaign's or
- * event's), else the game's table, else a picture Homebrew brings. Null: the
+ * event's), else the game's table, else `usual`, a picture Homebrew brings. Null: the
  * table is a plain color.
  */
-export function tableBackdrop(layout: TableLayout | undefined, match: Backing | undefined): string | null {
-  if (isSet(match)) return backingUrl(match, USUAL_SCENE);
+export function tableBackdrop(layout: TableLayout | undefined, match: Backing | undefined, usual = USUAL_SCENE): string | null {
+  if (isSet(match)) return backingUrl(match, usual);
   const t = layout?.theme;
   if (t?.backgroundAssetId) return assetUrl(t.backgroundAssetId);
-  if (t?.backgroundScene) return backingUrl({ scene: t.backgroundScene }, USUAL_SCENE);
-  return t?.backgroundColor ? null : backingUrl(undefined, USUAL_SCENE);
+  if (t?.backgroundScene) return backingUrl({ scene: t.backgroundScene }, usual);
+  return t?.backgroundColor ? null : backingUrl(undefined, usual);
 }
 
 /** The layout with a match's own background in place of the table's, for the tables drawn the other ways. */
 export function withBackdrop(layout: TableLayout | undefined, match: Backing | undefined): CSSProperties {
   if (!isSet(match) || layout?.mode === "realms") return {};
   return { ["--table-bg-image" as string]: `url("${backingUrl(match, USUAL_SCENE)}")`, ["--table-bg-size" as string]: "cover", ["--table-bg-repeat" as string]: "no-repeat" };
+}
+
+/** Between two people on one device: the table's picture, and nothing of the match. */
+export function Handover({ layout, match, children }: { layout: TableLayout | undefined; match: Backing | undefined; children: ReactNode }) {
+  const picture = tableBackdrop(layout, match, useStyled()?.style.backgrounds.play);
+  return (
+    <div className="rt-handover" style={{ backgroundImage: `url("${picture ?? ""}")` }}>
+      {children}
+    </div>
+  );
 }
 
 // ------------------------------------------------------------ fitting cards
@@ -338,13 +349,13 @@ export function RealmsSurface({ ctx: given, backdrop, onAway, start, middle, end
   const shared = of(null);
   const boards = shared.filter((z) => onBoard(view, z));
   const middleZones = shared.filter((z) => !boards.includes(z));
-  const picture = tableBackdrop(layout, backdrop ?? ctx.background);
+  const picture = tableBackdrop(layout, backdrop ?? ctx.background, useStyled()?.style.backgrounds.play);
   const side = (list: MatchZoneView[]) => list.filter((z) => zoneArea(z, layout) === "side");
   // How much of the height each half needs, from the rows in it.
   const weigh = (list: MatchZoneView[]) => list.filter((z) => zoneArea(z, layout) === "main").reduce((n, z, i) => n + rowWeight(z, view, i === 0), 0);
   const far = Math.max(...others.map((p) => weigh(of(p.index))));
   return (
-    <div className={`rt${log ? " with-log" : ""}${layout?.panel === "left" ? " flipped" : ""}`} aria-label="Table">
+    <div className={`rt${log ? " with-log" : ""}${several ? " crowd" : ""}${layout?.panel === "left" ? " flipped" : ""}`} aria-label="Table">
       <div className="rt-in" onClick={onAway && ((e) => !(e.target as HTMLElement).closest("button, a, input, select, summary, label, .rt-float, .rt-log, .rt-notes") && onAway())}>
         <div className="rt-back" style={picture ? { backgroundImage: `url("${picture}")` } : { background: layout?.theme?.backgroundColor }} aria-hidden />
         {!!layout?.realms?.layers?.length && (

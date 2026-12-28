@@ -55,6 +55,21 @@ export const config = {
     // New projects in these tests get the plain demo; ready.e2e.js makes the
     // whole game. The dialog remembers the last choice here.
     await browser.waitUntil(() => browser.execute(() => document.readyState === "complete" && !!document.querySelector("h1")), { timeout: 60000 });
+    // The first session of a run meets the terms of use, as a new person does.
+    const agree = await $("button=I agree");
+    if (await agree.isExisting()) {
+      const box = await $(".terms-check input");
+      await box.waitForEnabled();
+      if (process.env.E2E_SCREENSHOTS) {
+        fs.mkdirSync(process.env.E2E_SCREENSHOTS, { recursive: true });
+        await browser.saveScreenshot(path.join(process.env.E2E_SCREENSHOTS, "terms-of-use.png"));
+      }
+      await box.click();
+      await agree.waitForEnabled();
+      await agree.click();
+      await agree.waitForExist({ reverse: true });
+      await $("h1").waitForExist();
+    }
     await browser.execute(() => {
       localStorage.setItem("cardforge.readyMade", "off");
       // The view of the card list an earlier spec ended with.

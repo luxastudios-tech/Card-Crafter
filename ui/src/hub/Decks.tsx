@@ -120,7 +120,7 @@ function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id:
           {h.driver.canBuild && (
             <button type="button" className="decks-new" onClick={() => edit({ id: null, name: "New deck", description: "", cards: [], leaderId: null })}>
               <svg width="58" height="58" viewBox="0 0 58 58" aria-hidden>
-                <path d="M29 6v46M6 29h46" stroke="#ffcf7d" strokeWidth="6" />
+                <path d="M29 6v46M6 29h46" stroke="var(--metal-88)" strokeWidth="6" />
               </svg>
               New deck
             </button>

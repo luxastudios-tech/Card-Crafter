@@ -29,7 +29,8 @@ import { SecretPanel } from "../table/secret";
 import { DecisionOverlay, decisionSeconds } from "../table/DecisionOverlay";
 import { ChoicePanel, DeckChoice, Inspector, deckLooks, deckSize, expand, leaderOf, opponentFits, pickDeck, playerName, secondaryCards, secondaryMismatch, secondaryOf, secondaryReady } from "./TestBench";
 import { CardBack, StackList, TableFontFace, TableSurface, themeStyle, type PlayAsk, type TableCtx } from "../table/TableRenderer";
-import { FullHeight, MatchMenu, PlayerFace, RealmsSurface, tableBackdrop, useLogOpen, withBackdrop } from "../table/RealmsTable";
+import { InStyle } from "../hub/Styled";
+import { FullHeight, Handover, MatchMenu, PlayerFace, RealmsSurface, useLogOpen, withBackdrop } from "../table/RealmsTable";
 import { PlayPick } from "../table/PlayPick";
 import { tableConnection, type MatchConnection } from "../table/connection";
 import { PuzzleBar } from "../puzzles/PuzzleBar";
@@ -83,7 +84,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
-import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
+import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, teamActs, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { TableArrows } from "../table/Arrows";
@@ -931,140 +932,142 @@ export function PlayTable({
       </button>
     );
     return (
-      <div className={`game-table realms${player ? " for-players" : ""}`} style={themeStyle(layout)}>
-        <TableFontFace layout={layout} />
-        {playAsk && playAsk.instance && view.actions?.play.some((p) => p.instance === playAsk.instance) && <PlayPick ask={playAsk} view={view} act={act} onClose={() => setPlayAsk(null)} />}
-        {devBar}
-        <FullHeight rootRef={tableRef}>
-          {handOver ? (
-            <div className="rt-handover" style={{ backgroundImage: `url("${tableBackdrop(layout, table.background) ?? ""}")` }}>
-              {waiting}
-              {onLeave && (
-                <button type="button" className="rt-round" aria-label="Leave the table" title="Leave the table" onClick={onLeave}>
-                  ✕
-                </button>
-              )}
-            </div>
-          ) : (
-            <>
-              <DressProvider dresses={dresses}>
-                <RealmsSurface
-                  ctx={{ ...ctx, portraits }}
-                  backdrop={table.background}
-                  onAway={() => setSelected(null)}
-                  start={
-                    <>
-                      <MatchMenu>
-                        {leaveMatch}
-                        {matchButtons}
-                        <hr />
-                        {switches}
-                        <hr />
-                        {tools.bar}
-                      </MatchMenu>
-                      <strong>{view.mulligan !== undefined ? "Before the first turn" : `Turn ${view.turn}`}</strong>
-                    </>
-                  }
-                  middle={
-                    <>
-                      <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
-                      <StatesBar view={view} />
-                    </>
-                  }
-                  end={
-                    <button type="button" className="rt-log-button" aria-expanded={logOpen} onClick={() => setLogOpen(!logOpen)}>
-                      {logOpen ? "Hide log" : "Log"}
-                    </button>
-                  }
-                  actions={
-                    <>
-                      <ComputerStatus table={table} busy={busy} name={nameOf} failed={!!error} onRetry={() => void run(() => conn.aiStep(viewer))} />
-                      <StackList view={view} />
-                      {passing && !popup ? null : prompts}
-                      {view.priority && passing && (
-                        <p className="rt-ask" role="region" aria-label="Respond">
-                          <strong>{nameOf(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}
-                        </p>
-                      )}
-                      <div className="rt-turn" role="toolbar" aria-label="Turn">
-                        <span className={`rt-whose${yours ? " yours" : ""}`}>{view.mulligan !== undefined ? `${nameOf(view.mulligan)} is deciding whether to mulligan` : yours ? "Your turn" : turnWords(view, nameOf)}</span>
-                        {phases}
-                        {drawButton}
-                        {big === "pass" ? (
-                          <button type="button" className="rt-go" data-tutorial-button="pass" disabled={!canPass} onClick={() => act({ type: "pass" }, view.priority!.player)}>
-                            <span>Pass</span>
-                          </button>
-                        ) : big === "end" ? (
-                          endButton("rt-go")
-                        ) : (
-                          nextButton("rt-go")
-                        )}
-                        {big === "next" && endButton("rt-second")}
-                        {handOverButtons}
-                      </div>
-                    </>
-                  }
-                  notes={
-                    <>
-                      {online?.note}
-                      {table.error && <Notice kind="error">{table.error}</Notice>}
-                      {error && <Notice kind="error">{error}</Notice>}
-                      {tools.panel}
-                    </>
-                  }
-                  float={
-                    (tutorial || puzzle || selectedCard) && (
+      <InStyle snap={snap} cards={cards}>
+        <div className={`game-table realms${player ? " for-players" : ""}`} style={themeStyle(layout)}>
+          <TableFontFace layout={layout} />
+          {playAsk && playAsk.instance && view.actions?.play.some((p) => p.instance === playAsk.instance) && <PlayPick ask={playAsk} view={view} act={act} onClose={() => setPlayAsk(null)} />}
+          {devBar}
+          <FullHeight rootRef={tableRef}>
+            {handOver ? (
+              <Handover layout={layout} match={table.background}>
+                {waiting}
+                {onLeave && (
+                  <button type="button" className="rt-round" aria-label="Leave the table" title="Leave the table" onClick={onLeave}>
+                    ✕
+                  </button>
+                )}
+              </Handover>
+            ) : (
+              <>
+                <DressProvider dresses={dresses}>
+                  <RealmsSurface
+                    ctx={{ ...ctx, portraits }}
+                    backdrop={table.background}
+                    onAway={() => setSelected(null)}
+                    start={
                       <>
-                        {lessons}
-                        {selectedCard && (
-                          <div className="rt-card">
-                            <button type="button" className="rt-round rt-close" aria-label="Close the card details" onClick={() => setSelected(null)}>
-                              ✕
-                            </button>
-                            <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} />
-                          </div>
-                        )}
+                        <MatchMenu>
+                          {leaveMatch}
+                          {matchButtons}
+                          <hr />
+                          {switches}
+                          <hr />
+                          {tools.bar}
+                        </MatchMenu>
+                        <strong>{view.mulligan !== undefined ? "Before the first turn" : `Turn ${view.turn}`}</strong>
                       </>
-                    )
-                  }
-                  log={
-                    logOpen && (
+                    }
+                    middle={
                       <>
-                        <MatchLog view={view} talk={table.aiTalk} />
-                        {tools.list}
-                        {!player && <ComputerStudy table={table} />}
+                        <BossBar view={view} nameOf={(p) => table.ai?.find((a) => a.player === p)?.name ?? nameOf(p)} />
+                        <StatesBar view={view} />
                       </>
-                    )
-                  }
-                />
-              </DressProvider>
-              {arrowsAndChoice}
-              {finished && !puzzle && popupAside !== resultKey && (
-                <div className={`rt-result ${result.toLowerCase()}`} role="dialog" aria-label="Match over">
-                  <div>
-                    <h2>{result}</h2>
-                    <p>{why.charAt(0).toUpperCase() + why.slice(1)}</p>
-                    {afterText && afterText.seed === table.seed && <p aria-label="Match reward">{afterText.text}</p>}
-                    {online?.note}
-                    <div className="rt-result-buttons">
-                      {!tutorial && (
-                        <button type="button" className="rt-go" disabled={busy} onClick={() => (onLeave ? onLeave() : void endMatch())}>
-                          <span>Continue</span>
-                        </button>
-                      )}
-                      <button type="button" className="rt-second" onClick={() => setPopupAside(resultKey)}>
-                        Look at the table
+                    }
+                    end={
+                      <button type="button" className="rt-log-button" aria-expanded={logOpen} onClick={() => setLogOpen(!logOpen)}>
+                        {logOpen ? "Hide log" : "Log"}
                       </button>
+                    }
+                    actions={
+                      <>
+                        <ComputerStatus table={table} busy={busy} name={nameOf} failed={!!error} onRetry={() => void run(() => conn.aiStep(viewer))} />
+                        <StackList view={view} />
+                        {passing && !popup ? null : prompts}
+                        {view.priority && passing && (
+                          <p className="rt-ask" role="region" aria-label="Respond">
+                            <strong>{nameOf(view.priority.player)}</strong> may respond to {view.stack.length ? <strong>{view.stack[view.stack.length - 1].ability}</strong> : <>the end of the {view.phase.name} phase</>}
+                          </p>
+                        )}
+                        <div className="rt-turn" role="toolbar" aria-label="Turn">
+                          <span className={`rt-whose${yours ? " yours" : ""}`}>{view.mulligan !== undefined ? `${nameOf(view.mulligan)} is deciding whether to mulligan` : yours && !teamActs(view) ? "Your turn" : turnWords(view, nameOf)}</span>
+                          {phases}
+                          {drawButton}
+                          {big === "pass" ? (
+                            <button type="button" className="rt-go" data-tutorial-button="pass" disabled={!canPass} onClick={() => act({ type: "pass" }, view.priority!.player)}>
+                              <span>Pass</span>
+                            </button>
+                          ) : big === "end" ? (
+                            endButton("rt-go")
+                          ) : (
+                            nextButton("rt-go")
+                          )}
+                          {big === "next" && endButton("rt-second")}
+                          {handOverButtons}
+                        </div>
+                      </>
+                    }
+                    notes={
+                      <>
+                        {online?.note}
+                        {table.error && <Notice kind="error">{table.error}</Notice>}
+                        {error && <Notice kind="error">{error}</Notice>}
+                        {tools.panel}
+                      </>
+                    }
+                    float={
+                      (tutorial || puzzle || selectedCard) && (
+                        <>
+                          {lessons}
+                          {selectedCard && (
+                            <div className="rt-card">
+                              <button type="button" className="rt-round rt-close" aria-label="Close the card details" onClick={() => setSelected(null)}>
+                                ✕
+                              </button>
+                              <Inspector c={selectedCard} ctx={ctx} act={act} zones={view.zones} />
+                            </div>
+                          )}
+                        </>
+                      )
+                    }
+                    log={
+                      logOpen && (
+                        <>
+                          <MatchLog view={view} talk={table.aiTalk} />
+                          {tools.list}
+                          {!player && <ComputerStudy table={table} />}
+                        </>
+                      )
+                    }
+                  />
+                </DressProvider>
+                {arrowsAndChoice}
+                {finished && !puzzle && popupAside !== resultKey && (
+                  <div className={`rt-result ${result.toLowerCase()}`} role="dialog" aria-label="Match over">
+                    <div>
+                      <h2>{result}</h2>
+                      <p>{why.charAt(0).toUpperCase() + why.slice(1)}</p>
+                      {afterText && afterText.seed === table.seed && <p aria-label="Match reward">{afterText.text}</p>}
+                      {online?.note}
+                      <div className="rt-result-buttons">
+                        {!tutorial && (
+                          <button type="button" className="rt-go" disabled={busy} onClick={() => (onLeave ? onLeave() : void endMatch())}>
+                            <span>Continue</span>
+                          </button>
+                        )}
+                        <button type="button" className="rt-second" onClick={() => setPopupAside(resultKey)}>
+                          Look at the table
+                        </button>
+                      </div>
+                      {recapRow}
+                      <LossReportPanel table={table} />
                     </div>
-                    {recapRow}
-                    <LossReportPanel table={table} />
                   </div>
-                </div>
-              )}
-            </>
-          )}
-        </FullHeight>
-      </div>
+                )}
+              </>
+            )}
+          </FullHeight>
+        </div>
+      </InStyle>
     );
   }
 

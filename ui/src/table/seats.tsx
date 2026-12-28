@@ -219,10 +219,13 @@ export function HandOverButtons({ view, disabled, nameOf, onHandOver }: { view: 
   );
 }
 
+/** A whole team has the turn, and one of its players acts. */
+export const teamActs = (view: MatchView) => !!view.teamTurns && (view.teams?.[view.players[view.activePlayer]?.team ?? -1]?.players.length ?? 0) > 1;
+
 /** Whose turn it is: a player's, or a whole team's with who acts now. */
 export function turnWords(view: MatchView, nameOf: (p: number) => string): string {
   const team = view.teams?.[view.players[view.activePlayer]?.team ?? -1];
-  return view.teamTurns && team && team.players.length > 1 ? `${team.name}'s turn, ${nameOf(view.activePlayer)} acts` : `${nameOf(view.activePlayer)}'s turn`;
+  return team && teamActs(view) ? `${team.name}'s turn, ${nameOf(view.activePlayer)} acts` : `${nameOf(view.activePlayer)}'s turn`;
 }
 
 /** "Team 1" beside a player's name. */

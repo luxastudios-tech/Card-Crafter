@@ -34,6 +34,7 @@ pub mod run;
 pub mod scripting;
 pub mod setup;
 pub mod stats;
+pub mod terms;
 pub mod tournament;
 mod versus;
 pub mod whats_new;
