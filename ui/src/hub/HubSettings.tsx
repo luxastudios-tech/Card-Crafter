@@ -33,7 +33,7 @@ export function tidyHub(h: Hub): Hub {
 const FIRST_LOOK = { id: "", name: "First look", about: "How these screens looked before there were styles. Packs, card backs and cards without a picture stay plain.", scene: USUAL.home, colors: ["#0b1722", "#c99849", "#d9531c"] };
 
 function StylePicker({ value, suits, onChange }: { value: string; /** What "Automatic" comes to now. */ suits: string; onChange: (id: string) => void }) {
-  const looks = [...HUB_STYLES.map((s) => ({ id: s.id, name: s.name, about: s.about, scene: s.backgrounds.home, colors: ["--night-18", "--metal-71", "--fire-55"].map((c) => styleColor(s, c)) })), FIRST_LOOK];
+  const looks = [...HUB_STYLES.map((s) => ({ id: s.id, name: s.name, about: s.about, scene: s.backgrounds.home, colors: ["--night-18", "--metal-71", "--fire-61"].map((c) => styleColor(s, c)) })), FIRST_LOOK];
   const now = looks.find((s) => s.id === suits) ?? looks[0];
   const list = [{ ...now, id: AUTO, name: "Automatic", about: `Goes with the element most of your cards have. Now: ${now.name}.` }, ...looks];
   const picked = list.find((s) => s.id === value) ?? list[0];

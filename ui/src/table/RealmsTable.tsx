@@ -355,7 +355,7 @@ export function RealmsSurface({ ctx: given, backdrop, onAway, start, middle, end
   const weigh = (list: MatchZoneView[]) => list.filter((z) => zoneArea(z, layout) === "main").reduce((n, z, i) => n + rowWeight(z, view, i === 0), 0);
   const far = Math.max(...others.map((p) => weigh(of(p.index))));
   return (
-    <div className={`rt${log ? " with-log" : ""}${layout?.panel === "left" ? " flipped" : ""}`} aria-label="Table">
+    <div className={`rt${log ? " with-log" : ""}${several ? " crowd" : ""}${layout?.panel === "left" ? " flipped" : ""}`} aria-label="Table">
       <div className="rt-in" onClick={onAway && ((e) => !(e.target as HTMLElement).closest("button, a, input, select, summary, label, .rt-float, .rt-log, .rt-notes") && onAway())}>
         <div className="rt-back" style={picture ? { backgroundImage: `url("${picture}")` } : { background: layout?.theme?.backgroundColor }} aria-hidden />
         {!!layout?.realms?.layers?.length && (

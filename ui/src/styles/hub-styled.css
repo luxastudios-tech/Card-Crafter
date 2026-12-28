@@ -51,6 +51,8 @@
 /* The back of a card without a picture */
 .sback.table-back-plain { background: none; border: 0; }
 .in-style { display: contents; }
-.sback { display: block; overflow: hidden; border-radius: 5%; }
-.sback svg { display: block; width: 100%; height: 100%; }
+.sback { position: relative; display: block; overflow: hidden; border-radius: 5%; }
+.sback svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* On a table the height is given: WebKit makes it 0 now and then when it has only the proportions. */
+.table-stage .sback.table-back, .rt .sback.table-back { height: var(--card-h); }
 .pack-flip-back .sback { position: absolute; inset: 0; border-radius: inherit; }

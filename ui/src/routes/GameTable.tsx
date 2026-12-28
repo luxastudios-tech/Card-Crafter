@@ -84,7 +84,7 @@ export function WaitingScreen({ mode, player, reason, away, onReady }: { mode: "
 export { themeStyle, zoneArea, zoneDisplay } from "../table/TableRenderer";
 import { useApp } from "../state/AppContext";
 import { animationsEnabled, setAnimationsEnabled, useTableVisuals } from "../vfx/useTableVisuals";
-import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
+import { BossFighters, brokenDecks, HandOverButtons, moreSeats, MoreSeats, moreSeatsReady, teamActs, TeamsLine, turnWords, withBossSeats, withMoreSeats, winnersWords, type MoreSeat } from "../table/seats";
 import { useMusic, useTableSounds } from "../audio/useGameSounds";
 import { SoundToggle } from "../audio/SoundSettingsPanel";
 import { TableArrows } from "../table/Arrows";
@@ -978,7 +978,7 @@ export function PlayTable({
                           </p>
                         )}
                         <div className="rt-turn" role="toolbar" aria-label="Turn">
-                          <span className={`rt-whose${yours ? " yours" : ""}`}>{view.mulligan !== undefined ? `${nameOf(view.mulligan)} is deciding whether to mulligan` : yours ? "Your turn" : turnWords(view, nameOf)}</span>
+                          <span className={`rt-whose${yours ? " yours" : ""}`}>{view.mulligan !== undefined ? `${nameOf(view.mulligan)} is deciding whether to mulligan` : yours && !teamActs(view) ? "Your turn" : turnWords(view, nameOf)}</span>
                           {phases}
                           {drawButton}
                           {big === "pass" ? (
