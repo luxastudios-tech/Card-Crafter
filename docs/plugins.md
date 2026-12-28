@@ -119,19 +119,20 @@ them and play some in a match. After a change on purpose, `SHAPES=write cargo
 test` writes the abilities anew; read the difference before committing it.
 
 `check/check.py` compares what it makes with what the texts mean. For version
-0.1.0 (4 processor cores, about 9 seconds a card after the first, which takes
-about 50):
+0.2.0 (4 processor cores, about 9 seconds a card after the first, which takes
+about 65):
 
 | Texts | Right |
 | --- | --- |
 | The demo game's own cards | 64 of 64 |
-| The same kind of things in other words | 11 of 12 |
-| Texts it must turn down | 8 of 8 |
-| New texts it was not adjusted for, at the first try | 9 of 12 |
+| The same kind of things in other words | 24 of 24 |
+| Conditions, choices, searching and counting (`shapes.json`) | 25 of 25 |
+| The same in words it was not built around (`MORE`) | 22 of 22, 18 at the first try |
+| Texts it must turn down | 10 of 10 |
 
-The first three groups were used while building it, so the last one says most
-about other games. (Two of its three misses are fixed since.) Of the wrong
-answers left, one is refused with a message and one has a note.
+What was wrong at first has been fixed since, so the first try says most about
+other games: of the four misses, one was refused with a message and three looked
+right without being it. To see how it does after a change, write new texts.
 
 ```bash
 cd plugins/assistant
