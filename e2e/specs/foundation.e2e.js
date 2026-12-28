@@ -65,6 +65,14 @@ describe("Homebrew foundation", () => {
     assert.equal(title, "Homebrew");
   });
 
+  it("remembers that the terms of use were agreed to", async () => {
+    const { agreements } = JSON.parse(fs.readFileSync(path.join(dataRoot, "config", "terms.json"), "utf8"));
+    assert.equal(agreements.length, 1);
+    assert.ok(!Number.isNaN(Date.parse(agreements[0].agreedAt)));
+    await browser.reloadSession();
+    await heading("Welcome to Homebrew");
+  });
+
   it("navigates between Home, Projects and Settings", async () => {
     await nav("Projects");
     await heading("Projects");
