@@ -70,4 +70,4 @@ We may update these terms, for example when Homebrew gains new features or the l
 
 These terms are governed by the laws of the State of Kansas, United States, where LUXA Studios is established, without taking away the protection of mandatory consumer laws where you live. If part of these terms turns out to be unenforceable, the rest still applies. If we do not enforce a part right away, we may still do so later.
 
-Questions about these terms can be sent through Homebrew's page: https://github.com/luxastudios-tech/card-crafter
+Questions about these terms can be sent to ContactUs@Luxastudios.tech.
