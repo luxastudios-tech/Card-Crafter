@@ -176,6 +176,11 @@ impl Store {
         }
     }
 
+    /// Whether any key is trusted, so that something could be installed.
+    pub fn can_install(&self) -> bool {
+        !self.trusted.is_empty()
+    }
+
     pub fn list(&self) -> CoreResult<Vec<Installed>> {
         Ok(self
             .state()?

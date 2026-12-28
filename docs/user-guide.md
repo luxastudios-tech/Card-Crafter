@@ -1489,6 +1489,19 @@ More detail: [addons.md](addons.md).
 
 ---
 
+### The creator assistant (a plugin)
+
+Plugins are bigger features you add to Homebrew yourself. They are made and
+signed by Homebrew's makers; install one under Settings, Plugins, **Install a
+plugin…**. The creator assistant also needs its language model: click
+**Download** beside it (2.6 GB). You can stop and go on later.
+
+Open a card, and under Abilities click **From text…**. The assistant reads what
+the card says and shows each sentence with the ability it suggests in words.
+Tick the ones that are right and click **Add ability**. A warning under one
+means: compare it with your text first. What it can't make it says, and you
+build that one yourself. It works offline, and your cards are not sent anywhere.
+
 ## 18. Publishing a finished game
 
 **Publish** turns your project into a signed, read-only `.cfgame` file that people play with **Homebrew Player**, without the editor. You keep editing your project and publish again for each new version.

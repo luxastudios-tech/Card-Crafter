@@ -1,0 +1,26 @@
+{
+  "manifestVersion": 1,
+  "id": "cardforge.assistant",
+  "name": "Creator assistant",
+  "version": "0.1.0",
+  "author": "Homebrew",
+  "description": "Reads what a card says and suggests the abilities for it. Works offline, on this computer.",
+  "minAppVersion": "0.1.0",
+  "hostApi": "^1.0",
+  "runsIn": ["studio"],
+  "programs": {},
+  "offers": ["text.toAbilities"],
+  "access": ["project.setup", "project.cards"],
+  "hosts": [],
+  "downloads": [
+    {
+      "id": "model",
+      "name": "Language model",
+      "description": "Qwen3.5 4B. Needs about 4 GB of free memory while it works. This large model is for the first versions; a much smaller one trained for Homebrew is planned.",
+      "size": 2740937888,
+      "hash": "sha256:00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf",
+      "license": "Apache 2.0"
+    }
+  ]
+}

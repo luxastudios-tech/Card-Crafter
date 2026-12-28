@@ -6,6 +6,7 @@ import type { EffectRegistry, RevealTarget, SettingsPatch, Theme } from "../api/
 import { Notice, PageHeader, Section } from "../components/ui";
 import { useApp } from "../state/AppContext";
 import { GuideSettingsSection } from "../guide/GuideInvite";
+import { PluginsPanel } from "../plugins/PluginsPanel";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 
 export function Settings() {
@@ -132,6 +133,8 @@ export function Settings() {
           />
         </label>
       </Section>
+
+      <PluginsPanel />
 
       <ExtensionsPanel />
 

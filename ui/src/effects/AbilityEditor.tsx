@@ -34,7 +34,8 @@ import { allSteps, decisionKeys, keyWords, memoryKeys, resultKeys } from "./step
 import { LibraryDialog } from "./LibraryDialog";
 import { linkedCopy, LinkedAbility, SharedAbilityDialog, unlinked, useSharedAbilities, UseSharedAbility } from "./shared";
 import { describeAbility, targetText, type DescribeContext } from "./describe";
-import { AbilityFindings } from "./checker";
+import { AbilityFindings, useEditedCard } from "./checker";
+import { FromTextDialog } from "../plugins/FromTextDialog";
 import { useEffectLibrary } from "./library";
 import { TryAbility } from "./TryAbility";
 
@@ -1054,14 +1055,24 @@ export function AbilityForm({ value, onChange, snap, keywordParams, disabled, ct
   );
 }
 
+/** The rules text of the card being edited, for the assistant. */
+function cardText(edited: ReturnType<typeof useEditedCard>, snap: SetupSnapshot) {
+  const type = snap.cardTypes.find((t) => t.id === edited?.draft.cardTypeId);
+  const texts = (type?.data.fields ?? []).filter((f) => f.kind === "longText").map((f) => edited?.draft.values[f.id]);
+  // The back of a card has its own text, which is not in the draft's fields.
+  if (edited?.back) return { name: edited.draft.name, type: type?.name ?? "", text: "" };
+  return { name: edited?.draft.name ?? "", type: type?.name ?? "", text: texts.find((t): t is string => typeof t === "string" && !!t.trim()) ?? "" };
+}
+
 /** A list of abilities with previews; each opens into the builder. */
 export function AbilityListEditor({ value, onChange, snap, keywordParams, disabled, label = "Abilities" }: { value: Ability[]; onChange: (a: Ability[]) => void; snap: SetupSnapshot; keywordParams?: KeywordParam[]; disabled?: boolean; label?: string }) {
   const lib = useEffectLibrary();
   const cards = useCardOptions();
   const [open, setOpen] = useState<string | null>(null);
-  const [adding, setAdding] = useState<"copy" | "shared" | "library" | null>(null);
+  const [adding, setAdding] = useState<"copy" | "shared" | "library" | "text" | null>(null);
   const [sharing, setSharing] = useState<Ability | null>(null);
   const shared = useSharedAbilities(snap);
+  const edited = useEditedCard();
   const add = (a: Ability) => {
     onChange([...value, a]);
     setOpen(a.id);
@@ -1129,6 +1140,13 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
         <button type="button" disabled={disabled || value.length >= 20} onClick={() => setAdding("library")}>
           Ability library…
         </button>{" "}
+        {!keywordParams && (
+          <>
+            <button type="button" disabled={disabled || value.length >= 20} title="The assistant plugin reads the card's text" onClick={() => setAdding("text")}>
+              From text…
+            </button>{" "}
+          </>
+        )}
         <button type="button" aria-expanded={adding === "shared"} disabled={disabled || value.length >= 20} onClick={() => toggle("shared")}>
           Use a shared ability…
         </button>{" "}
@@ -1139,6 +1157,20 @@ export function AbilityListEditor({ value, onChange, snap, keywordParams, disabl
         )}
       </div>
       {adding === "library" && <LibraryDialog snap={snap} ctx={ctx} cards={cards} onClose={() => setAdding(null)} onAdd={(a) => add({ ...a, id: newId() })} />}
+      {adding === "text" && (
+        <FromTextDialog
+          snap={snap}
+          ctx={ctx}
+          cards={cards}
+          card={cardText(edited, snap)}
+          room={20 - value.length}
+          onClose={() => setAdding(null)}
+          onAdd={(list) => {
+            onChange([...value, ...list.map((a) => ({ ...a, id: newId() }))]);
+            setAdding(null);
+          }}
+        />
+      )}
       {adding === "shared" && <UseSharedAbility list={shared} ctx={ctx} onCancel={() => setAdding(null)} onUse={(a) => add(linkedCopy(a, newId()))} />}
       {sharing && (
         <SharedAbilityDialog

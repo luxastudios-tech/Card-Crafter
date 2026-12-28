@@ -6,6 +6,7 @@ mod commands_rules;
 mod commands_studio;
 mod look_commands;
 mod match_commands;
+mod plugin_commands;
 mod preview;
 mod progress;
 mod protocol;
@@ -317,6 +318,18 @@ pub fn run() {
             commands_rules::check_effect,
             commands_rules::save_effect,
             commands_rules::try_effect,
+            plugin_commands::list_plugins,
+            plugin_commands::sign_plugin,
+            plugin_commands::inspect_plugin,
+            plugin_commands::install_plugin,
+            plugin_commands::switch_plugin,
+            plugin_commands::plugin_go_back,
+            plugin_commands::remove_plugin,
+            plugin_commands::plugin_download,
+            plugin_commands::remove_plugin_download,
+            plugin_commands::cancel_plugin_job,
+            plugin_commands::card_text_reader,
+            plugin_commands::read_card_text,
         ])
         .build(tauri::generate_context!())
         .map(|app| {

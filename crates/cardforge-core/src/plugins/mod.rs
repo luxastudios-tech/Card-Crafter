@@ -6,6 +6,7 @@
 //! because of its signature, so nothing from an unsigned package is ever run
 //! or kept. See `docs/plugins.md`.
 
+pub mod card_text;
 pub mod host;
 pub mod manifest;
 pub mod package;

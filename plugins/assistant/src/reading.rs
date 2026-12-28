@@ -1,0 +1,569 @@
+//! What the model is asked, and the fixed form its answer has.
+//!
+//! The model never writes ability data. The text is cut into numbered
+//! sentences, and for each one the model says, in a small vocabulary built
+//! from the game's own names, what it does, or that the vocabulary can't say
+//! it. `build.rs` turns that into abilities.
+
+use crate::game::{Game, Named};
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+pub const WHEN: &[&str] = &[
+    "this card is played",
+    "this card is destroyed",
+    "this card attacks",
+    "this card blocks",
+    "this card deals damage",
+    "this card is damaged",
+    "I play a card",
+    "the enemy plays a card",
+    "one of my cards is destroyed",
+    "an enemy card is destroyed",
+    "my turn starts",
+    "my turn ends",
+    "always",
+    "I use it",
+    "I use it, once per turn",
+    SAME,
+];
+
+/// The sentence goes on with the one before it.
+pub const SAME: &str = "same as before";
+
+pub const DO: &[&str] = &[
+    "damage",
+    "heal",
+    "draw",
+    "discard",
+    "mill",
+    "destroy",
+    "sacrifice",
+    "return to hand",
+    "return to play",
+    "attach this",
+    "create",
+    "change stat",
+    "give keyword",
+    "gain",
+    "lose",
+    "tap",
+    "untap",
+    "add counter",
+    "extra turn",
+];
+
+pub const TO: &[&str] = &[
+    "me",
+    "the enemy player",
+    "each player",
+    "this card",
+    "that card",
+    "an enemy card",
+    "each enemy card",
+    "a random enemy card",
+    "one of my cards",
+    "each of my cards",
+    "each of my other cards",
+    "another of my cards",
+    "any one card",
+    "each card",
+    "a card in my discard pile",
+];
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct Reading {
+    pub parts: Vec<Part>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Part {
+    /// Flavor text, or a keyword and nothing else.
+    pub skip: bool,
+    /// What the vocabulary could not say.
+    pub cannot: Option<String>,
+    pub when: String,
+    /// Which cards "I play a card" and its like are about.
+    pub of: Which,
+    pub tap: bool,
+    pub pay: Vec<Pay>,
+    pub steps: Vec<Step>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Which {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub element: String,
+    pub tribe: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Pay {
+    pub n: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Step {
+    #[serde(rename = "do")]
+    pub what: String,
+    pub n: Option<i64>,
+    pub stat: String,
+    pub name: String,
+    pub to: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub element: String,
+    pub tribe: String,
+    /// How many cards are chosen.
+    pub many: Option<u32>,
+    pub this_turn: bool,
+}
+
+/// Is `name`, or its plural, in the text? `text` is in lower case.
+pub fn says(text: &str, name: &str) -> bool {
+    let name = name.to_lowercase();
+    text.match_indices(&name).any(|(i, _)| {
+        let before = text[..i].chars().next_back();
+        let after: String = text[i + name.len()..]
+            .chars()
+            .take_while(|c| c.is_alphanumeric())
+            .collect();
+        !before.is_some_and(char::is_alphanumeric) && matches!(after.as_str(), "" | "s" | "es")
+    })
+}
+
+/// The JSON schema of an answer. Each sentence has its own, and it only
+/// offers what that sentence mentions, so the model can't bring in a number,
+/// keyword or element that isn't there.
+pub fn schema(g: &Game, card_type: &str, sentences: &[String]) -> Value {
+    let leaves = g.card_types.iter().any(|t| t.name == card_type && t.leaves);
+    let parts: Vec<Value> = sentences
+        .iter()
+        .enumerate()
+        .map(|(i, s)| part(g, s, i == 0, leaves))
+        .collect();
+    object(
+        json!({"parts": {"type": "array", "prefixItems": parts}}),
+        &["parts"],
+    )
+}
+
+fn object(properties: Value, required: &[&str]) -> Value {
+    json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
+}
+
+fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
+    if let Some(why) = crate::build::beyond(sentence) {
+        return object(json!({"cannot": {"const": why}}), &["cannot"]);
+    }
+    let text = sentence.to_lowercase();
+    let mentioned = |lists: &[&[Named]]| -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for x in lists
+            .iter()
+            .copied()
+            .flatten()
+            .filter(|x| says(&text, &x.name))
+        {
+            if !out.contains(&x.name) {
+                out.push(x.name.clone());
+            }
+        }
+        out
+    };
+    let all = |l: &[Named]| l.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+    let or_all = |some: Vec<String>, l: &[Named]| if some.is_empty() { all(l) } else { some };
+    let has = |words: &[&str]| words.iter().any(|w| says(&text, w));
+
+    let word = json!({"type": "string", "minLength": 1, "maxLength": 24});
+    let kinds: Vec<&String> = g.card_types.iter().map(|t| &t.name).collect();
+    let elements = mentioned(&[&g.elements]);
+    let stats = or_all(mentioned(&[&g.stats]), &g.stats);
+    let names = or_all(
+        mentioned(&[&g.cards, &g.keywords, &g.resources, &g.elements]),
+        &g.resources,
+    );
+    let costs = or_all(mentioned(&[&g.resources, &g.elements]), &g.resources);
+
+    let mut numbers = vec![1];
+    numbers.extend(crate::build::numbers(sentence));
+    numbers.extend(numbers.clone().iter().map(|n| -n));
+
+    let discard = has(&["discard", "graveyard", "grave", "trash"])
+        || g.discard_name.as_ref().is_some_and(|n| says(&text, n));
+    let other = has(&["other", "another"]);
+    let foe = ["enem", "oppo", "foe", "their", "rival", "hostile"]
+        .iter()
+        .any(|w| text.contains(w));
+    let mine = has(&["your", "my", "yours"]) || text.contains("you control");
+    let any = has(&["any", "each", "every", "all"]) || !(foe || mine);
+    // "It" after another sentence is the card that one spoke of.
+    let this = first || has(&["this"]) || !has(&["it", "that"]);
+    let to: Vec<&str> = TO
+        .iter()
+        .copied()
+        .filter(|t| match *t {
+            "a card in my discard pile" => discard,
+            "another of my cards" | "each of my other cards" => other,
+            "one of my cards" | "each of my cards" => !other,
+            "a random enemy card" => foe && has(&["random"]),
+            "an enemy card" | "each enemy card" => foe,
+            "any one card" | "each card" => any,
+            "this card" => this,
+            _ => true,
+        })
+        .collect();
+    let does: Vec<&str> = DO
+        .iter()
+        .copied()
+        .filter(|d| match *d {
+            "attach this" => has(&["attach", "equip", "attached"]),
+            "add counter" => has(&["counter"]),
+            "extra turn" => has(&["turn"]),
+            "untap" => text.contains("untap") || text.contains("ready"),
+            _ => true,
+        })
+        .collect();
+    // What ends with the turn is not always on.
+    let ends = text.contains("this turn") || text.contains("end of turn");
+    // The whole life of a spell is being played.
+    let when: Vec<&str> = WHEN
+        .iter()
+        .copied()
+        .filter(|w| match *w {
+            SAME => !first,
+            "this card is played" => true,
+            "always" => !leaves && !ends,
+            "I use it, once per turn" => !leaves && once_per_turn(&text),
+            "I use it" => !leaves && !once_per_turn(&text),
+            _ => !leaves,
+        })
+        .collect();
+
+    let one_of = |o: &mut Value, key: &str, list: &[String]| {
+        if !list.is_empty() {
+            o[key] = json!({ "enum": list });
+        }
+    };
+    let mut step = json!({"do": {"enum": does}, "n": {"enum": numbers}});
+    one_of(&mut step, "stat", &stats);
+    if has(&["counter"]) {
+        step["name"] = word.clone();
+    } else {
+        one_of(&mut step, "name", &names);
+    }
+    step["to"] = json!({ "enum": to });
+    let mut which = json!({});
+    for o in [&mut which, &mut step] {
+        if !kinds.is_empty() {
+            o["type"] = json!({ "enum": kinds });
+        }
+        one_of(o, "element", &elements);
+        o["tribe"] = word.clone();
+    }
+    let many: Vec<i64> = numbers
+        .iter()
+        .copied()
+        .filter(|n| (2..=9).contains(n))
+        .collect();
+    if !many.is_empty() {
+        step["many"] = json!({ "enum": many });
+    }
+    if has(&["turn"]) {
+        step["this_turn"] = json!({"const": true});
+    }
+
+    let mut does = json!({"when": {"enum": when}, "of": object(which, &[])});
+    if text.contains(':') || has(&["pay"]) {
+        if has(&["tap", "exhaust", "rotate"]) {
+            does["tap"] = json!({"const": true});
+        }
+        if !costs.is_empty() {
+            does["pay"] = json!({"type": "array", "minItems": 1, "maxItems": 3, "items": object(json!({"n": {"enum": numbers.iter().filter(|n| **n > 0).collect::<Vec<_>>()}, "name": {"enum": costs}}), &["n", "name"])});
+        }
+    }
+    does["steps"] =
+        json!({"type": "array", "minItems": 1, "maxItems": 6, "items": object(step, &["do"])});
+    json!({"anyOf": [
+        object(does, &["when", "steps"]),
+        object(json!({"cannot": {"type": "string", "minLength": 1, "maxLength": 60}}), &["cannot"]),
+        object(json!({"skip": {"const": true}}), &["skip"]),
+    ]})
+}
+
+fn once_per_turn(text: &str) -> bool {
+    [
+        "once per turn",
+        "once each turn",
+        "once a turn",
+        "once every turn",
+    ]
+    .iter()
+    .any(|w| text.contains(w))
+}
+
+/// The question about one card.
+pub fn question(card_type: &str, sentences: &[String]) -> String {
+    let mut out = if card_type.is_empty() {
+        "Card".to_string()
+    } else {
+        card_type.to_string()
+    };
+    for (i, s) in sentences.iter().enumerate() {
+        out.push_str(&format!("\n{}. {s}", i + 1));
+    }
+    out
+}
+
+/// "When Flame Imp attacks" on Flame Imp is "When this card attacks".
+pub fn named_this(text: &str, name: &str) -> String {
+    if name.chars().count() < 3 {
+        return text.into();
+    }
+    text.replace(name, "this card")
+}
+
+/// Cut plain text into sentences.
+pub fn sentences(text: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let ends = matches!(c, '.' | '!' | '?' | ';')
+            && chars.peek().is_none_or(|(_, n)| n.is_whitespace());
+        if ends {
+            out.push(&text[start..i + c.len_utf8()]);
+            start = i + c.len_utf8();
+        }
+    }
+    out.push(&text[start..]);
+    out.into_iter()
+        .map(str::trim)
+        .filter(|s| s.chars().any(char::is_alphanumeric))
+        .map(String::from)
+        .collect()
+}
+
+/// The instructions, the same for every card of a game so they are read once.
+pub fn instructions(g: &Game) -> String {
+    let unit = g.fighter();
+    let spell = g.spell();
+    let stat = |i: usize| g.stats.get(i).map_or("Power", |s| &s.name);
+    let element = g.elements.first().map_or("Fire", |e| &e.name);
+    let resource = g.resources.first().map_or("Energy", |e| &e.name);
+    let keyword = g.keywords.first().map_or("Guard", |k| &k.name);
+    let list = |l: Vec<&str>| {
+        if l.is_empty() {
+            "none".to_string()
+        } else {
+            l.join(", ")
+        }
+    };
+    let mut out = format!(
+        "You read the rules text of a trading card and write down what it does as JSON. The sentences are numbered. Give exactly one part for each sentence, in order.
+
+\"when\": {when}.
+\"do\": {does}.
+\"to\": {to}.
+Card types: {types}. Elements: {elements}. Resources: {resources}. Keywords: {keywords}. Stats: {stats}.
+
+Rules:
+- A sentence of a {spell} with no moment named happens when \"this card is played\".
+- A sentence that goes on with what the one before started is \"{SAME}\".
+- A bonus with no end that a card gives to others while it is in play is \"always\". \"This turn\" or \"until end of turn\" is \"this_turn\": true.
+- \"n\" is the number in the text. \"many\" is how many cards are chosen, when it is more than one. Leave out what the text does not say.
+- \"tribe\" is a word for a kind of creature, in the singular (Goblin). It is never a card type.
+- \"that card\" is the card the text just spoke of (\"it\").
+- Adding a resource or element, also to a pool, is \"gain\".
+- A cost before a colon goes in \"tap\" and \"pay\", with when \"I use it\".
+- A sentence that is only flavor or only a keyword is {{\"skip\": true}}.
+- If a sentence needs something the lists do not have (a condition, a choice, a different action, copying, swapping, searching), it is {{\"cannot\": what is missing}}. Never write something close instead.
+
+Examples:\n",
+        when = WHEN.join("; "),
+        does = DO.join("; "),
+        to = TO.join("; "),
+        types = list(g.card_types.iter().map(|t| t.name.as_str()).collect()),
+        elements = list(g.elements.iter().map(|t| t.name.as_str()).collect()),
+        resources = list(g.resources.iter().map(|t| t.name.as_str()).collect()),
+        keywords = list(g.keywords.iter().map(|t| t.name.as_str()).collect()),
+        stats = list(g.stats.iter().map(|t| t.name.as_str()).collect()),
+    );
+    let mut example = |kind: &str, lines: &[String], parts: Value| {
+        out.push_str(&format!(
+            "{}\n{}\n",
+            question(kind, lines),
+            json!({ "parts": parts })
+        ));
+    };
+    example(
+        spell,
+        &[
+            format!("Destroy an enemy {unit}."),
+            "Your opponent discards 2 cards.".into(),
+            format!("Return one of your {unit}s to your hand."),
+        ],
+        json!([
+            {"when": WHEN[0], "steps": [{"do": "destroy", "to": "an enemy card", "type": unit}]},
+            {"when": SAME, "steps": [{"do": "discard", "n": 2, "to": "the enemy player"}]},
+            {"when": SAME, "steps": [{"do": "return to hand", "to": "one of my cards", "type": unit}]}
+        ]),
+    );
+    example(
+        unit,
+        &[
+            format!("Your other Elves get +1 {}.", stat(0)),
+            format!("When this dies, deal 2 damage to your opponent and gain 1 {element}."),
+            "The forest remembers.".into(),
+        ],
+        json!([
+            {"when": "always", "steps": [{"do": "change stat", "n": 1, "stat": stat(0), "to": "each of my other cards", "tribe": "Elf"}]},
+            {"when": "this card is destroyed", "steps": [{"do": "damage", "n": 2, "to": "the enemy player"}, {"do": "gain", "n": 1, "name": element, "to": "me"}]},
+            {"skip": true}
+        ]),
+    );
+    example(
+        unit,
+        &[
+            format!("Tap, 2 {resource}: One of your {unit}s gains {keyword} until end of turn."),
+            "Untap it.".into(),
+        ],
+        json!([
+            {"when": "I use it", "tap": true, "pay": [{"n": 2, "name": resource}], "steps": [{"do": "give keyword", "name": keyword, "to": "one of my cards", "type": unit, "this_turn": true}]},
+            {"when": SAME, "steps": [{"do": "untap", "to": "that card"}]}
+        ]),
+    );
+    example(
+        unit,
+        &[
+            format!(
+                "Whenever you play a {element} {spell}, this gets +1 {} this turn.",
+                stat(0)
+            ),
+            "If you control three Elves, draw a card.".into(),
+        ],
+        json!([
+            {"when": "I play a card", "of": {"type": spell, "element": element}, "steps": [{"do": "change stat", "n": 1, "stat": stat(0), "to": "this card", "this_turn": true}]},
+            {"cannot": "a condition: controlling three Elves"}
+        ]),
+    );
+    example(
+        spell,
+        &[
+            format!("Swap the {} of two {unit}s.", stat(0)),
+            "Copy it.".into(),
+        ],
+        json!([{"cannot": "swapping stats"}, {"cannot": "copying"}]),
+    );
+    out
+}
+
+/// Card text as plain words: icons become their names, formatting goes, and
+/// keywords standing alone in braces are left out (the app reads those).
+pub fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        if let Some(end) = rest.strip_prefix('[').and_then(|r| r.find(']')) {
+            let inside = &rest[1..=end];
+            if let Some(icon) = inside.strip_prefix("icon=") {
+                out.push_str(icon);
+                rest = &rest[end + 2..];
+                continue;
+            }
+            let tag = inside.trim_start_matches('/');
+            if tag.starts_with("color") || tag.starts_with("font") {
+                rest = &rest[end + 2..];
+                continue;
+            }
+        }
+        // ~fire.svg~ is a picture in the text.
+        if let Some(end) = rest.strip_prefix('~').and_then(|r| r.find(['~', '\n'])) {
+            let inside = &rest[1..=end];
+            if let Some((name, _)) = inside
+                .rsplit_once('.')
+                .filter(|_| rest[end + 1..].starts_with('~'))
+            {
+                out.push_str(name.trim());
+                out.push(' ');
+                rest = &rest[end + 2..];
+                continue;
+            }
+        }
+        if let Some(r) = ["**", "__", "~~"].iter().find_map(|m| rest.strip_prefix(m)) {
+            rest = r;
+            continue;
+        }
+        if !matches!(c, '*' | '\\') {
+            out.push(c);
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    // "{Swift}. {Rally 2}." says nothing the app does not know.
+    let mut text = String::new();
+    let mut rest = out.as_str();
+    while let Some(i) = rest.find('{') {
+        let before = &rest[..i];
+        let Some(end) = rest[i..].find('}') else {
+            break;
+        };
+        let after = &rest[i + end + 1..];
+        let alone = matches!(
+            before.trim_end().chars().last(),
+            None | Some('.' | ',' | '}')
+        ) && matches!(
+            after.trim_start().chars().next(),
+            None | Some('.' | ',' | '{')
+        );
+        text.push_str(before);
+        if alone {
+            rest = after.trim_start().trim_start_matches(['.', ',']);
+        } else {
+            text.push_str(&rest[i + 1..i + end]);
+            rest = after;
+        }
+    }
+    text.push_str(rest);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_is_cut_into_sentences() {
+        assert_eq!(
+            sentences("Gain 2.5 Mana. Draw!  Tap it; end"),
+            ["Gain 2.5 Mana.", "Draw!", "Tap it;", "end"]
+        );
+        assert!(sentences(" . ").is_empty());
+    }
+
+    #[test]
+    fn text_becomes_plain_words() {
+        for (text, want) in [
+            ("{Swift}. {Rally 2}. Draw a card.", "Draw a card."),
+            ("{Swift}", ""),
+            ("Your Birds have {Swift}.", "Your Birds have Swift."),
+            (
+                "Deal **2** damage.\n\n[icon=Fire] [color=#ff0000]now[/color]",
+                "Deal 2 damage. Fire now",
+            ),
+            (
+                "~Tap Card1.png~: Add one ~fire.svg~ to your pool.",
+                "Tap Card1 : Add one fire to your pool.",
+            ),
+            ("a ~ b [note] é", "a ~ b [note] é"),
+            ("{open", "{open"),
+        ] {
+            assert_eq!(plain(text), want);
+        }
+    }
+}
