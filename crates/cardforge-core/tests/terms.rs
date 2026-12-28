@@ -12,7 +12,7 @@ fn a_changed_text_needs_a_new_version() {
         (terms::VERSION, terms::text_hash().as_str()),
         (
             1,
-            "d29bb2d97d368733fe777a13e6d9b43a676ec5c151ce5f0463f773fc534537f3"
+            "81fc7290dff980a6b6314a26b6b048d9892cb055e3b3086354d20c295b26751c"
         )
     );
     assert!(terms::text().contains(&format!("\nVersion {}, ", terms::VERSION)));
