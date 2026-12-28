@@ -159,7 +159,7 @@ describe("deck builder", () => {
     snap.rules.deck.leader = { label: "Commander", leaderStats: true };
     snap.rules.deck.secondary = { primaryLabel: "Main deck", label: "Spell book", zone: "command", shuffle: false, required: true, minSize: 0, maxSize: 3 };
     mockApi.getSetup.mockResolvedValue(snap);
-    const pyra = byName("Pyra, the Undying Flame");
+    const pyra = byName("Pyros, the Undying Flame");
     const next = byName("Moss Golem");
     const fireball = [{ cardId: byName("Fireball").id, count: 1 }];
     const main: Deck = { id: "m", name: "Hero", description: "", isDemo: false, cards: fireball, leaderId: pyra.id, secondaryId: "b", createdAt: "", updatedAt: "" };

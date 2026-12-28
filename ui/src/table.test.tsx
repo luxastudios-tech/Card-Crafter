@@ -33,7 +33,6 @@ vi.mock("./api/client", async (orig) => {
 });
 
 import { App } from "./App";
-import { PlayTable } from "./routes/GameTable";
 import { fitCards } from "./table/RealmsTable";
 import { PlayTable, themeStyle, zoneArea, zoneDisplay } from "./routes/GameTable";
 import type { Look } from "./progression/goalTypes";

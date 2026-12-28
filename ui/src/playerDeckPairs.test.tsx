@@ -17,7 +17,7 @@ import { PlayerDecks } from "./player/PlayerDecks";
 
 const cards = demoCards();
 const id = (n: string) => cards.find((c) => c.name === n)!.id;
-const deck = (over: Partial<PlayerDeck>): PlayerDeck => ({ id: "m", name: "Mine", description: "", isDemo: false, cards: [{ cardId: id("Ember Scout"), count: 3 }], leaderId: id("Pyra, the Undying Flame"), createdAt: "", updatedAt: "", premade: false, missingCards: 0, ...over });
+const deck = (over: Partial<PlayerDeck>): PlayerDeck => ({ id: "m", name: "Mine", description: "", isDemo: false, cards: [{ cardId: id("Ember Scout"), count: 3 }], leaderId: id("Pyros, the Undying Flame"), createdAt: "", updatedAt: "", premade: false, missingCards: 0, ...over });
 const report: DeckReport = { valid: true, size: 1, minSize: 1, maxSize: 3, elements: [], rules: [], problems: [] };
 const book = [{ cardId: id("Fireball"), count: 1 }];
 
