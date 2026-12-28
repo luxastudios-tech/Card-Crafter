@@ -13,6 +13,12 @@ ordinary data in the game rules; nothing in the engine knows about it.
 - **New project**: `create_demo_game`, when both "Include demo content" and
   "Set up a whole game around it" are ticked. The dialog remembers the second
   choice.
+- **New project from a starter kit**: `dress` adds every part with "Set up a whole
+  game around it" (kits with `wholeGame`), and the front end alone without it.
+- **Empty new project**: `dress` adds the front end alone. Such a project still
+  counts as one without game rules (`rules_to_play`) until something is changed,
+  so the demo, an addon or a rule set file can bring theirs; its screens stay
+  unless the rules come with a front end (`keep_screens`).
 - **Any project**: the panel on Current project (`ui/src/ready/ReadyPanel.tsx`)
   adds missing parts with `ready_add`.
 
@@ -30,9 +36,12 @@ ordinary data in the game rules; nothing in the engine knows about it.
 
 ## The front end it makes
 
-New games get **Realms** (`hub.enabled`, see [front-end.md](front-end.md)) with
+New games get **Realms** (`hub.enabled`, see [front-end.md](front-end.md)) in the
+style that goes with their elements (`hub.style: "auto"`; the demo keeps the first
+look, which its paintings are made for) with
 three pop-ups filled from the game: its first pack with five of its rarest cards,
-the tutorial, and the campaign. The demo game has paintings of its own for them, its events and
+the tutorial, and the campaign. A game without packs has one that welcomes players;
+as long as nobody changed it, it makes room when parts are added later. The demo game has paintings of its own for them, its events and
 its packs (`art/demo/`); other games get the plain scenes in `art/scenes/`.
 `art/demo/SOURCES.md` says how the characters were painted. A project keeps its own copy of the pictures it was made with.
 `Game::scene(demo, plain)` picks between the two. The campaign map, the runs' screen and the demo's

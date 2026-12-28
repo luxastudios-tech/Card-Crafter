@@ -264,7 +264,7 @@ export function FrontEndStudio() {
     );
     const realms = hub && (
       <>
-        <HubSettings front={doc} images={images} onChange={commit} />
+        <HubSettings front={doc} snap={snap} cards={cards} images={images} onChange={commit} />
         <div className="row wrap">
           <button type="button" onClick={() => setPicking(true)}>
             Use another template

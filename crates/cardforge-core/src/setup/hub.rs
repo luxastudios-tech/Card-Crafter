@@ -14,6 +14,9 @@ use std::collections::{BTreeMap, HashSet};
 
 /// Pop-ups that take turns on Home.
 pub const MAX_POPUPS: usize = 5;
+/// The style that goes with the game's most used element. The screens work it
+/// out (`ui/src/hub/styles.ts`), so it follows the game as it grows.
+pub const AUTO_STYLE: &str = "auto";
 /// Cards one pop-up shows.
 pub const MAX_POPUP_CARDS: usize = 5;
 
@@ -23,6 +26,11 @@ pub struct Hub {
     /// These screens are the front end; the designed ones are kept but only
     /// open from buttons that name them.
     pub enabled: bool,
+    /// The colors, letters and emblem of the screens, by name. Missing: the
+    /// first look of these screens; a name a later version does not know
+    /// falls back like a scene.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub style: String,
     /// What lies behind each screen; missing: the usual picture.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub backgrounds: BTreeMap<HubTab, Backing>,
@@ -154,6 +162,11 @@ impl Hub {
         *self == Hub::default()
     }
 
+    /// Nobody has chosen anything about these screens yet.
+    pub fn is_first_look(&self) -> bool {
+        self.style.is_empty() && self.backgrounds.is_empty()
+    }
+
     pub(super) fn assets(&self) -> impl Iterator<Item = (String, &str)> {
         self.backgrounds.values().filter_map(|b| {
             Some((
@@ -167,6 +180,7 @@ impl Hub {
         for b in self.backgrounds.values() {
             check_backing(b, "a front end background")?;
         }
+        check_scene(&self.style, "the front end's style")?;
         if self.hidden.contains(&HubTab::Home) {
             return Err("the Home screen cannot be hidden: the game opens on it".into());
         }

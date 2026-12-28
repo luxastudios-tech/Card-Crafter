@@ -2,6 +2,7 @@
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { assetUrl } from "../api/client";
 import type { GameRules } from "../api/types";
+import { StyledBack, useStyled } from "../hub/Styled";
 import { OutlineArt } from "./outlineArt";
 import type { DeckStyle, Look, LookKind } from "./goalTypes";
 
@@ -35,6 +36,8 @@ export function LookArt({ look, defaultBack }: { look: Look; defaultBack?: strin
 export function BackArt({ back, sleeve, label }: { back?: string; sleeve?: string; label: string }) {
   const cls = `table-back${sleeve ? " sleeved" : ""}`;
   const style = sleeve ? ({ "--sleeve": sleeve } as CSSProperties) : undefined;
+  const styled = useStyled();
+  if (!back && styled) return <StyledBack className={cls} style={styled.style} sleeve={sleeve} label={label} />;
   return back ? <img className={cls} style={style} src={assetUrl(back)} alt={label} draggable={false} /> : <span className={`${cls} table-back-plain`} style={style} role={label ? "img" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : true} />;
 }
 

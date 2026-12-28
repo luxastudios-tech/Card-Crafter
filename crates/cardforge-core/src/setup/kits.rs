@@ -34,6 +34,10 @@ pub struct KitInfo {
     pub how_to_play: Vec<String>,
     /// A suggestion for making it your own.
     pub change_first: String,
+    /// Packs, a campaign and the rest can be set up around it. Not for games
+    /// two people play as a team, or ones without decks of one's own.
+    #[serde(default)]
+    pub whole_game: bool,
     #[serde(skip_deserializing)]
     pub cards: usize,
     #[serde(skip_deserializing)]

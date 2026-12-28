@@ -436,10 +436,11 @@ pub fn create_project_from_kit(
     name: String,
     description: String,
     kit: String,
+    whole: Option<bool>,
 ) -> Cmd<ProjectView> {
-    if !kits::list()?.iter().any(|k| k.id == kit) {
+    let Some(info) = kits::list()?.into_iter().find(|k| k.id == kit) else {
         return Err(CoreError::NotFound(format!("starter kit \"{kit}\"")));
-    }
+    };
     let dir = state.config().projects_directory.clone();
     *state.project() = None;
     let mut p = Project::create(&dir, &name, &description)?;
@@ -450,6 +451,7 @@ pub fn create_project_from_kit(
             .warnings
             .push(format!("the starter kit could not be added: {e}"));
     }
+    crate::commands::dress(&mut p, info.whole_game && whole.unwrap_or(false));
     crate::commands::not_offered(&p);
     install_project(&state, p)
 }

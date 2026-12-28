@@ -6,6 +6,7 @@ import { errorMessage } from "../api/client";
 import type { CardPack } from "../api/types";
 import { animationsEnabled } from "../vfx/useTableVisuals";
 import type { RarityLook } from "./model";
+import { StyledBack, useStyled } from "../hub/Styled";
 import { PackArt } from "./PackArt";
 import type { CardVersion, FoilKind } from "../api/types";
 
@@ -71,6 +72,7 @@ export function PackOpener({
   onAgain?: () => void;
   againLabel?: string;
 }) {
+  const styled = useStyled();
   const [stage, setStage] = useState<Stage>("sealed");
   const [progress, setProgress] = useState(0);
   const [groups, setGroups] = useState<PulledCardView[][] | null>(null);
@@ -191,7 +193,7 @@ export function PackOpener({
                     {up && fx && r?.special && <span className="pack-rays" aria-hidden />}
                     <span className="pack-flip-inner">
                       <span className="pack-flip-back" style={{ "--pack-c1": pack.look.color, "--pack-c2": pack.look.color2, color: pack.look.textColor } as CSSProperties}>
-                        {backUrl ? <img src={backUrl} alt="" draggable={false} /> : <span>{pack.name}</span>}
+                        {backUrl ? <img src={backUrl} alt="" draggable={false} /> : styled ? <StyledBack style={styled.style} /> : <span>{pack.name}</span>}
                       </span>
                       <span className="pack-flip-front">
                         {up && renderCard(c.cardId, c.foil, c.version)}

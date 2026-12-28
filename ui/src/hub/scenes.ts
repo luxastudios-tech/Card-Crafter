@@ -15,6 +15,13 @@ import arcane from "../../../art/scenes/arcane.webp";
 import riftlands from "../../../art/scenes/riftlands.webp";
 import chest from "../../../art/icons/chest.webp";
 import star from "../../../art/icons/xp.webp";
+import arcaneBarrage from "../../../art/demo/cards/arcane-barrage.webp";
+import darkPact from "../../../art/demo/cards/dark-pact.webp";
+import flameWave from "../../../art/demo/cards/flame-wave.webp";
+import frostBolt from "../../../art/demo/cards/frost-bolt.webp";
+import gust from "../../../art/demo/cards/gust.webp";
+import searingBolt from "../../../art/demo/cards/searing-bolt.webp";
+import sunlance from "../../../art/demo/cards/sunlance.webp";
 import type { Backing, HubTab } from "./types";
 
 export const SCENES: { id: string; name: string; url: string }[] = [
@@ -30,6 +37,9 @@ export const SCENES: { id: string; name: string; url: string }[] = [
   { id: "home", name: "Evening lake", url: home },
   { id: "play", name: "Riverside", url: play },
 ];
+
+/** Magic in the light of a scene, beside the scene itself: for cards without a picture. */
+export const ART: Record<string, string[]> = { ember: [flameWave, searingBolt], dawn: [sunlance], frost: [frostBolt], home: [frostBolt], arcane: [arcaneBarrage, darkPact], peak: [gust], morning: [gust] };
 
 export const CHEST = chest;
 export const STAR = star;

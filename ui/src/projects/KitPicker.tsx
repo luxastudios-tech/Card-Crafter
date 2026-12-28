@@ -4,7 +4,7 @@ import { kitsApi, type StarterKit } from "./kits";
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** Choose a starter kit for a new project, and read how its game is played. */
-export function KitPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function KitPicker({ value, onChange, whole, onWhole }: { value: string; onChange: (id: string) => void; /** Set up a whole game around the kit. */ whole: boolean; onWhole: (on: boolean) => void }) {
   const [kits, setKits] = useState<StarterKit[]>([]);
   useEffect(() => {
     let live = true;
@@ -46,6 +46,12 @@ export function KitPicker({ value, onChange }: { value: string; onChange: (id: s
           <p className="muted small">
             {plural(kit.cards, "card")}, {plural(kit.decks, "ready deck")} and {plural(kit.opponents, "computer opponent")}. Everything in it is yours to change. {kit.changeFirst}
           </p>
+          {kit.wholeGame && (
+            <label className="check">
+              <input type="checkbox" checked={whole} onChange={(e) => onWhole(e.target.checked)} />
+              Set up a whole game around it (card packs, a shop, a campaign, rewards and events)
+            </label>
+          )}
         </div>
       )}
     </>

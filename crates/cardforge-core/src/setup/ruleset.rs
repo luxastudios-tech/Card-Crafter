@@ -12,7 +12,7 @@
 
 use super::model::*;
 use super::refs::{self, State};
-use super::{cards, list_items, load_rules_row, validate, SetupSnapshot};
+use super::{cards, list_items, validate, SetupSnapshot};
 use crate::db::Database;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{atomic_write, now_iso};
@@ -351,7 +351,7 @@ pub(crate) fn import_tx(
 
     // 4. Rules first: zones and phases are referenced by other items.
     let now = now_iso();
-    let configured = load_rules_row(tx)?.is_some();
+    let configured = super::ready::rules_to_play(tx)?.is_some();
     report.rules = match (&rules, configured) {
         (None, _) => "The file has no game rules.".into(),
         (Some(_), false) if opts.include_rules || opts.replace_rules => {
@@ -367,6 +367,7 @@ pub(crate) fn import_tx(
     if let Some(mut r) = rules {
         if rules_written {
             super::linked::keep(tx, &mut r)?;
+            super::ready::keep_screens(tx, &mut r)?;
             tx.execute(
                 "INSERT INTO game_rules(id, is_demo, data, updated_at) VALUES (1, ?1, ?2, ?3)
                  ON CONFLICT(id) DO UPDATE SET is_demo = excluded.is_demo, data = excluded.data, updated_at = excluded.updated_at",

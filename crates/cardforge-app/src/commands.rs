@@ -178,6 +178,16 @@ pub(crate) fn not_offered(p: &Project) {
     }
 }
 
+/// Gives a new game its finished screens. Without them it still works.
+pub(crate) fn dress(p: &mut Project, whole: bool) {
+    if let Err(e) = setup::ready::dress(p, whole) {
+        tracing::warn!(error = %e, "could not set up the front end");
+        p.open_report
+            .warnings
+            .push(format!("the front end could not be set up: {e}"));
+    }
+}
+
 pub(crate) fn install_project(state: &AppState, p: Project) -> CoreResult<ProjectView> {
     let v = view(&p)?;
     let (id, root, name) = (
@@ -210,6 +220,8 @@ pub fn create_project(
                 .push(format!("the demo content could not be added: {e}"));
         }
         sync_addons(&mut p);
+    } else {
+        dress(&mut p, false);
     }
     not_offered(&p);
     install_project(&state, p)
