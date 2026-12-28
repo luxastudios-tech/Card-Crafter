@@ -17,6 +17,7 @@ use cardforge_core::addons::{
     manifest::AddonType,
     package, AddonReport,
 };
+use cardforge_core::agreements::Agreement;
 use cardforge_core::assets::{self, AssetKind, ConflictPolicy, ImportOptions, ImportOutcome};
 use cardforge_core::backup;
 use cardforge_core::config::{AppConfig, ConfigNotice, GuideSettings, Theme};
@@ -28,7 +29,7 @@ use cardforge_core::packs;
 use cardforge_core::project::{
     self, OpenOptions, Project, ProjectOpenReport, ProjectSummary, ValidationReport,
 };
-use cardforge_core::publish;
+use cardforge_core::publish::{self, player_terms};
 use cardforge_core::scripting::{Limits, Sandbox, API_VERSION};
 use cardforge_core::setup::{
     self, cards,
@@ -36,7 +37,8 @@ use cardforge_core::setup::{
     refs::Usage,
     ruleset, ItemInput, SetupSnapshot,
 };
-use cardforge_core::{terms, CoreError, CoreResult};
+use cardforge_core::terms::Terms;
+use cardforge_core::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::State;
@@ -69,29 +71,38 @@ pub fn get_app_info(state: State<'_, AppState>) -> AppInfo {
         log_dir: state.paths.log_dir.clone(),
         official_effects_dir: state.paths.official_effects.clone(),
         startup_notices: state.startup_notices.clone(),
-        terms_accepted: state.terms.current().is_some(),
+        terms_accepted: state.agreements.current(&Terms::homebrew()).is_some(),
     }
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TermsView {
-    text: String,
-    agreement: Option<terms::Agreement>,
+    #[serde(flatten)]
+    terms: Terms,
+    text_sha256: String,
+    agreement: Option<Agreement>,
+    /// The record of agreements is not as Homebrew wrote it.
+    record_changed: bool,
 }
 
 #[tauri::command]
 pub fn terms_of_use(state: State<'_, AppState>) -> TermsView {
+    let terms = Terms::homebrew();
     TermsView {
-        text: terms::text(),
-        agreement: state.terms.current(),
+        text_sha256: terms.text_sha256(),
+        agreement: state.agreements.current(&terms),
+        record_changed: state.agreements.changed(),
+        terms,
     }
 }
 
 #[tauri::command]
-pub fn agree_to_terms(state: State<'_, AppState>) -> Cmd<terms::Agreement> {
-    let a = state.terms.agree(env!("CARGO_PKG_VERSION"))?;
-    tracing::info!(version = a.version, "terms of use agreed to");
+pub fn agree_to_terms(state: State<'_, AppState>, text_sha256: String) -> Cmd<Agreement> {
+    let a = state
+        .agreements
+        .agree(&Terms::homebrew(), &text_sha256, env!("CARGO_PKG_VERSION"))?;
+    tracing::info!(version = %a.version, "terms of use agreed to");
     Ok(a)
 }
 
@@ -1892,6 +1903,41 @@ pub fn restore_publisher_key(
 }
 
 /// Sign and write the `.cfgame` (to the project's exports folder unless a file is chosen).
+/// The terms the creator wrote for players.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlayerTermsView {
+    text: String,
+    /// Why the game cannot be published with them.
+    problem: Option<String>,
+}
+
+fn terms_view(t: player_terms::PlayerTerms) -> PlayerTermsView {
+    PlayerTermsView {
+        problem: player_terms::problem(&t),
+        text: t.text,
+    }
+}
+
+#[tauri::command]
+pub fn player_terms(state: State<'_, AppState>) -> Cmd<PlayerTermsView> {
+    state
+        .with_project(|p| player_terms::load(p))
+        .map(terms_view)
+}
+
+#[tauri::command]
+pub fn save_player_terms(state: State<'_, AppState>, text: String) -> Cmd<PlayerTermsView> {
+    state
+        .with_project(|p| player_terms::save(p, &text))
+        .map(terms_view)
+}
+
+#[tauri::command]
+pub fn sample_player_terms(filled: player_terms::SampleFor) -> String {
+    player_terms::sample(&filled)
+}
+
 #[tauri::command]
 pub fn publish_game(
     state: State<'_, AppState>,

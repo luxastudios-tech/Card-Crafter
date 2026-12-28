@@ -84,6 +84,26 @@ describe("Homebrew publishing", () => {
       const box = await $(`label=${d.name}`).$("input");
       if (!(await box.isSelected())) await press(box);
     }
+    // The game needs terms for its players.
+    await browser.waitUntil(async () => /no terms for its players/.test(await check.getText()), { timeoutMsg: "publishing asks for terms" });
+    assert.equal(await (await $("button=Publish to the project's exports folder")).isEnabled(), false);
+    await nav("Player terms");
+    await heading("Player terms");
+    const inputs = await $('[aria-label="Sample terms"]').$$("input");
+    await setValue(inputs[1], "help@example.com");
+    await setValue(inputs[2], "Kansas, United States");
+    await press(await $("button=Write the sample"));
+    await browser.waitUntil(async () => /made and offered by Test Studio/.test(await $('[aria-label="Preview"]').getText()), { timeoutMsg: "the sample is filled in" });
+    await snap("player-terms");
+    await press(await $("button=Save"));
+    await browser.waitUntil(async () => (await invoke("player_terms", {})).ok.problem === null, { timeoutMsg: "the terms are saved" });
+    await nav("Publish");
+    await heading("Publish game");
+    await check.waitForDisplayed();
+    for (const d of decks.slice(0, 2)) {
+      const box = await $(`label=${d.name}`).$("input");
+      if (!(await box.isSelected())) await press(box);
+    }
     await browser.waitUntil(async () => /2 premade decks/.test(await check.getText()), { timeoutMsg: "check counts the decks" });
     const publish = await $("button=Publish to the project's exports folder");
     await browser.waitUntil(() => publish.isEnabled(), { timeoutMsg: "publish allowed" });

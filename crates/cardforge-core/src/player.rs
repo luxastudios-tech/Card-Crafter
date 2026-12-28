@@ -35,6 +35,7 @@ use crate::fsutil::{now_iso, read_json, write_json_atomic};
 use crate::limited::{self, LimitedEvent, LimitedMode, LimitedView};
 use crate::packs;
 pub use crate::packs::{PackOpening, PackStatus, PulledCard, MAX_OPEN_AT_ONCE};
+use crate::terms::Terms;
 
 /// Most packs bought in one go.
 pub const MAX_BUY_AT_ONCE: u32 = 100;
@@ -708,6 +709,13 @@ impl Library {
     /// The game's own `.cfgame`, as it was installed.
     pub fn package_path(&self, id: &str) -> CoreResult<PathBuf> {
         Ok(self.game_dir(id)?.join(PACKAGE_FILE))
+    }
+
+    /// The terms the game's creator wrote, read from the signed file.
+    pub fn terms(&self, id: &str) -> CoreResult<Option<Terms>> {
+        self.get(id)?;
+        let m = game::read_manifest(&self.package_path(id)?)?;
+        Ok(Terms::of_game(&m))
     }
 
     /// Path of the game's cover image, if it has one.

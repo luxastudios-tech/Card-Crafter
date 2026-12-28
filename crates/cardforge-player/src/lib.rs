@@ -33,6 +33,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::player_info,
             commands::log_frontend_error,
+            commands::terms_of_use,
+            commands::agree_to_terms,
             commands::library_games,
             commands::check_game_file,
             commands::install_game_file,

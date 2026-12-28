@@ -157,6 +157,7 @@ export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }
   const [live, setLive] = useState<LiveView | null>(null);
   const [offline, setOffline] = useState(false);
   const scenery = useLoadingLook(!!game.liveAddress, game.id, gameCover);
+  const others = useContext(ExtraSettings);
   /** The player went on without waiting. */
   const passed = useRef(false);
 
@@ -254,9 +255,15 @@ export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }
     setLive((v) => v && { ...v, news: v.news.map((n) => ({ ...n, unread: false })) });
   };
   const panel = <LivePanel game={game} onUpdated={onUpdated} />;
+  const settings = (
+    <>
+      {others}
+      {panel}
+    </>
+  );
   return (
     <Open.Provider value={panel}>
-      <ExtraSettings.Provider value={panel}>
+      <ExtraSettings.Provider value={settings}>
         {children}
         {(offline || unread.length > 0) && (
           <div className="live-corner">

@@ -75,6 +75,7 @@ pub fn world(change: impl FnOnce(&mut Value)) -> World {
     req.decks = list.into_iter().map(|d| d.id).collect();
     let reg = registry(&project);
     let key = PublisherKey::generate("Test Studio").unwrap();
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut project, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;

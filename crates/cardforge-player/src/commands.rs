@@ -3,6 +3,7 @@
 //! CardForge's, so the shared table and deck screens work unchanged.
 
 use crate::state::{OpenGame, PlayerState};
+use cardforge_core::agreements::Agreement;
 use cardforge_core::decks::{DeckEntry, DeckInput, DeckReport};
 use cardforge_core::engine::ai::AiLevel;
 use cardforge_core::engine::bench::{Bench, BenchSetup, BenchView};
@@ -19,6 +20,7 @@ use cardforge_core::project::Project;
 use cardforge_core::replays::{KeptReplay, ReplaySource};
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::{self, cards, SetupSnapshot};
+use cardforge_core::terms::Terms;
 use cardforge_core::{assets, CoreError, CoreResult};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -64,6 +66,52 @@ pub fn log_frontend_error(message: String, stack: Option<String>) {
     tracing::error!(%message, stack, "frontend error");
 }
 
+// -------------------------------------------------------------------- terms
+
+/// A text to agree to, and whether that was done.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TermsView {
+    #[serde(flatten)]
+    terms: Terms,
+    text_sha256: String,
+    agreement: Option<Agreement>,
+    /// The record of agreements is not as the Player wrote it.
+    record_changed: bool,
+}
+
+/// Our terms, or those of a game (`None` when its creator wrote none).
+fn terms(state: &PlayerState, game: Option<&str>) -> CoreResult<Option<Terms>> {
+    match game {
+        None => Ok(Some(Terms::player())),
+        Some(id) => state.library.terms(id),
+    }
+}
+
+#[tauri::command]
+pub fn terms_of_use(state: State<'_, PlayerState>, game: Option<String>) -> Cmd<Option<TermsView>> {
+    Ok(terms(&state, game.as_deref())?.map(|terms| TermsView {
+        text_sha256: terms.text_sha256(),
+        agreement: state.agreements.current(&terms),
+        record_changed: state.agreements.changed(),
+        terms,
+    }))
+}
+
+#[tauri::command]
+pub fn agree_to_terms(
+    state: State<'_, PlayerState>,
+    game: Option<String>,
+    text_sha256: String,
+) -> Cmd<Agreement> {
+    let t = terms(&state, game.as_deref())?
+        .ok_or_else(|| CoreError::Validation("this game has no terms of its own".into()))?;
+    let version = env!("CARGO_PKG_VERSION");
+    let a = state.agreements.agree(&t, &text_sha256, version)?;
+    tracing::info!(document = %a.document, version = %a.version, "terms agreed to");
+    Ok(a)
+}
+
 // ------------------------------------------------------------------ library
 
 #[tauri::command]
@@ -79,6 +127,7 @@ pub fn check_game_file(state: State<'_, PlayerState>, path: PathBuf) -> Cmd<Inst
 
 #[tauri::command]
 pub fn install_game_file(state: State<'_, PlayerState>, path: PathBuf) -> Cmd<InstalledGame> {
+    state.require_terms()?;
     // An update replaces the game's folder, so the game must not be open.
     let id = cardforge_core::publish::game::read(&path)?.manifest.id;
     close_if_open(&state, &id);
@@ -155,6 +204,8 @@ pub fn open_game(
     state: State<'_, PlayerState>,
     id: String,
 ) -> Cmd<OpenedGame> {
+    state.require_terms()?;
+    state.require_game_terms(&id)?;
     {
         let mut g = state.game();
         if g.as_ref().map(|g| g.id.as_str()) != Some(id.as_str()) {

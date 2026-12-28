@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { remote } from "webdriverio";
 import { startDriver } from "../../driver.js";
+import { agree } from "../../terms.js";
 
 const APP = process.env.CARDFORGE_PLAYER_APP ?? path.resolve(import.meta.dirname, "..", "..", "..", "target", "debug", process.platform === "win32" ? "cardforge-player.exe" : "cardforge-player");
 const PORT = 4454;
@@ -74,6 +75,8 @@ describe("Homebrew Player online", () => {
     await browser.pause(1500);
     ben = await remote({ hostname: "127.0.0.1", port: PORT, logLevel: "warn", capabilities: { "tauri:options": { application: APP } } });
     await ben.setWindowSize(1400, 1000);
+    await there(ben, "h1", { timeout: 60000 });
+    assert.equal(await agree(ben), "Before you play");
     // Tests contact no server on the internet.
     for (const who of [browser, ben]) assert.deepEqual((await invoke(who, "online_set_relay", { relay: { kind: "off" } })).ok, { kind: "off" });
   });
@@ -111,6 +114,10 @@ describe("Homebrew Player online", () => {
     // Installing checks every effect of the game, which takes a debug build about
     // four seconds, so what comes after has to be waited for.
     await press(ben, "button=Install");
+    // Its creator's terms come before the game, and the way to Ann is kept.
+    await there(ben, "h1=Five Realms", { timeout: 60000 });
+    assert.ok((await invoke(ben, "open_game", { id: "demo.five-realms" })).err, "no game without its creator's terms");
+    assert.equal(await agree(ben), "Five Realms");
     // The game opens. Ann has to know who comes, then only a deck is missing.
     await type(ben, ".online-name input", "Ben");
     pictures[1] = await wear(ben, "Ben", 1);

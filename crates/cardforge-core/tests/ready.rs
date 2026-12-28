@@ -87,6 +87,7 @@ fn own_content(p: &Project) {
 }
 
 fn problems(p: &Project) -> Vec<String> {
+    publish::player_terms::save(p, "Be kind to each other.").unwrap();
     let mut req = publish::defaults(p).unwrap().request;
     req.deck_mode = DeckMode::Builder;
     req.version = "1.0.0".into();
@@ -141,6 +142,7 @@ fn the_demo_game_has_every_part_and_publishes_as_it_is() {
     assert_eq!(req.decks.len(), 10);
     req.version = "1.0.0".into();
     let key = PublisherKey::generate("Tester").unwrap();
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let done = publish::publish(&mut p, &registry(), &sandbox(), &key, &req, None).unwrap();
     assert!(done.path.exists());
 }
@@ -213,6 +215,7 @@ fn without_any_demo_content_the_game_takes_the_creators_own() {
     let mut req = publish::defaults(&p).unwrap().request;
     req.version = "1.0.0".into();
     let key = PublisherKey::generate("Tester").unwrap();
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     publish::publish(&mut p, &registry(), &sandbox(), &key, &req, None).unwrap();
 }
 
@@ -329,6 +332,7 @@ fn a_new_player_can_start_everywhere_in_the_demo_game() {
     let mut req = publish::defaults(&p).unwrap().request;
     req.version = "1.0.0".into();
     let key = PublisherKey::generate("Tester").unwrap();
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let done = publish::publish(&mut p, &registry(), &sandbox(), &key, &req, None).unwrap();
     let lib = Library::new(&d.path().join("player"));
     let game = lib.install(&done.path, &sandbox()).unwrap().id;

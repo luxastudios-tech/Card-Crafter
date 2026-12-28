@@ -169,6 +169,7 @@ impl Published {
             .take(2)
             .map(|d| d.id)
             .collect();
+        publish::player_terms::save(&self.project, "Be kind to each other.").unwrap();
         let file = publish::publish(
             &mut self.project,
             &registry(),

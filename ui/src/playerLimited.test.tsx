@@ -8,6 +8,7 @@ import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 const mockPlayer = vi.hoisted(() => ({
   changes: vi.fn(),
   info: vi.fn(),
+  terms: vi.fn(async () => null),
   current: vi.fn(),
   decks: vi.fn(),
   packStatus: vi.fn(),

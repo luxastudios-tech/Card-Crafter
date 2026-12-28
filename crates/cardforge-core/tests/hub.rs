@@ -67,6 +67,7 @@ fn installed(dir: &Path) -> (Library, String, Project) {
     let mut req = publish::defaults(&p).unwrap().request;
     req.version = "1.0.0".into();
     let key = PublisherKey::generate("Tester").unwrap();
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let done = publish::publish(&mut p, &registry(), &sandbox(), &key, &req, None).unwrap();
     let lib = Library::new(&dir.join("player"));
     let game = lib.install(&done.path, &sandbox()).unwrap().id;

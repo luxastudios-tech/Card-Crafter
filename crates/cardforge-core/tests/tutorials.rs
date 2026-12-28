@@ -512,6 +512,7 @@ fn players_are_offered_the_tutorials_of_a_published_game_once() {
         c.warnings
     );
     assert!(!c.warnings.iter().any(|w| w.contains("First steps")));
+    publish::player_terms::save(&f.project, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut f.project, &f.registry, &sandbox, &key, &req, None)
         .unwrap()
         .path;

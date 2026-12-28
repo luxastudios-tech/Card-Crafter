@@ -545,6 +545,7 @@ pub async fn online_install(app: AppHandle, state: State<'_, PlayerState>) -> Cm
     let path = folder(&state).join("received.cfgame");
     let id = cardforge_core::publish::game::read(&path)?.manifest.id;
     close_if_open(&state, &id);
+    state.require_terms()?;
     let g = state.library.install(&path, &crate::commands::sandbox()?)?;
     let _ = std::fs::remove_file(&path);
     tracing::info!(id = %g.id, version = %g.version, "game installed from a host");

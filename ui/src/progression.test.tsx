@@ -23,7 +23,7 @@ const mockApi = vi.hoisted(() => ({
   logFrontendError: vi.fn(),
 }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
-const mockPlayer = vi.hoisted(() => ({ changes: vi.fn(), info: vi.fn(), current: vi.fn(), stats: vi.fn(), clearStats: vi.fn(), profile: vi.fn(), packStatus: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ changes: vi.fn(), info: vi.fn(), terms: vi.fn(async () => null), current: vi.fn(), stats: vi.fn(), clearStats: vi.fn(), profile: vi.fn(), packStatus: vi.fn() }));
 vi.mock("./player/api", () => ({ playerApi: mockPlayer, pickGameFile: vi.fn() }));
 
 import { App } from "./App";

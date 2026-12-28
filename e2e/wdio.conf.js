@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startDriver } from "./driver.js";
+import { agree } from "./terms.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const exe = process.platform === "win32" ? "cardforge-app.exe" : "cardforge-app";
@@ -55,21 +56,15 @@ export const config = {
     // New projects in these tests get the plain demo; ready.e2e.js makes the
     // whole game. The dialog remembers the last choice here.
     await browser.waitUntil(() => browser.execute(() => document.readyState === "complete" && !!document.querySelector("h1")), { timeout: 60000 });
-    // The first session of a run meets the terms of use, as a new person does.
-    const agree = await $("button=I agree");
-    if (await agree.isExisting()) {
-      const box = await $(".terms-check input");
-      await box.waitForEnabled();
-      if (process.env.E2E_SCREENSHOTS) {
-        fs.mkdirSync(process.env.E2E_SCREENSHOTS, { recursive: true });
-        await browser.saveScreenshot(path.join(process.env.E2E_SCREENSHOTS, "terms-of-use.png"));
-      }
-      await box.click();
-      await agree.waitForEnabled();
-      await agree.click();
-      await agree.waitForExist({ reverse: true });
-      await $("h1").waitForExist();
-    }
+    // The first session of a run meets the terms of use, as a new person
+    // does. A standalone game goes on to the terms of its creator.
+    const look = async (title) => {
+      if (!process.env.E2E_SCREENSHOTS) return;
+      fs.mkdirSync(process.env.E2E_SCREENSHOTS, { recursive: true });
+      await browser.pause(300);
+      await browser.saveScreenshot(path.join(process.env.E2E_SCREENSHOTS, `terms-${title.toLowerCase().replaceAll(" ", "-")}.png`));
+    };
+    while (await agree(browser, look)) await browser.waitUntil(() => browser.execute(() => !!document.querySelector("h1")), { timeout: 60000 });
     await browser.execute(() => {
       localStorage.setItem("cardforge.readyMade", "off");
       // The view of the card list an earlier spec ended with.

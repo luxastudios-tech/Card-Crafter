@@ -114,6 +114,7 @@ limited/<game id>.json           the current sealed or draft event, by card key 
 puzzles/<game id>.json           the puzzles the player solved, by their published key
 tutorials/<game id>.json         whether the tutorial was offered, and which ones the player finished, by published key
 replays/<game id>/               the last 20 matches and the ones the player keeps, as `.cfreplay` content with a favorite mark
+agreements/                      what the player agreed to, signed (see terms.md)
 live/<game id>.json              live updates: the player's answer, the last file, news already read (see live-updates.md)
 profile.json                     the player's name, and per game their avatar, its outline, title and favorite card (see front-end.md)
 ```

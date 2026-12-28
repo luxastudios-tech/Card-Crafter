@@ -4,6 +4,7 @@
 //! tested headlessly and reused later by a game server.
 
 pub mod addons;
+pub mod agreements;
 pub mod assets;
 pub mod backup;
 pub mod campaign;

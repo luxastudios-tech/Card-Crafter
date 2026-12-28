@@ -214,6 +214,11 @@ impl KeyStore {
         }
     }
 
+    /// A key of its own in another folder, for something that is not a game.
+    pub(crate) fn at(dir: &Path) -> Self {
+        KeyStore { dir: dir.into() }
+    }
+
     pub fn path(&self) -> PathBuf {
         self.dir.join("key.json")
     }

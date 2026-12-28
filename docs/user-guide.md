@@ -1510,7 +1510,8 @@ The first time, enter a **publisher name** (your name or studio) and click **Mak
    - **Players build their own decks** in the Player, using your deck rules.
 4. The screen checks everything live: the setup has no broken references, every card uses its template's latest published version, every premade deck follows the rules, every custom effect can run. Fix anything it lists.
 5. Under **What's new**, write a few words for this version, and look at which cards are new or changed since you last published. Untick **Show players which cards are new or changed** to keep that to yourself.
-6. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
+6. Write your [terms for players](#terms-for-players) if the check says they are missing.
+7. Click **Publish to the project's exports folder**, or **Publish to…** to choose where the file goes.
 
 A published game contains only the published parts: draft templates, trashed cards, backups and unused art are left out.
 
@@ -1519,6 +1520,18 @@ A published game contains only the published parts: draft templates, trashed car
 **What a signature does and does not do.** It proves who made the file and that nobody changed it. It does not hide the contents: someone determined can still look at the card data and art inside.
 
 More detail: [publishing.md](publishing.md).
+
+### Terms for players
+
+Your game is yours, so the agreement about it is between you and your players. **Player terms** (under Publish) is where you write it. A game can't be published without.
+
+1. Fill in your name or company, how players reach you and your state or country, and click **Write the sample**.
+2. Change the text until it fits your game. The right side shows it as players see it.
+3. Click **Save**. The terms go out with the next version you publish.
+
+Players first accept the terms of Homebrew Player, once, and then yours before your game opens. They are asked again only when you change the text. In the game they find both under **Terms**, or in its settings.
+
+The sample is a starting point, not legal advice. If you sell anything, have a lawyer read your terms.
 
 ### Live updates
 
@@ -1629,13 +1642,13 @@ If a lobby can't be reached, check that the host's firewall lets Homebrew Player
 | Addon library | `Documents\CardForge\Addons\` |
 | Your saved card frames | `Documents\CardForge\Frames\` |
 | Settings and your publisher key | `%APPDATA%\com.cardforge.app\` |
-| When you agreed to the terms of use | `%APPDATA%\com.cardforge.app\terms.json` |
+| When you agreed to the terms of use | `%APPDATA%\com.cardforge.app\agreements` |
 | Logs | `%LOCALAPPDATA%\com.cardforge.app\logs\` |
 | Homebrew Player's games and players' decks (also for standalone games) | `%APPDATA%\com.cardforge.player\` |
 
 All of these folders can be changed in **Settings > Folders**. Updating or uninstalling Homebrew never touches them. **Settings > About** shows the exact paths on your computer.
 
-**Terms of use.** Homebrew asks you to agree to its terms of use before the first start, and again when they change. In short: your games are yours, and if you sell them, you are the seller and responsible for following the law. Read them again any time under **Settings > About > Terms of use**.
+**Terms of use.** Homebrew asks you to agree to its terms of use before the first start, and again when they change. In short: your games are yours, you are responsible for them, and if you share or sell a game it needs [terms of your own](#terms-for-players) for its players. Homebrew keeps a signed record of what you agreed to on your computer and sends it to nobody; if the record is edited, Homebrew asks again. Read them again any time under **Settings > About > Terms of use**.
 
 Inside a project folder, `assets\` holds artwork and fonts, `effects\` holds custom effects that travel with the project, `exports\` holds addons and published games you made, and `backups\` holds backups.
 

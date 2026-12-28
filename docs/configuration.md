@@ -57,8 +57,4 @@ Saves are atomic (temp file, sync, rename). After each save the same content is 
 
 ## Terms of use
 
-The text is `TERMS.txt` at the root of the repository. The Windows installer shows it on its license page (`bundle.licenseFile`), and Homebrew asks for an unticked box and **I agree** before it shows anything else. A silent install skips the installer's page, so the first launch is the one that counts.
-
-Each agreement is added to `terms.json` beside `config.json`: the version, the SHA-256 of the text, the time and the app version. It stays on the computer. It is a file of its own so that resetting the settings does not lose it. A damaged file is renamed to `terms.damaged-<stamp>.json` and the person is asked again.
-
-To change the text, edit `TERMS.txt`, raise its version line and `terms::VERSION` (`crates/cardforge-core/src/terms.rs`), and update the hash in `tests/terms.rs`, which fails until all three agree. Everyone is then asked again. Keep the text plain ASCII, with each paragraph on one line.
+What was agreed to is kept in `agreements/` beside `config.json`, apart from the settings, so that resetting them does not lose it. See [terms.md](terms.md).

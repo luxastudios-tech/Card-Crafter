@@ -7,6 +7,7 @@ const mockPlayer = vi.hoisted(() => ({
   changes: vi.fn(),
   changesSeen: vi.fn(),
   info: vi.fn(),
+  terms: vi.fn(async (): Promise<unknown> => null),
   games: vi.fn(),
   checkFile: vi.fn(),
   install: vi.fn(),

@@ -45,6 +45,7 @@ impl Author {
         req.notes = notes.into();
         req.hide_changes = hide;
         let reg = extensions::discover(&[], &sandbox());
+        publish::player_terms::save(&self.project, "Be kind to each other.").unwrap();
         publish::publish(&mut self.project, &reg, &sandbox(), &self.key, &req, None)
             .unwrap()
             .path

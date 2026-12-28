@@ -4,6 +4,9 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-28 | A game can only be published with terms of its creator's own, which players accept before the game opens | Requested by the project owner. The agreement about a game is between its creator and its players, not with LUXA Studios |
+| 2026-12-28 | Agreements are signed and chained on the person's own computer (`agreements/`), in place of `terms.json`; nothing is sent | Requested by the project owner: an edit has to be noticed. More than that needs a server |
+| 2026-12-28 | The terms ask for no arbitration, and say that consumer laws such as the Kansas Consumer Protection Act come first | Filing fees of many small arbitrations can cost a small company more than a court. Kansas makes limits it does not allow void, and lets consumers claim a penalty |
 | 2026-12-28 | Homebrew shows nothing until its terms of use (`TERMS.txt`) are agreed to, with a box that starts unticked; the agreement is kept in `terms.json` with the version and hash of the text | Requested by the project owner: creators are the sellers of what they sell. The installer shows the same text, but keeps no record and is skipped by a silent install |
 | 2026-12-25 | Online play uses iroh's free public relays unless a player enters their own or turns relays off. No relay is contacted before a lobby is opened or an invite code is used | Approved plan. They need no account; a relay sees addresses but not the match |
 | 2026-12-25 | A host stays with the relay it found first, and invite codes (now `HB2-`) name it | A saved match can go on with the code the guest already has |

@@ -1,102 +1,99 @@
-//! The terms of use and the record of who agreed to which version.
-//!
-//! The text is `TERMS.txt` at the root of the repository; the installer shows
-//! the same file. Agreements are kept in `terms.json` beside `config.json`, in
-//! a file of their own, so that resetting the settings does not lose them.
+//! The texts people agree to: Homebrew's terms of use (`TERMS.txt`, which the
+//! installer shows too), the terms of Homebrew Player (`PLAYER-TERMS.txt`) and
+//! the terms a creator wrote for a game. Who agreed to what is kept by
+//! [`crate::agreements`].
 
-use crate::error::CoreResult;
-use crate::fsutil::{now_iso, now_stamp, write_json_atomic};
-use serde::{Deserialize, Serialize};
+use crate::publish::game::GameManifest;
+use serde::Serialize;
 use sha2::{Digest, Sha256};
-use std::fs;
-use std::path::{Path, PathBuf};
 
-/// The version people are asked to agree to. Raise it, and the version line in
-/// `TERMS.txt`, whenever the text changes: everyone is then asked again.
-pub const VERSION: u32 = 1;
+/// The version of `TERMS.txt`. Raise it, and the version line in the text,
+/// whenever the text changes: everyone is then asked again.
+pub const VERSION: u32 = 2;
+/// The same for `PLAYER-TERMS.txt`.
+pub const PLAYER_VERSION: u32 = 1;
+
 const TEXT: &str = include_str!("../../../TERMS.txt");
+const PLAYER_TEXT: &str = include_str!("../../../PLAYER-TERMS.txt");
 
-/// The terms, with the same line ends on every computer.
-pub fn text() -> String {
-    TEXT.replace("\r\n", "\n")
-}
-
-/// SHA-256 of [`text`], kept with each agreement to show what was agreed to.
-pub fn text_hash() -> String {
-    hex::encode(Sha256::digest(text().as_bytes()))
-}
-
-/// One "I agree".
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// A text to agree to, and what the person confirms by ticking boxes.
+#[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct Agreement {
-    pub version: u32,
-    pub text_sha256: String,
-    pub agreed_at: String,
-    pub app_version: String,
+pub struct Terms {
+    /// `homebrew`, `player`, or `game:<game id>`.
+    pub document: String,
+    pub title: String,
+    pub version: String,
+    pub text: String,
+    pub statements: Vec<String>,
+    /// A creator's terms: the publisher key the game was signed with.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub publisher_key: Option<String>,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
-struct Record {
-    agreements: Vec<Agreement>,
+const OF_AGE: &str =
+    "I am at least 18 years old, or my parent or guardian has read these terms and agrees to them for me.";
+
+/// The same line ends on every computer, so that the hash is the same too.
+pub(crate) fn plain(text: &str) -> String {
+    text.replace("\r\n", "\n")
 }
 
-/// Reads and writes `terms.json`.
-#[derive(Debug, Clone)]
-pub struct TermsStore {
-    path: PathBuf,
-}
-
-impl TermsStore {
-    pub fn new(config_dir: &Path) -> Self {
+impl Terms {
+    /// The terms of Homebrew itself.
+    pub fn homebrew() -> Self {
         Self {
-            path: config_dir.join("terms.json"),
+            document: "homebrew".into(),
+            title: "Homebrew Terms of Use".into(),
+            version: VERSION.to_string(),
+            text: plain(TEXT),
+            statements: vec![
+                "I have read the Homebrew Terms of Use and agree to be bound by them.".into(),
+                OF_AGE.into(),
+                "I understand that sections 12 to 15 limit what I can claim from LUXA Studios, and that I am responsible for the games I make, share and sell.".into(),
+            ],
+            publisher_key: None,
         }
     }
 
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Every agreement on this computer, oldest first. A missing or damaged
-    /// record counts as none, so the person is asked again.
-    pub fn agreements(&self) -> Vec<Agreement> {
-        self.read().unwrap_or_default().agreements
-    }
-
-    fn read(&self) -> Option<Record> {
-        serde_json::from_slice(&fs::read(&self.path).ok()?).ok()
-    }
-
-    /// The agreement to the version in force, if there is one.
-    pub fn current(&self) -> Option<Agreement> {
-        self.agreements()
-            .into_iter()
-            .rfind(|a| a.version == VERSION)
-    }
-
-    /// Write down that the person agreed to the version in force. Agreeing
-    /// again changes nothing; earlier agreements are kept.
-    pub fn agree(&self, app_version: &str) -> CoreResult<Agreement> {
-        if let Some(a) = self.current() {
-            return Ok(a);
+    /// The terms of Homebrew Player.
+    pub fn player() -> Self {
+        Self {
+            document: "player".into(),
+            title: "Homebrew Player Terms of Use".into(),
+            version: PLAYER_VERSION.to_string(),
+            text: plain(PLAYER_TEXT),
+            statements: vec![
+                "I have read the Homebrew Player Terms of Use and agree to be bound by them."
+                    .into(),
+                OF_AGE.into(),
+                "I understand that games come from their creators, not from LUXA Studios, and that sections 6 to 9 limit what I can claim from LUXA Studios.".into(),
+            ],
+            publisher_key: None,
         }
-        let record = self.read();
-        if record.is_none() && self.path.exists() {
-            let kept = self
-                .path
-                .with_file_name(format!("terms.damaged-{}.json", now_stamp()));
-            let _ = fs::rename(&self.path, kept);
+    }
+
+    /// The terms the creator of a game wrote, if the game has any.
+    pub fn of_game(m: &GameManifest) -> Option<Self> {
+        let text = plain(m.terms.as_deref()?);
+        if text.trim().is_empty() {
+            return None;
         }
-        let mut record = record.unwrap_or_default();
-        let agreement = Agreement {
-            version: VERSION,
-            text_sha256: text_hash(),
-            agreed_at: now_iso(),
-            app_version: app_version.into(),
-        };
-        record.agreements.push(agreement.clone());
-        write_json_atomic(&self.path, &record)?;
-        Ok(agreement)
+        Some(Self {
+            document: format!("game:{}", m.id),
+            title: format!("Terms of {}", m.name),
+            version: m.version.clone(),
+            text,
+            statements: vec![format!(
+                "I have read the terms of {} and agree to them. I understand that this agreement is with {}, not with LUXA Studios.",
+                m.name, m.publisher.name
+            )],
+            publisher_key: Some(m.publisher.public_key.clone()),
+        })
+    }
+
+    /// SHA-256 of the text, which shows what was agreed to.
+    pub fn text_sha256(&self) -> String {
+        hex::encode(Sha256::digest(self.text.as_bytes()))
     }
 }

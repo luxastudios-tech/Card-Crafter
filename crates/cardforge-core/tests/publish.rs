@@ -220,6 +220,7 @@ fn published() -> Published {
     let key = store.create("Test Studio").unwrap();
     let reg = registry(&project);
     let req = request(&project);
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
     let res = publish::publish(&mut project, &reg, &sandbox(), &key, &req, None).unwrap();
     assert!(res.path.ends_with("exports/five-realms-1.0.0.cfgame"));
     let bytes = std::fs::read(&res.path).unwrap();
@@ -448,6 +449,14 @@ fn checks_block_a_publish_and_nothing_is_written() {
     let key = PublisherKey::generate("Me").unwrap();
     let reg = registry(&project);
 
+    // A game needs terms for its players.
+    let check = publish::check(&project, &reg, None, &request(&project)).unwrap();
+    assert_eq!(check.errors.len(), 1, "{:?}", check.errors);
+    assert!(check.errors[0].contains("no terms for its players"));
+    let r = request(&project);
+    assert!(publish::publish(&mut project, &reg, &sandbox(), &key, &r, None).is_err());
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
+
     let check = publish::check(&project, &reg, None, &request(&project)).unwrap();
     assert!(check.ok(), "{:?}", check.errors);
     assert!(!check.has_key);
@@ -507,6 +516,7 @@ fn checks_block_a_publish_and_nothing_is_written() {
         c.errors
     );
     let r = request(&project);
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
     let e = publish::publish(&mut project, &reg, &sandbox(), &key, &r, None).unwrap_err();
     assert!(message(e).contains("not published"));
     assert!(
@@ -524,6 +534,7 @@ fn checks_block_a_publish_and_nothing_is_written() {
 
     // Publish, then the same version again is refused, and the next one is suggested.
     let req = request(&project);
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
     publish::publish(&mut project, &reg, &sandbox(), &key, &req, None).unwrap();
     let c = publish::check(&project, &reg, Some(&key), &req).unwrap();
     assert!(
@@ -545,10 +556,12 @@ fn checks_block_a_publish_and_nothing_is_written() {
     next.version = "1.0.1".into();
     let dest = dir.path().join("taken.cfgame");
     std::fs::write(&dest, b"mine").unwrap();
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
     assert!(publish::publish(&mut project, &reg, &sandbox(), &key, &next, Some(&dest)).is_err());
     assert_eq!(std::fs::read(&dest).unwrap(), b"mine");
 
     // The game id stays the same across versions.
+    publish::player_terms::save(&project, "Be kind to each other.").unwrap();
     let res = publish::publish(&mut project, &reg, &sandbox(), &key, &next, None).unwrap();
     assert_eq!(res.game_id, d.game_id);
 }

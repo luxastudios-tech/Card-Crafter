@@ -64,6 +64,7 @@ impl Author {
             .map(|d| d.id)
             .collect();
         let reg = registry(&self.project);
+        publish::player_terms::save(&self.project, "Be kind to each other.").unwrap();
         publish::publish(&mut self.project, &reg, &sandbox(), &self.key, &req, None)
             .unwrap()
             .path
@@ -95,6 +96,11 @@ fn a_game_installs_opens_and_plays() {
     assert_eq!(g.publisher, "Test Studio");
     assert_eq!(g.premade_decks, 2);
     assert_eq!(lib.list().unwrap(), vec![g.clone()]);
+    // The creator's terms come from the signed file.
+    let terms = lib.terms(&g.id).unwrap().unwrap();
+    assert_eq!(terms.text, "Be kind to each other.");
+    assert_eq!(terms.document, format!("game:{}", g.id));
+    assert!(terms.statements[0].contains("Test Studio, not with LUXA Studios"));
     assert_eq!(
         lib.check(&file).unwrap().action,
         InstallAction::AlreadyInstalled
