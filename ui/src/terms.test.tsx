@@ -1,8 +1,11 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import text from "../../TERMS.txt?raw";
+import file from "../../TERMS.txt?raw";
 import { config, info } from "./test/fixtures";
+
+// The core hands the text over with the same line ends on every computer.
+const text = file.replace(/\r\n/g, "\n");
 
 const mockApi = vi.hoisted(() =>
   Object.fromEntries(
