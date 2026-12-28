@@ -146,7 +146,7 @@ pub fn schema(g: &Game, card_type: &str, sentences: &[String]) -> Value {
     let parts: Vec<Value> = sentences
         .iter()
         .enumerate()
-        .map(|(i, s)| part(g, s, i == 0, leaves))
+        .map(|(i, s)| part(g, s, i.checked_sub(1).map(|i| &sentences[i]), leaves))
         .collect();
     object(
         json!({"parts": {"type": "array", "prefixItems": parts}}),
@@ -158,11 +158,14 @@ fn object(properties: Value, required: &[&str]) -> Value {
     json!({"type": "object", "properties": properties, "required": required, "additionalProperties": false})
 }
 
-fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
+fn part(g: &Game, sentence: &str, before: Option<&String>, leaves: bool) -> Value {
     if let Some(why) = crate::build::beyond(sentence) {
         return object(json!({"cannot": {"const": why}}), &["cannot"]);
     }
     let text = sentence.to_lowercase();
+    let first = before.is_none();
+    // "Tap: destroy a Unit. This card gets +1 Attack." goes on with the use.
+    let after_cost = before.is_some_and(|b| b.contains(':')) && !starts_moment(&text);
     let mentioned = |lists: &[&[Named]]| -> Vec<String> {
         let mut out: Vec<String> = vec![];
         for x in lists
@@ -185,10 +188,6 @@ fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
     let kinds: Vec<&String> = g.card_types.iter().map(|t| &t.name).collect();
     let elements = mentioned(&[&g.elements]);
     let stats = or_all(mentioned(&[&g.stats]), &g.stats);
-    let names = or_all(
-        mentioned(&[&g.cards, &g.keywords, &g.resources, &g.elements]),
-        &g.resources,
-    );
     let costs = or_all(mentioned(&[&g.resources, &g.elements]), &g.resources);
 
     let mut numbers = vec![1];
@@ -219,17 +218,6 @@ fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
             _ => true,
         })
         .collect();
-    let does: Vec<&str> = DO
-        .iter()
-        .copied()
-        .filter(|d| match *d {
-            "attach this" => has(&["attach", "equip", "attached"]),
-            "add counter" => has(&["counter"]),
-            "extra turn" => has(&["turn"]),
-            "untap" => text.contains("untap") || text.contains("ready"),
-            _ => true,
-        })
-        .collect();
     // What ends with the turn is not always on.
     let ends = text.contains("this turn") || text.contains("end of turn");
     // The whole life of a spell is being played.
@@ -237,11 +225,11 @@ fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
         .iter()
         .copied()
         .filter(|w| match *w {
-            SAME => !first,
+            SAME => !first && !starts_moment(&text),
             "this card is played" => true,
-            "always" => !leaves && !ends,
+            "always" => !leaves && !ends && !after_cost,
             "I use it, once per turn" => !leaves && once_per_turn(&text),
-            "I use it" => !leaves && !once_per_turn(&text),
+            "I use it" => !leaves && !once_per_turn(&text) && (text.contains(':') || has(&["pay"])),
             _ => !leaves,
         })
         .collect();
@@ -251,32 +239,117 @@ fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
             o[key] = json!({ "enum": list });
         }
     };
-    let mut step = json!({"do": {"enum": does}, "n": {"enum": numbers}});
-    one_of(&mut step, "stat", &stats);
-    if has(&["counter"]) {
-        step["name"] = word.clone();
-    } else {
-        one_of(&mut step, "name", &names);
-    }
-    step["to"] = json!({ "enum": to });
     let mut which = json!({});
-    for o in [&mut which, &mut step] {
-        if !kinds.is_empty() {
-            o["type"] = json!({ "enum": kinds });
-        }
-        one_of(o, "element", &elements);
-        o["tribe"] = word.clone();
+    if !kinds.is_empty() {
+        which["type"] = json!({ "enum": kinds });
     }
+    one_of(&mut which, "element", &elements);
+    which["tribe"] = word.clone();
+
+    // Each kind of step has the parts it needs, and has to fill them in.
     let many: Vec<i64> = numbers
         .iter()
         .copied()
         .filter(|n| (2..=9).contains(n))
         .collect();
-    if !many.is_empty() {
-        step["many"] = json!({ "enum": many });
+    let above: Vec<i64> = numbers.iter().copied().filter(|n| *n > 0).collect();
+    let changed = !crate::build::changes(sentence, g).is_empty();
+    let step = |dos: &[&str], fields: &[(&str, Value)], cards: bool| {
+        let mut p = json!({"do": {"enum": dos}});
+        let mut need = vec!["do"];
+        for (k, v) in fields {
+            p[*k] = v.clone();
+            need.push(k);
+        }
+        p["to"] = json!({ "enum": to });
+        need.push("to");
+        if cards {
+            for (k, v) in which.as_object().into_iter().flatten() {
+                p[k] = v.clone();
+            }
+            if !many.is_empty() {
+                p["many"] = json!({ "enum": many });
+            }
+        }
+        object(p, &need)
+    };
+    let list = |l: &[i64]| json!({ "enum": l });
+    let names = |l: Vec<String>| json!({ "enum": l });
+    let mut steps = vec![];
+    // "+2 Health" is a change that stays, not healing.
+    let heals = !changed || has(&["heal", "restore", "recover"]);
+    steps.push(step(
+        if heals {
+            &["damage", "heal"]
+        } else {
+            &["damage"]
+        },
+        &[("n", list(&above))],
+        true,
+    ));
+    steps.push(step(
+        &["draw", "discard", "mill"],
+        &[("n", list(&above))],
+        false,
+    ));
+    let mut cards = vec![
+        "destroy",
+        "sacrifice",
+        "return to hand",
+        "return to play",
+        "tap",
+    ];
+    if has(&["attach", "equip", "attached"]) {
+        cards.push("attach this");
+    }
+    if text.contains("untap") || text.contains("ready") {
+        cards.push("untap");
+    }
+    steps.push(step(&cards, &[], true));
+    let made = mentioned(&[&g.cards]);
+    if !made.is_empty() {
+        steps.push(step(
+            &["create"],
+            &[("n", list(&above)), ("name", names(made))],
+            false,
+        ));
+    }
+    if !stats.is_empty() {
+        steps.push(step(
+            &["change stat"],
+            &[("n", list(&numbers)), ("stat", names(stats))],
+            true,
+        ));
+    }
+    let keywords = mentioned(&[&g.keywords]);
+    if !keywords.is_empty() {
+        steps.push(step(&["give keyword"], &[("name", names(keywords))], true));
+    }
+    if !costs.is_empty() {
+        steps.push(step(
+            &["gain", "lose"],
+            &[("n", list(&above)), ("name", names(costs.clone()))],
+            false,
+        ));
+    }
+    if has(&["counter"]) {
+        steps.push(step(
+            &["add counter"],
+            &[("n", list(&above)), ("name", word)],
+            true,
+        ));
     }
     if has(&["turn"]) {
-        step["this_turn"] = json!({"const": true});
+        steps.push(step(&["extra turn"], &[("n", list(&above))], false));
+    }
+    if ends {
+        for s in &mut steps {
+            if s["properties"]["do"]["enum"][0] == "change stat"
+                || s["properties"]["do"]["enum"][0] == "give keyword"
+            {
+                s["properties"]["this_turn"] = json!({"const": true});
+            }
+        }
     }
 
     let mut does = json!({"when": {"enum": when}, "of": object(which, &[])});
@@ -289,12 +362,20 @@ fn part(g: &Game, sentence: &str, first: bool, leaves: bool) -> Value {
         }
     }
     does["steps"] =
-        json!({"type": "array", "minItems": 1, "maxItems": 6, "items": object(step, &["do"])});
+        json!({"type": "array", "minItems": 1, "maxItems": 6, "items": {"anyOf": steps}});
     json!({"anyOf": [
         object(does, &["when", "steps"]),
         object(json!({"cannot": {"type": "string", "minLength": 1, "maxLength": 60}}), &["cannot"]),
         object(json!({"skip": {"const": true}}), &["skip"]),
     ]})
+}
+
+/// Does the sentence say when it happens?
+fn starts_moment(text: &str) -> bool {
+    text.contains(':')
+        || ["when", "at the", "each time", "once ", "every time"]
+            .iter()
+            .any(|w| text.starts_with(w))
 }
 
 fn once_per_turn(text: &str) -> bool {

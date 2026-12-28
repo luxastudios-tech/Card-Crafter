@@ -2,7 +2,7 @@
 //! Anything that does not fit is refused in words instead of bent into shape.
 
 use crate::game::{find, Game, Named};
-use crate::reading::{says, Part, Step, Which, SAME};
+use crate::reading::{says, Part, Pay, Step, Which, SAME};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -140,7 +140,7 @@ fn about_another(when: &str) -> bool {
 }
 
 /// "+1 Attack and +2 Health": the changes a text spells out.
-fn changes(text: &str, g: &Game) -> Vec<(i64, String)> {
+pub fn changes(text: &str, g: &Game) -> Vec<(i64, String)> {
     let text = text.to_lowercase().replace('\u{2212}', "-");
     let mut out = vec![];
     for (i, c) in text.char_indices().filter(|(_, c)| matches!(c, '+' | '-')) {
@@ -183,6 +183,40 @@ fn all_changes(mut steps: Vec<Step>, text: &str, g: &Game) -> Vec<Step> {
         }
     }
     steps
+}
+
+/// "Pay 1 Air and 2 Energy: …": the cost a text spells out. The model may
+/// not drop any of it.
+fn price(text: &str, g: &Game) -> Vec<Pay> {
+    let Some((cost, _)) = text.split_once(':') else {
+        return vec![];
+    };
+    let cost = cost.to_lowercase();
+    let words: Vec<&str> = cost
+        .split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut out: Vec<Pay> = vec![];
+    for (i, w) in words.iter().enumerate() {
+        let n = w.parse().ok().or_else(|| match *w {
+            "a" | "an" => Some(1),
+            _ => NUMBERS.iter().position(|x| x == w).map(|n| n as i64),
+        });
+        let rest = words[i + 1..].join(" ");
+        let named = g.resources.iter().chain(&g.elements).find(|x| {
+            rest.strip_prefix(&x.name.to_lowercase())
+                .is_some_and(|r| !r.starts_with(char::is_alphanumeric))
+        });
+        if let (Some(n), Some(x)) = (n.filter(|n| *n > 0), named) {
+            if !out.iter().any(|p| p.name == x.name) {
+                out.push(Pay {
+                    n,
+                    name: x.name.clone(),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// Verbs that are always the same step.
@@ -262,7 +296,14 @@ pub fn outcomes(parts: Vec<Part>, sentences: &[String], g: &Game) -> Vec<Outcome
             )));
             continue;
         }
+        let spelled = price(text, g);
+        let pay = if !spelled.is_empty() && part.when.starts_with("I use it") {
+            spelled
+        } else {
+            part.pay
+        };
         let part = Part {
+            pay,
             of: about(part.of, &part.when, text, g),
             steps: all_changes(part.steps, text, g),
             ..part
@@ -364,6 +405,14 @@ fn outcome(p: &Group, g: &Game) -> Outcome {
         used.dedup();
         if used != numbers(&p.text) {
             notes.push("The numbers in the ability and in the text are not the same.".into());
+        }
+    }
+    if built.is_ok() && p.part.when.starts_with("I use it") {
+        let clause = p.text.split_once(':').map_or("", |(c, _)| c).to_lowercase();
+        let asks = says(&clause, "pay") && p.part.pay.is_empty();
+        let taps = (says(&clause, "tap") || says(&clause, "exhaust")) && !p.part.tap;
+        if asks || taps {
+            notes.push("The text has a cost that the ability does not.".into());
         }
     }
     let (ability, problem) = match built {
@@ -867,6 +916,25 @@ mod tests {
             (&json!({"field": "health", "amount": 2}), &json!("t1"))
         );
         assert!(o[0].notes.is_empty());
+    }
+
+    #[test]
+    fn a_cost_in_the_text_is_never_dropped() {
+        let o = read(
+            "Tap, pay two Energy and 1 Fire: draw a card.",
+            json!([{"when": "I use it", "tap": true, "steps": [{"do": "draw"}]}]),
+        );
+        assert_eq!(
+            o[0].ability.as_ref().unwrap()["cost"],
+            json!({"resources": {"en": 2}, "elements": {"fire": 1}, "tap": true})
+        );
+        assert!(o[0].notes.is_empty(), "{o:?}");
+        // Without a price in numbers the creator is told.
+        let o = read(
+            "Pay some Energy: draw a card.",
+            json!([{"when": "I use it", "steps": [{"do": "draw"}]}]),
+        );
+        assert!(o[0].notes[0].contains("cost"));
     }
 
     #[test]

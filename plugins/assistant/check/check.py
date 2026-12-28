@@ -48,11 +48,12 @@ def norm(abilities, element=None, values=None):
             groups[g["key"]] = (g.get("kind", "card"), json.dumps(f, sort_keys=True), g.get("chooser", "controller"), None if g.get("chooser") == "all" else n["max"])
         steps = []
         for s in a["steps"]:
-            p = {k: v for k, v in (s.get("params") or {}).items() if k not in ("cap", "zone") and not (k in ("count", "amount") and v == 1)}
+            p = {k: v for k, v in (s.get("params") or {}).items() if k not in ("cap", "zone")}
             if isinstance(p.get("element"), dict):
                 p["element"] = element  # "this card's element"
             if isinstance(p.get("amount"), dict) and "$field" in p["amount"]:
                 p["amount"] = values[p["amount"]["$field"]]
+            p = {k: v for k, v in p.items() if not (k in ("count", "amount") and v == 1)}
             if "onto" in p:
                 p["onto"] = groups.get(p["onto"], p["onto"])
             to = s.get("target")
