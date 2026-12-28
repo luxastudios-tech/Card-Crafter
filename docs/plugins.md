@@ -85,7 +85,7 @@ It must end when its input closes; after two seconds it is ended.
 
 In: `text`, `cardName`, `cardType` (its name) and `game`: names and ids of the
 card types, elements, resources, keywords and number fields, which field and
-resource damage lowers, the zones by role, and the cards the text mentions
+resource damage lowers, the zones by role (deck, hand, play, discard), and the cards the text mentions
 (`ui/src/plugins/gameFacts.ts`). Out: `parts`, each with its `text` and either
 an `ability`, a `problem`, or `skipped` (flavor text, bare keywords), and
 `notes` for the creator. Homebrew checks each ability like one written by hand
@@ -96,13 +96,27 @@ an `ability`, a `problem`, or `skipped` (flavor text, bare keywords), and
 It runs Qwen3.5 4B (2.6 GB, Apache 2.0) with llama.cpp on the processor.
 
 1. The text becomes plain words and is cut into sentences (`reading.rs`).
-2. The model says for each sentence what it does, in a small fixed vocabulary.
-   A grammar lets it write only the numbers, names and choices that sentence
-   allows, and "I can't" is always one of them.
-3. `build.rs` turns that into abilities. What it knows for certain it does not
-   leave to the model: sentences with conditions, choices, counting, searching
-   or copying are turned down, dropped "+1 Attack and +1 Health" halves are put
-   back, and a number or verb of the text that is missing gives a note.
+2. `cut.rs` takes apart what follows fixed patterns. "If you control three
+   Elves, draw a card or gain 2 Health" becomes a condition and two effects,
+   each a short line of its own; "with 2 or less Attack", "up to", "for each…"
+   and where searched cards go are read without the model.
+3. The model says for each line what it means, in a small fixed vocabulary. A
+   grammar lets it write only the numbers, names and choices that line allows,
+   and "I can't" is always one of them.
+4. `build.rs` puts the lines together as abilities. What it knows for certain
+   it does not leave to the model: sentences about copying, coin flips, costs
+   or earlier turns are turned down, dropped "+1 Attack and +1 Health" halves
+   are put back, and a number or verb of the text that is missing gives a note.
+
+A condition on a whole ability becomes its `condition`, one inside it an `if`
+step. A sentence with a condition that also asks for a target becomes an ability
+of its own, so that nobody has to pick one for nothing.
+
+`check/shapes.json` has texts, what the model should say about their lines and
+the abilities that follow. The assistant's tests compare them, and Homebrew's
+own (`crates/cardforge-core/tests/card_text.rs`) check that it accepts all of
+them and play some in a match. After a change on purpose, `SHAPES=write cargo
+test` writes the abilities anew; read the difference before committing it.
 
 `check/check.py` compares what it makes with what the texts mean. For version
 0.1.0 (4 processor cores, about 9 seconds a card after the first, which takes

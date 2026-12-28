@@ -762,6 +762,9 @@ fn kind(w: &Which, g: &Game) -> Result<Map<String, Value>, String> {
     } else if let Some(e) = g.elements.iter().find(|e| is(&e.name)) {
         f.insert("elementId".into(), json!(e.id));
         tribe.clear();
+    } else if let Some(c) = g.cards.iter().find(|c| is(&c.name)) {
+        f.insert("cardId".into(), json!(c.id));
+        tribe.clear();
     } else if matches!(
         tribe.to_lowercase().as_str(),
         "card" | "cards" | "creature" | "creatures"

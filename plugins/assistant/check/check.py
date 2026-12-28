@@ -176,7 +176,7 @@ MORE = [
     (UNIT, "Whenever you play a Spell, you may pay 1 Water. If you do, draw a card.", [ab({"event": "played", "source": {"who": "mine", "cardTypeId": SPELL}}, may(fx("draw", ME), cost={"elements": {ELEMENT["Water"]: 1}}))]),
     (UNIT, "When played, you may sacrifice another Unit. If you do, draw two cards.", [ab(played, may(fx("sacrifice", "t"), fx("draw", ME, count=2)), targets=[pick("self", excludeSelf=True)])]),
     (SPELL, "Search your deck for a Bird and add it to your hand. Shuffle your deck.", [ab(played, fx("move", "t", to="hand"), SHUFFLE, targets=[found(tag="Bird")])]),
-    (UNIT, "When this Unit enters play, you may search your deck for a Skeleton card, put it onto the battlefield, then shuffle.", []),
+    (UNIT, "When this Unit enters play, you may search your deck for a Skeleton card, put it onto the battlefield, then shuffle.", [ab(played, fx("summon", "t", to="field"), SHUFFLE, targets=[found(cardId=SKELETON)])]),
     (UNIT, "When this dies, look at the top two cards of your deck. Put one of them into your hand and the other into your discard pile.", [ab(dies, fx("move", "t", to="hand"), fx("move", "rest", to="discard"), targets=[found(1, 1, top=2), rest(2)])]),
     (SPELL, "Look at the top five cards of your deck. You may put a Spell from among them into your hand. Put the rest on the bottom of your deck in any order.", [ab(played, fx("move", "t", to="hand"), fx("move", "rest", to="deck", position="bottom"), targets=[found(top=5, cardTypeId=SPELL), rest(5)])]),
     (UNIT, "This Unit has +1 Health for each other Bird you control.", [ab(always, fx("modify-value", "this", field="health", amount=every("self", tag="Bird", excludeSelf=True)))]),

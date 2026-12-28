@@ -736,6 +736,10 @@ impl Cutter<'_> {
 
         let mut lasting = false;
         c.only_if = self.only_if(&mut s, &mut lasting)?;
+        if let [one] = c.only_if.as_slice() {
+            let text = self.lines[one.line].text.clone();
+            s = of_them(&s, &text)?;
+        }
         if let Some(i) = word_at(&lower(&s), "instead") {
             if c.only_if.is_empty() || from == 0 {
                 return Err("replacing what would happen".into());
@@ -788,7 +792,30 @@ impl Cutter<'_> {
         c: &mut Clause,
     ) -> Cut<Option<(String, Vec<String>)>> {
         let low = lower(s);
-        for w in ["choose two", "choose three", "one or both", "one or more"] {
+        // The rest of a list may be in sentences of its own.
+        let mut more = vec![];
+        if ["choose one", "choose two", "choose three", "choose any"]
+            .iter()
+            .any(|w| low.contains(w))
+        {
+            while let Some(t) = asked.get(c.until) {
+                let goes_on = t.starts_with('•')
+                    || lower(t).starts_with("or ")
+                    || asked[c.until - 1].ends_with(';');
+                if !goes_on {
+                    break;
+                }
+                more.push(t);
+                c.until += 1;
+            }
+        }
+        for w in [
+            "choose two",
+            "choose three",
+            "choose any",
+            "one or both",
+            "one or more",
+        ] {
             if low.contains("choose") && low.contains(w) {
                 return Err("choosing more than one of several effects".into());
             }
@@ -806,16 +833,8 @@ impl Cutter<'_> {
         if let Some((i, rest)) = start {
             head = s[..i].to_string();
             list.extend(alternatives(rest, true));
-            let bullets = |t: &str| t.starts_with('•');
-            let goes_on = |t: &str, before: &str| {
-                bullets(t) || lower(t).starts_with("or ") || before.ends_with(';')
-            };
-            while let Some(t) = asked.get(c.until) {
-                if !goes_on(t, &asked[c.until - 1]) {
-                    break;
-                }
+            for t in more {
                 list.extend(alternatives(t, false));
-                c.until += 1;
             }
             if list.len() < 2 {
                 return Err("a choice it can't take apart".into());
@@ -842,6 +861,37 @@ impl Cutter<'_> {
         }
         Ok(Some((head, list)))
     }
+}
+
+/// "If your opponent controls two Units, damage each of them": says which
+/// cards "them" is, because the model reads that line on its own.
+fn of_them(does: &str, cond: &str) -> Cut<String> {
+    let low = lower(cond);
+    let Some(i) = word_at(&lower(does), "of them") else {
+        return Ok(does.into());
+    };
+    let whose = [
+        ("you control ", "of your "),
+        ("your opponent controls ", "of your opponent's "),
+        ("the enemy controls ", "of your opponent's "),
+        ("an opponent controls ", "of your opponent's "),
+    ]
+    .iter()
+    .find_map(|(w, of)| low.strip_prefix(w).map(|r| (cond.len() - r.len(), of)));
+    let (at, of) = whose.ok_or("which cards \"them\" are")?;
+    let counts = [
+        "at", "least", "most", "exactly", "or", "more", "less", "fewer", "than", "a", "an",
+    ];
+    let which: Vec<&str> = cond[at..]
+        .split_whitespace()
+        .skip_while(|w| number(&lower(w)).is_some() || counts.contains(&lower(w).as_str()))
+        .collect();
+    let named = format!("{of}{}", which.join(" "));
+    Ok(format!(
+        "{}{named}{}",
+        &does[..i],
+        &does[i + "of them".len()..]
+    ))
 }
 
 /// "draw two cards, deal 2 damage or gain 3 Health". Commas only count in a
@@ -1045,6 +1095,13 @@ mod tests {
             &[you, (Ask::If, "it's your turn"), (Ask::Do, "draw a card.")],
         );
         assert_eq!(c[0].only_if.len(), 2);
+        says_lines(
+            "If your opponent controls at least two Units, deal 1 damage to each of them.",
+            &[
+                (Ask::If, "your opponent controls at least two Units"),
+                (Ask::Do, "deal 1 damage to each of your opponent's Units."),
+            ],
+        );
     }
 
     #[test]
@@ -1171,7 +1228,7 @@ mod tests {
         for text in [
             "If you control more Units than your opponent, draw a card.",
             "If you played a Spell this turn, draw a card.",
-            "Choose two: draw a card; or gain 1 Health.",
+            "Choose two: draw a card; gain 1 Health; or tap a Unit.",
             "Search your deck for a Unit.",
             "Destroy a Unit with a funny name.",
             "If a Unit would be destroyed, draw a card instead.",
@@ -1179,7 +1236,10 @@ mod tests {
             "Deal damage equal to the enemy's Health.",
         ] {
             let (c, l) = lines(text);
-            assert!(c[0].cannot.is_some() && l.is_empty(), "{text}: {c:?}");
+            assert!(
+                c.len() == 1 && c[0].cannot.is_some() && l.is_empty(),
+                "{text}: {c:?}"
+            );
         }
     }
 }

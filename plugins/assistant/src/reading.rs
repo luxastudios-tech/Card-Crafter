@@ -321,6 +321,13 @@ const PLAIN: &[&str] = &[
 /// The words left when everything known is gone: what kind of creature.
 fn tribes(g: &Game, text: &str) -> Vec<String> {
     let mut low = lower(text);
+    // "A Skeleton card" is that card, not a kind.
+    if let Some(c) = mentioned(&low, &g.cards)
+        .into_iter()
+        .max_by_key(String::len)
+    {
+        return vec![c];
+    }
     let known = [&g.elements, &g.resources, &g.keywords, &g.stats]
         .into_iter()
         .flatten()
@@ -445,13 +452,29 @@ fn cards(g: &Game, text: &str, places: bool) -> Value {
 /// What has to be true.
 fn test(g: &Game, text: &str) -> Value {
     let low = lower(text);
-    let mut any = vec![cards(g, text, true)];
+    // "It is an Undead" is about one card, "you control an Undead" is not.
+    let starts = |w: &str| low.starts_with(w);
+    let one = starts("it ") || starts("it's ") || starts("this ") || starts("that ");
+    let counts = [
+        "control",
+        "controls",
+        "hand",
+        "there",
+        "discard",
+        "graveyard",
+    ]
+    .iter()
+    .any(|w| says(&low, w));
+    let mut any = vec![];
+    if !one || counts {
+        any.push(cards(g, text, true));
+    }
     let mut have = mentioned(&low, &g.resources);
     have.extend(mentioned(&low, &g.elements));
     if !have.is_empty() {
         any.push(object(json!({"have": {"enum": have}}), &["have"]));
     }
-    let which = json!({"enum": ["this card", "that card"]});
+    let which = json!({"const": if starts("this ") { "this card" } else { "that card" }});
     let mut about = |key: &str, what: Value| {
         any.push(object(json!({"card": which, key: what}), &["card", key]));
     };
@@ -466,7 +489,7 @@ fn test(g: &Game, text: &str) -> Value {
     if says(&low, "tapped") || says(&low, "exhausted") {
         about("tapped", json!({"const": true}));
     }
-    if ["it", "it's", "this", "that"].iter().any(|w| says(&low, w)) {
+    if one {
         let mut kind = cards(g, text, false);
         if kind["properties"]
             .as_object()
@@ -486,6 +509,9 @@ fn test(g: &Game, text: &str) -> Value {
             "mine"
         };
         any.push(object(json!({"turn": {"const": whose}}), &["turn"]));
+    }
+    if any.is_empty() {
+        return cannot();
     }
     answer("if", json!({ "anyOf": any }))
 }
@@ -532,7 +558,9 @@ fn part(g: &Game, line: &Line, before: Option<&String>, leaves: bool) -> Value {
         || g.discard_name.as_ref().is_some_and(|n| says(&text, n));
     let other = has(&["other", "another"]);
     let foe = FOE.iter().any(|w| text.contains(w));
-    let mine = has(&["your", "my", "yours"]) || text.contains("you control");
+    // "Your opponent's Units" are not yours.
+    let own = text.replace("your opponent", "the opponent");
+    let mine = ["your", "my", "yours"].iter().any(|w| says(&own, w)) || own.contains("you control");
     let any = has(&["any", "each", "every", "all"]) || !(foe || mine);
     // "It" after another sentence is the card that one spoke of.
     let this = first || has(&["this"]) || !has(&["it", "that"]);
@@ -812,7 +840,7 @@ pub fn question(card_type: &str, lines: &[Line]) -> String {
             Ask::If => "If ",
             Ask::Cards | Ask::Kind => "Which cards: ",
             Ask::When => "Moment: ",
-            Ask::What => "Choice: ",
+            Ask::What => "Effect: ",
             Ask::Do | Ask::Lasting => "",
         };
         out.push_str(&format!("\n{}. {what}{}", i + 1, l.text));
@@ -889,7 +917,7 @@ Rules:
 - A cost before a colon goes in \"tap\" and \"pay\", with when \"I use it\".
 - A sentence that is only flavor or only a keyword is {{\"skip\": true}}.
 - \"If\" lines are what has to be true: {{\"if\": …}}. Say which cards are counted (\"cards\"), which resource the player has (\"have\"), what a card is or has (\"card\"), or whose \"turn\" it is. Leave out numbers.
-- \"Which cards\" lines are {{\"which\": …}}. \"Moment\" lines only have \"when\" and its cost. \"Choice\" lines only have \"steps\".
+- \"Which cards\" lines are {{\"which\": …}}. \"Moment\" lines only have \"when\" and its cost. \"Effect\" lines only have \"steps\".
 - If a line needs something the lists do not have (a different action, copying, swapping), it is {{\"cannot\": what is missing}}. Never write something close instead.
 
 Examples:\n",
