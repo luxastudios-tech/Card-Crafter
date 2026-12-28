@@ -67,8 +67,10 @@ Each game is a **project**: a folder of its own with a database, its artwork and
 
 1. Open **Projects** and click **New project**.
 2. Give it a name and an optional description.
-3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty. With the demo content, **Set up a whole game around it** adds a front end, packs, a shop and more ([the ready-made game](#the-ready-made-game)).
+3. Pick a [starter kit](#starter-kits) under **Start from a small working game**, or tick **Include demo content** if you want the example game to learn from, or do neither to start empty. With the demo content and some kits, **Set up a whole game around it** adds a front end, packs, a shop and more ([the ready-made game](#the-ready-made-game)).
 4. Click **Create project**.
+
+Every new game starts with finished screens: a home page, a play menu, decks and a match table, in a [style](#designing-what-players-see-front-end) that goes with its elements. **Preview as player** on the **Front End** page shows them.
 
 You can also start from a game someone shared as an addon: **New project**, then **Start from an addon…** (see [Addons](#17-addons-sharing-parts-of-a-game)).
 
@@ -1571,6 +1573,10 @@ New games use the **Realms** template. Its screens draw themselves from your gam
 - **Home** has your [pop-ups](#pop-ups), what is on right now, daily gifts and quests, a shortcut to the reward track and a big Play button.
 - **Play** offers the campaign, a match against the computer and a match on one device. **Play online** hosts a match or joins one (see [Homebrew Player](#19-homebrew-player)). To let players fight an opponent of yours here, tick **Can be fought from Play, under Against the computer** at that opponent. If it has no deck of its own, the player picks one for it.
 - **Decks**, **Packs**, **Shop**, **Events** and **Profile** show the player's cards and decks, their packs, everything for sale, everything that is on, and their icon, table, title and settings.
+
+A **style** gives all these screens and the match table their colors, letters, buttons and pictures in one click: **Gilded** (gold on midnight blue), **Emberforge** (copper and coals), **Wildwood** (brass and forest green), **Frostbound** (silver and ice), **Moonveil** (violet night), **Signal** (science fiction) and **Sunny** (bright and round). Pick one under **Front End → Screens**. **Automatic**, which new games start with, goes with the element most of your cards have. **First look** is how these screens looked before there were styles; games you made earlier keep it until you pick another.
+
+In a style, whatever has no picture yet still looks finished to players: packs get a painted wrapper, card backs an emblem, and cards a painting in the color of their element. Your own pictures and colors always take their place.
 
 Under **Screens** you choose the picture behind each tab and which tabs players see; a tab your game has nothing for stays away by itself. The logo and the fonts are under **Theme**. **Use another template** switches to screens you design piece by piece:
 

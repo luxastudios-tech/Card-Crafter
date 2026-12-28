@@ -179,6 +179,22 @@ describe("the screens", () => {
     expect(within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Home", "Profile", "Decks", "Shop"]);
   });
 
+  it("keeps its first look unless the game has a style", async () => {
+    const first = show(driver());
+    await screen.findByRole("heading", { name: "Dawnstorm rising" });
+    const plain = first.container.querySelector<HTMLElement>(".hub-window")!;
+    expect(plain.className).not.toMatch(/styled|shape-/);
+    expect(plain.getAttribute("style")).not.toMatch(/--(night|metal|fire|style)-/);
+    expect(document.documentElement.getAttribute("style") ?? "").not.toMatch(/--night-/);
+    first.unmount();
+    const second = show(driver(), { ...front, hub: { enabled: true, style: "ember" } });
+    await screen.findByRole("heading", { name: "Dawnstorm rising" });
+    expect(second.container.querySelector(".hub-window")).toHaveClass("styled", "shape-plate");
+    second.unmount();
+    // Nothing is left behind for whatever comes next.
+    expect(document.documentElement.getAttribute("style") ?? "").not.toMatch(/--night-/);
+  });
+
   it("hides the tabs the creator hides", async () => {
     show(driver(), { ...front, hub: { enabled: true, hidden: ["shop"] } });
     await screen.findByRole("heading", { name: "Dawnstorm rising" });
@@ -500,6 +516,20 @@ describe("the creator's pages", () => {
     await open("#/popups", "Pop-ups");
     expect(await screen.findByText(/Five is the most/)).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Add a pop-up" })).toBeNull();
+  });
+
+  it("changes the style, and keeps it with the other settings", async () => {
+    const user = userEvent.setup();
+    mockApi.getSetup.mockResolvedValue(withRules({ frontEnd: { enabled: true, hub: { enabled: true, style: "auto" } } }));
+    await open("#/front-end", "Front End");
+    const realms = await screen.findByRole("region", { name: "Realms screens" });
+    const styles = within(within(realms).getByRole("group", { name: "Style" }));
+    expect(styles.getByRole("button", { name: "Automatic" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(styles.getByRole("button", { name: "Frostbound" }));
+    await user.click(within(within(realms).getByRole("group", { name: "Background" })).getAllByRole("button", { pressed: false })[0]);
+    await user.click(screen.getByRole("button", { name: "Save front end" }));
+    await waitFor(() => expect(mockApi.saveRules).toHaveBeenCalled());
+    expect(saved().hub).toMatchObject({ enabled: true, style: "frost", backgrounds: { home: { scene: expect.any(String) } } });
   });
 
   it("changes a background, hides a tab, and offers only what Realms uses", async () => {

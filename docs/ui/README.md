@@ -32,7 +32,7 @@ Game tables (`rules.table.theme`), front ends (`rules.frontEnd`) and card templa
 
 ## Fonts
 
-IBM Plex Sans (interface) and Fraunces (headings), and for the Realms screens Alegreya Sans and Grenze, ship inside the app through the `@fontsource/ibm-plex-sans` and `@fontsource/fraunces` packages, imported in `ui/src/fonts.ts`. Both are under the SIL Open Font License.
+IBM Plex Sans (interface) and Fraunces (headings), and for the Realms screens Alegreya Sans, Grenze, Cinzel, Oxanium and Lilita One, ship inside the app through the `@fontsource/ibm-plex-sans` and `@fontsource/fraunces` packages, imported in `ui/src/fonts.ts`. Both are under the SIL Open Font License.
 
 ## Sidebar
 

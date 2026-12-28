@@ -12,7 +12,10 @@ import { ActionEditor } from "../frontend/controls";
 import { withFrontEnd } from "../frontend/model";
 import { BANNER, PopupBanner, type Place } from "../hub/PopupBanner";
 import { Scaled } from "../hub/Scaled";
+import { cx } from "../hub/bits";
 import { KINDS, MAX_POPUPS, MAX_POPUP_CARDS, USUAL_SECONDS, newPopup, popupPacks, popupProblem, setPlace, sources, tidyPopups } from "../hub/model";
+import { StyledGame, useHubStyle } from "../hub/Styled";
+import { styleClass, styleVars } from "../hub/styles";
 import { SCENES, backingUrl } from "../hub/scenes";
 import type { Popup, PopupKind, PopupShows, Popups as PopupsData } from "../hub/types";
 import { PreviewButton } from "../live/PreviewButton";
@@ -231,6 +234,7 @@ function Editor({
   onChange: (patch: Partial<Popup>) => void;
   onRemove: () => void;
 }) {
+  const style = useHubStyle(snap, cards);
   // A web page stays chosen while its address is still being typed.
   const [web, setWeb] = useState(!!p.link || (!p.go && (p.kind === "video" || !!p.button)));
   /** What the button did before it was to open a web page. */
@@ -324,11 +328,13 @@ function Editor({
         </div>
       </section>
       <div className="stack">
-        <section className="popups-preview hub" aria-label="Preview">
-          <Scaled {...BANNER}>
-            <PopupBanner popup={p} snap={snap} cards={cardMap} edit={{ place: p.shows === "cards" ? place : null, onPlace: setPlaceAt }} />
-          </Scaled>
-        </section>
+        <StyledGame style={style} snap={snap} cards={cards}>
+          <section className={cx("popups-preview hub", styleClass(style))} style={styleVars(style)} aria-label="Preview">
+            <Scaled {...BANNER}>
+              <PopupBanner popup={p} snap={snap} cards={cardMap} edit={{ place: p.shows === "cards" ? place : null, onPlace: setPlaceAt }} />
+            </Scaled>
+          </section>
+        </StyledGame>
         <section className="panel stack" aria-label="Beside the words">
           <div className="segmented" role="group" aria-label="What stands beside the words">
             {SHOWS.map(([id, name]) => (

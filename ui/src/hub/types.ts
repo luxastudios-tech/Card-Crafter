@@ -13,6 +13,8 @@ export interface Backing {
 
 export interface Hub {
   enabled?: boolean;
+  /** One of `HUB_STYLES`; missing: the first look of these screens. */
+  style?: string;
   backgrounds?: Partial<Record<HubTab, Backing>>;
   /** Tabs players do not see. */
   hidden?: HubTab[];
