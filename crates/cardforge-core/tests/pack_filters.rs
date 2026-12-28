@@ -83,8 +83,11 @@ fn a_filter_picks_by_element_tag_type_rarity_and_cost() {
     let unit = id(&p, SetupKind::CardType, "Unit");
     let rare = id(&p, SetupKind::Rarity, "Rare");
 
-    // No conditions: every card.
-    assert_eq!(pool(&p, PackFilter::default()), names(&p, |_| true));
+    // No conditions: every card, except those kept out of the collection.
+    assert_eq!(
+        pool(&p, PackFilter::default()),
+        names(&p, |c| c.name != "Skeleton")
+    );
 
     let of = |f: PackFilter| pool(&p, f);
     let fires = of(PackFilter {
