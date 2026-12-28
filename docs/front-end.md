@@ -36,6 +36,7 @@ like every other id in the rules.
 | `enabled` | Homebrew Player shows the front end (needs at least one screen, or `hub`) |
 | `hub` | The ready-drawn screens ("Realms"): `enabled`, `style`, `backgrounds` by tab, `hidden` tabs. See [Realms](#realms) |
 | `gifts` | The creator's own daily gifts page, a screen with gift parts. Missing: Homebrew draws it. See [The daily gifts page](#the-daily-gifts-page) |
+| `loading` | What shows while the game connects to its creator's web address. See [The loading screen](#the-loading-screen) |
 | `popups` | The banners on the Realms Home: `seconds` each one stays (missing: 7) and a `list` of up to 5. See [Pop-ups](#pop-ups) |
 | `theme` | Background color or image, text, highlight and panel colors, font files (body and heading) or an installed font's name, logo, and the button look |
 | `screens` | Each screen: id, name, background, whether it shows the menu bar, and its blocks in drawing order |
@@ -96,6 +97,30 @@ theme's logo and fonts; the theme's colors, background and buttons are for
 designed screens. The pictures Homebrew brings are in `art/`, drawn for it.
 The shimmer of foil packs is left out on these screens: with it a whole pack
 vanished when the screen was scaled in WebKit.
+
+## The loading screen
+
+A game with [live updates](live-updates.md) says that it connects when it
+opens. `loading` (`setup/loading.rs`) says how that looks; the **Loading
+screen** tab designs it beside a preview drawn by the same component
+(`ui/src/frontend/LoadingScreen.tsx`). Every field is optional:
+
+| Field | Meaning | Missing |
+|---|---|---|
+| `text` | One line, at most 80 characters | "Connecting to server…" |
+| `backgroundAssetId`, `backgroundFit` | The creator's own picture | The theme's picture; with Realms screens the picture of their home page, in their style |
+| `scene` | One of Homebrew's pictures by name | |
+| `backgroundColor` | Behind or instead of a picture | The theme's |
+| `logoAssetId` | | The theme's logo, else the game's cover and name |
+| `textColor`, `accentColor` | Words, and what moves | The theme's |
+| `sign` | `bar`, `ring`, `dots` or `none` | `bar` |
+| `place` | `center` or `bottom` | `center` |
+| `tips` | Up to 30 lines that take turns | None |
+| `backdrop` | Movement, as in [the theme](#movement) | The theme's |
+
+The question whether the game may look online and the offer of a new version
+stand on the same background, in the theme's panel colors. Nothing moves for
+players who turned movement off.
 
 ## The daily gifts page
 

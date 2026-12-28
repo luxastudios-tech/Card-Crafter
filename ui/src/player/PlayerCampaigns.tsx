@@ -134,6 +134,12 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
         if (tabbed(snap)) setStatus(await playerApi.packStatus());
         setData({ snap, cards });
         setView(v);
+        // The creator may have switched items on or off since.
+        if (await playerApi.liveShopOpens().catch(() => false)) {
+          const [now, then] = await Promise.all([api.getSetup(), playerApi.singleShop(shopId, null)]);
+          setData({ snap: now, cards });
+          setView(then);
+        }
       } catch (e) {
         setError(errorMessage(e));
       }

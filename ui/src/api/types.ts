@@ -1231,6 +1231,25 @@ export interface FrontEnd {
   popups?: Popups;
   /** The creator's own daily gifts page. Missing: Homebrew draws it. */
   gifts?: Screen;
+  /** What shows while the game connects to its creator's web address. */
+  loading?: LoadingLook;
+}
+
+/** The loading screen. What is not set follows the theme. */
+export interface LoadingLook {
+  /** Instead of "Connecting to server…". */
+  text?: string;
+  backgroundColor?: string;
+  backgroundAssetId?: string;
+  backgroundFit?: BackgroundFit;
+  scene?: string;
+  logoAssetId?: string;
+  textColor?: string;
+  accentColor?: string;
+  sign?: "bar" | "ring" | "dots" | "none";
+  place?: "center" | "bottom";
+  tips?: string[];
+  backdrop?: Backdrop;
 }
 
 /** The player's profile in one game (Homebrew Player; a test profile in the preview). */

@@ -125,6 +125,16 @@ pub(crate) fn published_game(project: &Project) -> Option<(String, String)> {
     Some((s.game_id, name))
 }
 
+/// The file written by the last publish, and its package hash.
+pub(crate) fn last_published(project: &Project) -> Option<(PathBuf, String)> {
+    let s = load_settings(project);
+    Some((s.last_file?.into(), s.last_package_hash?))
+}
+
+pub(crate) fn last_version(project: &Project) -> Option<String> {
+    load_settings(project).last_version
+}
+
 /// The Publish screen's starting point.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -809,6 +819,12 @@ fn build(
         hide_cards: req.hide_changes,
         notes: notes.clone(),
     };
+    // Trying the game out never looks for updates.
+    let live = if trial {
+        None
+    } else {
+        crate::updates::address_for_publish(project)?
+    };
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
         format: game::GAME_FORMAT.into(),
@@ -833,6 +849,7 @@ fn build(
         tester: req.tester,
         cover: None,
         whats_new: (!news.is_empty()).then_some(news),
+        live,
         files: BTreeMap::new(),
         extra: Map::new(),
     };

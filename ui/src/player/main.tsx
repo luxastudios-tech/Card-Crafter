@@ -22,6 +22,7 @@ import "../styles/hub-screens.css";
 import "../styles/hub-styled.css";
 import "../styles/hub-pages.css";
 import "../styles/realms-table.css";
+import "../styles/updates.css";
 import { PlayerApp } from "./PlayerApp";
 
 window.addEventListener("error", (e) => void api.logFrontendError(e.message, e.error?.stack).catch(() => {}));

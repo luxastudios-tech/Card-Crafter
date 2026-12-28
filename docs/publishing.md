@@ -96,6 +96,11 @@ each other ([online.md](online.md)).
 `publish::check_update` decides whether a newer package may replace an
 installed game: same game id, same publisher key, and a newer version.
 
+## Live updates
+
+A game can carry its creator's web address in the signed manifest (`live`) and
+look there for new versions and news. See [live-updates.md](live-updates.md).
+
 ## Ids and versions
 
 - The game id looks like `author.game-name`. It can be chosen on the Publish

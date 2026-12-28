@@ -173,6 +173,7 @@ pub fn open_game(
         }
     }
     let o = opened(&state)?.ok_or_else(|| CoreError::NotFound("game".into()))?;
+    crate::updates::apply(&state, &o.game.id);
     tracing::info!(id = %o.game.id, version = %o.game.version, "game opened");
     // The window carries the game's name, which matters most for a standalone export.
     let _ = window.set_title(&o.game.name);

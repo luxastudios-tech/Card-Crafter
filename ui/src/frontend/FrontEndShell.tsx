@@ -3,7 +3,7 @@
 // the game's theme, with Back. Homebrew Player shows it; the Front End tab
 // previews it with a test profile and the Pack test collection.
 import { applyStyle } from "../render/gameStyle";
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import { outlineLook } from "../progression/goals";
 import type { Card, CardOwnership, FrontAction, FrontEnd, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -13,6 +13,7 @@ import { animationsEnabled, setAnimationsEnabled } from "../vfx/useTableVisuals"
 import { hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 import { GameSoundContext, useMusic } from "../audio/useGameSounds";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
+import { ExtraSettings } from "./extraSettings";
 import { CollectionView } from "./CollectionView";
 import type { Transition, TransitionKind } from "./motionTypes";
 import { CreditsView } from "./CreditsView";
@@ -388,7 +389,8 @@ export function SettingsView({ front, gameKey, hasSound = false }: { front: Fron
   const [zoom, setZoom] = useState(hoverZoomEnabled);
   const [look, setLook] = useState(() => chosenTableLook(gameKey) ?? "");
   const looks = front.tableLooks ?? [];
-  const any = hasSound || o.animations !== false || o.hoverZoom !== false || (o.tableLook !== false && looks.length > 0);
+  const extra = useContext(ExtraSettings);
+  const any = !!extra || hasSound || o.animations !== false || o.hoverZoom !== false || (o.tableLook !== false && looks.length > 0);
   return (
     <div className="stack" aria-label="Settings">
       {!any && <p className="muted">This game has no settings to change.</p>}
@@ -439,6 +441,7 @@ export function SettingsView({ front, gameKey, hasSound = false }: { front: Fron
           </select>
         </label>
       )}
+      {extra}
     </div>
   );
 }

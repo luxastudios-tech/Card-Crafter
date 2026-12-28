@@ -26,6 +26,9 @@ process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "data");
 process.env.CARDFORGE_PLAYER_BUNDLE_DIR = bundle;
 process.env.E2E_PLAYER_GAMES = games;
 
+/** Where updates.e2e.js serves the files of the game made for it. */
+export const updatesAddress = "http://127.0.0.1:47391/";
+
 function publishDemo(out, version, keyDir, ...extra) {
   const args = ["run", "-q", "-p", "cardforge-core", "--example", "publish_demo", "--", out, version];
   if (keyDir) args.push(keyDir);
@@ -50,6 +53,10 @@ export const config = {
     // The preview's own game.
     const trial = path.join(playerRoot, "preview", "game");
     publishDemo(trial, "1.0.0", path.join(playerRoot, "preview", "key"), "--rewards", "--live");
+    // A game that looks for updates at a web server on this computer.
+    const online = path.join(playerRoot, "updates");
+    publishDemo(path.join(online, "game"), "1.0.0", path.join(online, "key"), "--rewards", "--live", "--address", updatesAddress);
+    publishDemo(path.join(online, "next"), "1.1.0", path.join(online, "key"), "--rewards", "--live", "--address", updatesAddress);
     fs.mkdirSync(bundle, { recursive: true });
     fs.copyFileSync(path.join(games, "five-realms-1.0.0.cfgame"), path.join(bundle, "five-realms-1.0.0.cfgame"));
     console.log(`Using isolated Player data root ${process.env.CARDFORGE_PLAYER_DATA_ROOT}`);
@@ -60,6 +67,10 @@ export const config = {
       process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "preview");
       process.env.CARDFORGE_PLAYER_BUNDLE_DIR = path.join(playerRoot, "preview", "game");
       process.env.CARDFORGE_PREVIEW = JSON.stringify({ persona: "new", day: "2030-12-20" });
+    }
+    if (specs.some((s) => s.includes("updates"))) {
+      process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "updates");
+      process.env.CARDFORGE_PLAYER_BUNDLE_DIR = path.join(playerRoot, "updates", "game");
     }
     base.beforeSession();
   },

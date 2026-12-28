@@ -57,6 +57,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
 | Publishing (signed `.cfgame` games, publisher key) | [docs/publishing.md](docs/publishing.md) |
+| Live updates (new versions and news from a creator's web address) | [docs/live-updates.md](docs/live-updates.md) |
 | Homebrew Player and standalone game zips | [docs/player.md](docs/player.md) |
 | Online play (how a match between computers works, and what is safe) | [docs/online.md](docs/online.md) |
 | Card packs (unlocking cards by opening packs in published games) | [docs/card-packs.md](docs/card-packs.md) |
