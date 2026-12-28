@@ -32,6 +32,7 @@ import { TestBench } from "./routes/TestBench";
 import { Rewards } from "./routes/Rewards";
 import { Campaigns } from "./routes/Campaigns";
 import { Events } from "./routes/Events";
+import { LiveUpdates } from "./routes/LiveUpdates";
 import { Shop } from "./routes/Shop";
 import { Themes } from "./routes/Themes";
 import { PackTest } from "./routes/PackTest";
@@ -246,6 +247,7 @@ function Shell() {
                 <Route path="/front-end" element={<FrontEndStudio />} />
                 <Route path="/rulebook" element={<Rulebook />} />
                 <Route path="/publish" element={<Publish />} />
+                <Route path="/live-updates" element={<LiveUpdates />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>

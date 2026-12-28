@@ -1,0 +1,110 @@
+// The Live updates screen: the instructions, the folder to upload, and the
+// test of the address against a web server on this computer.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { serveFolder } from "../files.js";
+
+async function snap(name) {
+  const dir = process.env.E2E_SCREENSHOTS;
+  if (!dir) return;
+  await browser.pause(500);
+  fs.mkdirSync(dir, { recursive: true });
+  await browser.saveScreenshot(path.join(dir, `${name}.png`));
+}
+const press = async (el) => {
+  await el.waitForExist();
+  await el.scrollIntoView({ block: "center" });
+  await browser.execute((e) => e.click(), el);
+};
+const nav = async (label) => press(await $(`nav[aria-label="Main"]`).$(`a=${label}`));
+const invoke = (cmd, args) =>
+  browser.executeAsync(
+    (cmd, args, done) => window.__TAURI_INTERNALS__.invoke(cmd, args).then((r) => done({ ok: r }), (e) => done({ err: e })),
+    cmd,
+    args,
+  );
+const setValue = (el, value) =>
+  browser.execute(
+    (el, value) => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(el, value);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    el,
+    value,
+  );
+const says = (what) => browser.waitUntil(async () => what.test(await $("main").getText()), { timeout: 60000, timeoutMsg: `the page says ${what}` });
+const publish = async (version) => {
+  const request = { ...(await invoke("publish_defaults", {})).ok.defaults.request, version, decks: [(await invoke("list_decks", {})).ok[0].id] };
+  const r = await invoke("publish_game", { request, destFile: null });
+  assert.ok(r.ok, JSON.stringify(r.err));
+};
+
+describe("Live updates", () => {
+  let site;
+  let empty;
+  let root;
+  before(async () => {
+    await browser.setWindowSize(1400, 1000);
+    await $("h1=Welcome to Homebrew").waitForDisplayed();
+    await nav("Projects");
+    await press(await $("button=New project"));
+    const name = await $('[role="dialog"] input');
+    await name.waitForDisplayed();
+    await name.setValue("Online Realms");
+    await press(await $('[role="dialog"]').$("button=Create project"));
+    await $("h1=Online Realms").waitForDisplayed();
+    root = (await invoke("current_project", {})).ok.summary.path;
+    empty = path.join(root, "exports", "empty-site");
+    fs.mkdirSync(empty, { recursive: true });
+    site = await serveFolder(empty);
+    await invoke("create_publisher_key", { name: "Test Studio" });
+  });
+  after(() => site?.stop());
+
+  it("explains the setup and turns live updates on", async () => {
+    await nav("Live updates");
+    await says(/Drag and drop your files/);
+    await snap("live-updates-setup");
+    await setValue(await $('input[placeholder="https://my-game.pages.dev"]'), site.address);
+    await press(await $("label*=look for updates at this address").$("input"));
+    await press(await $("button=Save"));
+    await says(/publish your game once/);
+  });
+
+  it("makes the folder and tests the address as players use it", async () => {
+    await publish("1.0.0");
+    await nav("Publish");
+    await nav("Live updates");
+    await says(/Version 1\.0\.0 is ready to send/);
+    await press(await $("button=Make the update files"));
+    await says(/The update files for version 1\.0\.0 are ready/);
+    const upload = path.join(root, "exports", "live-updates", "upload-this-folder");
+    assert.ok(fs.existsSync(path.join(upload, "homebrew-live.json")));
+    assert.ok(fs.existsSync(path.join(root, "exports", "live-updates", "HOW TO UPLOAD.txt")));
+
+    // Not uploaded yet.
+    await press(await $("button=Test my address"));
+    await says(/The site answers, but .*homebrew-live\.json is not there/);
+    const online = path.join(root, "exports", "online");
+    fs.cpSync(upload, online, { recursive: true });
+    site.folder = online;
+    await press(await $("button=Test my address"));
+    await says(/It works\. Version 1\.0\.0/);
+    await snap("live-updates-works");
+
+    // A newer version is made, and the old one is still online.
+    await publish("1.1.0");
+    await nav("Publish");
+    await nav("Live updates");
+    await says(/Something changed since you last made the update files/);
+    await press(await $("button=Make the update files"));
+    await says(/version 1\.1\.0 are ready/);
+    await press(await $("button=Test my address"));
+    await says(/still has older files/);
+    // Only the signed file was uploaded.
+    fs.cpSync(path.join(upload, "homebrew-live.json"), path.join(online, "homebrew-live.json"));
+    await press(await $("button=Test my address"));
+    await says(/the game is not complete/);
+  });
+});

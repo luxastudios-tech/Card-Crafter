@@ -18,7 +18,7 @@ const mockApi = vi.hoisted(() => ({
   previewAsPlayer: vi.fn(),
   logFrontendError: vi.fn(),
 }));
-const mockPlayer = vi.hoisted(() => ({ progress: vi.fn(), takeGift: vi.fn(), tutorials: vi.fn(), singleShop: vi.fn(), packStatus: vi.fn(), previewSet: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ progress: vi.fn(), takeGift: vi.fn(), tutorials: vi.fn(), singleShop: vi.fn(), liveShopOpens: vi.fn(() => Promise.resolve(false)), packStatus: vi.fn(), previewSet: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./player/api", async (orig) => ({ ...(await orig<typeof import("./player/api")>()), playerApi: mockPlayer }));
 

@@ -1518,6 +1518,29 @@ A published game contains only the published parts: draft templates, trashed car
 
 More detail: [publishing.md](publishing.md).
 
+### Live updates
+
+**Live updates** (under Publish) sends new versions, news and events to players who already have your game. The files sit at a web address of your own, and the game looks there. A free web host is enough; **How do I set this up?** on the screen has the steps for Cloudflare Pages, Netlify and your own web site.
+
+**Set it up once:**
+
+1. Choose a host and click **Make a starter folder**, because a host wants something to upload before it gives you an address.
+2. Enter the address, tick **New versions of my game look for updates at this address** and save.
+3. Publish a new version and give it to your players by hand. Copies you gave out before do not know the address.
+
+**For every update:**
+
+1. Publish the new version as usual. News and switches alone need no new version.
+2. Click **Make the update files**, then **Open the folder**.
+3. Upload everything in `upload-this-folder`. `HOW TO UPLOAD.txt` beside it repeats the steps.
+4. Click **Test my address**. Homebrew downloads the update the way a player's game does and says what is wrong, if anything.
+
+**News** is shown to each player once. **Switch events and shop items** turns one off, or on for certain days, without a new version. **When the game checks** decides whether the game shows "Connecting to server" when it opens, whether it checks again before online matches and when a shop opens, and whether online matches need the newest version.
+
+Each player is asked once before their game goes online and can say no. Without internet, or when your address is down, the game opens as always. To take back a bad version, publish the older content again with a higher version number.
+
+A web address cannot check what a player owns: collections and coins stay on the player's computer. More detail: [live-updates.md](live-updates.md).
+
 ### A rulebook to print
 
 **Rulebook** (under Share) writes your game's rulebook from its settings and keeps it up to date: how to win, building a deck, setting up, the turn, combat, kinds of cards, keywords and more. Rename, hide, move or rewrite any section, add your own, pick a color, fonts, paper size (also booklet pages) and a card whose parts are explained. Your own text is never replaced; a section is marked **Rules changed** when the game has moved on since you wrote it. Print it, save it as a PDF from the print window, or save it as a web page or text. Details: [game-setup.md](game-setup.md#rulebook).

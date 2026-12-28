@@ -1,0 +1,87 @@
+HOW TO PUT YOUR GAME'S UPDATES ONLINE
+
+Homebrew made the folder "upload-this-folder" next to this file. Put
+everything inside it on a web site of yours. Players' games look there for
+new versions and news. You need the web site only once; after that, every
+update is the same upload again.
+
+
+WHICH WEB SITE?
+
+Any site that serves plain files over https works, also your own. Two hosts
+have a free plan and let you drag the folder into the browser:
+
+  Cloudflare Pages   No download limit is listed. The best choice when many
+                     people play your game.
+  Netlify            The fewest steps. Its free plan covers about 10 GB of
+                     downloads a month: 100 players getting a 100 MB game.
+
+Their plans can change, so check them before you choose. GitHub Pages works
+too, but its rules do not allow sites that mainly serve a business, so do
+not use it for a game you sell.
+
+
+THE FIRST TIME, WITH CLOUDFLARE PAGES
+
+  1. Make a free account at https://dash.cloudflare.com and sign in.
+  2. Open "Workers & Pages", choose "Create application", then
+     "Get started" and "Drag and drop your files".
+  3. Type a name, such as my-game. Your address becomes
+     https://my-game.pages.dev (Cloudflare shows the exact one).
+  4. Drag "upload-this-folder" into the page and choose "Deploy site".
+
+Every time after that: open the project there, choose "Create a new
+deployment", pick "Production" (not "Preview"), and drag the folder in.
+
+
+THE FIRST TIME, WITH NETLIFY
+
+  1. Make a free account at https://app.netlify.com and sign in. Without an
+     account the site is locked with a password, and players can't reach it.
+  2. Open https://app.netlify.com/drop and drag "upload-this-folder" onto it.
+  3. Copy the address it shows, which ends in netlify.app.
+
+Every time after that: open the same project there, go to "Production
+deploys" and drag the folder in. Do not use the Drop page again, because
+that makes a second site with another address.
+
+
+WITH A WEB SITE OF YOUR OWN
+
+Upload the files inside "upload-this-folder" to a folder of your site, and
+use that folder's address, such as https://example.com/my-game. Upload
+homebrew-live.json last, so players never see a version whose files are not
+there yet.
+
+
+THEN, IN HOMEBREW
+
+  1. Paste the address under Live updates and turn them on.
+  2. Publish a new version of your game. It carries the address, so give
+     this version to your players by hand. Copies you gave out earlier do
+     not know the address and can't find updates.
+  3. Choose "Make the update files", and upload the folder.
+  4. Choose "Test my address". Homebrew downloads the update the way a
+     player's game does and tells you what is wrong, if anything.
+
+
+IF THE TEST FAILS
+
+  Nothing was found    Open your address with /homebrew-live.json at the
+                       end in a browser. If that shows nothing, the files are
+                       in a folder inside the site. Upload the files
+                       themselves, or add that folder to the address.
+  Older files          Some hosts take up to ten minutes to show new files.
+                       With Cloudflare, make sure you picked "Production".
+
+
+GOOD TO KNOW
+
+  - Keep the address. Games look only at the one they were published with. To
+    move, publish a version with the new address and upload it to both
+    places for a while.
+  - Back up your publisher key. Without it nobody can update your game.
+  - To take back a bad version, publish the older content again with a
+    higher version number. Players' games never go back to a lower one.
+  - You can change the files here at any time, but not by hand: a changed
+    file no longer fits its signature, and players' games ignore it.

@@ -1,0 +1,20 @@
+/* Live updates: the studio's screen, and what players see. */
+.live-steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
+.live-steps code { user-select: all; }
+.live-news { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.live-switch { display: grid; grid-template-columns: minmax(160px, 1fr) auto; gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.live-switch .dates { grid-column: 1 / -1; }
+
+.live-page { min-height: 70vh; display: flex; align-items: center; justify-content: center; }
+.live-page > .panel { width: min(520px, 100%); box-sizing: border-box; }
+.live-page h1, .live-note h3 { margin: 0; }
+.live-page h1 { font-size: 1.5rem; }
+.live-connecting { text-align: center; }
+.live-bar { height: 4px; border-radius: 2px; overflow: hidden; background: var(--border); }
+.live-bar::after { content: ""; display: block; width: 35%; height: 100%; background: var(--accent); animation: live-seek 1.3s ease-in-out infinite alternate; }
+@keyframes live-seek { from { transform: translateX(-20%); } to { transform: translateX(205%); } }
+@media (prefers-reduced-motion: reduce) { .live-bar::after { width: 100%; animation: none; opacity: 0.6; } }
+.live-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; margin: 0; }
+.live-corner { position: fixed; right: 16px; bottom: 16px; z-index: 60; width: min(380px, calc(100vw - 32px)); display: grid; gap: 10px; }
+.live-note { box-sizing: border-box; margin: 0; box-shadow: 0 8px 28px rgb(0 0 0 / 0.4); }
+.live-panel progress, .live-page progress, .live-note progress { width: 100%; }

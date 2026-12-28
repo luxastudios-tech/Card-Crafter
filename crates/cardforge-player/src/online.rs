@@ -6,6 +6,7 @@
 
 use crate::commands::{close_if_open, registry, Cmd};
 use crate::state::PlayerState;
+use crate::updates::{before_match, Looked};
 use cardforge_core::engine::Command;
 use cardforge_core::player::{InstallCheck, PlayerDeck};
 use cardforge_core::{CoreError, CoreResult};
@@ -54,6 +55,11 @@ impl Live {
 }
 
 impl Online {
+    /// Whether a lobby or a match is open.
+    pub async fn playing(&self) -> bool {
+        self.live.lock().await.table().is_some()
+    }
+
     /// End what is hosted, leave what was joined and stop looking.
     pub async fn leave(&self) {
         let live = std::mem::take(&mut *self.live.lock().await);
@@ -264,6 +270,11 @@ fn offer(state: &PlayerState, id: &str, game: Arc<OnlineGame>) -> Cmd<Offer> {
     })
 }
 
+/// Whether the game has an unfinished online match.
+pub(crate) fn has_saved(state: &PlayerState, id: &str) -> bool {
+    saved(&match_folder(state, id)).is_some()
+}
+
 /// A new match would take the place of the saved one.
 fn nothing_saved(state: &PlayerState, id: &str) -> Cmd<()> {
     match saved(&match_folder(state, id)) {
@@ -368,11 +379,13 @@ pub async fn online_host(
     app: AppHandle,
     state: State<'_, PlayerState>,
     online: State<'_, Online>,
+    looked: State<'_, Looked>,
     deck_id: String,
     secondary_id: Option<String>,
     lobby: Lobby,
 ) -> Cmd<()> {
     let (id, game) = open_game(&state)?;
+    before_match(&state, &looked, &id).await?;
     let (deck, format) = submission(&state, &deck_id, secondary_id.as_deref())?;
     let playing = game
         .format(format.as_deref())
@@ -546,11 +559,13 @@ pub async fn online_join(
     app: AppHandle,
     state: State<'_, PlayerState>,
     online: State<'_, Online>,
+    looked: State<'_, Looked>,
     code: String,
     name: String,
 ) -> Cmd<()> {
     let invite = Invite::parse(&code).map_err(net)?;
     let (id, game) = open_game(&state)?;
+    before_match(&state, &looked, &id).await?;
     nothing_saved(&state, &id)?;
     let j = joining(&app, &state, &online).await?;
     let dir = match_folder(&state, &id);

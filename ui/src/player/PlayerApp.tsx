@@ -37,6 +37,7 @@ import { PlayerRewards } from "./PlayerRewards";
 import { PlayerRuns } from "./PlayerRuns";
 import { GiftOffer, PlayerLive } from "./PlayerLive";
 import { PreviewBar } from "./PreviewBar";
+import { LiveGate, LivePanel, useLivePanel } from "./LiveUpdates";
 import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
 import { cardsCanBeLocked } from "../campaigns/model";
 import type { Shop } from "../campaigns/types";
@@ -209,6 +210,7 @@ function Library({ onOpen, onJoin }: { onOpen: (id: string) => void; onJoin: (id
                     Remove
                   </button>
                 </div>
+                {g.liveAddress && <LivePanel game={g} onUpdated={load} />}
               </div>
             </li>
           ))}
@@ -440,7 +442,8 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id: string, code: string) => void; opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "online" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits">("play");
+  const [tab, setTab] = useState<"play" | "online" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits" | "updates">("play");
+  const updates = useLivePanel();
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
   const [checked, setChecked] = useState(false);
@@ -608,6 +611,11 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
         <button type="button" aria-pressed={tab === "stats"} onClick={() => setTab("stats")}>
           Statistics
         </button>
+        {updates && (
+          <button type="button" aria-pressed={tab === "updates"} onClick={() => setTab("updates")}>
+            Updates
+          </button>
+        )}
         {credits && (
           <button type="button" aria-pressed={tab === "credits"} onClick={() => setTab("credits")}>
             Credits
@@ -656,6 +664,8 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
             />
           ) : tab === "whatsNew" ? (
             <WhatsNewPage load={playerApi.changes} />
+          ) : tab === "updates" ? (
+            updates
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
           ) : tab === "replays" ? (
@@ -718,6 +728,7 @@ export function PlayerApp() {
     })();
   }, []);
 
+  const again = useCallback(() => setRound((n) => n + 1), []);
   const online = useOnline();
   // A lobby that was found from the library or another game, joined from a page of its own.
   const [invited, setInvited] = useState<string | null>(null);
@@ -753,34 +764,38 @@ export function PlayerApp() {
         {ready &&
           (!opened ? (
             <Library onOpen={(id) => void open(id)} onJoin={(id, code) => void join(id, code)} />
-          ) : online && onMatch(online) ? (
-            <OnlineMatch
-              key={`online-${online.number}`}
-              projectId={opened.summary.id}
-              online={online}
-              onLeave={() => {
-                setInvited(null);
-                void onlineApi.leave();
-              }}
-            />
-          ) : invited ? (
-            <div className="stack">
-              <div>
-                <button
-                  type="button"
-                  className="small"
-                  onClick={() => {
+          ) : (
+            <LiveGate key={`${opened.game.id}-${opened.game.version}`} game={opened.game} onUpdated={() => open(opened.game.id)} onChanged={again}>
+              {online && onMatch(online) ? (
+                <OnlineMatch
+                  key={`online-${online.number}`}
+                  projectId={opened.summary.id}
+                  online={online}
+                  onLeave={() => {
                     setInvited(null);
                     void onlineApi.leave();
                   }}
-                >
-                  ← {opened.game.name}
-                </button>
-              </div>
-              <OnlineScreen gameId={opened.game.id} code={invited} onOtherGame={(id, code) => void join(id, code)} />
-            </div>
-          ) : (
-            <GameScreen key={round} opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} openOther={(id, code) => void join(id, code)} />
+                />
+              ) : invited ? (
+                <div className="stack">
+                  <div>
+                    <button
+                      type="button"
+                      className="small"
+                      onClick={() => {
+                        setInvited(null);
+                        void onlineApi.leave();
+                      }}
+                    >
+                      ← {opened.game.name}
+                    </button>
+                  </div>
+                  <OnlineScreen gameId={opened.game.id} code={invited} onOtherGame={(id, code) => void join(id, code)} />
+                </div>
+              ) : (
+                <GameScreen key={round} opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} openOther={(id, code) => void join(id, code)} />
+              )}
+            </LiveGate>
           ))}
         {preview && opened && (
           <PreviewBar

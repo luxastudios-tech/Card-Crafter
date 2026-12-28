@@ -1,7 +1,7 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--ready] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--ready] [--address <web address>] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
@@ -15,6 +15,9 @@
 //! bundle, quests and a reward track, and daily gifts.
 //! `--tester` makes it a version for testers, with a Report button, two
 //! puzzles and a tutorial.
+//! `--address` turns live updates on with that address and also writes the
+//! folder to upload, `<output folder>/upload`, with a piece of news and, with
+//! `--live`, one shop item switched off.
 //! `--ready` publishes the complete demo game instead, with its front end
 //! (not together with `--rewards`).
 
@@ -27,6 +30,7 @@ use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::model::SetupKind;
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, cards, demo, ItemInput};
+use cardforge_core::updates;
 use std::path::PathBuf;
 
 /// A short campaign with every kind of stop and a deck of its own, and a run.
@@ -222,6 +226,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     all.retain(|a| a != "--live");
     let tester = all.iter().any(|a| a == "--tester");
     all.retain(|a| a != "--tester");
+    let address = match all.iter().position(|a| a == "--address") {
+        Some(i) if i + 1 < all.len() => {
+            all.remove(i);
+            Some(all.remove(i))
+        }
+        Some(_) => return Err("--address needs a web address".into()),
+        None => None,
+    };
     let ready = all.iter().any(|a| a == "--ready");
     all.retain(|a| a != "--ready");
     let mut args = all.into_iter();
@@ -290,6 +302,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if live {
         add_live(&project)?;
     }
+    if let Some(address) = &address {
+        let mut s = updates::settings(&project)?;
+        s.enabled = true;
+        s.address = address.clone();
+        s.news.push(updates::NewsItem {
+            title: "Greetings from the Five Realms".into(),
+            text: "New cards are on their way.".into(),
+            ..Default::default()
+        });
+        if live {
+            let item = "market/card0".to_string();
+            s.switches.items.insert(item, updates::Switch::Off);
+        }
+        updates::save_settings(&project, s)?;
+    }
     let sandbox = Sandbox::new(Limits::default())?;
     let official = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../builtin/effects");
     let reg = extensions::discover(
@@ -329,6 +356,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .collect();
     let dest = out.join(format!("five-realms-{version}.cfgame"));
     let res = publish::publish(&mut project, &reg, &sandbox, &key, &req, Some(&dest))?;
+    if address.is_some() {
+        let made = updates::make(&project, &key)?;
+        std::fs::create_dir(out.join("upload"))?;
+        for f in std::fs::read_dir(&made.folder)? {
+            let f = f?;
+            std::fs::copy(f.path(), out.join("upload").join(f.file_name()))?;
+        }
+    }
     drop(project);
     let _ = std::fs::remove_dir_all(&work);
     println!("{}", res.path.display());
