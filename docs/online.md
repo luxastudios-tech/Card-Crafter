@@ -106,7 +106,9 @@ without it, others cannot reach a lobby hosted there.
    Nothing can be swapped from here on.
 5. **Open.** Each app checks that its own promise is in the list, and only then
    sends the deck and the secret, to the host alone. The host checks them
-   against the promise and the game's deck rules.
+   against the promise and the game's deck rules. In a game with a second
+   deck, the secondary deck the player's deck is paired with goes along in the
+   same promise and is checked too.
 6. **Play.** The seed is the hash of every secret. A command names the view it
    was chosen on; one chosen on an old board is refused. Each accepted command
    sends every player their own new view, with only the new lines of the log.

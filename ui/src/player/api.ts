@@ -175,6 +175,8 @@ export const playerApi = {
   /** Suggest cards that finish a deck, from the cards the player may use. */
   finishDeck: (request: FinishRequest) => call<FinishPlan>("finish_deck", { request }),
   saveDeck: (input: DeckInput) => call<PlayerDeck>("save_deck", { input }),
+  /** A main deck and the secondary deck built together with it. */
+  saveDeckPair: (primary: DeckInput, secondary: DeckInput) => call<[PlayerDeck, PlayerDeck]>("save_deck_pair", { primary, secondary }),
   /** Choose which copies of a card are which print; null: automatically. */
   setDeckPrints: (id: string, cardId: string, prints: PrintCounts | null) => call<PlayerDeck>("set_deck_prints", { id, cardId, prints }),
   deleteDeck: (id: string) => call<void>("delete_deck", { id }),

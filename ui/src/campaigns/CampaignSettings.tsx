@@ -1,11 +1,11 @@
 // What holds for a whole campaign: its name, the look of its paths, and the
 // deck players use in it.
 import { BackgroundPicker } from "../table/BackgroundPicker";
-import type { Asset, Card, Deck } from "../api/types";
+import type { Asset, Card, Deck, SetupSnapshot } from "../api/types";
 import { ImageSelect } from "../components/ImageSelect";
 import { CardSelect } from "../progression/RewardsEditor";
 import { Check, ColorInput, NumberInput } from "../setup/controls";
-import { DeckSelect } from "./StopInspector";
+import { BringsSecond, DeckSelect } from "./StopInspector";
 import type { Campaign, CampaignDeck, PathStyle } from "./types";
 
 const STYLES: { style: PathStyle; label: string }[] = [
@@ -15,7 +15,7 @@ const STYLES: { style: PathStyle; label: string }[] = [
   { style: "hidden", label: "Not shown" },
 ];
 
-export function CampaignSettings({ campaign: c, cards, decks, images, disabled, onChange }: { campaign: Campaign; cards: Card[]; decks: Deck[]; images: Asset[]; disabled?: boolean; onChange: (c: Campaign) => void }) {
+export function CampaignSettings({ campaign: c, snap, cards, decks, images, disabled, onChange }: { campaign: Campaign; snap: SetupSnapshot; cards: Card[]; decks: Deck[]; images: Asset[]; disabled?: boolean; onChange: (c: Campaign) => void }) {
   const set = (patch: Partial<Campaign>) => onChange({ ...c, ...patch });
   const look = c.paths ?? { style: "solid" as const };
   const own = c.ownDeck;
@@ -83,6 +83,7 @@ export function CampaignSettings({ campaign: c, cards, decks, images, disabled, 
               <DeckSelect label="They start with the cards of" value={own.starterDeck} decks={decks} empty="No deck" disabled={disabled} onChange={(id) => setOwn({ starterDeck: id })} />
               <span className="small muted">Build it in the Deck Builder. It also is their first deck.</span>
             </div>
+            <BringsSecond deck={own.starterDeck} decks={decks} snap={snap} />
             <h4>More cards from the start</h4>
             {extra.map((x, i) => (
               <div key={i} className="row wrap" role="group" aria-label={`Starting card ${i + 1}`}>

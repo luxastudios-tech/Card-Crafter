@@ -52,6 +52,8 @@ pub fn run() {
             commands::check_deck,
             commands::finish_deck,
             commands::save_deck,
+            commands::save_deck_pair,
+            commands::check_deck_cards,
             commands::delete_deck,
             commands::set_deck_prints,
             commands::pack_status,

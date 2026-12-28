@@ -1121,3 +1121,17 @@ fn a_saved_match_of_a_changed_game_does_not_go_on() {
     let why = ClientSession::restore(other, t.clients[1].header().unwrap(), vec![]).err();
     assert!(why.unwrap().contains("changed since"));
 }
+
+#[test]
+fn a_required_side_deck_is_sent_and_checked() {
+    let w = world(|r| {
+        r["deck"]["secondary"] = json!({"primaryLabel": "Main", "label": "Spellbook",
+            "zone": "command", "minSize": 3, "maxSize": 3, "required": true});
+    });
+    let game = w.games[0].format(None).unwrap();
+    let mut deck = w.decks[0].clone();
+    let why = game.check_deck(&deck).unwrap_err();
+    assert!(why.starts_with("Spellbook: "), "{why}");
+    deck.secondary = deck.cards[..3].to_vec();
+    game.check_deck(&deck).unwrap();
+}

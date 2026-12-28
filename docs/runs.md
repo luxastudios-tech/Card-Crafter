@@ -34,6 +34,9 @@ After a win (except the last) the player takes one card, one upgrade, removes a
 card, or takes nothing. What is offered is drawn once and stored. The game's
 deck rules do not apply: the deck is the run's own.
 
+In a game with a second deck, the starter and every opponent bring the
+secondary deck theirs is paired with. It stays the same through the run.
+
 ## Starting boards
 
 An opponent's `scenario` names a saved scenario whose board its fight starts

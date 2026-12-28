@@ -124,6 +124,9 @@ struct StoredDeck {
     leader: Option<String>,
     #[serde(default, skip_serializing_if = "decks::DeckKind::is_primary")]
     kind: decks::DeckKind,
+    /// Primary decks: the player's secondary deck built together with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    secondary: Option<String>,
     /// The game's format the deck is built for; none: the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     format_id: Option<String>,
@@ -1306,6 +1309,7 @@ impl Library {
             &format!("\"{}\"", deck.name),
         )?;
         let (_, by_id) = Self::card_maps(project, game_id)?;
+        let deck = decks::with_pair(&deck, &decks::list(project.db())?);
         let cards = own_deck_cards(&state, &mut store, &by_id, &deck);
         crate::progress::happened(&state, &mut store, &by_id, &Happening::Cards);
         write_json_atomic(&self.collection_file(game_id)?, &store)?;
@@ -2036,6 +2040,17 @@ impl Library {
             let Ok(deck) = decks::get(project.db(), id) else {
                 continue;
             };
+            // Its secondary deck too, where the player does not have it.
+            let pair = (deck.secondary_id.as_deref())
+                .filter(|s| !have.iter().chain(&out).any(|d| d.deck.id == *s))
+                .and_then(|s| decks::get(project.db(), s).ok());
+            out.extend(pair.map(|deck| PlayerDeck {
+                style: DeckStyle::default(),
+                deck,
+                premade: true,
+                missing_cards: 0,
+                chosen_prints: vec![],
+            }));
             out.push(PlayerDeck {
                 style: (state.rules.progression.deck_styles.get(&deck.id).cloned())
                     .unwrap_or_default(),
@@ -2065,18 +2080,30 @@ impl Library {
         } else {
             vec![]
         };
-        let mut out: Vec<PlayerDeck> = decks::list(project.db())?
-            .into_iter()
+        let for_sale = |d: &Deck| {
+            shop.enabled
+                && shop.decks.iter().any(|s| s.deck_id == d.id)
+                && !bought.contains(&d.name)
+        };
+        // A deck only bundles give is there once one was bought.
+        let there = |d: &Deck| {
+            let given = bundled.contains(d.id.as_str()) && bought.contains(&d.name);
+            (given || !battle_decks.contains(&d.id)) && !for_sale(d)
+        };
+        let all = decks::list(project.db())?;
+        let mut out: Vec<PlayerDeck> = (all.iter())
             .filter(|d| {
-                // A deck only bundles give is there once one was bought.
-                !battle_decks.contains(&d.id)
-                    || bundled.contains(d.id.as_str()) && bought.contains(&d.name)
+                // A secondary deck comes with the deck it is paired with.
+                let mut mains = (all.iter())
+                    .filter(|m| m.secondary_id.as_ref() == Some(&d.id))
+                    .peekable();
+                if mains.peek().is_none() {
+                    return there(d);
+                }
+                let mains: Vec<&Deck> = mains.collect();
+                mains.iter().any(|m| there(m)) || there(d) && !mains.iter().all(|m| for_sale(m))
             })
-            .filter(|d| {
-                !shop.enabled
-                    || !shop.decks.iter().any(|s| s.deck_id == d.id)
-                    || bought.contains(&d.name)
-            })
+            .cloned()
             .map(|deck| PlayerDeck {
                 style: stored
                     .premade_styles
@@ -2093,6 +2120,10 @@ impl Library {
         if self.get(game_id)?.deck_mode == DeckMode::Builder {
             let (by_key, _) = Self::card_maps(project, game_id)?;
             let mine = self.foils(game_id, project)?;
+            let seconds: std::collections::HashSet<String> = (stored.decks.iter())
+                .filter(|d| d.kind == decks::DeckKind::Secondary)
+                .map(|d| d.id.clone())
+                .collect();
             let mut own: Vec<PlayerDeck> = stored
                 .decks
                 .into_iter()
@@ -2147,7 +2178,7 @@ impl Library {
                             cards,
                             leader_id,
                             kind: d.kind,
-                            secondary_id: None,
+                            secondary_id: d.secondary.filter(|s| seconds.contains(s)),
                             prints,
                             format_id: d.format_id,
                             created_at: d.created_at,
@@ -2189,6 +2220,66 @@ impl Library {
         input: DeckInput,
     ) -> CoreResult<PlayerDeck> {
         self.require_builder(game_id)?;
+        let mut store = self.load_decks(game_id)?;
+        let id = Self::put_deck(&mut store, game_id, project, input)?;
+        self.save_decks(game_id, &store)?;
+        self.deck(game_id, project, &id)
+    }
+
+    /// Save one of the player's primary decks and the secondary deck built
+    /// together with it, in one step (see `decks::save_pair`).
+    pub fn save_deck_pair(
+        &self,
+        game_id: &str,
+        project: &Project,
+        primary: DeckInput,
+        secondary: DeckInput,
+    ) -> CoreResult<(PlayerDeck, PlayerDeck)> {
+        self.require_builder(game_id)?;
+        let mut store = self.load_decks(game_id)?;
+        let second = Self::put_deck(
+            &mut store,
+            game_id,
+            project,
+            DeckInput {
+                kind: decks::DeckKind::Secondary,
+                leader_id: primary.leader_id.clone(),
+                format_id: primary.format_id.clone(),
+                secondary_id: None,
+                ..secondary
+            },
+        )?;
+        let first = Self::put_deck(
+            &mut store,
+            game_id,
+            project,
+            DeckInput {
+                kind: decks::DeckKind::Primary,
+                secondary_id: Some(second.clone()),
+                ..primary
+            },
+        )?;
+        self.save_decks(game_id, &store)?;
+        Ok((
+            self.deck(game_id, project, &first)?,
+            self.deck(game_id, project, &second)?,
+        ))
+    }
+
+    fn deck(&self, game_id: &str, project: &Project, id: &str) -> CoreResult<PlayerDeck> {
+        self.decks(game_id, project)?
+            .into_iter()
+            .find(|d| d.deck.id == id)
+            .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
+    }
+
+    /// Put a deck in the player's store; returns its id.
+    fn put_deck(
+        store: &mut DeckStore,
+        game_id: &str,
+        project: &Project,
+        input: DeckInput,
+    ) -> CoreResult<String> {
         let name = input.name.trim();
         if name.is_empty() || name.chars().count() > MAX_DECK_NAME {
             return Err(refuse(format!(
@@ -2218,9 +2309,18 @@ impl Library {
             ),
             None => None,
         };
-        let mut store = self.load_decks(game_id)?;
+        let secondary = input.secondary_id.clone().filter(|s| !s.is_empty());
+        if let Some(s) = &secondary {
+            let there =
+                (store.decks.iter()).any(|d| d.id == *s && d.kind == decks::DeckKind::Secondary);
+            if !there || !input.kind.is_primary() {
+                return Err(refuse(
+                    "a deck can only be paired with a secondary deck of your own",
+                ));
+            }
+        }
         let now = now_iso();
-        let id = match &input.id {
+        Ok(match &input.id {
             Some(id) => {
                 let d = store
                     .decks
@@ -2241,6 +2341,7 @@ impl Library {
                 prints.retain(|k, _| d.copies(k) > 0);
                 d.prints = prints;
                 d.kind = input.kind;
+                d.secondary = secondary;
                 d.format_id = input.format_id.clone();
                 d.updated_at = now;
                 id.clone()
@@ -2257,6 +2358,7 @@ impl Library {
                     cards,
                     leader,
                     kind: input.kind,
+                    secondary,
                     format_id: input.format_id.clone(),
                     foils: Default::default(),
                     style: DeckStyle::default(),
@@ -2270,12 +2372,7 @@ impl Library {
                 });
                 id
             }
-        };
-        self.save_decks(game_id, &store)?;
-        self.decks(game_id, project)?
-            .into_iter()
-            .find(|d| d.deck.id == id)
-            .ok_or_else(|| CoreError::NotFound(format!("deck {id}")))
+        })
     }
 
     /// Choose how the copies of one card look in one of the player's decks:
@@ -2347,6 +2444,10 @@ impl Library {
         store.decks.retain(|d| d.id != deck_id);
         if store.decks.len() == before {
             return Err(refuse("premade decks cannot be deleted"));
+        }
+        // Decks paired with it no longer are.
+        for d in &mut store.decks {
+            d.secondary.take_if(|s| s == deck_id);
         }
         self.save_decks(game_id, &store)
     }
@@ -2511,25 +2612,34 @@ impl Library {
             .into_iter()
             .find(|d| d.deck.id == deck_id)
             .ok_or_else(|| CoreError::NotFound(format!("deck {deck_id}")))?;
+        self.check_cards(
+            game_id,
+            project,
+            &deck.deck.cards,
+            deck.deck.leader_id.as_deref(),
+            deck.deck.kind,
+            deck.deck.format_id.as_deref(),
+        )
+    }
+
+    /// Check a deck that is being built.
+    pub fn check_cards(
+        &self,
+        game_id: &str,
+        project: &Project,
+        cards: &[DeckEntry],
+        leader: Option<&str>,
+        kind: decks::DeckKind,
+        format: Option<&str>,
+    ) -> CoreResult<DeckReport> {
         let state = State::load(&project.db().conn())?;
         // Unlocked cards are the same in every format.
         let mut locked = vec![];
         if packs::cards_can_be_locked(&state.rules) {
             let pulled = self.pulled(game_id, project)?;
-            locked = packs::deck_problems(
-                &state,
-                &deck.deck.cards,
-                deck.deck.leader_id.as_deref(),
-                &pulled,
-            );
+            locked = packs::deck_problems(&state, cards, leader, &pulled);
         }
-        let mut report = decks::check_in_format(
-            state,
-            &deck.deck.cards,
-            deck.deck.leader_id.as_deref(),
-            deck.deck.kind,
-            deck.deck.format_id.as_deref(),
-        );
+        let mut report = decks::check_in_format(state, cards, leader, kind, format);
         if !locked.is_empty() {
             report.problems.extend(locked);
             report.valid = false;

@@ -61,12 +61,13 @@ export function Play({ at, deck }: { at?: string; deck?: string }) {
   // Both sides play the same format.
   const fits = decks.filter((d) => (d.formatId ?? "") === (mine?.formatId ?? ""));
   const theirs = p.mode === "computer" && foe.deck ? [...data.decks, ...data.rivals].find((d) => d.id === foe.deck) : (fits.find((d) => d.id === p.theirs) ?? fits.find((d) => d.id !== p.mine) ?? fits[0]);
-  const bad = [mine, theirs].find((d) => d && data.reports[d.id] && !data.reports[d.id].valid);
+  const everyDeck = [...data.decks, ...data.rivals];
+  const bad = [mine, theirs].flatMap((d) => [d, everyDeck.find((x) => x.id === d?.secondaryId)]).find((d) => d && data.reports[d.id] && !data.reports[d.id].valid);
   const other = !!mine && !!theirs && (mine.formatId ?? "") !== (theirs.formatId ?? "");
   const camp = campaigns.find((c) => c.id === p.camp);
   const campView = data.campaigns.find((c) => c.id === camp?.id);
 
-  const match = (start: boolean) => mine && theirs && h.play({ mode: p.mode === "split" ? "hotseat" : "computer", ...(p.mode === "computer" ? { computer: foe.id } : {}), decks: [mine.id, theirs.id], ...(data.rivals.includes(theirs) ? { rival: theirs } : {}), start });
+  const match = (start: boolean) => mine && theirs && h.play({ mode: p.mode === "split" ? "hotseat" : "computer", ...(p.mode === "computer" ? { computer: foe.id } : {}), decks: [mine.id, theirs.id], ...(data.rivals.includes(theirs) ? { rival: theirs, rivalSecond: data.rivals.find((d) => d.id === theirs.secondaryId) } : {}), start });
   const go = {
     campaign: { label: campView?.started ? "Continue" : "Begin", ok: !!camp, tap: () => h.run({ type: "campaign", campaign: camp!.id }) },
     online: null,

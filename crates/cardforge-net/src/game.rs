@@ -172,8 +172,9 @@ impl Format {
                 .unwrap_or_else(|| "the deck breaks the game's rules".into()))
         };
         check(&deck.cards, DeckKind::Primary)?;
-        match rules.deck.secondary {
-            Some(_) => check(&deck.secondary, DeckKind::Secondary)?,
+        match &rules.deck.secondary {
+            Some(rule) => check(&deck.secondary, DeckKind::Secondary)
+                .map_err(|why| format!("{}: {why}", rule.label.trim()))?,
             None if !deck.secondary.is_empty() => {
                 return Err("decks have no second part in this game".into())
             }

@@ -275,7 +275,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk, openOther }: {
           player
           header={<span />}
           afterMatch={after}
-          preset={m ? { mode: m.mode, computer: m.computer as SeatChoice, decks: m.decks, rival: m.rival } : undefined}
+          preset={m ? { mode: m.mode, computer: m.computer as SeatChoice, decks: m.decks, rival: m.rival, rivalSecond: m.rivalSecond } : undefined}
           autoStart={!!m?.start}
           onEnded={leave}
           onLeave={leave}

@@ -15,7 +15,8 @@ import { CardFace } from "../render/CardFace";
 import { PrintPicker } from "../cards/PrintPicker";
 import { allPrints, livePrints, printLook, printName } from "../render/versions";
 import { FinishDeckDialog } from "../decks/FinishDeckDialog";
-import { DeckBadge } from "../routes/DeckBuilder";
+import { DeckBadge } from "../decks/DeckBadge";
+import { copiedPair, PairSection, pairForLeader, savedPairOf, type PairDraft } from "../decks/PairSection";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
 
 interface Draft {
@@ -47,6 +48,9 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   const [decks, setDecks] = useState<PlayerDeck[]>([]);
   const [reports, setReports] = useState<Record<string, DeckReport>>({});
   const [draft, setDraft] = useState<Draft | null>(null);
+  /** The secondary deck built together with the open main deck. */
+  const [pair, setPair] = useState<PairDraft | null>(null);
+  const [pairReport, setPairReport] = useState<DeckReport | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   // The game as the open deck's format plays it.
   const openFormat = draft ? draft.formatId : decks.find((d) => d.id === viewing)?.formatId;
@@ -85,6 +89,18 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     void load();
   }, [load]);
 
+  const pairLeader = draft?.leaderId ?? null;
+  const pairFormat = draft?.formatId ?? null;
+  useEffect(() => {
+    if (!pair) return setPairReport(null);
+    let live = true;
+    const t = setTimeout(() => void api.checkDeckCards(pair.cards, pairLeader, "secondary", pairFormat).then((r) => live && setPairReport(r), (e) => live && setError(errorMessage(e))), 150);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [pair?.cards, pairLeader, pairFormat]);
+
   const byId = useMemo(() => new Map(cards.map((c) => [c.id, c])), [cards]);
   /** Copies of a card the player may use (Infinity: as many as the deck rules allow). */
   const allowedOf = useMemo(() => {
@@ -119,13 +135,41 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   };
   const countOf = (cardId: string) => draft?.cards.find((e) => e.cardId === cardId)?.count ?? 0;
 
+  const pairCountOf = (id: string) => pair?.cards.find((e) => e.cardId === id)?.count ?? 0;
+  const setPairCount = (cardId: string, count: number) => {
+    if (!pair) return;
+    const at = pair.cards.some((e) => e.cardId === cardId);
+    const cardsNext = at ? pair.cards.map((e) => (e.cardId === cardId ? { cardId, count } : e)) : [...pair.cards, { cardId, count }];
+    setPair({ ...pair, cards: cardsNext.filter((e) => e.count > 0) });
+  };
+  /** Another leader for the deck. Its secondary deck may have to start again. */
+  const setLeader = (leaderId: string | null) => {
+    if (!draft) return;
+    const next = draft.kind === "secondary" ? pair : pairForLeader(pair, draft.leaderId, leaderId, draft.id, decks, snap);
+    if (pair && next !== pair && pair.cards.length > 0) setNotice(`The ${kindLabel("secondary")} is empty again: it was built for another ${leaderLabel}. Nothing is saved until you save the deck.`);
+    setPair(next);
+    setDraft({ ...draft, leaderId });
+  };
+  const edit = (d: Draft, with_: PairDraft | null) => {
+    setNotice(null);
+    setPair(with_);
+    setDraft(d);
+  };
+  const close = () => {
+    setNotice(null);
+    setPair(null);
+    setDraft(null);
+  };
+
   async function save() {
     if (!draft) return;
     setBusy(true);
     setError(null);
     try {
-      await playerApi.saveDeck({ id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.prints ? { prints: draft.prints } : {}), ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}), ...(draft.formatId ? { formatId: draft.formatId } : {}) });
-      setDraft(null);
+      const input = { id: draft.id, name: draft.name, description: draft.description, cards: draft.cards, leaderId: draft.leaderId, ...(draft.prints ? { prints: draft.prints } : {}), ...(draft.kind === "secondary" ? { kind: "secondary" as const } : {}), ...(draft.formatId ? { formatId: draft.formatId } : {}) };
+      if (pair && secondaryRule && draft.kind !== "secondary") await playerApi.saveDeckPair(input, { ...pair, kind: "secondary" });
+      else await playerApi.saveDeck(input);
+      close();
       await load();
     } catch (e) {
       setError(errorMessage(e));
@@ -233,16 +277,27 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
     return (
       <div className="stack" aria-label="Deck editor">
         {error && <Notice kind="error">{error}</Notice>}
+        {notice && (
+          <Notice kind="info" onDismiss={() => setNotice(null)}>
+            {notice}
+          </Notice>
+        )}
         <div className="row wrap">
           <label>
             Deck name
             <input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
           </label>
-          <FormatSelect rules={game.rules} value={draft.formatId ?? ""} onChange={(id) => setDraft({ ...draft, formatId: id || null })} />
+          <FormatSelect rules={game.rules} value={draft.formatId ?? ""} onChange={(id) => {
+              if (!rulesFor(game.rules, id).deck.secondary) setPair(null);
+              setDraft({ ...draft, formatId: id || null });
+            }} />
           {secondaryRule && (
             <label>
               Deck kind
-              <select value={draft.kind ?? "primary"} onChange={(e) => setDraft({ ...draft, kind: e.target.value as DeckKind })}>
+              <select value={draft.kind ?? "primary"} onChange={(e) => {
+                if (e.target.value === "secondary") setPair(null);
+                setDraft({ ...draft, kind: e.target.value as DeckKind });
+              }}>
                 <option value="primary">{kindLabel("primary")}</option>
                 <option value="secondary">{kindLabel("secondary")}</option>
               </select>
@@ -253,7 +308,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
             <span className="row" aria-label={leaderLabel}>
               {leaderLabel}: {leader ? <strong>{leader.name}</strong> : <span className="muted">none</span>}
               {leader && (
-                <button type="button" className="link small" onClick={() => setDraft({ ...draft, leaderId: null })}>
+                <button type="button" className="link small" onClick={() => setLeader(null)}>
                   Clear
                 </button>
               )}
@@ -263,10 +318,10 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
           <button type="button" onClick={() => setFinishing(true)} title="Suggest cards that fill the deck's gaps, up to a legal size">
             Finish my deck
           </button>
-          <button type="button" className="primary" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
+          <button type="button" className="primary" disabled={busy || !draft.name.trim() || (!!pair && !pair.name.trim())} onClick={() => void save()}>
             Save deck
           </button>
-          <button type="button" onClick={() => setDraft(null)}>
+          <button type="button" onClick={close}>
             Cancel
           </button>
         </div>
@@ -313,7 +368,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   </button>
                   <span className="spacer" />
                   {leaderRule && draft.leaderId !== c.id && (
-                    <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setDraft({ ...draft, leaderId: c.id })}>
+                    <button type="button" className="link small" aria-label={`Make ${c.name} the ${leaderLabel}`} onClick={() => setLeader(c.id)}>
                       Make {leaderLabel}
                     </button>
                   )}
@@ -326,11 +381,33 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                     +
                   </button>
                   {Number.isFinite(allowedOf(c.id)) && <span className="small muted">of {allowedOf(c.id)}</span>}
+                  {pair && (
+                    <button type="button" className="small" aria-label={`Add ${c.name} to the ${kindLabel("secondary")}`} disabled={pairCountOf(c.id) >= allowedOf(c.id)} onClick={() => setPairCount(c.id, pairCountOf(c.id) + 1)}>
+                      + {kindLabel("secondary")}
+                      {pairCountOf(c.id) > 0 && ` (${pairCountOf(c.id)})`}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           </Section>
-          <Section title="Card">{preview && byId.get(preview) ? <CardSides card={byId.get(preview)!} snap={snap} width={260} /> : <p className="muted">Click a card to see it, or rest the pointer on it.</p>}</Section>
+          <div className="stack">
+            {secondaryRule && draft.kind !== "secondary" && (
+              <PairSection
+                label={kindLabel("secondary")}
+                mainName={draft.name}
+                pair={pair}
+                decks={decks.filter((d) => !d.premade && (d.formatId ?? "") === (draft.formatId ?? ""))}
+                report={pairReport}
+                cardById={byId}
+                onPreview={setPreview}
+                hover={zoom.hover}
+                onChange={setPair}
+                onCount={(id, n) => setPairCount(id, Math.min(n, allowedOf(id)))}
+              />
+            )}
+            <Section title="Card">{preview && byId.get(preview) ? <CardSides card={byId.get(preview)!} snap={snap} width={260} /> : <p className="muted">Click a card to see it, or rest the pointer on it.</p>}</Section>
+          </div>
         </div>
         {finishing && (
           <FinishDeckDialog
@@ -352,6 +429,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
   }
 
   const current = decks.find((d) => d.id === viewing) ?? null;
+  const second = current?.secondaryId ? decks.find((d) => d.id === current.secondaryId) : undefined;
   return (
     <div className="stack" aria-label="Decks">
       {error && <Notice kind="error">{error}</Notice>}
@@ -370,7 +448,11 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                 <button type="button" onClick={() => void importDeck()}>
                   Import deck
                 </button>
-                <button type="button" onClick={() => setDraft({ id: null, name: "New deck", description: "", cards: [], leaderId: null })}>
+                <button type="button" onClick={() => {
+                    const r = game.rules.deck.secondary;
+                    // A game that needs one: building it is part of building the deck.
+                    edit({ id: null, name: "New deck", description: "", cards: [], leaderId: null }, r?.required ? { id: null, name: `New deck ${r.label || "Secondary"}`.slice(0, 60), description: "", cards: [] } : null);
+                  }}>
                   New deck
                 </button>
               </>
@@ -392,13 +474,13 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                 <DeckBadge report={reports[d.id]} />
                 <span className="spacer" />
                 {canBuild && (
-                  <button type="button" onClick={() => setDraft({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId, ...chosenOnly(d) })}>
+                  <button type="button" onClick={() => edit({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId, ...chosenOnly(d) }, copiedPair(savedPairOf(d, decks)))}>
                     Copy
                   </button>
                 )}
                 {canBuild && !d.premade && (
                   <>
-                    <button type="button" onClick={() => setDraft({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId })}>
+                    <button type="button" onClick={() => edit({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId }, savedPairOf(d, decks))}>
                       Edit
                     </button>
                     <button type="button" className="danger" onClick={() => setConfirmDelete(d)}>
@@ -421,6 +503,15 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                   Print sheets
                 </button>
               </div>
+              {second && (
+                <p className="small">
+                  {kindLabel("secondary")}:{" "}
+                  <button type="button" className="link" onClick={() => setViewing(second.id)}>
+                    {second.name}
+                  </button>{" "}
+                  <DeckBadge report={reports[second.id]} />
+                </p>
+              )}
               {current.description && <p className="muted">{current.description}</p>}
               {reports[current.id] && !reports[current.id].valid && (
                 <ul className="plain-list small">

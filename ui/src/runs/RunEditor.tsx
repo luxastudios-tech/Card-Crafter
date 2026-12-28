@@ -4,7 +4,7 @@ import { BackgroundPicker } from "../table/BackgroundPicker";
 import { useMemo, useState, type ReactNode } from "react";
 import type { Asset, Card, Deck, Screen, SetupSnapshot } from "../api/types";
 import { SCREEN_PRESETS, presetBackground, type ScreenPreset } from "../campaigns/model";
-import { DeckSelect, BoardSelect } from "../campaigns/StopInspector";
+import { BoardSelect, BringsSecond, DeckSelect } from "../campaigns/StopInspector";
 import { ImageSelect } from "../components/ImageSelect";
 import { CardSelect, RewardsEditor } from "../progression/RewardsEditor";
 import { Check, NumberInput } from "../setup/controls";
@@ -116,6 +116,9 @@ export function RunEditor(p: RunEditorProps) {
           ))}
           <DeckSelect label="Add a deck to start with" value="" decks={mainDecks.filter((d) => !starters.includes(d.id))} empty="Choose a deck…" disabled={disabled || starters.length >= 20} onChange={(id) => id && set({ starters: [...starters, id] })} />
         </div>
+        {starters.map((id) => (
+          <BringsSecond key={id} deck={id} decks={decks} snap={snap} />
+        ))}
       </section>
 
       <section className="panel stack" aria-label="Opponents">
@@ -155,6 +158,7 @@ export function RunEditor(p: RunEditorProps) {
                 <input value={f.name ?? ""} maxLength={60} placeholder={foeName({ ...f, name: "" }, names)} disabled={disabled} onChange={(e) => setFoe(i, { name: e.target.value || undefined })} />
               </label>
             </div>
+            <BringsSecond deck={f.deck} decks={decks} snap={snap} />
             <div className="row wrap">
               <NumberInput label="From fight" value={f.from ?? 1} min={1} max={run.fights} disabled={disabled} onChange={(v) => setFoe(i, fightsOf(whole(v, 1, run.fights), f.to, run.fights))} />
               <NumberInput label="To fight" value={Math.min(f.to ?? run.fights, run.fights)} min={1} max={run.fights} disabled={disabled} onChange={(v) => setFoe(i, fightsOf(f.from, whole(v, 1, run.fights), run.fights, true))} />

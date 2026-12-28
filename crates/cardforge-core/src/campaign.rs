@@ -118,7 +118,8 @@ impl Purse for StorePurse<'_> {
     }
     fn decks(&mut self, state: &State, all: &[decks::Deck], ids: &[String]) {
         for d in ids.iter().filter_map(|id| all.iter().find(|d| &d.id == id)) {
-            crate::player::own_deck_cards(state, self.store, self.keys, d);
+            let d = decks::with_pair(d, all);
+            crate::player::own_deck_cards(state, self.store, self.keys, &d);
         }
         progress::happened(state, self.store, self.keys, &progress::Happening::Cards);
     }
@@ -597,11 +598,20 @@ fn given_side(
     if let Some(p) = report.problems.first() {
         return Err(refuse(format!("your campaign deck: {}", p.message)));
     }
+    // The starting deck's secondary deck comes along, unless another leader
+    // took over: it is built for the one it came with.
+    let starter = (c.own_deck.as_ref())
+        .and_then(|o| all.iter().find(|d| d.id == o.starter_deck))
+        .filter(|d| d.leader_id == ev.leader_id)
+        .map(|d| Side::premade(state, d, all))
+        .unwrap_or_default();
     Ok(Some(Side {
         cards: (ev.deck.iter())
             .flat_map(|e| std::iter::repeat_n(e.card_id.clone(), e.count as usize))
             .collect(),
         leader: ev.leader_id,
+        secondary: starter.secondary,
+        secondary_prints: starter.secondary_prints,
         ..Side::default()
     }))
 }
@@ -1114,13 +1124,14 @@ impl Library {
         let mut got = vec![];
         let mut got_decks = vec![];
         let bundled: Vec<&String> = shop.items.iter().flat_map(|i| &i.decks).collect();
-        let all = if bundled.is_empty() {
+        let every = if bundled.is_empty() {
             vec![]
         } else {
-            let mut all = decks::list(project.db())?;
-            all.retain(|d| bundled.contains(&&d.id));
-            all
+            decks::list(project.db())?
         };
+        let all: Vec<&decks::Deck> = (every.iter())
+            .filter(|d| bundled.contains(&&d.id))
+            .collect();
         let before = store.clone();
         store.settle(&state.rules);
         if item.is_none() && store != before {
@@ -1136,7 +1147,7 @@ impl Library {
             got = i.goods().cloned().collect();
             purse.grant(&state, &got);
             if !i.decks.is_empty() {
-                purse.decks(&state, &all, &i.decks);
+                purse.decks(&state, &every, &i.decks);
                 got_decks = (all.iter().filter(|d| i.decks.contains(&d.id)))
                     .map(|d| d.name.clone())
                     .collect();
@@ -1153,7 +1164,7 @@ impl Library {
             bought: deals::counts(&state.rules.campaigns.shops, &s.bought, dates::today()),
             got,
             got_decks,
-            decks: all.into_iter().map(|d| (d.id, d.name)).collect(),
+            decks: (all.into_iter().map(|d| (d.id.clone(), d.name.clone()))).collect(),
         })
     }
 }

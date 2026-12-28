@@ -219,7 +219,9 @@ impl Library {
         self.playable(game, project, &own.deck)?;
         let all: Vec<&Deck> = mine.iter().map(|d| &d.deck).collect();
         let mut chosen = own.deck.clone();
-        if let Some(s) = secondary {
+        let rules = rules_for(state, own.deck.format_id.as_deref())?;
+        let paired = (own.deck.secondary_id.as_deref()).filter(|_| rules.deck.secondary.is_some());
+        if let Some(s) = secondary.or(paired) {
             let second = (all.iter())
                 .find(|d| d.id == s && d.kind == DeckKind::Secondary)
                 .ok_or_else(|| refuse("that second deck is no longer there"))?;
@@ -239,10 +241,7 @@ impl Library {
             chosen.secondary_id = Some(s.to_string());
         }
         let side = Side::of(&chosen, &all, own.style.clone());
-        if let Some(rule) = &rules_for(state, own.deck.format_id.as_deref())?
-            .deck
-            .secondary
-        {
+        if let Some(rule) = &rules.deck.secondary {
             if rule.required && side.secondary.is_empty() {
                 return Err(refuse(format!(
                     "choose the {} deck that goes with it",

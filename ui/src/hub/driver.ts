@@ -36,6 +36,8 @@ export interface HubMatch {
   decks: [string, string];
   /** Player 2's deck when only the opponent has it. */
   rival?: PlayerDeck;
+  /** The secondary deck that goes with it. */
+  rivalSecond?: PlayerDeck;
   /** Deal at once; else the table's own setup shows first. */
   start: boolean;
 }

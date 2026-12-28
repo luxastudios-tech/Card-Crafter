@@ -125,6 +125,12 @@ Player commands: `campaigns`, `campaign_step`, `campaign_open`, `start_campaign_
 `single_shop`. Studio commands: `test_campaign`, `test_campaign_battle`,
 `test_campaign_fought`, `test_campaign_open`.
 
+In a game with a second deck, every deck named in a campaign brings the
+secondary deck it is paired with: the opponent's, `playerDeck` and
+`starterDeck` (as long as the player keeps its leader). The editor says under
+each deck choice which one that is, or that it is missing. See
+[decks.md](decks.md#building-a-main-deck-and-its-secondary-deck-together).
+
 Publishing includes the decks battles need, and refuses a game with a campaign
 that cannot work (a battle without a deck, a shop stop without a shop, a stop
 nobody can reach).

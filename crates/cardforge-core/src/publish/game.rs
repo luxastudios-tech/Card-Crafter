@@ -149,6 +149,10 @@ pub struct PublishedDeck {
     /// Which copies are foils or other versions of their card.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub prints: DeckPrints,
+    /// Primary decks: the secondary deck built together with this one, by
+    /// its `id` in this file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secondary: Option<String>,
     /// The format the deck is built for; none: the main one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub format_id: Option<String>,
