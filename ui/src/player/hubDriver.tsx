@@ -56,6 +56,7 @@ export function playerHub(snap: SetupSnapshot, canBuild: boolean, table: HubDriv
       if ((await api.savedTableMatch()) !== null) await api.discardSavedTableMatch();
     },
     saveDeck: playerApi.saveDeck,
+    saveDeckPair: playerApi.saveDeckPair,
     deleteDeck: playerApi.deleteDeck,
     finishDeck: playerApi.finishDeck,
     setDeckStyle: playerApi.setDeckStyle,

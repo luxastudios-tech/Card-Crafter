@@ -54,6 +54,8 @@ export interface HubDriver {
   /** Hosting and joining online with this deck; missing where there is no online play. */
   online?: (deck: PlayerDeck | undefined) => ReactNode;
   saveDeck: (input: DeckInput) => Promise<PlayerDeck>;
+  /** A main deck and the second deck built with it. */
+  saveDeckPair: (primary: DeckInput, secondary: DeckInput) => Promise<[PlayerDeck, PlayerDeck]>;
   deleteDeck: (id: string) => Promise<void>;
   finishDeck: (request: FinishRequest) => Promise<FinishPlan>;
   setDeckStyle: (id: string, style: DeckStyle) => Promise<unknown>;

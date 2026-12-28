@@ -4,7 +4,7 @@
 // elements simply shows fewer sections.
 import { useState } from "react";
 import { ANY_ELEMENT, type Card, type CardTypeData, type DeckEntry, type SetupItem, type SetupSnapshot } from "../api/types";
-import { cardIdentity } from "./DeckBuilder";
+import { cardIdentity } from "../decks/identity";
 
 /** Costs at or above this are counted together as "N+". */
 export const CURVE_CAP = 10;

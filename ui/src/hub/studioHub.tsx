@@ -40,6 +40,7 @@ export function studioHub(projectId: string, snap: SetupSnapshot): HubDriver {
     ),
     endMatch: no,
     saveDeck: no,
+    saveDeckPair: no,
     deleteDeck: no,
     finishDeck: no,
     setDeckStyle: no,

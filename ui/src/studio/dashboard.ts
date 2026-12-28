@@ -2,7 +2,7 @@
 // elements against costs, and what was worked on last. Pure functions;
 // routes/Dashboard.tsx draws them.
 import type { Card, Deck, SetupItem, SetupSnapshot } from "../api/types";
-import { cardIdentity } from "../routes/DeckBuilder";
+import { cardIdentity } from "../decks/identity";
 import { CURVE_CAP, costOf } from "../routes/DeckStats";
 import { SETUP_KINDS } from "./QuickOpen";
 

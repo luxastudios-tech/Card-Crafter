@@ -1,16 +1,18 @@
 // Decks: the player's decks with their sleeves, the deck builder, and the
 // collection.
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/client";
-import type { Card, DeckEntry, DeckReport } from "../api/types";
+import { CARD_LEADER_KEY, type Card, type DeckEntry, type DeckInput, type DeckKind, type DeckReport, type LeaderStats } from "../api/types";
 import { notFoundYet } from "../campaigns/model";
 import { useCardHover } from "../cards/CardHover";
 import { FinishDeckDialog } from "../decks/FinishDeckDialog";
+import { leaderFit } from "../decks/filters";
+import { copiedPair, pairForLeader, savedPairOf, type PairDraft } from "../decks/PairSection";
 import type { PlayerDeck } from "../player/api";
 import { STYLE_SLOTS } from "../progression/goals";
 import { dressOf } from "../progression/lookArt";
 import { elementIds } from "../render/resolve";
-import { hasFormats } from "../setup/formats";
+import { hasFormats, rulesFor } from "../setup/formats";
 import { ArtBox, Cta, cx, HubCard, Lock, num, Panel, Pills, sceneFor } from "./bits";
 import { Ask } from "./Ask";
 import { useHub } from "./context";
@@ -22,13 +24,15 @@ interface Draft {
   description: string;
   cards: DeckEntry[];
   leaderId: string | null;
+  /** The second deck built with it. An empty name is made from the deck's when it is saved. */
+  pair?: PairDraft | null;
 }
 
 export function Decks({ at }: { at?: string }) {
   const h = useHub();
   const [part, setPart] = useState<"decks" | "cards">(at === "cards" ? "cards" : "decks");
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [chosen, setChosen] = useState(h.data.decks[0]?.id ?? "");
+  const [chosen, setChosen] = useState(h.data.decks.find(isMain)?.id ?? "");
   if (draft) return <Builder draft={draft} onChange={setDraft} onDone={(id) => (setDraft(null), id && setChosen(id))} />;
   return (
     <>
@@ -53,17 +57,40 @@ export function Decks({ at }: { at?: string }) {
   );
 }
 
-/** Games with a second deck or several formats build on the full screen. */
-const plainDecks = (h: ReturnType<typeof useHub>) => !h.snap.rules.deck.secondary && !hasFormats(h.snap.rules);
+/** Second decks are shown with the main deck they are paired with. */
+const isMain = (d: PlayerDeck) => d.kind !== "secondary";
+
+/** A deck's second deck, and what keeps the two from being played. */
+function useSecond() {
+  const { snap, data } = useHub();
+  return (d: PlayerDeck) => {
+    const rule = rulesFor(snap.rules, d.formatId).deck.secondary;
+    const label = rule?.label || "Second deck";
+    const second = rule ? data.decks.find((x) => x.id === d.secondaryId && !isMain(x)) : undefined;
+    const bad = (x: PlayerDeck) => (data.reports[x.id]?.valid === false ? firstProblem(data.reports[x.id]) : null);
+    const its = second && bad(second);
+    const problem = bad(d) ?? (its ? `${label}: ${its}` : rule?.required && !second ? `This deck has no ${label} yet.` : null);
+    return { rule, label, second, problem };
+  };
+}
 
 function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id: string) => void; onEdit: (d: Draft) => void }) {
   const h = useHub();
-  const { decks, reports } = h.data;
+  const decks = h.data.decks.filter(isMain);
+  const secondOf = useSecond();
   const [removing, setRemoving] = useState<PlayerDeck | null>(null);
   const cur = decks.find((d) => d.id === chosen) ?? decks[0];
-  const edit = (d: Draft) => (h.driver.preview ? void h.act(async () => undefined) : plainDecks(h) ? onEdit(d) : h.open({ type: "decks" }));
+  // Games with several formats build on the full screen.
+  const edit = (d: Draft) => (h.driver.preview ? void h.act(async () => undefined) : hasFormats(h.snap.rules) ? h.open({ type: "decks" }) : onEdit(d));
   const looks = (h.snap.rules.progression?.looks ?? []).filter((l) => l.kind === "sleeve");
   const owned = new Set(h.data.progress?.looks ?? []);
+  const editing = (d: PlayerDeck): Draft => ({ id: d.id, name: d.name, description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, pair: savedPairOf(d, h.data.decks) });
+  const its = cur && secondOf(cur);
+  /** Its second deck goes with a deleted deck, unless another deck uses it. */
+  const goesAlong = (d: PlayerDeck) => {
+    const s = secondOf(d).second;
+    return s && !s.premade && !decks.some((x) => x.id !== d.id && x.secondaryId === s.id) ? s : undefined;
+  };
   const styleOf = (d: PlayerDeck) => d.style ?? h.snap.rules.progression?.deckStyles?.[d.id];
   const wear = (d: PlayerDeck, sleeve: string | undefined) => {
     const { sleeve: _old, ...rest } = styleOf(d) ?? {};
@@ -74,10 +101,10 @@ function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id:
       <div className="hub-scroll">
         <div className="decks-grid">
           {decks.map((d) => {
-            const ok = reports[d.id]?.valid !== false;
+            const ok = !secondOf(d).problem;
             const face = deckFace(d, h.cards, h.snap, h.rank);
             return (
-              <button key={d.id} type="button" className="decks-tile" aria-pressed={d.id === cur?.id} onClick={() => onChoose(d.id)}>
+              <button key={d.id} type="button" className="decks-tile" aria-pressed={d.id === cur?.id} onDoubleClick={() => h.driver.canBuild && !d.premade && edit(editing(d))} onClick={() => onChoose(d.id)}>
                 <i className="bg" style={{ backgroundImage: `url("${sceneFor(d.id)}")` }} />
                 <i className="fade" />
                 <DeckStack deck={d} face={face} />
@@ -120,7 +147,12 @@ function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id:
               );
             })()}
           </div>
-          {reports[cur.id]?.valid === false && <p className="hub-text decks-bad">{firstProblem(reports[cur.id])}</p>}
+          {its?.second && (
+            <p className="hub-text">
+              {its.label}: {deckSize(its.second)} cards
+            </p>
+          )}
+          {its?.problem && <p className="hub-text decks-bad">{its.problem}</p>}
           {looks.length > 0 && (
             <>
               <h3 className="hub-sec">Deck sleeves</h3>
@@ -154,7 +186,7 @@ function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id:
             {h.driver.canBuild && (
               <Cta
                 style={{ flex: 1 }}
-                onClick={() => edit(cur.premade ? { id: null, name: `${cur.name} (copy)`.slice(0, 80), description: cur.description, cards: cur.cards, leaderId: cur.leaderId ?? null } : { id: cur.id, name: cur.name, description: cur.description, cards: cur.cards, leaderId: cur.leaderId ?? null })}
+                onClick={() => edit(cur.premade ? { id: null, name: `${cur.name} (copy)`.slice(0, 80), description: cur.description, cards: cur.cards, leaderId: cur.leaderId ?? null, pair: copiedPair(savedPairOf(cur, h.data.decks)) } : editing(cur))}
               >
                 {cur.premade ? "Copy and edit" : "Edit cards"}
               </Cta>
@@ -173,12 +205,16 @@ function DeckList({ chosen, onChoose, onEdit }: { chosen: string; onChoose: (id:
       {removing && (
         <Ask
           title="Delete this deck?"
-          text={`“${removing.name}” is gone for good. The cards stay in your collection.`}
+          text={`“${removing.name}”${goesAlong(removing) ? ` and its ${secondOf(removing).label}` : ""} will be gone for good. The cards stay in your collection.`}
           yes="Delete it"
           onNo={() => setRemoving(null)}
           onYes={() => {
             setRemoving(null);
-            void h.act(() => h.driver.deleteDeck(removing.id), `${removing.name} is deleted.`);
+            const along = goesAlong(removing);
+            void h.act(async () => {
+              await h.driver.deleteDeck(removing.id);
+              if (along) await h.driver.deleteDeck(along.id);
+            }, `${removing.name} is deleted.`);
           }}
         />
       )}
@@ -332,10 +368,35 @@ function Collection() {
   );
 }
 
+/** Whether these cards follow the deck rules, looked up a moment after each change. Null cards: nothing to check. */
+function useReport(cards: DeckEntry[] | null, leaderId: string | null, kind: DeckKind) {
+  const [report, setReport] = useState<DeckReport | null>(null);
+  const key = cards && JSON.stringify(cards);
+  useEffect(() => {
+    if (!cards) return setReport(null);
+    let live = true;
+    const t = setTimeout(() => void api.checkDeckCards(cards, leaderId, kind).then((r) => live && setReport(r), () => live && setReport(null)), 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [key, leaderId, kind]);
+  return report;
+}
+
 function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: Draft) => void; onDone: (id: string | null) => void }) {
   const h = useHub();
   const [f, setF] = useState(ANY);
-  const [report, setReport] = useState<DeckReport | null>(null);
+  const secondRule = h.snap.rules.deck.secondary;
+  const pair: PairDraft | null = secondRule ? (d.pair ?? { id: null, name: "", description: "", cards: [] }) : null;
+  const names: Record<DeckKind, string> = { primary: (secondRule && secondRule.primaryLabel) || "Main deck", secondary: secondRule?.label || "Second deck" };
+  /** The deck the cards go into. */
+  const [part, setPart] = useState<DeckKind>("primary");
+  const inSecond = !!pair && part === "secondary";
+  const list = inSecond ? pair.cards : d.cards;
+  const setList = (cards: DeckEntry[]) => onChange(inSecond ? { ...d, pair: { ...pair, cards } } : { ...d, cards });
+  // An optional second deck without cards is not brought.
+  const brought = !!pair && (secondRule!.required || pair.cards.length > 0);
   const [finishing, setFinishing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [start] = useState(d);
@@ -346,63 +407,101 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
   const leader = rule && d.leaderId ? h.cards.get(d.leaderId) : undefined;
   const leaderName = rule?.label || "Leader";
   const [leading, setLeading] = useState(!!rule && !d.leaderId && d.cards.length === 0);
-  const pool = useCards(f).filter((c) => allowed(c.id) > 0 && (!leading || mayLead(c, h.snap, [h.snap.rarities[h.rank(c)]?.id ?? ""])));
+  /** Card types of the second deck: the leader's own list, else the rule's. */
+  const ownTypes = rule?.leaderStats ? (leader?.values[CARD_LEADER_KEY] as LeaderStats | undefined)?.secondaryCardTypeIds : undefined;
+  const secondTypes = ownTypes?.length ? ownTypes : (secondRule?.cardTypeIds ?? []);
+  const goesIn = (c: Card) => {
+    if (!secondRule || !secondTypes.length) return true;
+    return secondTypes.includes(c.cardTypeId) ? inSecond || !secondRule.onlyThere : !inSecond;
+  };
+  const report = useReport(d.cards, d.leaderId, "primary");
+  const secondReport = useReport(brought ? pair.cards : null, d.leaderId, "secondary");
+  const [anyElement, setAnyElement] = useState(false);
+  const fits = leading || inSecond ? null : leaderFit(report, h.snap);
+  const pool = useCards(f).filter((c) => allowed(c.id) > 0 && (leading ? mayLead(c, h.snap, [h.snap.rarities[h.rank(c)]?.id ?? ""]) : goesIn(c) && (anyElement || !fits || fits(c))));
   const [n, more] = useMore(pool.length, f);
-  const count = new Map(d.cards.map((e) => [e.cardId, e.count]));
-  useEffect(() => {
-    let live = true;
-    const t = setTimeout(() => void api.checkDeckCards(d.cards, d.leaderId).then((r) => live && setReport(r), () => live && setReport(null)), 200);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [d.cards, d.leaderId]);
+  const count = new Map(list.map((e) => [e.cardId, e.count]));
+  const [here, there] = inSecond ? [secondReport, report] : [report, secondReport];
+  const wrong = new Set((here?.problems ?? []).flatMap((p) => p.cardIds ?? []));
+  const problems = [...(here?.valid === false ? here.problems.slice(0, 2).map((p) => p.message) : []), ...(there?.valid === false ? [`${names[inSecond ? "primary" : "secondary"]}: ${firstProblem(there)}`] : [])];
+  /** What was in the second deck under each leader: picking them again brings it back. */
+  const before = useRef(new Map<string, PairDraft>());
+  /** Another leader. The second deck may have been built for the old one. */
+  const lead = (leaderId: string | null) => {
+    let next = pairForLeader(pair, d.leaderId, leaderId, d.id, h.data.decks, h.snap);
+    const emptied = !!pair?.cards.length && !next?.cards.length;
+    if (emptied && d.leaderId) before.current.set(d.leaderId, pair);
+    const back = leaderId && !next?.cards.length ? before.current.get(leaderId) : undefined;
+    if (back) {
+      next = back;
+      h.say(`The ${names.secondary} you had for this ${leaderName} is back.`);
+    } else if (emptied) h.say(`The ${names.secondary} is empty again: it was built for another ${leaderName}.`);
+    onChange({ ...d, leaderId, pair: next });
+  };
+  const show = (to: DeckKind) => {
+    setLeading(false);
+    setPart(to);
+    // A search for one deck's cards seldom fits the other's.
+    setF(ANY);
+  };
   const change = (id: string, by: number) => {
     const next = (count.get(id) ?? 0) + by;
     if (by > 0 && next > allowed(id)) return h.say(`You have ${allowed(id)} ${allowed(id) === 1 ? "copy" : "copies"} of ${h.cards.get(id)?.name}.`);
-    const rest = d.cards.filter((e) => e.cardId !== id);
+    const rest = list.filter((e) => e.cardId !== id);
     const cards = next > 0 ? [...rest, { cardId: id, count: next }] : rest;
     cards.sort((a, b) => (h.cards.get(a.cardId)?.name ?? "").localeCompare(h.cards.get(b.cardId)?.name ?? ""));
-    onChange({ ...d, cards });
+    setList(cards);
   };
   const save = () => {
     let id: string | null = null;
     void h
       .act(async () => {
-        const saved = await h.driver.saveDeck({ id: d.id, name: d.name.trim(), description: d.description, cards: d.cards, leaderId: d.leaderId });
+        const name = d.name.trim();
+        const main: DeckInput = { id: d.id, name, description: d.description, cards: d.cards, leaderId: d.leaderId };
+        const saved = brought ? (await h.driver.saveDeckPair(main, { ...pair, name: pair.name.trim() || `${name} ${names.secondary}`.slice(0, 80), kind: "secondary" }))[0] : await h.driver.saveDeck(main);
         id = saved.id;
       }, `${d.name.trim()} is saved.`)
       .then((ok) => ok && onDone(id));
   };
-  const total = deckSize(d);
+  const total = list.reduce((n, e) => n + e.count, 0);
   return (
     <>
       <div className="hub-title-row">
-        <h1 className="hub-title">{d.id ? "Edit deck" : "New deck"}</h1>
+        <h1 className="hub-title">{leading ? `Choose your ${leaderName}` : inSecond ? names.secondary : d.id ? "Edit deck" : "New deck"}</h1>
         <span className="hub-space" />
-        <Cta onClick={() => setFinishing(true)}>Finish it for me</Cta>
+        {leading && leader && <Cta onClick={() => setLeading(false)}>Keep {leader.name}</Cta>}
+        {!leading && <Cta onClick={() => setFinishing(true)}>Finish it for me</Cta>}
         <Cta onClick={() => (d === start ? onDone(null) : setLeaving(true))}>Leave without saving</Cta>
       </div>
-      <Filters value={f} onChange={setF} />
+      <div className="hub-row">
+        <Filters value={f} onChange={setF} />
+        {fits && (
+          <button type="button" className="decks-fil" aria-pressed={!anyElement} onClick={() => setAnyElement(!anyElement)}>
+            Only cards that fit the {leaderName}
+          </button>
+        )}
+      </div>
       <div className="decks-build">
-        <div className="hub-scroll cards" onScroll={more} role="group" aria-label="Your cards">
-          {leading && <p className="hub-text decks-hint">Pick the card that leads this deck.</p>}
+        <div key={leading ? "leader" : part} className="hub-scroll cards" onScroll={more} role="group" aria-label="Your cards">
+          {leading && <p className="hub-text decks-hint">Pick the {leaderName} that leads this deck. {d.cards.length ? "Its other cards stay" : "The other cards come next"}{pair?.cards.length && rule?.leaderStats ? `, but the ${names.secondary} starts again empty` : ""}.</p>}
+          {!leading && inSecond && <p className="hub-text decks-hint">Now pick the cards of your {names.secondary}.</p>}
           {pool.length === 0 && <p className="hub-text">No card matches.</p>}
           <div className="decks-cards five">
             {pool.slice(0, n).map((c) => (
               <button
                 key={c.id}
                 type="button"
-                className={cx("decks-card", (count.get(c.id) ?? 0) >= allowed(c.id) && "out")}
-                aria-label={leading ? `Make ${c.name} the ${leaderName}` : `Add ${c.name}, ${count.get(c.id) ?? 0} in the deck`}
-                onClick={() => (leading ? (onChange({ ...d, leaderId: c.id }), setLeading(false)) : change(c.id, 1))}
+                {...over.hover(c)}
+                className={cx("decks-card", !leading && (count.get(c.id) ?? 0) >= allowed(c.id) && "out")}
+                aria-label={leading ? `Make ${c.name} the ${leaderName}` : `Add ${c.name}, ${count.get(c.id) ?? 0} in the ${inSecond ? names.secondary : "deck"}`}
+                onClick={() => (leading ? (lead(c.id), show("primary")) : change(c.id, 1))}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   h.zoom(c);
                 }}
               >
                 <HubCard card={c} w={206} h={288} />
-                {(count.has(c.id) || Number.isFinite(allowed(c.id))) && (
+                {!leading && (count.has(c.id) || Number.isFinite(allowed(c.id))) && (
                   <span className="cnt">
                     {count.get(c.id) ?? 0}
                     {Number.isFinite(allowed(c.id)) ? ` / ${allowed(c.id)}` : ""}
@@ -416,38 +515,63 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
           <input aria-label="Deck name" maxLength={80} value={d.name} onChange={(e) => onChange({ ...d, name: e.target.value })} />
           {rule && (
             <div className="decks-leader">
-              <button type="button" className="decks-line" aria-pressed={leading} aria-label={leader ? `${leaderName}: ${leader.name}. Change it` : `Pick a ${leaderName}`} onClick={() => setLeading(!leading)}>
+              <button type="button" className="decks-line" aria-pressed={leading} aria-label={leader ? `${leaderName}: ${leader.name}. Change it` : `Pick a ${leaderName}`} onClick={() => (setF(ANY), setLeading(!leading))}>
                 {leader && cardPicture(leader, h.snap) && <i className="strip" style={{ backgroundImage: `url("${cardPicture(leader, h.snap)}")` }} />}
                 <em>{leaderName}</em>
                 <b>{leader?.name ?? "Nobody yet"}</b>
               </button>
               {leader && (
-                <button type="button" className="hub-link" onClick={() => onChange({ ...d, leaderId: null })}>
+                <button type="button" className="hub-link" onClick={() => lead(null)}>
                   Without
                 </button>
               )}
             </div>
           )}
+          {pair && (
+            <Pills
+              label="Deck to fill"
+              value={part}
+              onPick={show}
+              list={[
+                { id: "primary", name: `${names.primary} ${deckSize(d)}` },
+                { id: "secondary", name: `${names.secondary} ${pair.cards.reduce((n, e) => n + e.count, 0)}` },
+              ]}
+            />
+          )}
           <div className="count">
-            <span className={report && !report.valid ? "bad" : undefined}>{total} cards</span>
-            <span>Click a card to take it out</span>
+            <span className={(inSecond ? secondReport : report)?.valid === false ? "bad" : undefined}>
+              {total} cards{here ? ` (${here.maxSize === here.minSize ? `needs ${here.minSize}` : here.maxSize === null ? `at least ${here.minSize}` : `${here.minSize} to ${here.maxSize}`})` : ""}
+            </span>
           </div>
-          <div className="hub-scroll" role="group" aria-label="Deck list">
-            {d.cards.map((e) => {
+          <div className="hub-scroll" role="group" aria-label={inSecond ? `${names.secondary} list` : "Deck list"}>
+            {list.map((e) => {
               const c = h.cards.get(e.cardId);
               const strip = cardPicture(c, h.snap);
               const el = c && h.snap.elements.find((x) => x.id === elementIds(c, h.snap)[0]);
               return (
-                <button key={e.cardId} type="button" className="decks-line" aria-label={`Take out one ${c?.name ?? "missing card"}`} onClick={() => change(e.cardId, -1)}>
+                <div key={e.cardId} className={cx("decks-line", wrong.has(e.cardId) && "wrong")} {...over.hover(c)}>
                   {strip && <i className="strip" style={{ backgroundImage: `url("${strip}")` }} />}
                   <span className="n">{e.count}</span>
                   {el && <i className="hub-el" style={{ background: el.data.color }} />}
-                  <b>{c?.name ?? "A card no longer in the game"}</b>
-                </button>
+                  <button type="button" className="decks-name" disabled={!c} aria-label={c && `Look at ${c.name}`} onClick={() => c && h.zoom(c)}>
+                    <b>{c?.name ?? "A card no longer in the game"}</b>
+                  </button>
+                  <button type="button" className="step" aria-label={`Take out one ${c?.name ?? "missing card"}`} onClick={() => change(e.cardId, -1)}>
+                    −
+                  </button>
+                  <button type="button" className="step" disabled={!c || e.count >= allowed(e.cardId)} aria-label={`Add one more ${c?.name ?? "missing card"}`} onClick={() => change(e.cardId, 1)}>
+                    +
+                  </button>
+                </div>
               );
             })}
           </div>
-          {report && !report.valid && <p className="hub-text decks-bad">{firstProblem(report)}</p>}
+          {problems.map((p) => (
+            <p key={p} className="hub-text decks-bad">
+              {p}
+            </p>
+          ))}
+          {pair && !inSecond && !leading && pair.cards.length === 0 && d.cards.length > 0 && <Cta onClick={() => show("secondary")}>Next: {names.secondary}</Cta>}
           <Cta hot disabled={h.busy || !d.name.trim()} onClick={save}>
             Save deck
           </Cta>
@@ -456,7 +580,7 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
       {finishing && (
         <div className="decks-finish">
           <FinishDeckDialog
-            deck={{ cards: d.cards, leaderId: d.leaderId, kind: "primary", formatId: null, deckId: d.id }}
+            deck={{ cards: list, leaderId: d.leaderId, kind: part, formatId: null, deckId: inSecond ? pair.id : d.id }}
             cards={h.cards}
             snap={h.snap}
             suggest={h.driver.finishDeck}
@@ -464,12 +588,12 @@ function Builder({ draft: d, onChange, onDone }: { draft: Draft; onChange: (d: D
             onClose={() => setFinishing(false)}
             onAdd={(cards) => {
               setFinishing(false);
-              onChange({ ...d, cards });
+              setList(cards);
             }}
           />
-          {over.overlay}
         </div>
       )}
+      {over.overlay}
       {leaving && <Ask title="Leave without saving?" text="The changes to this deck are lost." yes="Leave" onNo={() => setLeaving(false)} onYes={() => onDone(null)} />}
     </>
   );
