@@ -491,6 +491,9 @@ pub fn buy<'a>(
     if !i.dates.now() {
         return Err(refuse("that is not on sale today"));
     }
+    if i.paid.is_some() {
+        return Err(refuse("that is sold for real money, with a code"));
+    }
     let today = dates::today();
     let only = |d: &DailyDeals| d.picks.iter().any(|p| p.only && p.item == i.id);
     let mut price = i.price.clone();

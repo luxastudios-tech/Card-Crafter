@@ -596,6 +596,15 @@ impl Library {
         }
     }
 
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// `<folder>/<game id>.json`, for what is kept about a game.
+    pub(crate) fn kept(&self, folder: &str, id: &str) -> CoreResult<PathBuf> {
+        Ok((self.root.join(folder)).join(format!("{}.json", folder_name(id)?)))
+    }
+
     fn games_dir(&self) -> PathBuf {
         self.root.join("games")
     }

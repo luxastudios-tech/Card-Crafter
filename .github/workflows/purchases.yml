@@ -1,0 +1,67 @@
+# The purchases plugin is built apart from Homebrew, which never needs it.
+name: Purchases plugin
+
+on:
+  push:
+    branches: [main]
+    paths: ["plugins/purchases/**", "crates/cardforge-core/src/plugins/**", ".github/workflows/purchases.yml"]
+  pull_request:
+    paths: ["plugins/purchases/**", "crates/cardforge-core/src/plugins/**", ".github/workflows/purchases.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: purchases-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  service:
+    name: Receipt service and addon together
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/purchases
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Format and lint
+        working-directory: plugins/purchases
+        run: cargo fmt --check && cargo clippy --locked -- -D warnings
+      - name: Build
+        working-directory: plugins/purchases
+        run: cargo build --locked
+      - name: Tests in Cloudflare's own runtime
+        working-directory: plugins/purchases/service
+        run: npm ci && npm test
+
+  windows:
+    name: Purchases plugin for Windows (unsigned)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            plugins/purchases
+      - name: Build
+        working-directory: plugins/purchases
+        run: cargo build --release --locked
+      - name: It starts, answers and ends by itself
+        shell: pwsh
+        run: |
+          $answer = '{"id":1,"method":"hello","params":{"downloads":{}}}' | plugins/purchases/target/release/cardforge-purchases.exe
+          Write-Host $answer
+          if ($LASTEXITCODE -ne 0 -or $answer -notmatch '"name":"purchases"') { exit 1 }
+      - name: Package
+        run: python plugins/purchases/pack.py plugins/purchases/target/release/cardforge-purchases.exe windows-x86_64 purchases-unsigned.cfplugin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purchases-plugin-windows-unsigned
+          path: purchases-unsigned.cfplugin
+          if-no-files-found: error

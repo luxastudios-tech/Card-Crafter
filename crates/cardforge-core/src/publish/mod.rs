@@ -329,6 +329,9 @@ pub fn check(
     let mut c = check_game(project, registry, key, req)?;
     c.errors
         .extend(player_terms::problem(&player_terms::load(project)?));
+    let state = State::load(&project.db().conn())?;
+    let store = crate::purchases::load(project)?;
+    c.errors.extend(crate::purchases::problem(&state, &store));
     Ok(c)
 }
 
@@ -638,8 +641,38 @@ pub fn publish(
     req: &PublishRequest,
     dest: Option<&Path>,
 ) -> CoreResult<PublishResult> {
+    publish_with(project, registry, sandbox, key, req, dest, None)
+}
+
+/// [`publish`] a game that carries the purchases addon, which one that sells
+/// for real money needs.
+pub fn publish_with(
+    project: &mut Project,
+    registry: &Registry,
+    sandbox: &Sandbox,
+    key: &PublisherKey,
+    req: &PublishRequest,
+    dest: Option<&Path>,
+    addon: Option<Vec<u8>>,
+) -> CoreResult<PublishResult> {
     project.ensure_writable()?;
-    build(project, registry, sandbox, key, req, dest, false)
+    build(
+        project,
+        registry,
+        sandbox,
+        key,
+        req,
+        dest,
+        Built::For(addon),
+    )
+}
+
+/// What a game is built for.
+enum Built {
+    /// To try it out: nothing remembers it, and it asks for nothing.
+    Trial,
+    /// For players, with the purchases addon if there is one.
+    For(Option<Vec<u8>>),
 }
 
 /// Build the game to try it out: the same file as [`publish`] makes, and
@@ -664,7 +697,15 @@ pub fn publish_trial(
         }
     }
     let key = PublisherKey::generate("Preview")?;
-    build(project, registry, sandbox, &key, &req, Some(dest), true)
+    build(
+        project,
+        registry,
+        sandbox,
+        &key,
+        &req,
+        Some(dest),
+        Built::Trial,
+    )
 }
 
 fn build(
@@ -674,8 +715,12 @@ fn build(
     key: &PublisherKey,
     req: &PublishRequest,
     dest: Option<&Path>,
-    trial: bool,
+    built_for: Built,
 ) -> CoreResult<PublishResult> {
+    let (trial, addon) = match built_for {
+        Built::Trial => (true, None),
+        Built::For(addon) => (false, addon),
+    };
     let check = if trial {
         check_game(project, registry, Some(key), req)?
     } else {
@@ -847,6 +892,17 @@ fn build(
             Some(player_terms::load(project)?.text),
         )
     };
+    let store = if trial {
+        None
+    } else {
+        crate::purchases::for_publish(project)?
+    };
+    let sells = store.is_some();
+    if sells && addon.is_none() {
+        return Err(refuse(
+            "the game sells something for real money, so the purchases addon has to be installed and switched on (Settings, Plugins)",
+        ));
+    }
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
         format: game::GAME_FORMAT.into(),
@@ -873,6 +929,7 @@ fn build(
         whats_new: (!news.is_empty()).then_some(news),
         live,
         terms,
+        store,
         files: BTreeMap::new(),
         extra: Map::new(),
     };
@@ -891,6 +948,7 @@ fn build(
                 layouts,
             },
             cover,
+            plugin: addon.filter(|_| sells),
         },
         key,
     )?;

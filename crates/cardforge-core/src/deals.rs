@@ -26,7 +26,8 @@ pub struct Deal {
 /// The deals of a day. Every pick comes up once before any comes back.
 pub fn on(shop: &Shop, day: NaiveDate) -> Vec<Deal> {
     let Some(d) = &shop.daily else { return vec![] };
-    let sold = |id: &str| shop.items.iter().find(|i| i.id == id && i.dates.on(day));
+    let sold =
+        |id: &str| (shop.items.iter()).find(|i| i.id == id && i.dates.on(day) && i.paid.is_none());
     let mut picks: Vec<_> = (d.picks.iter())
         .filter_map(|p| Some((p, sold(&p.item)?)))
         .collect();
@@ -134,6 +135,7 @@ mod tests {
                     name: String::new(),
                     image_asset_id: None,
                     limit_every: LimitEvery::Week,
+                    paid: None,
                 })
                 .collect(),
             daily: Some(DailyDeals {

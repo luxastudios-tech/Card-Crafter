@@ -358,6 +358,32 @@ impl Store {
         })
     }
 
+    /// An installed plugin as one signed file, for a game to carry.
+    pub fn package(&self, id: &str) -> CoreResult<Vec<u8>> {
+        let i = self.get(id)?;
+        if !i.manifest.is_some_and(|m| m.in_games) {
+            return Err(refuse("this plugin can't be part of a published game"));
+        }
+        package::repack(&self.versions(id).join(&i.version), &self.trusted)
+    }
+
+    /// Install the plugin a game brought, unless this version or a newer one
+    /// is here already.
+    pub fn install_carried(&self, file: &Path) -> CoreResult<Installed> {
+        let m = package::inspect(file, &self.trusted)?;
+        match self.get(&m.id) {
+            Ok(i)
+                if i.usable()
+                    && i.manifest
+                        .as_ref()
+                        .is_some_and(|h| h.semver() >= m.semver()) =>
+            {
+                Ok(i)
+            }
+            _ => self.install(file),
+        }
+    }
+
     /// The program to start, with its hash checked.
     pub fn program(&self, id: &str) -> CoreResult<Program> {
         let i = self.get(id)?;

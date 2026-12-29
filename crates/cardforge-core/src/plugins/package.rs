@@ -289,6 +289,35 @@ pub fn build(folder: &Path, out: &Path) -> CoreResult<PluginManifest> {
     Ok(m)
 }
 
+/// Pack an unpacked plugin again, with the signature it came with.
+pub fn repack(folder: &Path, trusted: &[String]) -> CoreResult<Vec<u8>> {
+    let read = |n: &str| {
+        let p = folder.join(n);
+        std::fs::read(&p).at(&p)
+    };
+    let (raw, sig) = (read(MANIFEST_FILE)?, read(SIGNATURE_FILE)?);
+    let m = verify(&raw, Some(&sig), trusted)?;
+    let mut buf = std::io::Cursor::new(vec![]);
+    let mut z = zip::ZipWriter::new(&mut buf);
+    let opt = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    let mut add = |name: &str, bytes: &[u8]| -> CoreResult<()> {
+        z.start_file(name, opt).map_err(zerr)?;
+        z.write_all(bytes).at(folder)
+    };
+    add(MANIFEST_FILE, &raw)?;
+    add(SIGNATURE_FILE, &sig)?;
+    for (name, want) in &m.files {
+        let bytes = read(name)?;
+        if !want.eq_ignore_ascii_case(&hash_hex(Sha256::new_with_prefix(&bytes))) {
+            return Err(refuse("the plugin's files were changed; install it again"));
+        }
+        add(name, &bytes)?;
+    }
+    z.finish().map_err(zerr)?;
+    Ok(buf.into_inner())
+}
+
 /// Sign a package made by [`build`]. Every file is checked against the
 /// manifest first, so a key never vouches for a damaged package.
 pub fn sign(path: &Path, out: &Path, signer: &PublisherKey) -> CoreResult<PluginManifest> {

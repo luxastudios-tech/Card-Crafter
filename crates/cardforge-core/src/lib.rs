@@ -31,6 +31,7 @@ pub mod preview;
 pub mod progress;
 pub mod project;
 pub mod publish;
+pub mod purchases;
 pub mod replays;
 pub mod run;
 pub mod scripting;
