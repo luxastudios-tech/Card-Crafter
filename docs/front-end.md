@@ -80,7 +80,8 @@ hidden.
   ([ai-opponents.md](ai-opponents.md)) and the two built-in levels. An opponent
   that always plays its own deck brings it; for any other the player picks one.
 - **Events**: everything that is on, each with its quests and its own shop, then
-  the reward tracks and the daily gifts.
+  the reward tracks, the daily gifts, and the box for bonus codes with the Unlock
+  Packs to open.
 - **Shop**: Featured, Events, Decks, Packs, Cards and Cosmetics, filled from every
   shop that is open. A look sold by a shop at its own price is listed once.
 - **Campaign maps, runs, tournaments and statistics** open over the tabs, drawn
@@ -262,6 +263,7 @@ never do something Homebrew Player does not know:
 | Statistics | The player's record: matches won and lost, by deck and opponent, and the cards they play most (see [player.md](player.md)) |
 | Achievements and quests, Looks | What players can reach, unlock and wear (hidden in games without them; see [rewards.md](rewards.md)) |
 | Events, Daily gifts, Reward tracks | What is on, the login calendar, and the way to the next prize (hidden in games without them; see [events.md](events.md)) |
+| Codes and Unlock Packs | The box for bonus codes, and the Unlock Packs a player can open (hidden in games without them; see [events.md](events.md#bonus-codes)) |
 | Tournaments | The game's tournaments (hidden in games without them; see [tournaments.md](tournaments.md)) |
 | Campaigns, one campaign, a shop | The game's campaigns, or a shop that belongs to none (see [campaigns.md](campaigns.md)) |
 | Runs, one run | The game's runs (hidden in games without them; see [runs.md](runs.md)) |

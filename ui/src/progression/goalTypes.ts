@@ -34,7 +34,10 @@ export type Reward =
   | { type: "packs"; packId: string; count: number }
   | { type: "card"; cardId: string; count: number }
   | { type: "title"; title: string }
-  | { type: "look"; lookId: string };
+  | { type: "look"; lookId: string }
+  /** `name` and `coverCardId` are written down whenever the rules are saved. */
+  | { type: "deck"; deckId: string; name?: string; coverCardId?: string }
+  | { type: "unlockPack"; packId: string; count: number };
 
 export type LookKind = "avatar" | "outline" | "deckBox" | "sleeve" | "cardBack" | "playmat" | "table";
 
@@ -146,6 +149,8 @@ export interface ProgressView {
   looks: string[];
   titles: string[];
   packs: Record<string, number>;
+  /** Unlock Packs waiting to be opened, by id. */
+  unlocks?: Record<string, number>;
   achievements: GoalView[];
   daily: GoalView[];
   weekly: GoalView[];

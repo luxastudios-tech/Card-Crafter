@@ -97,5 +97,5 @@ export function unreachable(front: FrontEnd, rules: GameRules): { label: string;
   // The ready-drawn screens lead everywhere by themselves.
   if (front.hub?.enabled) return [];
   const there = actionsOf(front);
-  return mainMenu(rules).filter((i) => ["packs", "campaign", "run", "tournaments", "shop", "limited", "events", "gifts", "tracks"].includes(i.action.type) && !there.some((a) => a.type === i.action.type));
+  return mainMenu(rules).filter((i) => ["packs", "campaign", "run", "tournaments", "shop", "limited", "events", "gifts", "tracks", "unlocks"].includes(i.action.type) && !there.some((a) => a.type === i.action.type));
 }

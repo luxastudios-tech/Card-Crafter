@@ -12,7 +12,10 @@ import { actionsOf, startScreen, withButton } from "../frontend/model";
 import { EventEditor, EventYear } from "../live/EventEditor";
 import { PreviewButton } from "../live/PreviewButton";
 import { LoginEditor, TrackList } from "../live/TrackEditors";
-import { MAX_EVENTS, duplicateEvent, hasEvents, hasGifts, hasTracks, newEvent, readyEvent, removeEvent, tidyLive, withLive } from "../live/model";
+import { MAX_EVENTS, duplicateEvent, hasEvents, hasGifts, hasLive, hasTracks, hasUnlocks, newEvent, readyEvent, removeEvent, tidyLive, withLive } from "../live/model";
+import { CodeList, UnlockPackList } from "../live/UnlockEditors";
+import { UnlocksView } from "../live/UnlocksView";
+import { pretendOpen, pretendRedeem } from "../live/unlocks";
 import { EventsView, GiftsView, TracksView } from "../live/views";
 import { tidyPacks } from "../packs/tidy";
 import { tidyProgression } from "../progression/goals";
@@ -28,11 +31,13 @@ type Doc = Pick<GameRules, (typeof PARTS)[number]>;
 const docOf = (r: GameRules): Doc => ({ live: r.live, campaigns: r.campaigns, packs: r.packs, progression: r.progression, frontEnd: r.frontEnd });
 const written = (d: Doc): Doc => ({ live: tidyLive(d.live), campaigns: tidyCampaigns(d.campaigns), packs: d.packs && tidyPacks(d.packs), progression: tidyProgression(d.progression), frontEnd: d.frontEnd });
 
-type Tab = "events" | "gifts" | "tracks" | "player";
+type Tab = "events" | "gifts" | "tracks" | "codes" | "unlockPacks" | "player";
 const TABS: [Tab, string][] = [
   ["events", "Events"],
   ["gifts", "Daily gifts"],
   ["tracks", "Reward tracks"],
+  ["codes", "Bonus codes"],
+  ["unlockPacks", "Unlock Packs"],
   ["player", "As a player"],
 ];
 
@@ -108,6 +113,7 @@ export function Events() {
       [hasEvents(rules), "Events", { type: "events" }],
       [hasGifts(rules), "Daily gifts", { type: "gifts" }],
       [hasTracks(rules), "Reward track", { type: "tracks" }],
+      [hasUnlocks(rules), "Codes and Unlock Packs", { type: "unlocks" }],
     ] as [boolean, string, FrontAction][]
   ).filter(([has, , a]) => start && has && !there.has(a.type));
 
@@ -115,7 +121,7 @@ export function Events() {
     <EventDays.Provider value={rules.live}>
       <PageHeader
         title="Events"
-        subtitle="Give players a reason to come back: events that switch everything they need on and off together, a gift for each day, and tracks of prizes to climb. All of it follows the player's own clock and works offline."
+        subtitle="Give players a reason to come back: events that switch everything they need on and off together, a gift for each day, tracks of prizes to climb, bonus codes, and Unlock Packs full of rewards. All of it follows the player's own clock and works offline."
         actions={
           <>
             <PreviewButton unsaved={dirty} day={event && upcoming(event.dates)?.from && upcoming(event.dates)!.from! > today() ? upcoming(event.dates)!.from : undefined} />
@@ -210,6 +216,8 @@ export function Events() {
           <TrackList snap={now} cards={cards} disabled={readOnly} onRules={onRules} />
         </section>
       )}
+      {tab === "codes" && <CodeList snap={now} cards={cards} disabled={readOnly} onRules={onRules} />}
+      {tab === "unlockPacks" && <UnlockPackList snap={now} cards={cards} images={images} disabled={readOnly} onRules={onRules} />}
       {tab === "player" && (dirty ? <p className="muted">Save your changes to see them as a player would.</p> : <LivePreview />)}
       {deleting && event && (
         <ConfirmDialog
@@ -229,7 +237,7 @@ export function Events() {
 }
 
 /** What a new player sees today, from the saved game. */
-export function LivePreview({ page, run, front }: { run?: (a: FrontAction) => void; /** The front end with its unsaved changes. */ front?: FrontEnd; page?: "events" | "gifts" | "tracks" }) {
+export function LivePreview({ page, run, front }: { run?: (a: FrontAction) => void; /** The front end with its unsaved changes. */ front?: FrontEnd; page?: "events" | "gifts" | "tracks" | "unlocks" }) {
   const { project } = useApp();
   const [data, setData] = useState<{ snap: SetupSnapshot; cards: Map<string, Card>; progress: ProgressView } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -241,12 +249,19 @@ export function LivePreview({ page, run, front }: { run?: (a: FrontAction) => vo
   if (!data) return <p className="muted">{error ?? "Loading…"}</p>;
   const all = !page;
   const rules = data.snap.rules;
-  if (all && !hasEvents(rules) && !hasGifts(rules) && !hasTracks(rules)) return <p className="muted">Add an event, daily gifts or a reward track first.</p>;
+  if (all && !hasLive(rules)) return <p className="muted">Add an event, daily gifts, a reward track, a bonus code or an Unlock Pack first.</p>;
   return (
     <div className="stack">
       {(page === "events" || (all && hasEvents(rules))) && <EventsView {...data} />}
       {(page === "gifts" || (all && hasGifts(rules))) && <GiftsView {...data} snap={front ? { ...data.snap, rules: { ...rules, frontEnd: front } } : data.snap} gameName={project?.summary.name} run={run} />}
       {(page === "tracks" || (all && hasTracks(rules))) && <TracksView {...data} />}
+      {(page === "unlocks" || (all && hasUnlocks(rules))) && <UnlocksPreview {...data} />}
     </div>
   );
+}
+
+/** Codes work and packs open, with one of each to try, and nobody gets anything. */
+function UnlocksPreview({ snap, cards, progress }: { snap: SetupSnapshot; cards: Map<string, Card>; progress: ProgressView }) {
+  const [me, setMe] = useState<ProgressView>(() => ({ ...progress, unlocks: Object.fromEntries((snap.rules.live?.unlockPacks ?? []).map((p) => [p.id, 1])) }));
+  return <UnlocksView snap={snap} cards={cards} progress={me} onRedeem={async (code) => pretendRedeem(snap.rules, me, code)} onOpen={async (id) => pretendOpen(snap.rules, me, id)} onChange={setMe} />;
 }
