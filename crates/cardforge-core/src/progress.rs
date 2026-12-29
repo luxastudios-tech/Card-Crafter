@@ -98,6 +98,12 @@ pub(crate) struct ProgressStore {
     /// Pack id -> packs to open at no cost.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub packs: BTreeMap<String, u32>,
+    /// Unlock Pack id -> packs to open.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub unlocks: BTreeMap<String, u32>,
+    /// Bonus codes used, by id.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub codes: BTreeSet<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub goals: Vec<GoalState>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -360,6 +366,18 @@ pub(crate) fn grant(
             }
             Reward::Look { look_id } => {
                 store.progress.looks.insert(look_id.clone());
+            }
+            Reward::Deck { deck_id, .. } => {
+                if let Some(d) = state.decks.iter().find(|d| &d.id == deck_id) {
+                    let d = crate::decks::with_pair(d, &state.decks);
+                    crate::player::own_deck_cards(state, store, card_keys, &d);
+                }
+            }
+            Reward::UnlockPack { pack_id, count } => {
+                if rules.live.unlock_packs.iter().any(|p| &p.id == pack_id) {
+                    let n = store.progress.unlocks.entry(pack_id.clone()).or_default();
+                    *n = n.saturating_add(*count);
+                }
             }
         }
     }
@@ -781,6 +799,9 @@ pub struct ProgressView {
     pub titles: Vec<String>,
     /// Pack id -> packs to open at no cost.
     pub packs: BTreeMap<String, u32>,
+    /// Unlock Pack id -> packs to open.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub unlocks: BTreeMap<String, u32>,
     pub achievements: Vec<GoalView>,
     pub daily: Vec<GoalView>,
     pub weekly: Vec<GoalView>,
@@ -826,6 +847,10 @@ pub(crate) fn view(state: &State, store: &CollectionStore) -> ProgressView {
             .collect(),
         titles: store.progress.titles.iter().cloned().collect(),
         packs: store.progress.packs.clone(),
+        unlocks: (store.progress.unlocks.iter())
+            .filter(|(id, _)| rules.live.unlock_packs.iter().any(|p| &p.id == *id))
+            .map(|(id, n)| (id.clone(), *n))
+            .collect(),
         achievements: (p.achievements.iter())
             .map(|g| {
                 let s = store.progress.goals.iter().find(|s| s.id == g.id);

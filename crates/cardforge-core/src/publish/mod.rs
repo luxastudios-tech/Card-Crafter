@@ -291,6 +291,7 @@ fn export_request(
         cards,
         // A published game is complete on its own.
         copy_dependencies: true,
+        for_players: true,
     })
 }
 
@@ -526,12 +527,33 @@ fn check_game(
             "tracks",
             "reward tracks",
         ),
+        (
+            !state.rules.live.codes.is_empty() || !state.rules.live.unlock_packs.is_empty(),
+            "unlocks",
+            "bonus codes and Unlock Packs",
+        ),
     ] {
         if used && lacks_button(&state.rules, action) {
             c.warnings.push(format!(
                 "your front end has no button that opens the {what}, so players will hardly find them"
             ));
         }
+    }
+    let given = state.rules.given_decks();
+    for id in &given {
+        if !state.decks.iter().any(|d| d.id == **id) {
+            c.warnings.push(
+                "a reward gives a deck that was deleted, so players get nothing for it".into(),
+            );
+        }
+    }
+    if !req.decks.is_empty()
+        && req.deck_mode == DeckMode::Premade
+        && req.decks.iter().all(|d| given.contains(d.as_str()))
+    {
+        c.warnings.push(
+            "every deck of the game is a reward, so new players have none to play with".into(),
+        );
     }
     // Tokens and the like, which players do not collect.
     let mut given = std::collections::BTreeSet::new();
@@ -780,8 +802,11 @@ fn build(
     // A bundle whose deck was deleted is sold without it.
     let there = |d: &&str| decks::get(project.db(), d).is_ok();
     let gone: Vec<&str> = campaigns.bundled_decks().filter(|d| !there(d)).collect();
+    let rules = crate::setup::get_rules(project.db())?;
+    let given = rules.given_decks();
     let extra: Vec<String> = (campaigns.decks().into_iter())
         .filter(|d| !gone.contains(d))
+        .chain(given.into_iter().filter(there))
         .map(String::from)
         .chain(opponent_decks(project)?)
         .collect();
@@ -1194,9 +1219,11 @@ pub fn install_game(
             || !rules.packs.shop.decks.is_empty()
             || !rules.progression.deck_styles.is_empty()
             || !rules.campaigns.is_default()
+            || !rules.given_decks().is_empty()
         {
             rules.campaigns.rename_decks(&shop_ids);
             rules.live.rename_decks(&shop_ids);
+            rules.rename_given_decks(&shop_ids);
             rules.campaigns.battle_decks = battle_decks;
             rules.progression.deck_styles = std::mem::take(&mut rules.progression.deck_styles)
                 .into_iter()

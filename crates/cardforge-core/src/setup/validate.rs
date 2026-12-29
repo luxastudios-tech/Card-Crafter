@@ -1716,14 +1716,7 @@ fn packs(p: &PackRules) -> CoreResult<()> {
         if pack.rarity_weights.values().any(|w| *w > 1000) {
             return Err(bad(format!("{what}: a rarity weight is 0 to 1000")));
         }
-        let l = &pack.look;
-        color(&l.color, &format!("{what}: the color"))?;
-        color(&l.color2, &format!("{what}: the second color"))?;
-        color(&l.text_color, &format!("{what}: the text color"))?;
-        text(&l.tagline, MAX_NAME, &format!("{what}: the tagline"))?;
-        if l.special_rarities.len() > 100 {
-            return Err(bad(format!("{what}: too many special rarities")));
-        }
+        pack_look(&pack.look, &what).map_err(bad)?;
         if !(0.0..=100.0).contains(&pack.foil_chance) {
             return Err(bad(format!("{what}: the foil chance is 0 to 100 percent")));
         }
@@ -1756,6 +1749,23 @@ fn packs(p: &PackRules) -> CoreResult<()> {
 pub const MAX_SEALED_PACKS: u32 = 30;
 pub const MAX_DRAFT_ROUNDS: usize = 6;
 pub const MAX_DRAFT_SEATS: u32 = 8;
+
+pub(super) fn pack_look(l: &PackLook, what: &str) -> Result<(), String> {
+    let check = || -> CoreResult<()> {
+        color(&l.color, &format!("{what}: the color"))?;
+        color(&l.color2, &format!("{what}: the second color"))?;
+        color(&l.text_color, &format!("{what}: the text color"))?;
+        text(&l.tagline, MAX_NAME, &format!("{what}: the tagline"))
+    };
+    check().map_err(|e| match e {
+        CoreError::Validation(m) => m,
+        other => other.to_string(),
+    })?;
+    if l.special_rarities.len() > 100 {
+        return Err(format!("{what}: too many special rarities"));
+    }
+    Ok(())
+}
 
 fn shop(s: &ShopRules) -> CoreResult<()> {
     let c = &s.currency;

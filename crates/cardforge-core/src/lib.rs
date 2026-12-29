@@ -8,6 +8,7 @@ pub mod agreements;
 pub mod assets;
 pub mod backup;
 pub mod campaign;
+pub mod codes;
 pub mod config;
 pub mod crafting;
 pub mod db;
