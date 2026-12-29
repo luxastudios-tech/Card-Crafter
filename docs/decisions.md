@@ -357,6 +357,10 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-28 | A player is asked before a game first goes online, and an address that does not answer never stops play | Homebrew stays offline first |
 | 2026-12-28 | Only `cardforge-web` fetches from web addresses (reqwest with rustls); the core checks what came | One small place to review for what goes online |
 | 2026-12-28 | The loading screen follows the front end's theme or Realms style until the creator changes it (`frontEnd.loading`), and stays up for at least 0.9 seconds | Requested by the project owner: it should look like part of the game. A shorter flash looks like a fault |
+| 2026-12-28 | Bonus codes and Unlock Packs are part of the base app, under Events, and shops can sell Unlock Packs | Requested by the project owner |
+| 2026-12-28 | A published game holds fingerprints of its bonus codes, never the words | Anyone can open a game's file; nothing online is needed to check a code |
+| 2026-12-28 | A deck given as a reward is hidden until the player gets it | It would be no reward if it were there from the start |
+| 2026-12-28 | Players see the odds of an Unlock Pack before they buy or open it | A pack that is sold should say what may be in it |
 | 2026-12-28 | A live switch changes only the days of events and shop items | Both sides of an online match need the same cards and rules |
 | 2026-12-28 | The Realms screens have styles (`hub.style`); new games get the one that goes with their elements, and games without a style are drawn exactly as before | Requested by the project owner: any game should look finished from the start. One choice changes colors, letters, buttons and pictures together, and nobody's game changes by itself |
 | 2026-12-28 | A style only turns hues; its lightness comes from the usual colors | Every style is as readable as the first look, without checking each screen in each style |
@@ -364,3 +368,8 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-28 | Every new project starts with the front end, also an empty one and one from a starter kit | Requested by the project owner. An empty project with nothing else still takes the rules of an addon or the demo |
 | 2026-12-28 | Three more typefaces come with the app: Cinzel, Oxanium and Lilita One (SIL Open Font License, from fontsource) | Headings are what tells the styles apart most, and games have to look the same offline |
 | 2026-12-28 | The assistant takes conditions, choices, searching and counting apart by rule, and asks the model only about the short lines that are left | Requested by the project owner. Card text says these in few fixed ways, so rules read them more surely than a small model, without training or a graphics card |
+| 2026-12-29 | Anything in a shop can be sold for real money, random packs and currency included; Homebrew notes the risk and blocks nothing | Decided by the project owner: using it responsibly is the creator's job |
+| 2026-12-29 | Purchases are codes: the creator sells them anywhere, and a receipt service on their own Cloudflare account turns one into a signed receipt for one computer | Homebrew runs no server and touches no money, and any payment provider works |
+| 2026-12-29 | Selling is an official plugin that a published game carries; the agreement to sell is in the base app | Requested by the project owner. Games that sell nothing contain no code that talks to a store |
+| 2026-12-29 | A store's secret keys are kept outside the project, with a backup file | People share projects |
+| 2026-12-29 | A refund takes the goods back, and a store that can't be reached takes nothing | A player who paid must not lose anything because a server is down |

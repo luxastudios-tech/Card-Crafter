@@ -69,7 +69,9 @@ impl Drop for Job {
 }
 
 /// Run something slow without blocking the window.
-async fn away<T: Send + 'static>(f: impl FnOnce() -> CoreResult<T> + Send + 'static) -> Cmd<T> {
+pub(crate) async fn away<T: Send + 'static>(
+    f: impl FnOnce() -> CoreResult<T> + Send + 'static,
+) -> Cmd<T> {
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| CoreError::Other(e.to_string()))?

@@ -1,0 +1,27 @@
+SELLING WITH HOMEBREW
+
+Version 1, 29 December 2026
+
+This text goes with section 5 of the Homebrew Terms of Use, "Selling to your players", and does not replace it. "We" and "us" mean LUXA Studios.
+
+1. Who sells
+
+You are the seller of everything your game sells for real money. The sale is between you, your players and the payment provider you choose. We receive no part of the money, do not see your sales, and cannot refund a player for you.
+
+Only a person who is at least 18 years old may sell. If someone under 18 made the game, a parent or guardian may sell it, in their own name and with a payment account of their own.
+
+2. What you may sell
+
+Homebrew lets you put a real price on anything in your game, including currency, card packs and other things that depend on chance. That Homebrew allows it does not mean that the law or your payment provider does. Some countries restrict or forbid selling random items, or selling them to children. Some want you to show the odds. Deciding what to sell, where, and to whom is your responsibility alone.
+
+3. What you owe your players
+
+Describe what you sell honestly and show the full price. Give players their codes. Answer their questions, and handle refunds and complaints yourself. Collect and pay the taxes you owe.
+
+4. Your store
+
+Your receipt service runs on an account of your own, under the rules of the company that hosts it. Codes stop working if you delete it or lose its keys, so keep the backup safe and keep the service running for as long as people can buy or use codes.
+
+5. Questions
+
+LUXA Studios: ContactUs@Luxastudios.tech

@@ -57,6 +57,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
 | Official plugins (signed programs; the creator assistant) | [docs/plugins.md](docs/plugins.md) |
+| Purchases (selling things in a game for real money, with codes) | [docs/purchases.md](docs/purchases.md) |
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
 | Publishing (signed `.cfgame` games, publisher key) | [docs/publishing.md](docs/publishing.md) |
 | Live updates (new versions and news from a creator's web address) | [docs/live-updates.md](docs/live-updates.md) |

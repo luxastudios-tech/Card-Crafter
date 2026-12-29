@@ -1,0 +1,17 @@
+{
+  "manifestVersion": 1,
+  "id": "cardforge.purchases",
+  "name": "Purchases",
+  "version": "0.1.0",
+  "author": "Homebrew",
+  "description": "Sell things in your game for real money, with codes that your players enter. The money goes straight to you.",
+  "minAppVersion": "0.1.0",
+  "hostApi": "^1.0",
+  "runsIn": ["studio", "player"],
+  "inGames": true,
+  "programs": {},
+  "offers": ["store.redeem", "store.status", "store.keys", "store.setup", "store.check", "store.manage"],
+  "access": [],
+  "hosts": ["api.cloudflare.com"],
+  "downloads": []
+}

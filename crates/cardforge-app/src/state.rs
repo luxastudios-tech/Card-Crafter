@@ -28,6 +28,8 @@ pub struct AppState {
     pub table: Mutex<Option<cardforge_core::engine::bench::Bench>>,
     /// The recorded match being watched, apart from the running ones.
     pub theater: Mutex<Option<cardforge_core::engine::theater::Theater>>,
+    /// The keys of the creator's stores.
+    pub stores: cardforge_core::purchases::StoreBook,
     /// Official plugins, installed and running.
     pub plugins: Arc<Host>,
     /// Downloads and other work of plugins that can be cancelled.
@@ -89,6 +91,7 @@ impl AppState {
 
         let store = ConfigStore::new(&config_dir, &documents);
         let agreements = AgreementLog::new(&config_dir);
+        let stores = cardforge_core::purchases::StoreBook::new(&config_dir);
         let (config, notices) = store.load();
         for n in &notices {
             tracing::info!(message = %n.message, kind = ?n.kind, "configuration notice");
@@ -111,6 +114,7 @@ impl AppState {
             },
             store,
             agreements,
+            stores,
             config: Mutex::new(config),
             project: Mutex::new(None),
             bench: Mutex::new(None),

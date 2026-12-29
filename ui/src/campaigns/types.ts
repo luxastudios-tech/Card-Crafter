@@ -139,10 +139,20 @@ export interface ShopTab {
 export type TabShows = { type: "items" } | { type: "packs"; packs?: string[] } | { type: "decks"; decks?: string[] } | { type: "collection" };
 export type TabKind = TabShows["type"];
 
+/** A price in real money, in the currency's smallest unit. */
+export interface Paid {
+  amount: number;
+  currency: string;
+  /** Where just this is sold; missing: the store's page. */
+  page?: string;
+}
+
 export interface ShopItem {
   id: string;
   sells: Reward;
   price: Price;
+  /** Sold for real money, with a code, instead of for `price`. */
+  paid?: Paid;
   limit?: number;
   stays?: boolean;
   /** The items tab it stands in; missing or gone: the first one. */

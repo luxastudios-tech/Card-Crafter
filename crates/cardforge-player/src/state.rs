@@ -4,11 +4,13 @@ use cardforge_core::agreements::AgreementLog;
 use cardforge_core::engine::bench::Bench;
 use cardforge_core::engine::theater::Theater;
 use cardforge_core::player::Library;
+use cardforge_core::plugins::host::Host;
+use cardforge_core::plugins::manifest::RunsIn;
 use cardforge_core::project::Project;
 use cardforge_core::terms::Terms;
 use cardforge_core::{CoreError, CoreResult};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, Runtime};
 
 pub struct OpenGame {
@@ -29,6 +31,8 @@ pub struct PlayerState {
     pub table: Mutex<Option<Bench>>,
     /// The replay being watched, apart from the match on the table.
     pub theater: Mutex<Option<Theater>>,
+    /// The plugins games brought.
+    pub plugins: Arc<Host>,
     _log_guard: tracing_appender::non_blocking::WorkerGuard,
 }
 
@@ -78,6 +82,7 @@ impl PlayerState {
         Ok(Self {
             library: Library::new(&data_dir),
             agreements: AgreementLog::new(&data_dir),
+            plugins: Arc::new(plugin_host(data_dir.join("plugins"))),
             data_dir,
             log_dir,
             official_effects,
@@ -132,4 +137,16 @@ impl PlayerState {
             .ok_or_else(|| CoreError::Validation("no game is open".into()))?;
         f(&g.id, &mut g.project)
     }
+}
+
+/// Development builds also run plugins signed with the key named in
+/// CARDFORGE_PLUGIN_KEY; the Player people download never does.
+fn plugin_host(dir: PathBuf) -> Host {
+    #[cfg(debug_assertions)]
+    if let Ok(key) = std::env::var("CARDFORGE_PLUGIN_KEY") {
+        let mut keys = cardforge_core::plugins::official_keys();
+        keys.push(key);
+        return Host::trusting(dir, RunsIn::Player, keys);
+    }
+    Host::new(dir, RunsIn::Player)
 }

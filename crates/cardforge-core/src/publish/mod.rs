@@ -111,6 +111,18 @@ fn load_settings(project: &Project) -> PublishSettings {
     }
 }
 
+/// The id players' computers know this game by, settled for good: codes that
+/// were sold name it.
+pub fn settle_game_id(project: &Project) -> CoreResult<String> {
+    let mut s = load_settings(project);
+    if s.game_id.is_empty() {
+        s.game_id = defaults(project)?.game_id;
+        project.ensure_writable()?;
+        write_json_atomic(&settings_path(project), &s)?;
+    }
+    Ok(s.game_id)
+}
+
 /// The game this project was last published as (id and name), if it was
 /// ever published. Deck files name it so the Player can match cards by key.
 pub(crate) fn published_game(project: &Project) -> Option<(String, String)> {
@@ -291,6 +303,7 @@ fn export_request(
         cards,
         // A published game is complete on its own.
         copy_dependencies: true,
+        for_players: true,
     })
 }
 
@@ -329,6 +342,9 @@ pub fn check(
     let mut c = check_game(project, registry, key, req)?;
     c.errors
         .extend(player_terms::problem(&player_terms::load(project)?));
+    let state = State::load(&project.db().conn())?;
+    let store = crate::purchases::load(project)?;
+    c.errors.extend(crate::purchases::problem(&state, &store));
     Ok(c)
 }
 
@@ -523,12 +539,33 @@ fn check_game(
             "tracks",
             "reward tracks",
         ),
+        (
+            !state.rules.live.codes.is_empty() || !state.rules.live.unlock_packs.is_empty(),
+            "unlocks",
+            "bonus codes and Unlock Packs",
+        ),
     ] {
         if used && lacks_button(&state.rules, action) {
             c.warnings.push(format!(
                 "your front end has no button that opens the {what}, so players will hardly find them"
             ));
         }
+    }
+    let given = state.rules.given_decks();
+    for id in &given {
+        if !state.decks.iter().any(|d| d.id == **id) {
+            c.warnings.push(
+                "a reward gives a deck that was deleted, so players get nothing for it".into(),
+            );
+        }
+    }
+    if !req.decks.is_empty()
+        && req.deck_mode == DeckMode::Premade
+        && req.decks.iter().all(|d| given.contains(d.as_str()))
+    {
+        c.warnings.push(
+            "every deck of the game is a reward, so new players have none to play with".into(),
+        );
     }
     // Tokens and the like, which players do not collect.
     let mut given = std::collections::BTreeSet::new();
@@ -638,8 +675,38 @@ pub fn publish(
     req: &PublishRequest,
     dest: Option<&Path>,
 ) -> CoreResult<PublishResult> {
+    publish_with(project, registry, sandbox, key, req, dest, None)
+}
+
+/// [`publish`] a game that carries the purchases addon, which one that sells
+/// for real money needs.
+pub fn publish_with(
+    project: &mut Project,
+    registry: &Registry,
+    sandbox: &Sandbox,
+    key: &PublisherKey,
+    req: &PublishRequest,
+    dest: Option<&Path>,
+    addon: Option<Vec<u8>>,
+) -> CoreResult<PublishResult> {
     project.ensure_writable()?;
-    build(project, registry, sandbox, key, req, dest, false)
+    build(
+        project,
+        registry,
+        sandbox,
+        key,
+        req,
+        dest,
+        Built::For(addon),
+    )
+}
+
+/// What a game is built for.
+enum Built {
+    /// To try it out: nothing remembers it, and it asks for nothing.
+    Trial,
+    /// For players, with the purchases addon if there is one.
+    For(Option<Vec<u8>>),
 }
 
 /// Build the game to try it out: the same file as [`publish`] makes, and
@@ -664,7 +731,15 @@ pub fn publish_trial(
         }
     }
     let key = PublisherKey::generate("Preview")?;
-    build(project, registry, sandbox, &key, &req, Some(dest), true)
+    build(
+        project,
+        registry,
+        sandbox,
+        &key,
+        &req,
+        Some(dest),
+        Built::Trial,
+    )
 }
 
 fn build(
@@ -674,8 +749,12 @@ fn build(
     key: &PublisherKey,
     req: &PublishRequest,
     dest: Option<&Path>,
-    trial: bool,
+    built_for: Built,
 ) -> CoreResult<PublishResult> {
+    let (trial, addon) = match built_for {
+        Built::Trial => (true, None),
+        Built::For(addon) => (false, addon),
+    };
     let check = if trial {
         check_game(project, registry, Some(key), req)?
     } else {
@@ -735,8 +814,11 @@ fn build(
     // A bundle whose deck was deleted is sold without it.
     let there = |d: &&str| decks::get(project.db(), d).is_ok();
     let gone: Vec<&str> = campaigns.bundled_decks().filter(|d| !there(d)).collect();
+    let rules = crate::setup::get_rules(project.db())?;
+    let given = rules.given_decks();
     let extra: Vec<String> = (campaigns.decks().into_iter())
         .filter(|d| !gone.contains(d))
+        .chain(given.into_iter().filter(there))
         .map(String::from)
         .chain(opponent_decks(project)?)
         .collect();
@@ -847,6 +929,17 @@ fn build(
             Some(player_terms::load(project)?.text),
         )
     };
+    let store = if trial {
+        None
+    } else {
+        crate::purchases::for_publish(project)?
+    };
+    let sells = store.is_some();
+    if sells && addon.is_none() {
+        return Err(refuse(
+            "the game sells something for real money, so the purchases addon has to be installed and switched on (Settings, Plugins)",
+        ));
+    }
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
         format: game::GAME_FORMAT.into(),
@@ -873,6 +966,7 @@ fn build(
         whats_new: (!news.is_empty()).then_some(news),
         live,
         terms,
+        store,
         files: BTreeMap::new(),
         extra: Map::new(),
     };
@@ -891,6 +985,7 @@ fn build(
                 layouts,
             },
             cover,
+            plugin: addon.filter(|_| sells),
         },
         key,
     )?;
@@ -1136,9 +1231,11 @@ pub fn install_game(
             || !rules.packs.shop.decks.is_empty()
             || !rules.progression.deck_styles.is_empty()
             || !rules.campaigns.is_default()
+            || !rules.given_decks().is_empty()
         {
             rules.campaigns.rename_decks(&shop_ids);
             rules.live.rename_decks(&shop_ids);
+            rules.rename_given_decks(&shop_ids);
             rules.campaigns.battle_decks = battle_decks;
             rules.progression.deck_styles = std::mem::take(&mut rules.progression.deck_styles)
                 .into_iter()

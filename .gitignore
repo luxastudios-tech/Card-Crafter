@@ -1,5 +1,6 @@
 /target
 /plugins/assistant/target
+/plugins/purchases/target
 node_modules/
 ui/dist/
 *.log

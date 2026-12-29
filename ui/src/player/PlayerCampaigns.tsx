@@ -7,8 +7,11 @@ import { CampaignCover, CampaignList } from "../campaigns/CampaignList";
 import { CampaignPlay } from "../campaigns/CampaignPlay";
 import { freshView, progressText } from "../campaigns/model";
 import { SingleShop } from "../campaigns/SingleShop";
-import type { Campaign, CampaignView, ShopView } from "../campaigns/types";
-import { Notice } from "../components/ui";
+import type { Campaign, CampaignView, ShopItem, ShopView } from "../campaigns/types";
+import { itemName } from "../live/model";
+import { paidText } from "../sales/paid";
+import { PaidSteps } from "../sales/PaidSteps";
+import { Modal, Notice } from "../components/ui";
 import { HubPage, HubWait, Shelf, useHubMaybe } from "../hub/HubPage";
 import type { FrontHost } from "../frontend/ScreenRenderer";
 import { rewardText } from "../progression/goals";
@@ -124,6 +127,8 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
   const [status, setStatus] = useState<PackStatus | null>(null);
   /** A bundle just bought: what was in it. */
   const [got, setGot] = useState<ShopView | null>(null);
+  /** Being bought for real money. */
+  const [paying, setPaying] = useState<ShopItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const tabbed = (snap: SetupSnapshot) => !!snap.rules.campaigns?.shops?.find((s) => s.id === shopId)?.tabs?.length;
@@ -191,6 +196,7 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
           return r;
         }}
         onBuy={(i, deal) => {
+          if (i.paid) return setPaying(i);
           setBusy(true);
           setError(null);
           playerApi
@@ -206,6 +212,30 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
             .finally(() => setBusy(false));
         }}
       />
+      {paying?.paid && (
+        <Modal title={`${itemName(data.snap.rules, paying, (id) => host.cards.get(id)?.name)}, ${paidText(paying.paid)}`} onClose={() => setPaying(null)}>
+          <PaidSteps
+            item={`${shopId}/${paying.id}`}
+            paid={paying.paid}
+            snap={data.snap}
+            cards={host.cards}
+            store={playerApi.store}
+            openPage={playerApi.openStorePage}
+            redeem={playerApi.redeemCode}
+            onGot={() => {
+              onChange?.();
+              newsMayHaveCome();
+              void playerApi.singleShop(shopId, null).then(setView, () => undefined);
+              if (tabbed(data.snap)) void playerApi.packStatus().then(setStatus, () => undefined);
+            }}
+          />
+          <div className="modal-actions">
+            <button type="button" onClick={() => setPaying(null)}>
+              Close
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

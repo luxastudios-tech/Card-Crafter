@@ -68,6 +68,10 @@ export function playerHub(snap: SetupSnapshot, canBuild: boolean, table: HubDriv
     buyItem: playerApi.singleShop,
     shopOpens: () => void playerApi.liveShopOpens().then((changed) => changed && liveChanged(), () => undefined),
     takeGift: playerApi.takeGift,
+    redeemCode: playerApi.redeemCode,
+    store: playerApi.store,
+    openStorePage: playerApi.openStorePage,
+    openUnlockPack: playerApi.openUnlockPack,
     openLink: playerApi.openPopupLink,
   };
 }

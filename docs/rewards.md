@@ -31,6 +31,18 @@ have. The amount's event is kept in the player's collection file
 Both are usually set by an event: see [events.md](events.md), which also covers
 login gifts and reward tracks.
 
+## Rewards
+
+`Reward` is one thing given: a currency, pack points, card packs, a card, a title, a
+look, a `deck` or an `unlockPack`. Achievements, quests, prizes, campaign stops, daily
+gifts, reward tracks, [bonus codes and Unlock Packs](events.md#bonus-codes) all
+take the same list, and shops sell the same things.
+
+A deck that is a reward anywhere is hidden from players until they get it. It
+travels with the published game even when it was not picked as a premade deck.
+Its name and cover card are written into the reward when the rules are saved, so
+the game can show it to players who don't have it.
+
 ## Goals
 
 | Kind | Counts |

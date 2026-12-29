@@ -732,7 +732,7 @@ function BuiltInStandIn({ page, action, front, run }: { page: PlayerPage; action
         <WhatsNewPage load={changesAsPreview} />
       </div>
     );
-  if (page === "events" || page === "gifts" || page === "tracks") return <LivePreview page={page} front={front} run={run} />;
+  if (page === "events" || page === "gifts" || page === "tracks" || page === "unlocks") return <LivePreview page={page} front={front} run={run} />;
   if (page === "tournaments")
     return <TournamentsPreview />;
   if (page === "campaign" || page === "run" || page === "shop")

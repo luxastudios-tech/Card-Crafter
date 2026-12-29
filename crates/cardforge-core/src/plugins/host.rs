@@ -112,6 +112,16 @@ impl Host {
         self.store.install(file)
     }
 
+    /// Bring the plugin a game carries. A running one is ended only when it
+    /// is replaced.
+    pub fn install_carried(&self, file: &Path) -> CoreResult<Installed> {
+        let offer = self.store.inspect(file)?;
+        if offer.problem.is_none() {
+            self.stop(&offer.manifest.id);
+        }
+        self.store.install_carried(file)
+    }
+
     pub fn set_on(&self, id: &str, on: bool) -> CoreResult<Installed> {
         self.stop(id);
         self.store.set_on(id, on)

@@ -46,8 +46,8 @@ cardforge-core         player::Library, publish, engine
 - **Achievements** and **Looks**: goals, quests, and the looks a player has or
   can get, in games that have them (see [rewards.md](rewards.md)).
 
-- **Events**: what is on now, login gifts and reward tracks, in games that have
-  them (see [events.md](events.md)). The day's gift is offered when the game opens.
+- **Events**: what is on now, login gifts, reward tracks, bonus codes and Unlock
+  Packs, in games that have them (see [events.md](events.md)). The day's gift is offered when the game opens.
 
 - **Tournaments**: brackets and leagues against computer rivals, in games that
   have them (see [tournaments.md](tournaments.md)).
@@ -115,6 +115,9 @@ puzzles/<game id>.json           the puzzles the player solved, by their publish
 tutorials/<game id>.json         whether the tutorial was offered, and which ones the player finished, by published key
 replays/<game id>/               the last 20 matches and the ones the player keeps, as `.cfreplay` content with a favorite mark
 agreements/                      what the player agreed to, signed (see terms.md)
+purchases/<game id>.json         receipts for what the player bought, and when the store was last asked (see purchases.md)
+computer.json                    a random secret that this computer's names in stores are made from
+plugins/                         the purchases addon, brought by a game that sells something
 live/<game id>.json              live updates: the player's answer, the last file, news already read (see live-updates.md)
 profile.json                     the player's name, and per game their avatar, its outline, title and favorite card (see front-end.md)
 ```

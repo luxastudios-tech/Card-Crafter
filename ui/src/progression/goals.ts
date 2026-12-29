@@ -97,6 +97,10 @@ export function rewardText(rules: GameRules, r: Reward, cardName: CardNames): st
       const l = rules.progression?.looks?.find((x) => x.id === r.lookId);
       return l ? `${l.name} (${lookKind(l.kind).one.toLowerCase()})` : "a missing look";
     }
+    case "deck":
+      return `The deck ${r.name || "a creator made"}`;
+    case "unlockPack":
+      return `${r.count > 1 ? `${r.count} × ` : ""}${rules.live?.unlockPacks?.find((p) => p.id === r.packId)?.name ?? "a missing Unlock Pack"}`;
   }
 }
 
@@ -240,13 +244,14 @@ export function cleanStyle(s: DeckStyle | undefined, keep: (kind: LookKind, id: 
 export const newCurrency = (n: number) => ({ id: newId(), currency: { ...DEFAULT_CURRENCY, name: n ? `Currency ${n + 1}` : "Gems", perWin: 10 } });
 
 /** What still uses a currency or a look, so removing it does not leave a goal without its reward. */
-export function usesOf(rules: GameRules, what: { currency?: string; look?: string }): string[] {
+export function usesOf(rules: GameRules, what: { currency?: string; look?: string; unlockPack?: string }): string[] {
   const p = rules.progression ?? {};
   const out: string[] = [];
+  const gives = (r: Reward) => (r.type === "currency" ? !!what.currency && r.currency === what.currency : r.type === "look" ? !!what.look && r.lookId === what.look : r.type === "unlockPack" && !!what.unlockPack && r.packId === what.unlockPack);
   for (const g of [...(p.achievements ?? []), ...(p.quests?.daily ?? []), ...(p.quests?.weekly ?? [])])
-    if (g.rewards?.some((r) => (what.currency ? r.type === "currency" && r.currency === what.currency : r.type === "look" && r.lookId === what.look))) out.push(`the reward of "${g.name}"`);
+    if (g.rewards?.some(gives)) out.push(`the reward of "${g.name}"`);
   for (const t of p.tournaments ?? []) {
-    if (t.prizes?.some((z) => z.rewards.some((r) => (what.currency ? r.type === "currency" && r.currency === what.currency : r.type === "look" && r.lookId === what.look)))) out.push(`a prize of "${t.name}"`);
+    if (t.prizes?.some((z) => z.rewards.some(gives))) out.push(`a prize of "${t.name}"`);
     if (what.currency && t.entry?.currency === what.currency) out.push(`the entry fee of "${t.name}"`);
   }
   if (what.currency) {
@@ -254,7 +259,6 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
     for (const k of rules.packs?.packs ?? []) if (k.priceCurrency === what.currency) out.push(`the price of the pack "${k.name}"`);
     if (rules.packs?.shop?.decks?.some((d) => d.currency === what.currency)) out.push("a deck in the shop");
   }
-  const gives = (r: Reward) => (what.currency ? r.type === "currency" && r.currency === what.currency : r.type === "look" && r.lookId === what.look);
   for (const c of rules.campaigns?.list ?? [])
     for (const s of c.stops ?? []) {
       const pays = s.does.type === "battle" && !!what.currency && [s.does.retry, ...(s.does.everyWin ?? [])].some((p) => p?.currency === what.currency);
@@ -268,6 +272,8 @@ export function usesOf(rules: GameRules, what: { currency?: string; look?: strin
   }
   if (live?.login?.days?.some((d) => d.rewards?.some(gives))) out.push("a login gift");
   for (const t of live?.tracks ?? []) if (t.steps?.some((s) => s.rewards?.some(gives))) out.push(`a prize of "${t.name}"`);
+  for (const c of live?.codes ?? []) if (c.rewards?.some(gives)) out.push(`the bonus code "${c.code ?? ""}"`);
+  for (const k of live?.unlockPacks ?? []) if (k.rewards?.some(gives) || k.chances?.some((c) => gives(c.reward))) out.push(`the Unlock Pack "${k.name}"`);
   for (const s of rules.campaigns?.shops ?? []) if (s.items?.some((i) => [i.sells, ...(i.with ?? [])].some(gives) || (what.currency && i.price.currency === what.currency))) out.push(`the shop "${s.name}"`);
   return out;
 }

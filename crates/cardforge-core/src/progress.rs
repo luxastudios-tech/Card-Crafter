@@ -98,6 +98,12 @@ pub(crate) struct ProgressStore {
     /// Pack id -> packs to open at no cost.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub packs: BTreeMap<String, u32>,
+    /// Unlock Pack id -> packs to open.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub unlocks: BTreeMap<String, u32>,
+    /// Bonus codes used, by id.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub codes: BTreeSet<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub goals: Vec<GoalState>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -202,7 +208,7 @@ impl CollectionStore {
         }
     }
 
-    fn set_balance(&mut self, rules: &GameRules, id: &str, amount: u64) {
+    pub(crate) fn set_balance(&mut self, rules: &GameRules, id: &str, amount: u64) {
         if let Some(run) = event(rules, id).and_then(|e| e.dates.running(today())) {
             let last = if run.until.is_empty() {
                 NO_END.to_string()
@@ -361,8 +367,114 @@ pub(crate) fn grant(
             Reward::Look { look_id } => {
                 store.progress.looks.insert(look_id.clone());
             }
+            Reward::Deck { deck_id, .. } => {
+                if let Some(d) = state.decks.iter().find(|d| &d.id == deck_id) {
+                    let d = crate::decks::with_pair(d, &state.decks);
+                    crate::player::own_deck_cards(state, store, card_keys, &d);
+                }
+            }
+            Reward::UnlockPack { pack_id, count } => {
+                if rules.live.unlock_packs.iter().any(|p| &p.id == pack_id) {
+                    let n = store.progress.unlocks.entry(pack_id.clone()).or_default();
+                    *n = n.saturating_add(*count);
+                }
+            }
         }
     }
+}
+
+/// Undo [`grant`], as far as the player still has it: what was spent is gone.
+pub(crate) fn take_back(
+    state: &State,
+    store: &mut CollectionStore,
+    card_keys: &HashMap<String, String>,
+    rewards: &[Reward],
+) {
+    let rules = &state.rules;
+    for r in rewards {
+        match r {
+            Reward::Currency { currency, amount } => {
+                if let Some(have) = store.balance(rules, currency) {
+                    let left = have.saturating_sub(*amount as u64);
+                    store.set_balance(rules, currency, left);
+                }
+            }
+            Reward::Points { amount } => {
+                if let Some(have) = &mut store.packs_to_open {
+                    *have = have.saturating_sub(*amount as u64);
+                }
+            }
+            Reward::Packs { pack_id, count } => {
+                if let Some(n) = store.progress.packs.get_mut(pack_id) {
+                    *n = n.saturating_sub(*count);
+                }
+                store.progress.packs.retain(|_, n| *n > 0);
+            }
+            Reward::Card { card_id, count } => {
+                if let Some(key) = card_keys.get(card_id) {
+                    take_cards(store, key, *count);
+                }
+            }
+            Reward::Title { title } => {
+                store.progress.titles.remove(title.trim());
+            }
+            Reward::Look { look_id } => {
+                store.progress.looks.remove(look_id);
+            }
+            Reward::Deck { deck_id, .. } => {
+                if let Some(d) = state.decks.iter().find(|d| &d.id == deck_id) {
+                    take_deck_back(store, card_keys, d, &state.decks);
+                }
+            }
+            // What came out of one that was opened stays.
+            Reward::UnlockPack { pack_id, count } => {
+                if let Some(n) = store.progress.unlocks.get_mut(pack_id) {
+                    *n = n.saturating_sub(*count);
+                }
+                store.progress.unlocks.retain(|_, n| *n > 0);
+            }
+        }
+    }
+}
+
+/// Fewer copies of a card. Foils and versions are counted in them, so there
+/// are never more of those than copies.
+fn take_cards(store: &mut CollectionStore, key: &str, count: u32) {
+    let Some(n) = store.cards.get_mut(key) else {
+        return;
+    };
+    *n = n.saturating_sub(count);
+    let left = *n;
+    if left == 0 {
+        store.cards.remove(key);
+        store.foils.remove(key);
+    } else if let Some(p) = store.foils.get_mut(key) {
+        let mut room = left;
+        for have in p.values_mut() {
+            *have = (*have).min(room);
+            room -= *have;
+        }
+        p.retain(|_, n| *n > 0);
+    }
+}
+
+/// Undo a deck that was given, with the second one it is played with.
+pub(crate) fn take_deck_back(
+    store: &mut CollectionStore,
+    card_keys: &HashMap<String, String>,
+    deck: &crate::decks::Deck,
+    every: &[crate::decks::Deck],
+) {
+    let deck = crate::decks::with_pair(deck, every);
+    let leader = (deck.leader_id.iter())
+        .filter(|l| !deck.cards.iter().any(|e| &&e.card_id == l))
+        .map(|l| (l, 1));
+    for (id, count) in (deck.cards.iter().map(|e| (&e.card_id, e.count))).chain(leader) {
+        if let Some(key) = card_keys.get(id) {
+            take_cards(store, key, count);
+        }
+    }
+    store.bought_decks.retain(|n| n != &deck.name);
 }
 
 /// Whether a card fits a pick. `strictly`: all of its elements must be in
@@ -701,6 +813,9 @@ pub struct ProgressView {
     pub titles: Vec<String>,
     /// Pack id -> packs to open at no cost.
     pub packs: BTreeMap<String, u32>,
+    /// Unlock Pack id -> packs to open.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub unlocks: BTreeMap<String, u32>,
     pub achievements: Vec<GoalView>,
     pub daily: Vec<GoalView>,
     pub weekly: Vec<GoalView>,
@@ -746,6 +861,10 @@ pub(crate) fn view(state: &State, store: &CollectionStore) -> ProgressView {
             .collect(),
         titles: store.progress.titles.iter().cloned().collect(),
         packs: store.progress.packs.clone(),
+        unlocks: (store.progress.unlocks.iter())
+            .filter(|(id, _)| rules.live.unlock_packs.iter().any(|p| &p.id == *id))
+            .map(|(id, n)| (id.clone(), *n))
+            .collect(),
         achievements: (p.achievements.iter())
             .map(|g| {
                 let s = store.progress.goals.iter().find(|s| s.id == g.id);

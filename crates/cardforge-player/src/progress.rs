@@ -4,6 +4,7 @@
 use crate::commands::start_table;
 use crate::state::PlayerState;
 use cardforge_core::campaign::{CampaignView, ShopView, Step, Stepped};
+use cardforge_core::codes::{Redeemed, Unlocked};
 use cardforge_core::crafting::{CraftAction, CraftOutcome};
 use cardforge_core::decks::DeckEntry;
 use cardforge_core::engine::bench::BenchView;
@@ -178,6 +179,21 @@ pub fn start_campaign_match(
 #[tauri::command]
 pub fn take_gift(state: State<'_, PlayerState>) -> Cmd<ProgressView> {
     state.with_game(|game, p| state.library.take_gift(game, p))
+}
+
+/// Use a code the player typed in. Not every kind of code can be answered at
+/// once, so this never holds the open game while it waits.
+#[tauri::command]
+pub async fn redeem_code(state: State<'_, PlayerState>, code: String) -> Cmd<Redeemed> {
+    if cardforge_core::codes::is_purchase_code(&code) {
+        return crate::purchases::redeem(&state, &code).await;
+    }
+    state.with_game(|game, p| state.library.redeem_code(game, p, &code))
+}
+
+#[tauri::command]
+pub fn open_unlock_pack(state: State<'_, PlayerState>, pack_id: String) -> Cmd<Unlocked> {
+    state.with_game(|game, p| state.library.open_unlock_pack(game, p, &pack_id))
 }
 
 /// A shop outside campaigns; `item`: buy it, for `deal` at today's deal's price.

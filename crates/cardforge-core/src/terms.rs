@@ -12,15 +12,18 @@ use sha2::{Digest, Sha256};
 pub const VERSION: u32 = 2;
 /// The same for `PLAYER-TERMS.txt`.
 pub const PLAYER_VERSION: u32 = 1;
+/// The same for `SELLING-TERMS.txt`.
+pub const SELLING_VERSION: u32 = 1;
 
 const TEXT: &str = include_str!("../../../TERMS.txt");
 const PLAYER_TEXT: &str = include_str!("../../../PLAYER-TERMS.txt");
+const SELLING_TEXT: &str = include_str!("../../../SELLING-TERMS.txt");
 
 /// A text to agree to, and what the person confirms by ticking boxes.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Terms {
-    /// `homebrew`, `player`, or `game:<game id>`.
+    /// `homebrew`, `player`, `selling`, or `game:<game id>`.
     pub document: String,
     pub title: String,
     pub version: String,
@@ -71,6 +74,21 @@ impl Terms {
                     .into(),
                 OF_AGE.into(),
                 "I understand that games come from their creators, not from LUXA Studios, and that sections 6 to 9 limit what I can claim from LUXA Studios.".into(),
+            ],
+            publisher_key: None,
+        }
+    }
+
+    /// What a creator confirms before selling for real money.
+    pub fn selling() -> Self {
+        Self {
+            document: "selling".into(),
+            title: "Selling with Homebrew".into(),
+            version: SELLING_VERSION.to_string(),
+            text: plain(SELLING_TEXT),
+            statements: vec![
+                "I am at least 18 years old, and I sell in my own name or for a business I may act for.".into(),
+                "I am the seller. The laws, taxes, refunds and support for what my game sells are my responsibility, not LUXA Studios'.".into(),
             ],
             publisher_key: None,
         }

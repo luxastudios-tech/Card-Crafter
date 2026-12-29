@@ -1,0 +1,7 @@
+{
+  "name": "homebrew-receipt-service-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test" },
+  "devDependencies": { "miniflare": "4.20260730.0" }
+}

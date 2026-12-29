@@ -1066,6 +1066,7 @@ The **Shop** page on the left builds the shops players browse, with the real sho
 - **Banners at the top** puts a large picture at the top of the shop, with a countdown while it has a last day. Its button buys one thing or opens a tab.
 - **Daily deals** offers a few things cheaper, different ones each day. Choose what can be a deal and how much is taken off; tick **Only as a deal** to sell something in no other way.
 - **Bundles**: open a thing for sale, then **Bundle, name and picture**, to put more things and whole decks into it for one price. Its limit can be for good, per day or per week.
+- **Sell for real money** on a thing for sale gives it a price in real money instead. See [Selling for real money](#selling-for-real-money).
 - **Design its screen** changes the background and everything around the shop.
 
 If no button in your front end leads to a shop yet, the page offers to add one. In a game without a front end, the shop stands next to Play and Decks.
@@ -1123,7 +1124,7 @@ The **Rewards** tab gives players of your published game something to reach for.
 
 - **Achievements**: goals a player reaches once. Choose what to do (win, finish or win matches in a row, play certain cards, deal damage, open packs, collect or craft cards) and how many. Under **Only some matches** you can ask for a deck with only certain cards, such as "win with only Water cards", a certain opponent, or a quick win. Homebrew writes the goal out as a sentence so you can check it. Tick **Secret until reached** to keep one as a surprise.
 - **Quests**: goals that come and go. Fill a daily and a weekly list, choose how many come up at a time, and tick **Players get quests**. They change by the player's own clock, without the internet.
-- **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
+- **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, a look, a deck, or an Unlock Pack. They are given at once.
 - **Tournaments**: brackets or leagues against computer rivals; see below.
 - **Looks**: avatars, outlines around avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
 - **Outlines** go around the player's profile picture. Pick a shape (a metal ring, beads, rope, sun rays, flames, a laurel, gems and more), two colors, a thickness, and whether it glows or moves. Or choose your own picture with a see-through middle. Players put one on in their profile.
@@ -1140,7 +1141,11 @@ The **Events** page on the left gives players reasons to come back. Use only the
 - **What is left when it ends**: the event's currency can be gone, stay for the next time, or turn into another currency at the rate you choose.
 - **Daily gifts**: a calendar with one gift for each day a player opens the game. It can start over after the last gift, and missing a day can cost nothing or go back to the first gift. **Design the page players see** opens its page in Front End.
 - **Reward tracks**: points from matches and quests unlock one prize after another. Tick **Only for a season** to give a track its own days.
+- **Bonus codes**: click **Add a bonus code**, type a word or click **Make one up**, and choose what it gives: currency, cards, packs, a whole deck, a look, a title or an Unlock Pack. Players type it under **Enter a code** and get it once. You can write what they read, let it work only on some days, or switch it off with **Works**. Homebrew can't limit how many players use a code, because games work offline.
+- **Unlock Packs**: packs that hold rewards rather than cards. Give one a name and a look, choose what is **Always in it**, and add things **By chance** with how likely each is. **Try opening it** shows how it feels. Under **Sell it**, tick a shop and set a price, or choose the pack as a reward of a code, a quest, a gift or a prize. Players see what can be inside, and how likely it is, before they buy.
 - **As a player** shows the pages the way players see them.
+
+A deck you give as a reward or put into an Unlock Pack is hidden from players until they get it.
 
 Days go by the player's own clock, without the internet. If no button in your front end leads to these pages yet, the page offers to add one. More detail: [events.md](events.md).
 
@@ -1575,6 +1580,33 @@ The sample is a starting point, not legal advice. If you sell anything, have a l
 Each player is asked once before their game goes online and can say no. Without internet, or when your address is down, the game opens as always. To take back a bad version, publish the older content again with a higher version number.
 
 A web address cannot check what a player owns: collections and coins stay on the player's computer. More detail: [live-updates.md](live-updates.md).
+
+### Selling for real money
+
+**Sales** (under Publish) sells things in your game for real money. Players pay you on a page of your own, get a code, and enter it in the game. Homebrew takes no share and never sees the money. It needs the **Purchases** addon, which you install under Settings, Plugins.
+
+**You are the seller.** Taxes, refunds, and the rules on selling random items or selling to children are yours to look after, and only adults may sell. The page asks you to agree to that first.
+
+**Set it up once:**
+
+1. Make a free account at Cloudflare. Your store, a small service that checks codes, runs there.
+2. Click **Open the token page**, then **Continue to summary** and **Create Token** at Cloudflare, and copy the token.
+3. Paste it and click **Set up my store**. The token is used once and not saved.
+4. Click **Save a backup…** and keep the file safe. Without it you can't make codes from another computer.
+5. Enter the address of the page where players pay, such as your own shop.
+
+**Sell something:**
+
+1. In the **Shop**, open anything for sale, tick **Sell for real money** and enter the price. Anything can be sold: cards, decks, looks, currency, card packs and Unlock Packs.
+2. On **Sales**, click **Make codes…** next to it, choose how many, and save the list. The codes are shown only once.
+3. Put the codes into your shop so that it hands out one for each payment, or send them yourself.
+4. Publish the game. Players need no addon; it comes with the game.
+
+Keep the price the same as on your page: the game only shows it. Try one code yourself before you sell any.
+
+**After a sale.** Find a code by its last four letters or your note under **Codes you made**. **Cancel** after a refund: the code stops working, and the game takes the goods back within a day of being opened online. **Allow a new computer** helps a player who changed theirs.
+
+Players can look inside a game's file if they know how, so what you sell is not a secret. More detail: [purchases.md](purchases.md).
 
 ### A rulebook to print
 
