@@ -341,7 +341,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk, openOther }: {
           if (page === "tournaments") return <TournamentSection gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "campaign") return <PlayerCampaigns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "campaign" ? action.campaign : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
           if (page === "run") return <PlayerRuns gameId={opened.summary.id} gameName={g.name} playerName={profile.name} only={action.type === "run" ? action.run : undefined} run={run} afterMatch={afterMatch} onChange={cardsMayHaveCome} />;
-          if (page === "events" || page === "gifts" || page === "tracks") return <PlayerLive gameName={g.name} key={page} page={page} run={run} onChange={cardsMayHaveCome} />;
+          if (page === "events" || page === "gifts" || page === "tracks" || page === "unlocks") return <PlayerLive gameName={g.name} key={page} page={page} run={run} onChange={cardsMayHaveCome} />;
           if (page === "shop") return <PlayerShop shopId={action.type === "shop" ? action.shop : ""} gameName={g.name} run={run} onBack={back} onChange={cardsMayHaveCome} />;
           if (page === "puzzles") return <DesignedPuzzles gameId={opened.summary.id} playerName={profile.name} />;
           if (page === "tutorial") return <DesignedTutorials gameId={opened.summary.id} playerName={profile.name} />;

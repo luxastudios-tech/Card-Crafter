@@ -24,7 +24,7 @@ import { HubShell } from "../hub/HubShell";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
 import { keptOut } from "../cards/keptOut";
 
-export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "events" | "gifts" | "tracks" | "whatsNew" | "settings" | "credits";
+export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "events" | "gifts" | "tracks" | "unlocks" | "whatsNew" | "settings" | "credits";
 
 /** Pages the Player draws itself. */
 export type PlayerPage = Exclude<BuiltInPage, "collection" | "profile" | "settings" | "credits">;
@@ -63,6 +63,7 @@ export const PAGE_TITLES: Record<BuiltInPage, string> = {
   events: "Events",
   gifts: "Daily gifts",
   tracks: "Reward tracks",
+  unlocks: "Codes and Unlock Packs",
   whatsNew: "What's new",
   settings: "Settings",
   credits: "Credits",
@@ -163,6 +164,7 @@ function DesignedShell(props: ShellProps) {
       case "events":
       case "gifts":
       case "tracks":
+      case "unlocks":
       case "whatsNew":
       case "settings":
       case "credits":

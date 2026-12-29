@@ -1,13 +1,59 @@
 // Events, login gifts, reward tracks, banners and daily deals (mirrors the
 // core's setup::live, setup::campaigns, live and deals).
 import type { Backing } from "../hub/types";
-import type { Dates } from "../api/types";
-import type { Exchange, Goal, GoalView, Reward } from "../progression/goalTypes";
+import type { Dates, PackLook } from "../api/types";
+import type { Exchange, Goal, GoalView, ProgressView, Reward } from "../progression/goalTypes";
 
 export interface LiveRules {
   events?: LiveEvent[];
   login?: LoginRules;
   tracks?: Track[];
+  codes?: BonusCode[];
+  unlockPacks?: UnlockPack[];
+}
+
+/** A word that gives something, once for each player. */
+export interface BonusCode {
+  id: string;
+  /** Capitals, spaces and dashes make no difference. */
+  code?: string;
+  /** In a published game, in place of `code`. */
+  digest?: string;
+  /** Shown to the player who used it. */
+  message?: string;
+  dates?: Dates;
+  /** Switched off for now. */
+  off?: boolean;
+  rewards?: Reward[];
+}
+
+/** A pack of rewards: what is always in it, and what may be. */
+export interface UnlockPack {
+  id: string;
+  name: string;
+  description?: string;
+  look: PackLook;
+  rewards?: Reward[];
+  /** How many of `chances` come on top, each at most once a pack. */
+  draws?: number;
+  chances?: Chance[];
+}
+export interface Chance {
+  /** How likely it is, next to the others. */
+  weight: number;
+  reward: Reward;
+}
+
+/** What the player got. */
+export interface Redeemed {
+  message: string;
+  rewards: Reward[];
+  progress: ProgressView;
+}
+export interface Unlocked {
+  packId: string;
+  rewards: Reward[];
+  progress: ProgressView;
 }
 
 /** What it lists gets its days whenever the rules are saved. */

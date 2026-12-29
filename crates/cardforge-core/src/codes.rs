@@ -41,6 +41,18 @@ pub fn is_purchase_code(typed: &str) -> bool {
 }
 
 impl CollectionStore {
+    /// Buying it alone would give the player nothing: a deck they have, or an
+    /// Unlock Pack in which nothing is left for them.
+    pub(crate) fn wasted_on(&self, state: &State, r: &Reward) -> bool {
+        match r {
+            Reward::UnlockPack { pack_id, .. } => (state.rules.live.unlock_packs.iter())
+                .find(|p| &p.id == pack_id)
+                .is_none_or(|p| draw(state, self, p, 0).is_empty()),
+            Reward::Deck { .. } => self.already_has(state, r),
+            _ => false,
+        }
+    }
+
     /// Something that is worth nothing a second time.
     fn already_has(&self, state: &State, r: &Reward) -> bool {
         match r {

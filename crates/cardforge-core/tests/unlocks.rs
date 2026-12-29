@@ -197,13 +197,15 @@ fn an_unlock_pack_gives_its_deck_currency_and_looks() {
 
 #[test]
 fn shops_sell_unlock_packs() {
-    let (_dir, mut p, _) = author();
+    let (_dir, mut p, decks) = author();
+    let deck = decks[0].id.clone();
     edit(&p, |v| {
         goods(v);
         v["progression"]["currencies"][0]["currency"]["starting"] = json!(30);
         v["live"] = json!({"unlockPacks": [{"id": "box", "name": "Box", "rewards": [gems(5)]}]});
         v["campaigns"] = json!({"shops": [{"id": "stall", "name": "Stall", "items": [
             {"id": "one", "sells": {"type": "unlockPack", "packId": "box", "count": 1}, "price": {"currency": "gem", "amount": 20}},
+            {"id": "deck", "sells": {"type": "deck", "deckId": deck}, "price": {"currency": "gem", "amount": 5}},
         ]}]});
     })
     .unwrap();
@@ -217,6 +219,14 @@ fn shops_sell_unlock_packs() {
     g.open("box").unwrap();
     assert_eq!(g.gems(), 15);
     assert!(message(buy()).contains("costs 20"));
+    // A deck is bought once, and costs nothing when there is nothing to get.
+    let deck = || {
+        g.lib
+            .single_shop(&g.id, &g.game, "stall", Some("deck"), false)
+    };
+    deck().unwrap();
+    assert!(message(deck()).contains("already have everything"));
+    assert_eq!(g.gems(), 10);
 }
 
 #[test]

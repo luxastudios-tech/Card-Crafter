@@ -1,6 +1,6 @@
 // Everything the game sells, in one list the Shop, the event shops and the
 // buying window share. No React here, so it is easy to test.
-import type { CardPack, Dates, SetupSnapshot } from "../api/types";
+import type { Dates, PackLook, SetupSnapshot } from "../api/types";
 import type { Shop, ShopItem } from "../campaigns/types";
 import { itemName } from "../live/model";
 import type { LiveEvent } from "../live/types";
@@ -15,7 +15,7 @@ export type Buy = { type: "pack"; pack: string } | { type: "deck"; deck: string 
 
 /** What a tile shows. */
 export type Art =
-  | { type: "pack"; pack: CardPack }
+  | { type: "pack"; pack: { name: string; look: PackLook } }
   | { type: "card"; cardId: string }
   | { type: "deck"; cardIds: string[] }
   | { type: "look"; look: Look }
@@ -50,6 +50,8 @@ export interface Good {
   /** Everything a bundle holds. */
   holds?: string[];
   deal?: boolean;
+  /** The Unlock Packs in it, by id. */
+  unlocks?: string[];
 }
 
 const artOf = (r: Reward, snap: SetupSnapshot): Art => {
@@ -66,6 +68,12 @@ const artOf = (r: Reward, snap: SetupSnapshot): Art => {
     }
     case "currency":
       return { type: "money", currency: r.currency ?? "" };
+    case "deck":
+      return r.coverCardId ? { type: "deck", cardIds: [r.coverCardId] } : { type: "star" };
+    case "unlockPack": {
+      const pack = snap.rules.live?.unlockPacks?.find((p) => p.id === r.packId);
+      return pack ? { type: "pack", pack } : { type: "star" };
+    }
     default:
       return { type: "star" };
   }
@@ -128,6 +136,8 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
     const bundle = !!i.with?.length || !!i.decks?.length;
     const all = [i.sells, ...(i.with ?? [])].map((r) => rewardText(rules, r, cardName));
     const holds = bundle ? [...all, ...(i.decks ?? []).map((d) => `The deck ${view?.decks?.[d] ?? ""}`.trim())] : undefined;
+    const unlocks = [i.sells, ...(i.with ?? [])].flatMap((r) => (r.type === "unlockPack" ? [r.packId] : []));
+    const ownDeck = i.sells.type === "deck" && data.decks.some((d) => i.sells.type === "deck" && d.id === i.sells.deckId);
     const sold = i.sells.type === "look" && !bundle ? i.sells.lookId : null;
     const look = rules.progression?.looks?.find((l) => l.id === sold);
     // A look with the same price of its own is on the shelf already.
@@ -136,11 +146,11 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
     const base: Good = {
       id: `item:${s.id}/${i.id}`,
       shelf: shelfOf(i, bundle),
-      name: i.name?.trim() || look?.name || itemName(rules, i, cardName),
+      name: i.name?.trim() || look?.name || (!bundle && i.sells.type === "deck" && i.sells.name) || itemName(rules, i, cardName),
       line: lineOf(i, bundle, left, snap),
       art: i.imageAssetId ? { type: "picture", assetId: i.imageAssetId } : artOf(i.sells, snap),
       price: i.price,
-      state: sold && looks.has(sold) ? "owned" : left === 0 ? "gone" : "sale",
+      state: (sold && looks.has(sold)) || (!bundle && ownDeck) ? "owned" : left === 0 ? "gone" : "sale",
       buy: { type: "item", shop: s.id, item: i.id, deal: false },
       event: eventOf("items", `${s.id}/${i.id}`, i.price),
       ...(look ? { cosmetic: look.kind } : {}),
@@ -148,6 +158,7 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
       ...(i.badge ? { badge: i.badge } : {}),
       ...(i.dates ? { dates: i.dates } : {}),
       ...(holds ? { holds } : {}),
+      ...(unlocks.length ? { unlocks } : {}),
     };
     const today: Good | null = deal
       ? { ...base, id: `deal:${s.id}/${i.id}`, deal: true, badge: `${deal.off}% off`, was: i.price.amount, price: { ...i.price, amount: deal.price }, state: deal.taken ? "gone" : base.state, line: s.daily?.title || "Only today", buy: { type: "item", shop: s.id, item: i.id, deal: true } }
@@ -156,10 +167,10 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
   });
 }
 
-const shelfOf = (i: ShopItem, bundle: boolean): Shelf => (bundle ? "more" : i.sells.type === "card" ? "cards" : i.sells.type === "look" || i.sells.type === "title" ? "looks" : "more");
+const shelfOf = (i: ShopItem, bundle: boolean): Shelf => (bundle ? "more" : i.sells.type === "card" ? "cards" : i.sells.type === "look" || i.sells.type === "title" ? "looks" : i.sells.type === "deck" ? "decks" : i.sells.type === "unlockPack" ? "packs" : "more");
 
 function lineOf(i: ShopItem, bundle: boolean, left: number | null, snap: SetupSnapshot): string {
-  const what = bundle ? "Bundle" : i.sells.type === "look" ? lookKind(snap.rules.progression?.looks?.find((l) => i.sells.type === "look" && l.id === i.sells.lookId)?.kind ?? "sleeve").one : { currency: "Money", points: "To open packs", packs: "Card packs", card: "For your collection", title: "A title for your profile" }[i.sells.type];
+  const what = bundle ? "Bundle" : i.sells.type === "look" ? lookKind(snap.rules.progression?.looks?.find((l) => i.sells.type === "look" && l.id === i.sells.lookId)?.kind ?? "sleeve").one : { currency: "Money", points: "To open packs", packs: "Card packs", card: "For your collection", title: "A title for your profile", deck: "A deck, ready to play", unlockPack: "Unlock Pack" }[i.sells.type];
   return left === null ? what : `${what}, ${left} left${span[i.limitEvery ?? "never"]}`;
 }
 

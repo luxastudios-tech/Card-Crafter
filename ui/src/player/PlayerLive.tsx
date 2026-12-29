@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, FrontAction, SetupSnapshot } from "../api/types";
 import { Modal, Notice } from "../components/ui";
-import { hasEvents, hasGifts, hasTracks } from "../live/model";
+import { hasEvents, hasGifts, hasTracks, hasUnlocks } from "../live/model";
 import { EventsView, GiftsView, TracksView } from "../live/views";
+import { UnlocksView } from "../live/UnlocksView";
 import { newsMayHaveCome, onNews } from "../progression/NewsToasts";
 import type { ProgressView } from "../progression/goalTypes";
 import { playerApi } from "./api";
 
-export type LivePage = "events" | "gifts" | "tracks";
+export type LivePage = "events" | "gifts" | "tracks" | "unlocks";
 
 export function PlayerLive({ page, run, onChange, gameName }: { gameName?: string; /** Missing: everything the game has. */ page?: LivePage; run?: (a: FrontAction) => void; /** A gift may have brought cards. */ onChange?: () => void }) {
   const [data, setData] = useState<{ snap: SetupSnapshot; cards: Map<string, Card> } | null>(null);
@@ -49,6 +50,18 @@ export function PlayerLive({ page, run, onChange, gameName }: { gameName?: strin
       {show("gifts", hasGifts(rules)) && <GiftsView {...props} busy={busy} gameName={gameName} run={run} onTake={() => void take()} />}
       {show("events", hasEvents(rules)) && <EventsView {...props} run={run} onTracks={page && run ? () => run({ type: "tracks" }) : undefined} />}
       {show("tracks", hasTracks(rules)) && <TracksView {...props} />}
+      {show("unlocks", hasUnlocks(rules)) && (
+        <UnlocksView
+          {...props}
+          onRedeem={playerApi.redeemCode}
+          onOpen={playerApi.openUnlockPack}
+          onChange={(p) => {
+            setProgress(p);
+            newsMayHaveCome();
+            onChange?.();
+          }}
+        />
+      )}
     </div>
   );
 }

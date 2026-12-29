@@ -356,6 +356,10 @@ Finalized decisions, newest first. Changes to these need approval.
 | 2026-12-28 | A player is asked before a game first goes online, and an address that does not answer never stops play | Homebrew stays offline first |
 | 2026-12-28 | Only `cardforge-web` fetches from web addresses (reqwest with rustls); the core checks what came | One small place to review for what goes online |
 | 2026-12-28 | The loading screen follows the front end's theme or Realms style until the creator changes it (`frontEnd.loading`), and stays up for at least 0.9 seconds | Requested by the project owner: it should look like part of the game. A shorter flash looks like a fault |
+| 2026-12-28 | Bonus codes and Unlock Packs are part of the base app, under Events, and shops can sell Unlock Packs | Requested by the project owner |
+| 2026-12-28 | A published game holds fingerprints of its bonus codes, never the words | Anyone can open a game's file; nothing online is needed to check a code |
+| 2026-12-28 | A deck given as a reward is hidden until the player gets it | It would be no reward if it were there from the start |
+| 2026-12-28 | Players see the odds of an Unlock Pack before they buy or open it | A pack that is sold should say what may be in it |
 | 2026-12-28 | A live switch changes only the days of events and shop items | Both sides of an online match need the same cards and rules |
 | 2026-12-28 | The Realms screens have styles (`hub.style`); new games get the one that goes with their elements, and games without a style are drawn exactly as before | Requested by the project owner: any game should look finished from the start. One choice changes colors, letters, buttons and pictures together, and nobody's game changes by itself |
 | 2026-12-28 | A style only turns hues; its lightness comes from the usual colors | Every style is as readable as the first look, without checking each screen in each style |

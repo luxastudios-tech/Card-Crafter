@@ -108,6 +108,13 @@ fn add_live(project: &Project) -> Result<(), Box<dyn std::error::Error>> {
                 { "id": "bundle", "name": "Starter bundle", "limit": 1, "sells": { "type": "look", "lookId": "ember" }, "with": [coins(50)], "decks": [decks[0].id], "price": { "currency": "gems", "amount": 120 } }] }),
     );
     rules["live"] = serde_json::json!({
+        "codes": [{ "id": "party", "code": "SNOW-DAY-2026", "message": "Thank you for playing the Winter Fair!",
+            "rewards": [coins(25), { "type": "unlockPack", "packId": "frost", "count": 1 }] }],
+        "unlockPacks": [{ "id": "frost", "name": "Frost chest", "description": "Gems every time, and one treasure from under the ice.",
+            "look": { "color": "#1c6ea4", "color2": "#312e81", "tagline": "Unlock Pack" },
+            "rewards": [coins(50)], "draws": 1, "chances": [
+                { "weight": 70, "reward": { "type": "card", "cardId": state.cards[3].id, "count": 1 } },
+                { "weight": 30, "reward": { "type": "title", "title": "Ice Breaker" } }] }],
         "events": [{ "id": "winter", "name": "Winter Fair", "description": "Snow has come to the Five Realms. Win matches for Snowflakes and trade them at the market.",
             "dates": { "from": "2026-12-15", "until": "2027-01-05", "yearly": true }, "announce": 7,
             "banner": { "title": "Winter Fair", "text": "Snowflakes for every match", "color": "#1c6ea4" },

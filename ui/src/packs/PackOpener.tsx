@@ -3,7 +3,7 @@
 // real. Several packs of the same kind open together (they tear as a stack).
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { errorMessage } from "../api/client";
-import type { CardPack } from "../api/types";
+import type { PackLook } from "../api/types";
 import { animationsEnabled } from "../vfx/useTableVisuals";
 import type { RarityLook } from "./model";
 import { StyledBack, useStyled } from "../hub/Styled";
@@ -52,10 +52,13 @@ export function PackOpener({
   onAgain,
   againLabel = "Open more",
   onTear,
+  thing = "Card",
 }: {
   /** Called once when the pack is torn open (its sound). */
   onTear?: () => void;
-  pack: CardPack;
+  pack: { name: string; look: PackLook };
+  /** What comes out of it, for screen readers. */
+  thing?: string;
   imageUrl?: string | null;
   /** Packs opened together (1 to 5). */
   count?: number;
@@ -187,7 +190,7 @@ export function PackOpener({
                     type="button"
                     className={`pack-flip ${up ? "flipped" : ""} ${up && fx && r ? "glow" : ""} ${up && fx && r?.special ? "special" : ""} ${up && (c.foil || c.version) ? "foil-reveal" : ""}`}
                     style={{ width: w, animationDelay: `${(i % 12) * 70}ms`, "--glow": r?.color ?? "#ffffff" } as CSSProperties}
-                    aria-label={up ? `Card ${i + 1}` : `Flip card ${i + 1}`}
+                    aria-label={up ? `${thing} ${i + 1}` : `Flip ${thing.toLowerCase()} ${i + 1}`}
                     onClick={() => setFlipped(flipped.map((f, j) => (j === i ? true : f)))}
                   >
                     {up && fx && r?.special && <span className="pack-rays" aria-hidden />}
