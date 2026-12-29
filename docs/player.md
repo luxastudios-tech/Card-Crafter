@@ -193,6 +193,7 @@ file, so a damaged game or a missing Player never leaves a zip behind.
 | `npm run build:player` | Release Player at `target/release/cardforge-player(.exe)` |
 | `npm run build:installer` | Release Player, then the Homebrew installer with the Player inside |
 | `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--rewards] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip; `--rewards` adds a currency, looks, an achievement, quests, tournaments and a changed card |
+| `cargo run -p cardforge-core --example agree_for_check -- <profile data folder> <game.cfgame>` | Writes the agreements an automated check needs into its own Player profile; the Player itself has no way around the terms |
 
 Build the Player with the Tauri CLI (`tauri build`), not plain `cargo
 build`: a plain cargo build loads the UI from the dev server and shows a
