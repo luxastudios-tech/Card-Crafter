@@ -10,6 +10,7 @@ import { Inside } from "../live/Inside";
 import { PackArt } from "../packs/PackArt";
 import { LookArt } from "../progression/lookArt";
 import { currencies, priceText, rewardText } from "../progression/goals";
+import { itemPrice } from "../sales/paid";
 import type { Money, Reward } from "../progression/goalTypes";
 import { CardFace } from "../render/CardFace";
 import { itemName } from "../live/model";
@@ -129,11 +130,11 @@ export function Goods({ shop, bought, money, snap, cards, busy, onBuy, block, it
   return (
     <ul className="camp-goods" aria-label="For sale" style={shop.columns ? { gridTemplateColumns: `repeat(${shop.columns}, minmax(0, 1fr))` } : undefined}>
       {items.map((i) => {
-        const left = i.limit === undefined ? null : Math.max(0, i.limit - (bought[`${shop.id}/${i.id}`] ?? 0));
+        const left = i.limit === undefined || i.paid ? null : Math.max(0, i.limit - (bought[`${shop.id}/${i.id}`] ?? 0));
         const have = money?.find((m) => m.id === (i.price.currency ?? ""))?.amount ?? 0;
-        const poor = money !== null && have < i.price.amount;
+        const poor = !i.paid && money !== null && have < i.price.amount;
         const name = itemName(snap.rules, i, (id) => cards.get(id)?.name);
-        const price = i.price.amount ? priceText(snap.rules, i.price) : "Free";
+        const price = itemPrice(snap.rules, i);
         return (
           <li key={i.id} className={left === 0 || !isOn(i.dates) ? "sold-out" : undefined}>
             <TimeTag dates={i.dates} everyDay={everyDay} />

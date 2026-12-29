@@ -1,6 +1,6 @@
 // "Enter a code" and the Unlock Packs a player has, with opening them.
 // Homebrew Player shows it, and the studio previews it with a pretend player.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
 import { playEvent } from "../audio/player";
@@ -10,7 +10,10 @@ import { PackOpener } from "../packs/PackOpener";
 import { openingScene } from "../packs/scene";
 import type { ProgressView, Reward } from "../progression/goalTypes";
 import { Inside } from "./Inside";
-import { hasUnlockPacks } from "./model";
+import { sellsForMoney } from "../sales/paid";
+import { Purchases } from "../sales/PaidSteps";
+import type { Purchase, StoreView } from "../sales/types";
+import { hasUnlockPacks, itemName } from "./model";
 import { MAX_TYPED, waitingPacks } from "./unlocks";
 import type { Redeemed, UnlockPack, Unlocked } from "./types";
 
@@ -20,12 +23,14 @@ interface Game {
 }
 const picture = (p: UnlockPack) => (p.look.imageAssetId ? assetUrl(p.look.imageAssetId) : null);
 
-export function UnlocksView({ snap, cards, progress, onRedeem, onOpen, onChange, big }: Game & {
+export function UnlocksView({ snap, cards, progress, onRedeem, onOpen, onChange, big, store }: Game & {
   progress: ProgressView | null;
   onRedeem: (code: string) => Promise<Redeemed>;
   onOpen: (pack: string) => Promise<Unlocked>;
   /** Something was given. */
   onChange?: (p: ProgressView) => void;
+  /** The game's store, to list what was bought. */
+  store?: () => Promise<StoreView | null>;
   /** On the ready-drawn front end's large stage. */
   big?: boolean;
 }) {
@@ -34,6 +39,15 @@ export function UnlocksView({ snap, cards, progress, onRedeem, onOpen, onChange,
   const [error, setError] = useState<string | null>(null);
   const [got, setGot] = useState<Redeemed | null>(null);
   const [opening, setOpening] = useState<UnlockPack | null>(null);
+  const [bought, setBought] = useState<Purchase[]>([]);
+  const sells = sellsForMoney(snap.rules);
+  useEffect(() => {
+    if (sells) void store?.().then((s) => setBought(s?.bought ?? []), () => undefined);
+  }, [sells, store, got]);
+  const nameOf = (id: string) => {
+    const i = snap.rules.campaigns?.shops?.flatMap((s) => (s.items ?? []).filter((x) => `${s.id}/${x.id}` === id))[0];
+    return i && itemName(snap.rules, i, (c) => cards.get(c)?.name);
+  };
   const packs = waitingPacks(snap.rules, progress);
   const redeem = async () => {
     setBusy(true);
@@ -69,7 +83,7 @@ export function UnlocksView({ snap, cards, progress, onRedeem, onOpen, onChange,
       </form>
       {error && (
         <p className="unlock-error" role="alert">
-          {error[0].toUpperCase() + error.slice(1)}.
+          {error[0].toUpperCase() + error.slice(1)}{/[.!?]$/.test(error) ? "" : "."}
         </p>
       )}
       {got && (
@@ -108,6 +122,7 @@ export function UnlocksView({ snap, cards, progress, onRedeem, onOpen, onChange,
       ) : (
         hasUnlockPacks(snap.rules) && <p className="unlock-none">You have no Unlock Packs right now.</p>
       )}
+      <Purchases list={bought} name={nameOf} />
       {opening && <OpeningUnlock pack={opening} snap={snap} cards={cards} big={big} open={() => onOpen(opening.id)} onOpened={(u) => onChange?.(u.progress)} onDone={() => setOpening(null)} />}
     </div>
   );

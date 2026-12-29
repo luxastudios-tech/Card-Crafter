@@ -4,6 +4,7 @@ import type { Card, Dates, GameRules } from "../api/types";
 import type { Shop, ShopItem } from "../campaigns/types";
 import { newCurrency, newId, rewardText, tidyGoal } from "../progression/goals";
 import type { GameCurrency, Goal, Reward } from "../progression/goalTypes";
+import { sellsForMoney } from "../sales/paid";
 import { addDays, isOn, running, today } from "../shop/dates";
 import { tidyUnlocks } from "./unlocks";
 import type { Banner, LiveEvent, LiveRules, Track, TrackStep } from "./types";
@@ -21,7 +22,8 @@ export const hasEvents = (r: GameRules) => (r.live?.events?.length ?? 0) > 0;
 export const hasGifts = (r: GameRules) => !!r.live?.login?.enabled && (r.live.login.days?.length ?? 0) > 0;
 export const hasTracks = (r: GameRules) => (r.live?.tracks?.length ?? 0) > 0;
 /** There is something a player could type in. */
-export const hasCodes = (r: GameRules) => (r.live?.codes ?? []).some((c) => !c.off);
+export const hasBonusCodes = (r: GameRules) => (r.live?.codes ?? []).some((c) => !c.off);
+export const hasCodes = (r: GameRules) => hasBonusCodes(r) || sellsForMoney(r);
 export const hasUnlockPacks = (r: GameRules) => (r.live?.unlockPacks?.length ?? 0) > 0;
 /** The page with the box for codes and the Unlock Packs. */
 export const hasUnlocks = (r: GameRules) => hasCodes(r) || hasUnlockPacks(r);

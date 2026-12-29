@@ -1,7 +1,8 @@
 // Everything the game sells, in one list the Shop, the event shops and the
 // buying window share. No React here, so it is easy to test.
 import type { Dates, PackLook, SetupSnapshot } from "../api/types";
-import type { Shop, ShopItem } from "../campaigns/types";
+import { paidText } from "../sales/paid";
+import type { Paid, Shop, ShopItem } from "../campaigns/types";
 import { itemName } from "../live/model";
 import type { LiveEvent } from "../live/types";
 import { packsToday, shopPacks } from "../packs/pay";
@@ -36,6 +37,8 @@ export interface Good {
   /** The title it gives. */
   title?: string;
   price: Price;
+  /** Sold for real money instead. */
+  paid?: Paid;
   /** The price before today's deal. */
   was?: number;
   /** `owned`: theirs already; `gone`: sold out for now. */
@@ -131,7 +134,7 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
   const dealOnly = new Set((s.daily?.picks ?? []).filter((p) => p.only).map((p) => p.item));
   return (s.items ?? []).flatMap((i): Good[] => {
     if (!isOn(i.dates)) return [];
-    const deal = deals.get(i.id);
+    const deal = i.paid ? undefined : deals.get(i.id);
     if (dealOnly.has(i.id) && !deal) return [];
     const bundle = !!i.with?.length || !!i.decks?.length;
     const all = [i.sells, ...(i.with ?? [])].map((r) => rewardText(rules, r, cardName));
@@ -141,8 +144,8 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
     const sold = i.sells.type === "look" && !bundle ? i.sells.lookId : null;
     const look = rules.progression?.looks?.find((l) => l.id === sold);
     // A look with the same price of its own is on the shelf already.
-    const twice = !!look?.price && look.price.amount === i.price.amount && (look.price.currency ?? "") === (i.price.currency ?? "");
-    const left = i.limit === undefined ? null : Math.max(0, i.limit - (view?.bought[`${s.id}/${i.id}`] ?? 0));
+    const twice = !i.paid && !!look?.price && look.price.amount === i.price.amount && (look.price.currency ?? "") === (i.price.currency ?? "");
+    const left = i.limit === undefined || i.paid ? null : Math.max(0, i.limit - (view?.bought[`${s.id}/${i.id}`] ?? 0));
     const base: Good = {
       id: `item:${s.id}/${i.id}`,
       shelf: shelfOf(i, bundle),
@@ -153,6 +156,7 @@ function shopItems(s: Shop, snap: SetupSnapshot, data: HubData, cardName: (id: s
       state: (sold && looks.has(sold)) || (!bundle && ownDeck) ? "owned" : left === 0 ? "gone" : "sale",
       buy: { type: "item", shop: s.id, item: i.id, deal: false },
       event: eventOf("items", `${s.id}/${i.id}`, i.price),
+      ...(i.paid ? { paid: i.paid } : {}),
       ...(look ? { cosmetic: look.kind } : {}),
       ...(!bundle && i.sells.type === "title" ? { cosmetic: "title" as const, title: i.sells.title } : {}),
       ...(i.badge ? { badge: i.badge } : {}),
@@ -199,4 +203,4 @@ export function featured(goods: Good[], events: LiveEvent[]): { hero: Good | nul
 }
 
 /** The price of `n`, in words. */
-export const costText = (snap: SetupSnapshot, g: Good, n = 1) => (g.price.amount ? priceText(snap.rules, { ...g.price, amount: g.price.amount * n }) : "Free");
+export const costText = (snap: SetupSnapshot, g: Good, n = 1) => (g.paid ? paidText(g.paid) : g.price.amount ? priceText(snap.rules, { ...g.price, amount: g.price.amount * n }) : "Free");

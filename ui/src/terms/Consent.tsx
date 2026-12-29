@@ -19,9 +19,11 @@ interface ConsentProps {
   onAgree: (textSha256: string) => Promise<void>;
   declineLabel: string;
   onDecline: () => void;
+  /** Part of a page that has its own frame. */
+  inside?: boolean;
 }
 
-export function Consent({ heading, children, view, error, picture, onAgree, declineLabel, onDecline }: ConsentProps) {
+export function Consent({ heading, children, view, error, picture, onAgree, declineLabel, onDecline, inside }: ConsentProps) {
   const [read, setRead] = useState(false);
   const [ticked, setTicked] = useState<boolean[]>([]);
   const [busy, setBusy] = useState(false);
@@ -41,13 +43,14 @@ export function Consent({ heading, children, view, error, picture, onAgree, decl
     }
   }
 
+  const Frame = inside ? "div" : "main";
   return (
-    <main className="terms-page">
+    <Frame className={inside ? undefined : "terms-page"}>
       <div className="terms-card panel">
         <div className="terms-head">
           {picture && <img src={picture} alt="" />}
           <div>
-            <h1>{heading}</h1>
+            {inside ? <h2>{heading}</h2> : <h1>{heading}</h1>}
             <p>{children}</p>
           </div>
         </div>
@@ -79,7 +82,7 @@ export function Consent({ heading, children, view, error, picture, onAgree, decl
           </button>
         </div>
       </div>
-    </main>
+    </Frame>
   );
 }
 

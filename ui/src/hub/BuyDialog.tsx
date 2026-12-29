@@ -4,6 +4,7 @@ import { Inside } from "../live/Inside";
 import { currencies } from "../progression/goals";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { ArtBox, Coin, Cta, num, sceneFor } from "./bits";
+import { PaidSteps } from "../sales/PaidSteps";
 import { useHub } from "./context";
 import { costText, has, type Good } from "./goods";
 
@@ -38,7 +39,7 @@ export function BuyDialog({ good: g, count, onClose }: { good: Good; count: numb
         </div>
         <div className="hub-buy-words">
           <h2>{g.name}</h2>
-          <p className="hub-text">{g.line}</p>
+          <p className="hub-text">{g.paid ? `${costText(h.snap, g)}. ${g.line}` : g.line}</p>
           {g.holds && (
             <ul className="hub-holds" aria-label="In it">
               {g.holds.map((x, i) => (
@@ -56,6 +57,9 @@ export function BuyDialog({ good: g, count, onClose }: { good: Good; count: numb
               ))}
             </div>
           )}
+          {g.paid && buy.type === "item" ? (
+            <PaidSteps item={`${buy.shop}/${buy.item}`} paid={g.paid} snap={h.snap} cards={h.cards} store={h.driver.store} openPage={h.driver.openStorePage} redeem={h.driver.redeemCode} onGot={() => void h.act(async () => newsMayHaveCome())} />
+          ) : (
           <dl>
             <div>
               <dt>You have</dt>
@@ -70,15 +74,16 @@ export function BuyDialog({ good: g, count, onClose }: { good: Good; count: numb
               </dd>
             </div>
           </dl>
+          )}
           <div className="hub-row">
             <button type="button" className="hub-cta" autoFocus onClick={onClose}>
-              Not now
+              {g.paid ? "Close" : "Not now"}
             </button>
-            <Cta hot disabled={left < 0 || h.busy} onClick={doIt} style={{ flex: 1 }}>
+            {!g.paid && <Cta hot disabled={left < 0 || h.busy} onClick={doIt} style={{ flex: 1 }}>
               {cost > 0 && <Coin id={g.price.currency} size={34} />}
               <span className="hub-hidden">Buy for {costText(h.snap, g, n)}</span>
               <span aria-hidden>{cost ? num(cost) : "Take it"}</span>
-            </Cta>
+            </Cta>}
           </div>
         </div>
       </div>

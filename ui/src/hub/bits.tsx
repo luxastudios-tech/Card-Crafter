@@ -9,6 +9,7 @@ import { OutlineArt } from "../progression/outlineArt";
 import type { Look, Reward } from "../progression/goalTypes";
 import { CardFace } from "../render/CardFace";
 import { timeLeft } from "../shop/dates";
+import { paidText } from "../sales/paid";
 import { useHub } from "./context";
 import { costText, rewardArt, type Art, type Good } from "./goods";
 import { cardShape } from "./model";
@@ -189,9 +190,15 @@ export function PriceTag({ good, n = 1 }: { good: Good; n?: number }) {
   if (good.state !== "sale") return <span className={cx("hub-price", good.state)}>{good.state === "owned" ? "Owned" : "Sold out"}</span>;
   return (
     <span className="hub-price">
-      {good.price.amount > 0 && <Coin id={good.price.currency} />}
-      {good.was !== undefined && <s>{num(good.was)}</s>}
-      {good.price.amount ? num(good.price.amount * n) : "Free"}
+      {good.paid ? (
+        paidText(good.paid)
+      ) : (
+        <>
+          {good.price.amount > 0 && <Coin id={good.price.currency} />}
+          {good.was !== undefined && <s>{num(good.was)}</s>}
+          {good.price.amount ? num(good.price.amount * n) : "Free"}
+        </>
+      )}
     </span>
   );
 }

@@ -63,6 +63,7 @@ pub fn run() {
             sales_commands::sales_view,
             sales_commands::agree_to_selling,
             sales_commands::save_store_page,
+            sales_commands::open_token_page,
             sales_commands::set_up_store,
             sales_commands::check_store,
             sales_commands::back_up_store,

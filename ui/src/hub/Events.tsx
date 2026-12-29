@@ -11,7 +11,7 @@ import type { Run } from "../runs/types";
 import { timeLeft, whenText } from "../shop/dates";
 import { GiftsScreen } from "../live/GiftsScreen";
 import { ownGifts } from "../live/giftsDesign";
-import { hasCodes, hasGifts, hasUnlockPacks, hasUnlocks } from "../live/model";
+import { hasBonusCodes, hasCodes, hasGifts, hasUnlockPacks, hasUnlocks } from "../live/model";
 import { waitingPacks } from "../live/unlocks";
 import { UnlocksView } from "../live/UnlocksView";
 import { ArtBox, Bar, Coin, Cta, cx, Go, GoodTile, num, Panel, Pills, RewardArt, rewardsText, sceneFor } from "./bits";
@@ -45,7 +45,7 @@ export function Events({ at }: { at?: string }) {
   if (live?.login && hasGifts(r)) list.push({ id: "gifts", name: r.live?.login?.name || "Daily gifts", line: live.login.ready ? "Today's gift is ready" : live.login.taken >= (r.live?.login?.days?.length ?? 0) && !r.live?.login?.again ? "All taken" : "Back tomorrow", picture: SCENES.find((s) => s.id === "morning")!.url, news: live.login.ready, own: !!ownGifts(r), body: () => <GiftsBody key="gifts" /> });
   if (hasUnlocks(r)) {
     const n = waitingPacks(r, data.progress).reduce((a, x) => a + x.count, 0);
-    list.push({ id: "unlocks", name: hasUnlockPacks(r) ? (hasCodes(r) ? "Codes and Unlock Packs" : "Unlock Packs") : "Bonus codes", line: n ? `${n} to open` : hasCodes(r) ? "Enter a code" : "None to open", picture: SCENES.find((s) => s.id === "gloom")?.url ?? sceneFor("unlocks"), news: n > 0, body: () => <UnlocksBody key="unlocks" /> });
+    list.push({ id: "unlocks", name: hasUnlockPacks(r) ? (hasCodes(r) ? "Codes and Unlock Packs" : "Unlock Packs") : hasBonusCodes(r) ? "Bonus codes" : "Codes", line: n ? `${n} to open` : hasCodes(r) ? "Enter a code" : "None to open", picture: SCENES.find((s) => s.id === "gloom")?.url ?? sceneFor("unlocks"), news: n > 0, body: () => <UnlocksBody key="unlocks" /> });
   }
 
   const wanted = at === "tracks" ? "track:" : at === "runs" ? (r.campaigns?.runs?.[0]?.id ?? "") : at === "tournaments" ? (r.progression?.tournaments?.[0]?.id ?? "") : at;
@@ -321,8 +321,8 @@ function UnlocksBody() {
   const h = useHub();
   return (
     <div className="hub-scroll event-main unlocks-page">
-      <h2>{hasUnlockPacks(h.snap.rules) ? "Codes and Unlock Packs" : "Bonus codes"}</h2>
-      <UnlocksView big snap={h.snap} cards={h.cards} progress={h.data.progress} onRedeem={h.driver.redeemCode} onOpen={h.driver.openUnlockPack} onChange={() => void h.act(async () => newsMayHaveCome())} />
+      <h2>{hasUnlockPacks(h.snap.rules) ? "Codes and Unlock Packs" : hasBonusCodes(h.snap.rules) ? "Bonus codes" : "Codes"}</h2>
+      <UnlocksView big snap={h.snap} cards={h.cards} progress={h.data.progress} onRedeem={h.driver.redeemCode} onOpen={h.driver.openUnlockPack} store={h.driver.store} onChange={() => void h.act(async () => newsMayHaveCome())} />
     </div>
   );
 }

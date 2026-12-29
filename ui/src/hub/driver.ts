@@ -10,6 +10,7 @@ import type { PlayerDeck } from "../player/api";
 import type { DeckStyle, ProgressView } from "../progression/goalTypes";
 import type { TournamentsState } from "../progression/tournamentTypes";
 import type { PlayerStats } from "../progression/types";
+import type { StoreView } from "../sales/types";
 import type { RunsView } from "../runs/types";
 
 export interface HubData {
@@ -70,6 +71,10 @@ export interface HubDriver {
   takeGift: () => Promise<unknown>;
   redeemCode: (code: string) => Promise<Redeemed>;
   openUnlockPack: (pack: string) => Promise<Unlocked>;
+  /** The game's store for real money; missing in the preview. */
+  store?: () => Promise<StoreView | null>;
+  /** Opens the page where something is sold, by `<shop>/<item>`. */
+  openStorePage?: (item: string) => Promise<void>;
   /** Opens the web page of a pop-up, by the pop-up's id. */
   openLink: (popup: string) => Promise<void>;
 }

@@ -65,6 +65,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: "addons", label: "Addons", path: "/addons", available: true, requiresProject: true, group: "share", icon: "puzzle" },
   { id: "publish", label: "Publish", path: "/publish", available: true, requiresProject: true, group: "share", icon: "send" },
   { id: "player-terms", label: "Player terms", path: "/player-terms", available: true, requiresProject: true, group: "share", under: "publish", icon: "checklist" },
+  { id: "sales", label: "Sales", path: "/sales", available: true, requiresProject: true, group: "share", under: "publish", icon: "shop" },
   { id: "live-updates", label: "Live updates", path: "/live-updates", available: true, requiresProject: true, group: "share", under: "publish", icon: "signal" },
   { id: "settings", label: "Settings", path: "/settings", available: true, group: "end", icon: "settings" },
 ];

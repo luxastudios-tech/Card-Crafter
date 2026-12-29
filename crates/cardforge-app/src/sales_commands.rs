@@ -97,6 +97,17 @@ pub fn save_store_page(state: State<'_, AppState>, page: String) -> Cmd<SalesVie
     view(&state)
 }
 
+/// Cloudflare's page for making a token, filled in with just what setting up
+/// a store needs.
+const TOKEN_PAGE: &str = "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=Homebrew%20store";
+
+#[tauri::command]
+pub fn open_token_page(app: tauri::AppHandle) -> Cmd<()> {
+    use tauri_plugin_opener::OpenerExt;
+    (app.opener().open_url(TOKEN_PAGE, None::<&str>))
+        .map_err(|e| CoreError::Other(format!("could not open the web page: {e}")))
+}
+
 async fn ask(
     state: &AppState,
     feature: &'static str,
