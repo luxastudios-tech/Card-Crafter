@@ -15,6 +15,7 @@ import { rewardText } from "../progression/goals";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { PlayTable } from "../routes/GameTable";
 import { playerApi, type PlayerDeck } from "./api";
+import { useNewMatch } from "./useNewMatch";
 
 interface Common {
   gameName: string;
@@ -32,6 +33,7 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
   const [views, setViews] = useState<CampaignView[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const { begin, question } = useNewMatch();
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
@@ -64,34 +66,37 @@ export function PlayerCampaigns({ gameId, gameName, playerName = "", only, run, 
             ← {campaign?.name ?? "Campaign"}
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} staged />
       </div>
     );
   if ((!campaign || !view) && hub) return <CampaignShelf list={list} views={views} host={host} onOpen={setOpen} />;
   if (!campaign || !view) return <CampaignList list={list} views={views} host={host} onOpen={setOpen} />;
   return (
-    <CampaignPlay
-      key={campaign.id}
-      campaign={campaign}
-      view={view}
-      onView={(v) => {
-        setViews(views.map((x) => (x.id === v.id ? v : { ...x, money: v.money })));
-        onChange?.();
-      }}
-      snap={data.snap}
-      cards={data.cards}
-      host={host}
-      decks={data.decks.map((d) => ({ id: d.id, name: d.name, formatId: d.formatId, secondary: d.kind === "secondary" }))}
-      onLeave={alone ? undefined : () => setOpen(null)}
-      driver={{
-        step: (s) => playerApi.campaignStep(campaign.id, s),
-        open: (pack, count) => playerApi.campaignOpen(campaign.id, pack, count),
-        fight: async (stop, deck, second) => {
-          await playerApi.startCampaignMatch(campaign.id, stop, deck, second, playerName);
-          setPlaying(true);
-        },
-      }}
-    />
+    <>
+      <CampaignPlay
+        key={campaign.id}
+        campaign={campaign}
+        view={view}
+        onView={(v) => {
+          setViews(views.map((x) => (x.id === v.id ? v : { ...x, money: v.money })));
+          onChange?.();
+        }}
+        snap={data.snap}
+        cards={data.cards}
+        host={host}
+        decks={data.decks.map((d) => ({ id: d.id, name: d.name, formatId: d.formatId, secondary: d.kind === "secondary" }))}
+        onLeave={alone ? undefined : () => setOpen(null)}
+        driver={{
+          step: (s) => playerApi.campaignStep(campaign.id, s),
+          open: (pack, count) => playerApi.campaignOpen(campaign.id, pack, count),
+          fight: async (stop, deck, second) => {
+            if (!(await begin(() => playerApi.startCampaignMatch(campaign.id, stop, deck, second, playerName)))) return;
+            setPlaying(true);
+          },
+        }}
+      />
+      {question}
+    </>
   );
 }
 
@@ -129,6 +134,12 @@ export function PlayerShop({ shopId, gameName, run, onBack, onChange }: Common &
         if (tabbed(snap)) setStatus(await playerApi.packStatus());
         setData({ snap, cards });
         setView(v);
+        // The creator may have switched items on or off since.
+        if (await playerApi.liveShopOpens().catch(() => false)) {
+          const [now, then] = await Promise.all([api.getSetup(), playerApi.singleShop(shopId, null)]);
+          setData({ snap: now, cards });
+          setView(then);
+        }
       } catch (e) {
         setError(errorMessage(e));
       }

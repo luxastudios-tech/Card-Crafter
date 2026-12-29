@@ -694,8 +694,8 @@ export function Inspector({ c, ctx, act, zones }: { c: MatchCardView; ctx: Ctx; 
                 key={a.id}
                 type="button"
                 className={ctx.usable?.has(`${c.instance}:${a.id}`) ? "can-use" : undefined}
-                disabled={a.oncePerTurn && a.usedThisTurn}
-                title={a.oncePerTurn ? (a.usedThisTurn ? "Already used this turn" : "Once per turn") : undefined}
+                disabled={!!a.onlyIn || (a.oncePerTurn && a.usedThisTurn)}
+                title={a.onlyIn ? `Only while the card is in ${a.onlyIn}` : a.oncePerTurn ? (a.usedThisTurn ? "Already used this turn" : "Once per turn") : undefined}
                 onClick={() => act({ type: "activate", instance: c.instance, ability: a.id, payment, ...(abilityX(a) !== null ? { x: abilityX(a) } : {}) }, c.controller)}
               >
                 {a.name}

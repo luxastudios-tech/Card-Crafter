@@ -2,7 +2,7 @@
 // The core checks everything (rules, decks, effects, assets, template
 // versions) and writes nothing until the signed file reads back cleanly.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import { dialogs } from "../api/dialogs";
 import type { Asset, Card, Deck, PublishCheck, PublishDefaults, PublishRequest, PublishResult, PublisherKeyInfo, SetupSnapshot, StandaloneInfo, StandaloneResult } from "../api/types";
@@ -326,6 +326,9 @@ export function Publish() {
           <p className="small">
             Package fingerprint <code>{result.packageHash.slice(7, 23)}</code>, signed by {result.publisher.name} (key {result.publisher.fingerprint}).
             Players open it in Homebrew Player, or pack it below as a standalone game.
+          </p>
+          <p className="small">
+            Players who already have your game can get this version online: <Link to="/live-updates">Live updates</Link>.
           </p>
         </Notice>
       )}

@@ -48,6 +48,7 @@ export function RunTest({ projectId, run, snap, decks, host }: { projectId: stri
           projectId={projectId}
           player
           header={<span />}
+          staged
           onLeave={() => setPlaying(false)}
           afterMatch={async () => {
             const wins = view.run!.wins;

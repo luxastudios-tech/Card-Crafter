@@ -12,12 +12,14 @@ import { bestText } from "../runs/model";
 import { RunPlay } from "../runs/RunPlay";
 import type { Run, RunsView } from "../runs/types";
 import { playerApi } from "./api";
+import { useNewMatch } from "./useNewMatch";
 
 export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press, afterMatch, onChange }: { gameId: string; gameName: string; playerName?: string; /** A button that opens one run. */ only?: string; /** Buttons creators placed on a run's screen. */ run?: (a: FrontAction) => void; afterMatch: () => Promise<string | null>; onChange?: () => void }) {
   const [data, setData] = useState<{ snap: SetupSnapshot; cards: Card[] } | null>(null);
   const [view, setView] = useState<RunsView | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
+  const { begin, question } = useNewMatch();
   const [error, setError] = useState<string | null>(null);
   /** Results shown already: a new one after a match is told. */
   const [seen, setSeen] = useState<number | null>(null);
@@ -53,7 +55,7 @@ export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press
             ← {run?.name ?? "Run"}
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={afterMatch} defaultName={playerName} onLeave={() => setPlaying(false)} staged />
       </div>
     );
   const front = data.snap.rules.frontEnd ?? {};
@@ -94,33 +96,36 @@ export function PlayerRuns({ gameId, gameName, playerName = "", only, run: press
   const last = view.results[0];
   const isNew = !view.current && !!last && last.run === run.id && seen !== null && view.results.length > seen;
   return (
-    <RunPlay
-      key={run.id}
-      run={run}
-      current={going === run.id ? view.current : null}
-      ended={isNew ? last : null}
-      // A run that ended at the table paid when the match was counted.
-      got={view.ended ? view.got : isNew ? (run.prizes ?? []).filter((p) => p.wins <= last.wins).flatMap((p) => p.rewards) : []}
-      best={view.best[run.id]}
-      snap={data.snap}
-      host={host}
-      decks={view.starters}
-      onLeave={alone || going ? undefined : () => {
-        setSeen(view.results.length);
-        setOpen(null);
-      }}
-      onStep={async (s) => {
-        setOpen(run.id);
-        if (s.type === "start") setSeen(view.results.length);
-        setView(await playerApi.runStep(run.id, s));
-        onChange?.();
-        newsMayHaveCome();
-      }}
-      onFight={async () => {
-        setOpen(run.id);
-        await playerApi.startRunMatch(playerName);
-        setPlaying(true);
-      }}
-    />
+    <>
+      <RunPlay
+        key={run.id}
+        run={run}
+        current={going === run.id ? view.current : null}
+        ended={isNew ? last : null}
+        // A run that ended at the table paid when the match was counted.
+        got={view.ended ? view.got : isNew ? (run.prizes ?? []).filter((p) => p.wins <= last.wins).flatMap((p) => p.rewards) : []}
+        best={view.best[run.id]}
+        snap={data.snap}
+        host={host}
+        decks={view.starters}
+        onLeave={alone || going ? undefined : () => {
+          setSeen(view.results.length);
+          setOpen(null);
+        }}
+        onStep={async (s) => {
+          setOpen(run.id);
+          if (s.type === "start") setSeen(view.results.length);
+          setView(await playerApi.runStep(run.id, s));
+          onChange?.();
+          newsMayHaveCome();
+        }}
+        onFight={async () => {
+          setOpen(run.id);
+          if (!(await begin(() => playerApi.startRunMatch(playerName)))) return;
+          setPlaying(true);
+        }}
+      />
+      {question}
+    </>
   );
 }

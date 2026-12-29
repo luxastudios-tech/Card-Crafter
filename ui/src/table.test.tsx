@@ -611,6 +611,22 @@ describe("the Realms table", () => {
     expect(screen.queryByLabelText("Match log")).toBeNull();
   });
 
+  it("offers no restart or other match in a campaign, run or tournament", async () => {
+    mockApi.getSetup.mockResolvedValue(realms());
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0)), ai: [{ player: 1, level: "normal", study: [] }] });
+    for (const staged of [false, true]) {
+      const { unmount } = render(
+        <MemoryRouter>
+          <PlayTable projectId="p" player staged={staged} onLeave={() => undefined} />
+        </MemoryRouter>,
+      );
+      await userEvent.click(await screen.findByRole("button", { name: "Match options" }));
+      expect(screen.getByRole("button", { name: "Concede" })).toBeInTheDocument();
+      for (const name of ["Restart", "New match"]) expect(screen.queryAllByRole("button", { name })).toHaveLength(staged ? 0 : 1);
+      unmount();
+    }
+  });
+
   it("ends the turn, and keeps the rest behind the menu", async () => {
     const user = await open();
     expect(await screen.findByText("Your turn")).toBeInTheDocument();
@@ -640,6 +656,30 @@ describe("the Realms table", () => {
     await open({}, {}, { theme: { backgroundScene: "ember" } });
     await screen.findByText("Your turn");
     expect(back()).toContain("ember");
+  });
+
+  const ai = [{ player: 1, name: "Mogrim", level: "normal" }] as unknown as BenchView["ai"];
+  const openAlone = (patch: Partial<MatchView>) => {
+    mockApi.getSetup.mockResolvedValue(realms({ centerPopups: true }));
+    mockApi.tableMatchView.mockResolvedValue({ ...bench(seen(0, patch)), ai });
+    go();
+  };
+
+  it("only says that the computer is choosing, without its options", async () => {
+    const players = matchView().players.map((p, i) => ({ ...p, name: ["Ada", "Mogrim"][i] }));
+    openAlone({ players, activePlayer: 1, choice: { player: 1, prompt: "Choose targets for Sacrifice", min: 1, max: 1, source: 5, options: [] } as unknown as MatchView["choice"] });
+    expect(await screen.findByText("Mogrim is choosing.")).toBeInTheDocument();
+    expect(screen.queryByText(/Switch to their view/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+  });
+
+  it("says why the player lost, not why the match was over", async () => {
+    const players = matchView().players.map((p, i) => ({ ...p, outcome: i === 0 ? { type: "lost" as const, reason: "conceded" } : null }));
+    openAlone({ players, status: { type: "finished", winners: [1], reason: "every other player lost" } });
+    const over = await screen.findByRole("dialog", { name: "Match over" });
+    expect(over).toHaveTextContent("Defeat");
+    expect(over).toHaveTextContent("You conceded");
+    expect(over).not.toHaveTextContent("Every other player lost");
   });
 
   it("keeps every card inside its row", () => {

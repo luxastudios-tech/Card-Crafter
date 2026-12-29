@@ -1,6 +1,7 @@
 // The only module that talks to the Rust side. Components import `api`,
 // which makes the whole UI testable with a mocked client.
 
+import type { LiveScreen, LiveSettings, MadeFolder, TestedAddress } from "../updates/types";
 import type { Current, RunStep, TestedRun } from "../runs/types";
 import type { Journey, Opened, Step, Tested } from "../campaigns/types";
 import { invoke } from "@tauri-apps/api/core";
@@ -372,6 +373,12 @@ export const api = {
   backupPublisherKey: (destFile: string) => call<PublisherKeyInfo>("backup_publisher_key", { destFile }),
   restorePublisherKey: (file: string) => call<PublisherKeyInfo>("restore_publisher_key", { file }),
   publishGame: (request: PublishRequest, destFile: string | null) => call<PublishResult>("publish_game", { request, destFile }),
+  liveScreen: () => call<LiveScreen>("live_screen"),
+  saveLiveSettings: (settings: LiveSettings) => call<LiveScreen>("save_live_settings", { settings }),
+  makeLiveStarter: () => call<LiveScreen>("make_live_starter"),
+  makeLiveFiles: () => call<MadeFolder>("make_live_files"),
+  openLiveFolder: () => call<void>("open_live_folder"),
+  testLiveAddress: () => call<TestedAddress>("test_live_address"),
   standaloneInfo: () => call<StandaloneInfo>("standalone_info"),
   standaloneZipName: (gameFile: string) => call<string>("standalone_zip_name", { gameFile }),
   exportStandalone: (gameFile: string, destFile: string) => call<StandaloneResult>("export_standalone", { gameFile, destFile }),

@@ -3,7 +3,7 @@
 // the game's theme, with Back. Homebrew Player shows it; the Front End tab
 // previews it with a test profile and the Pack test collection.
 import { applyStyle } from "../render/gameStyle";
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { assetUrl, errorMessage } from "../api/client";
 import { outlineLook } from "../progression/goals";
 import type { Card, CardOwnership, FrontAction, FrontEnd, PlayerProfile, SetupSnapshot } from "../api/types";
@@ -13,6 +13,7 @@ import { animationsEnabled, setAnimationsEnabled } from "../vfx/useTableVisuals"
 import { hoverZoomEnabled, setHoverZoomEnabled } from "../table/battle";
 import { GameSoundContext, useMusic } from "../audio/useGameSounds";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
+import { ExtraSettings } from "./extraSettings";
 import { CollectionView } from "./CollectionView";
 import type { Transition, TransitionKind } from "./motionTypes";
 import { CreditsView } from "./CreditsView";
@@ -21,6 +22,7 @@ import { motionOn } from "./motion";
 import type { HubDriver } from "../hub/driver";
 import { HubShell } from "../hub/HubShell";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
+import { keptOut } from "../cards/keptOut";
 
 export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "events" | "gifts" | "tracks" | "whatsNew" | "settings" | "credits";
 
@@ -259,10 +261,10 @@ export function ProfileEditor({
   const [draft, setDraft] = useState<PlayerProfile>(profile ?? { name: "" });
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const owned = useMemo(() => {
-    const ids = [...cards.values()].filter((c) => !c.deletedAt).map((c) => c.id);
+    const ids = [...cards.values()].filter((c) => !c.deletedAt && !keptOut(c, snap)).map((c) => c.id);
     const have = new Set(collectionEntries(ids, ownership).filter((e) => e.owned).map((e) => e.cardId));
     return [...cards.values()].filter((c) => have.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
-  }, [cards, ownership]);
+  }, [cards, ownership, snap]);
   const set = (patch: Partial<PlayerProfile>) => {
     setDraft({ ...draft, ...patch });
     setStatus(null);
@@ -387,7 +389,8 @@ export function SettingsView({ front, gameKey, hasSound = false }: { front: Fron
   const [zoom, setZoom] = useState(hoverZoomEnabled);
   const [look, setLook] = useState(() => chosenTableLook(gameKey) ?? "");
   const looks = front.tableLooks ?? [];
-  const any = hasSound || o.animations !== false || o.hoverZoom !== false || (o.tableLook !== false && looks.length > 0);
+  const extra = useContext(ExtraSettings);
+  const any = !!extra || hasSound || o.animations !== false || o.hoverZoom !== false || (o.tableLook !== false && looks.length > 0);
   return (
     <div className="stack" aria-label="Settings">
       {!any && <p className="muted">This game has no settings to change.</p>}
@@ -438,6 +441,7 @@ export function SettingsView({ front, gameKey, hasSound = false }: { front: Fron
           </select>
         </label>
       )}
+      {extra}
     </div>
   );
 }

@@ -1831,7 +1831,7 @@ pub fn write_png(
 
 // ------------------------------------------------------------------ publish
 
-fn key_store(state: &AppState) -> publish::key::KeyStore {
+pub(crate) fn key_store(state: &AppState) -> publish::key::KeyStore {
     publish::key::KeyStore::new(&state.paths.config_dir)
 }
 

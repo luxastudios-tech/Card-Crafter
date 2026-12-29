@@ -1,0 +1,12 @@
+/* Live updates: the studio's screen, and what players see. */
+.live-steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.5; }
+.live-steps code { user-select: all; }
+.live-news { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; }
+.live-switch { display: grid; grid-template-columns: minmax(160px, 1fr) auto; gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.live-switch .dates { grid-column: 1 / -1; }
+
+.live-notes { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; margin: 0; }
+.live-corner { position: fixed; right: 16px; bottom: 16px; z-index: 60; width: min(380px, calc(100vw - 32px)); display: grid; gap: 10px; }
+.live-note { box-sizing: border-box; margin: 0; box-shadow: 0 8px 28px rgb(0 0 0 / 0.4); }
+.live-note h3 { margin: 0; }
+.live-panel progress, .live-note progress { width: 100%; }

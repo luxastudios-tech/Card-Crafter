@@ -12,7 +12,7 @@ use crate::db::Database;
 use crate::error::{CoreError, CoreResult, IoContext};
 use crate::fsutil::{atomic_write, now_iso};
 use crate::project::Project;
-use crate::setup::cards::{keyword_ids, refs_of_kind, text_keywords};
+use crate::setup::cards::{kept_out, keyword_ids, refs_of_kind, text_keywords};
 use crate::setup::model::*;
 use crate::setup::refs::State;
 use crate::setup::validate;
@@ -1297,6 +1297,18 @@ pub(crate) fn check_with(
     let mut used: BTreeSet<String> = BTreeSet::new();
     for (_, f) in &live {
         used.extend(f.elements.iter().cloned());
+    }
+    let (ids, named): (Vec<String>, Vec<&str>) = live
+        .iter()
+        .filter(|(_, f)| kept_out(state, f.card))
+        .map(|(e, f)| (e.card_id.clone(), f.card.name.as_str()))
+        .unzip();
+    if !ids.is_empty() {
+        problems.push(DeckProblem {
+            kind: ProblemKind::Rule,
+            message: format!("not for decks, only during a match: {}", named.join(", ")),
+            card_ids: ids,
+        });
     }
     if !rules.allowed_elements.is_empty() {
         for (e, f) in &live {

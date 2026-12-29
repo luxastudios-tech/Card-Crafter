@@ -6,6 +6,7 @@
 //! Positions are percent of a 16:9 screen, like the table designer.
 
 use super::hub::{Hub, Popups};
+use super::loading::Loading;
 use super::model::{BackgroundFit, LayerShape, TableBox, TableLayout};
 use super::motion::is_hundred;
 use super::motion::{
@@ -65,6 +66,9 @@ pub struct FrontEnd {
     /// draws it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gifts: Option<Screen>,
+    /// What shows while the game connects to its creator's web address.
+    #[serde(skip_serializing_if = "Loading::is_default")]
+    pub loading: Loading,
 }
 
 impl FrontEnd {
@@ -127,6 +131,7 @@ impl FrontEnd {
         }
         out.extend(self.hub.assets());
         out.extend(self.popups.assets());
+        out.extend(self.loading.assets());
         out
     }
 
@@ -1076,6 +1081,7 @@ pub fn validate(
     }
     f.hub.check()?;
     f.popups.check()?;
+    f.loading.check(color)?;
     let items = |items: &[MenuItem], what: &str| -> Result<(), String> {
         if items.len() > MAX_MENU_ITEMS {
             return Err(format!("{what} can have at most {MAX_MENU_ITEMS} items"));

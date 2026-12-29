@@ -487,3 +487,51 @@ fn the_daily_gifts_page_is_kept_checked_and_holds_on_to_its_pictures() {
         assert!(e.contains(want), "expected \"{want}\" in \"{e}\"");
     }
 }
+
+#[test]
+fn the_loading_screen_is_checked_and_kept() {
+    let (_d, p) = new_project();
+    let with = |loading: serde_json::Value| {
+        let mut r = basic_rules();
+        r.front_end = front(json!({ "loading": loading }));
+        r
+    };
+    for (loading, says) in [
+        (json!({"text": "x".repeat(81)}), "at most 80"),
+        (json!({"textColor": "url(x)"}), "loading screen text color"),
+        (json!({"scene": "../x"}), "loading screen background"),
+        (json!({"tips": [" "]}), "is empty"),
+        (json!({"tips": vec!["x"; 31]}), "at most 30 tips"),
+        (
+            json!({"backgroundAssetId": "gone"}),
+            "loading screen background",
+        ),
+    ] {
+        let e = message(setup::save_rules(&p, &with(loading.clone())).unwrap_err());
+        assert!(e.contains(says), "{loading}: {e}");
+    }
+    let good = json!({
+        "text": "Opening the gates", "sign": "ring", "place": "bottom",
+        "accentColor": "#ffcf7d", "tips": ["Rest often."],
+        "backdrop": {"particles": {"kind": "embers"}}
+    });
+    setup::save_rules(&p, &with(good.clone())).unwrap();
+    let kept = serde_json::to_value(setup::get_rules(p.db()).unwrap().front_end).unwrap();
+    for (key, value) in good.as_object().unwrap() {
+        if key != "backdrop" {
+            assert_eq!(&kept["loading"][key], value);
+        }
+    }
+    // A game without one saves nothing about it.
+    assert!(serde_json::to_value(FrontEnd::default())
+        .unwrap()
+        .get("loading")
+        .is_none());
+    let look = front(json!({"loading": {"backgroundAssetId": "a", "logoAssetId": "b"}}));
+    let used: Vec<_> = look
+        .assets()
+        .into_iter()
+        .map(|(_, a)| a.to_string())
+        .collect();
+    assert_eq!(used, ["a", "b"]);
+}

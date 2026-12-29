@@ -36,6 +36,8 @@ vi.mock("./routes/GameTable", () => ({
 import { PlayerApp } from "./player/PlayerApp";
 
 const cards = demoCards();
+// The demo's Skeleton is made by abilities only: no collection counts it.
+const shown = cards.filter((c) => !c.values.$keptOut);
 const id = (n: string) => cards.find((c) => c.name === n)!.id;
 const game: InstalledGame = {
   id: "me.five-realms",
@@ -105,7 +107,7 @@ describe("Homebrew Player: card packs", () => {
     const user = userEvent.setup();
     render(<PlayerApp />);
     await user.click(await screen.findByRole("button", { name: "Open packs" }));
-    expect(await screen.findByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 2} of ${cards.length} cards unlocked`);
+    expect(await screen.findByLabelText("Collection summary")).toHaveTextContent(`${shown.length - 2} of ${shown.length} cards unlocked`);
     expect(screen.getByRole("button", { name: "Ember Scout (locked)" })).toBeInTheDocument();
 
     const pulled = [
@@ -124,7 +126,7 @@ describe("Homebrew Player: card packs", () => {
     await user.click(within(contents).getByRole("button", { name: "Flip card 1" }));
     expect(within(contents).getByText("New!")).toBeInTheDocument();
     await user.click(within(contents).getByRole("button", { name: "Done" }));
-    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 1} of ${cards.length} cards unlocked · 1 pack opened`);
+    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${shown.length - 1} of ${shown.length} cards unlocked · 1 pack opened`);
     expect(screen.getByRole("button", { name: "Ember Scout" })).toBeInTheDocument();
   });
 
@@ -254,7 +256,7 @@ describe("Homebrew Player: card packs", () => {
     expect(within(opening).getByText(/2 different cards, 2 new to you/)).toBeInTheDocument();
     await user.click(within(opening).getByRole("button", { name: "Done" }));
     expect(screen.getByText("Owned")).toBeInTheDocument();
-    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length} of ${cards.length} cards unlocked`);
+    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${shown.length} of ${shown.length} cards unlocked`);
   });
 
   it("spins through the packs in a full-screen carousel", async () => {

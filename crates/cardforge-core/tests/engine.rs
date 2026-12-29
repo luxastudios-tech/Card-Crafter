@@ -1963,9 +1963,30 @@ fn the_table_match_is_saved_and_resumes() {
     assert_eq!(Bench::saved(&f.project), Some(1));
     let resumed = Bench::resume(&f.project, &reg).unwrap();
     assert_eq!(resumed.game().state_hash(), b.game().state_hash());
+    // A campaign's or a cup's fight goes on where it was left. Another match
+    // is refused until the player lets go of this one.
+    let staged = |seed| BenchSetup {
+        seed,
+        decks: vec![deck(EMBER_SCOUT, 10), deck(FIREBALL, 10)],
+        ..serde_json::from_str(r#"{"decks": [], "developer": false}"#).unwrap()
+    };
+    let on = Bench::start_or_go_on(&f.project, &reg, staged(Some(3))).unwrap();
+    assert_eq!(on.game().state_hash(), b.game().state_hash());
+    for other in [Some(4), None] {
+        let e = Bench::start_or_go_on(&f.project, &reg, staged(other)).err();
+        assert_eq!(e.unwrap().code(), "match_waiting");
+    }
+    assert_eq!(Bench::saved(&f.project), Some(1));
     Bench::clear_saved(&f.project);
     assert_eq!(Bench::saved(&f.project), None);
     assert!(Bench::resume(&f.project, &reg).is_err());
+    let new = Bench::start_or_go_on(&f.project, &reg, staged(Some(4))).unwrap();
+    assert!(new.game().record().commands.is_empty());
+    // A match that is over is not there to go on with.
+    b.save_record(&f.project).unwrap();
+    b.apply(0, Command::Concede, Viewer::Player(0)).unwrap();
+    b.save_record(&f.project).unwrap();
+    assert_eq!(Bench::saved(&f.project), None);
 }
 
 #[test]

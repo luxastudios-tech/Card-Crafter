@@ -17,7 +17,7 @@ const mockApi = vi.hoisted(() => ({
   testCampaign: vi.fn(),
   logFrontendError: vi.fn(),
 }));
-const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), campaigns: vi.fn(), campaignStep: vi.fn(), startCampaignMatch: vi.fn(), singleShop: vi.fn(), campaignOpen: vi.fn() }));
+const mockPlayer = vi.hoisted(() => ({ decks: vi.fn(), campaigns: vi.fn(), campaignStep: vi.fn(), startCampaignMatch: vi.fn(), singleShop: vi.fn(), liveShopOpens: vi.fn(() => Promise.resolve(false)), campaignOpen: vi.fn() }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
 vi.mock("./player/api", async (orig) => ({ ...(await orig<typeof import("./player/api")>()), playerApi: mockPlayer }));
 vi.mock("./routes/GameTable", async (orig) => ({ ...(await orig<typeof import("./routes/GameTable")>()), PlayTable: () => <p>The table</p> }));

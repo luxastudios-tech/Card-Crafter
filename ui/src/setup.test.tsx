@@ -379,6 +379,18 @@ describe("game setup", () => {
     expect(mockApi.saveSetupItem.mock.calls[0][1].data.afterPlay).toBeUndefined();
   });
 
+  it("keeps a card type out of decks and the collection", async () => {
+    const user = userEvent.setup();
+    await openSetup();
+    await user.click(await screen.findByRole("button", { name: /^Spell/ }));
+    const box = await screen.findByRole("checkbox", { name: "Keep these cards out of decks and the collection" });
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    mockApi.saveSetupItem.mockResolvedValue({ id: "x", kind: "cardType", name: "Spell" });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mockApi.saveSetupItem.mock.calls[0][1].data.restrictions.keptOut).toBe(true);
+  });
+
   it("groups the rules into collapsible sections and remembers which are open", async () => {
     const user = userEvent.setup();
     await openSetup();

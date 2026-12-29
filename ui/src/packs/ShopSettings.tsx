@@ -16,10 +16,11 @@ export const MAX_POINTS = 10000;
 export const MAX_PRICE = 1000000;
 
 /** What players see pack points called. */
-export const pointsName = (e?: PackEarning | null) => (e?.name?.trim() ? e.name.trim() : "Pack points");
+const POINTS = "Pack points";
+export const pointsName = (e?: PackEarning | null) => (e?.name?.trim() ? e.name.trim() : POINTS);
 /** An amount with its symbol or name, such as "40 Gold" or "40 🪙". */
 export function amount(n: number, name: string, icon?: string) {
-  return icon ? `${n} ${icon}` : `${n} ${name}`;
+  return icon ? `${n} ${icon}` : `${n} ${n === 1 && name === POINTS ? "Pack point" : name}`;
 }
 
 /** Drop settings left at their defaults so untouched rules save as before. */

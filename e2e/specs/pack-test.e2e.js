@@ -76,7 +76,8 @@ describe("Homebrew pack test", () => {
     };
     const saved = await invoke("save_rules", { rules });
     assert.ok(saved.ok, JSON.stringify(saved.err));
-    const total = cards.length;
+    // The demo's Skeleton is made by abilities only: no collection counts it.
+    const total = cards.filter((c) => !c.values?.$keptOut).length;
 
     await nav("Pack test");
     await heading("Pack test");

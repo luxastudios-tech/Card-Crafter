@@ -3,7 +3,8 @@
 import type { RunStep, RunsView } from "../runs/types";
 import type { CampaignView, Opened, ShopView, Step, Stepped } from "../campaigns/types";
 import type { TournamentsState } from "../progression/tournamentTypes";
-import { invoke } from "@tauri-apps/api/core";
+import type { LiveView } from "../updates/types";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { DeckStyle, News, ProgressView } from "../progression/goalTypes";
 import type { ChangesView, CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
@@ -27,6 +28,8 @@ export interface InstalledGame {
   premadeDecks: number;
   /** A version for testers: reports can be written to the creator. */
   tester?: boolean;
+  /** Where the game looks for updates, if its creator set that up. */
+  liveAddress?: string;
   cover: string | null;
   publishedAt: string;
   installedAt: string;
@@ -141,6 +144,18 @@ export interface PreviewInfo {
 const call = <T>(cmd: string, args?: Record<string, unknown>) => invoke<T>(cmd, args);
 
 export const playerApi = {
+  live: (id: string) => call<LiveView | null>("live_status", { id }),
+  liveAllow: (id: string, on: boolean) => call<LiveView | null>("live_allow", { id, on }),
+  liveCheck: (id: string, force: boolean) => call<LiveView | null>("live_check", { id, force }),
+  /** A shop is shown; true: the creator switched something, so draw it again. */
+  liveShopOpens: () => call<boolean>("live_shop_opens"),
+  liveNewsRead: (id: string) => call<void>("live_news_read", { id }),
+  /** `got` hears how many bytes have arrived. The game has to be opened again afterwards. */
+  liveUpdate: (id: string, got: (bytes: number) => void) => {
+    const progress = new Channel<number>();
+    progress.onmessage = got;
+    return call<InstalledGame>("live_update", { id, progress });
+  },
   limitedEvent: () => call<LimitedView | null>("limited_event"),
   limitedStart: (mode: LimitedMode) => call<LimitedView>("limited_start", { mode }),
   limitedPick: (cardId: string) => call<LimitedView>("limited_pick", { cardId }),

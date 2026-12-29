@@ -30,6 +30,9 @@ pub enum CoreError {
     TooNew { required: String, current: String },
     #[error("unsupported file type: {0}")]
     UnsupportedType(String),
+    /// Starting this match would end another one that is not over.
+    #[error("you have a match that is not over yet")]
+    MatchWaiting,
     #[error("script error: {0}")]
     Script(String),
     #[error("operation cancelled: {0}")]
@@ -58,6 +61,7 @@ impl CoreError {
             CoreError::Locked(_) => "locked",
             CoreError::TooNew { .. } => "too_new",
             CoreError::UnsupportedType(_) => "unsupported_type",
+            CoreError::MatchWaiting => "match_waiting",
             CoreError::Script(_) => "script",
             CoreError::Cancelled(_) => "cancelled",
             CoreError::Other(_) => "other",

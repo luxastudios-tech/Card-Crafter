@@ -188,6 +188,11 @@ pub struct TypeRestrictions {
     /// without playing them do not count.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_plays_per_turn: Option<u32>,
+    /// Cards of this type only come up during a match (tokens): players
+    /// cannot put them in decks or collect them. A single card can say so
+    /// too (`cards::CARD_KEPT_OUT_KEY`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub kept_out: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

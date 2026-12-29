@@ -6,6 +6,7 @@ import type { ShopView } from "../campaigns/types";
 import type { HubData, HubDriver } from "../hub/driver";
 import { openShops } from "../shop/model";
 import { playerApi } from "./api";
+import { liveChanged } from "./LiveUpdates";
 
 const none = () => null;
 
@@ -65,6 +66,7 @@ export function playerHub(snap: SetupSnapshot, canBuild: boolean, table: HubDriv
     buyDeck: playerApi.buyDeck,
     buyLook: playerApi.buyLook,
     buyItem: playerApi.singleShop,
+    shopOpens: () => void playerApi.liveShopOpens().then((changed) => changed && liveChanged(), () => undefined),
     takeGift: playerApi.takeGift,
     openLink: playerApi.openPopupLink,
   };

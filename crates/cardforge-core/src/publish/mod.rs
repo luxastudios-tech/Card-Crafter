@@ -125,6 +125,16 @@ pub(crate) fn published_game(project: &Project) -> Option<(String, String)> {
     Some((s.game_id, name))
 }
 
+/// The file written by the last publish, and its package hash.
+pub(crate) fn last_published(project: &Project) -> Option<(PathBuf, String)> {
+    let s = load_settings(project);
+    Some((s.last_file?.into(), s.last_package_hash?))
+}
+
+pub(crate) fn last_version(project: &Project) -> Option<String> {
+    load_settings(project).last_version
+}
+
 /// The Publish screen's starting point.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -281,6 +291,21 @@ fn export_request(
         // A published game is complete on its own.
         copy_dependencies: true,
     })
+}
+
+/// Cards that rewards and shops of the rules give players by name.
+fn given_cards(v: &serde_json::Value, out: &mut std::collections::BTreeSet<String>) {
+    use serde_json::Value;
+    match v {
+        Value::Object(m) => {
+            if m.get("type").and_then(Value::as_str) == Some("card") {
+                out.extend(m.get("cardId").and_then(Value::as_str).map(String::from));
+            }
+            m.values().for_each(|x| given_cards(x, out));
+        }
+        Value::Array(l) => l.iter().for_each(|x| given_cards(x, out)),
+        _ => {}
+    }
 }
 
 /// The game has its own front end, and nothing on it does `action`. The
@@ -487,6 +512,20 @@ pub fn check(
         if used && lacks_button(&state.rules, action) {
             c.warnings.push(format!(
                 "your front end has no button that opens the {what}, so players will hardly find them"
+            ));
+        }
+    }
+    // Tokens and the like, which players do not collect.
+    let mut given = std::collections::BTreeSet::new();
+    given_cards(
+        &serde_json::to_value(&state.rules).unwrap_or_default(),
+        &mut given,
+    );
+    for card in &state.cards {
+        if given.contains(&card.id) && crate::setup::cards::kept_out(&state, card) {
+            c.warnings.push(format!(
+                "a reward or a shop gives \"{}\", which is kept out of decks and the collection, so players will not see it",
+                card.name
             ));
         }
     }
@@ -780,6 +819,12 @@ fn build(
         hide_cards: req.hide_changes,
         notes: notes.clone(),
     };
+    // Trying the game out never looks for updates.
+    let live = if trial {
+        None
+    } else {
+        crate::updates::address_for_publish(project)?
+    };
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
         format: game::GAME_FORMAT.into(),
@@ -804,6 +849,7 @@ fn build(
         tester: req.tester,
         cover: None,
         whats_new: (!news.is_empty()).then_some(news),
+        live,
         files: BTreeMap::new(),
         extra: Map::new(),
     };

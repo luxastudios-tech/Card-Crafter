@@ -12,6 +12,7 @@ mod progress;
 mod protocol;
 mod ready_commands;
 mod state;
+mod updates;
 mod windows;
 
 use state::AppState;
@@ -110,6 +111,12 @@ pub fn run() {
             commands::backup_publisher_key,
             commands::restore_publisher_key,
             commands::publish_game,
+            updates::live_screen,
+            updates::save_live_settings,
+            updates::make_live_starter,
+            updates::make_live_files,
+            updates::open_live_folder,
+            updates::test_live_address,
             preview::preview_as_player,
             commands::inspect_game_file,
             commands::standalone_info,

@@ -57,6 +57,7 @@ export function CampaignTest({ projectId, campaign, snap, cards, decks, host, at
           projectId={projectId}
           player
           header={<span />}
+          staged
           onLeave={() => setPlaying(false)}
           afterMatch={async () => {
             const was = view.stops.find((s) => s.id === journey.fight?.stop);

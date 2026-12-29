@@ -6,9 +6,11 @@ import type { Card, LimitedView, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
 import { LimitedScreen } from "../limited/LimitedScreen";
 import { playerApi } from "./api";
+import { useNewMatch } from "./useNewMatch";
 
 /** `onPlay`: a match against a rival started; show the table. */
 export function PlayerLimited({ onPlay, playerName = "" }: { onPlay: () => void; playerName?: string }) {
+  const { begin, question } = useNewMatch();
   const [snap, setSnap] = useState<SetupSnapshot | null>(null);
   const [cards, setCards] = useState<Card[]>([]);
   const [view, setView] = useState<LimitedView | null | undefined>(undefined);
@@ -31,6 +33,7 @@ export function PlayerLimited({ onPlay, playerName = "" }: { onPlay: () => void;
   if (!snap || view === undefined) return <p className="muted">{error ?? "Loading…"}</p>;
   return (
     <>
+      {question}
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
           {error}
@@ -47,7 +50,7 @@ export function PlayerLimited({ onPlay, playerName = "" }: { onPlay: () => void;
           saveDeck: (cards, leaderId, auto) => playerApi.limitedSaveDeck(cards, leaderId, auto),
           end: () => playerApi.limitedEnd(),
           play: async (rival, level) => {
-            await playerApi.startLimitedMatch(rival, level, playerName);
+            if (!(await begin(() => playerApi.startLimitedMatch(rival, level, playerName)))) return;
             onPlay();
           },
         }}

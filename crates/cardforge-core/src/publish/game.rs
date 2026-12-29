@@ -107,6 +107,9 @@ pub struct GameManifest {
     /// The creator's notes about each version.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub whats_new: Option<crate::whats_new::WhatsNew>,
+    /// Where the game looks for updates and news (see `crate::updates`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<crate::updates::LiveAddress>,
     /// `sha256:<hex>` of every file except `game.json` and `game.sig`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,

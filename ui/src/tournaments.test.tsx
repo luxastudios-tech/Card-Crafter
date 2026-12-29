@@ -15,6 +15,7 @@ const mockApi = vi.hoisted(() => ({
   listDecks: vi.fn(),
   saveRules: vi.fn(),
   logFrontendError: vi.fn(),
+  discardSavedTableMatch: vi.fn(),
 }));
 const mockPlayer = vi.hoisted(() => ({
   decks: vi.fn(),
@@ -172,6 +173,24 @@ describe("tournaments in Homebrew Player", () => {
     expect(screen.getByText(/your entry fee is not given back/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Leave" }));
     expect(await screen.findByRole("button", { name: "Enter Spring Cup" })).toBeInTheDocument();
+  });
+
+  it("asks before a match ends another one that is not over", async () => {
+    withCup();
+    mockPlayer.tournaments.mockResolvedValue(state(playing()));
+    mockPlayer.startTournamentMatch.mockRejectedValue({ code: "match_waiting", message: "you have a match that is not over yet" });
+    const onPlay = vi.fn();
+    render(<PlayerTournaments onPlay={onPlay} />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Play game 2" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Start a new match?" })).getByRole("button", { name: "Cancel" }));
+    expect(mockApi.discardSavedTableMatch).not.toHaveBeenCalled();
+    expect(onPlay).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Play game 2" }));
+    mockApi.discardSavedTableMatch.mockImplementation(async () => void mockPlayer.startTournamentMatch.mockResolvedValue({}));
+    await user.click(await screen.findByRole("button", { name: "End it and start" }));
+    expect(onPlay).toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("shows the result and the standings of a finished league", async () => {

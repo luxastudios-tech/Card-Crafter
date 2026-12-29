@@ -5,6 +5,7 @@ import { errorMessage } from "../api/client";
 import { Modal, Notice } from "../components/ui";
 import type { TutorialHost } from "../tutorials/model";
 import { playerApi, type PlayerTutorial } from "./api";
+import { useNewMatch } from "./useNewMatch";
 
 /** The table's side of tutorials in Homebrew Player. */
 export const playerTutorialHost = (playerName: string, leave: () => void): TutorialHost => ({
@@ -21,6 +22,7 @@ export const playerTutorialHost = (playerName: string, leave: () => void): Tutor
 
 /** `onPlay`: a tutorial started; show the table. */
 export function PlayerTutorials({ onPlay, playerName = "" }: { onPlay: () => void; playerName?: string }) {
+  const { begin, question } = useNewMatch();
   const [list, setList] = useState<PlayerTutorial[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -36,7 +38,7 @@ export function PlayerTutorials({ onPlay, playerName = "" }: { onPlay: () => voi
   const play = async (id: string) => {
     setError(null);
     try {
-      await playerApi.startTutorial(id, playerName);
+      if (!(await begin(() => playerApi.startTutorial(id, playerName)))) return;
       onPlay();
     } catch (e) {
       setError(errorMessage(e));
@@ -45,6 +47,7 @@ export function PlayerTutorials({ onPlay, playerName = "" }: { onPlay: () => voi
   if (!list) return <p className="muted">{error ?? "Loading…"}</p>;
   return (
     <div className="stack">
+      {question}
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
           {error}
@@ -72,6 +75,7 @@ export function PlayerTutorials({ onPlay, playerName = "" }: { onPlay: () => voi
 
 /** Asks a new player once whether they want to learn the game. Shows nothing otherwise. */
 export function TutorialOffer({ gameName, playerName = "", onPlay }: { gameName: string; playerName?: string; onPlay: () => void }) {
+  const { begin, question } = useNewMatch();
   const [first, setFirst] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -86,12 +90,13 @@ export function TutorialOffer({ gameName, playerName = "", onPlay }: { gameName:
     };
   }, []);
   if (!first) return null;
+  if (question) return question;
   const answer = async (yes: boolean) => {
     setError(null);
     try {
       await playerApi.tutorialOffered();
       if (yes) {
-        await playerApi.startTutorial(first, playerName);
+        if (!(await begin(() => playerApi.startTutorial(first, playerName)))) return;
         onPlay();
       }
       setFirst(null);

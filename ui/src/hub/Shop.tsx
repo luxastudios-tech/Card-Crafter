@@ -1,6 +1,6 @@
 // The Shop: what is special today, the events' own shops, decks, packs,
 // single cards and cosmetics.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { assetUrl } from "../api/client";
 import { PackArt } from "../packs/PackArt";
 import { LOOK_KINDS } from "../progression/goals";
@@ -15,6 +15,8 @@ type Part = "main" | "events" | "decks" | "packs" | "cards" | "looks";
 export function Shop({ at }: { at?: string }) {
   const h = useHub();
   const { goods, snap } = h;
+  const { shopOpens } = h.driver;
+  useEffect(() => shopOpens?.(), [shopOpens]);
   const events = (snap.rules.live?.events ?? []).filter((e) => goods.some((g) => g.event === e.id));
   const on = (shelf: Good["shelf"]) => goods.filter((g) => g.shelf === shelf && !g.event);
   const parts: { id: Part; name: string; there: boolean }[] = [
