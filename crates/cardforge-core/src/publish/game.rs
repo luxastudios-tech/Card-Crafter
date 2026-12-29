@@ -10,6 +10,7 @@
 //! | `content/decks.json` | Premade decks, naming cards by their addon keys |
 //! | `content/faces.json` | Per-card layout adjustments, by card key |
 //! | `cover.<png/jpg/webp>` | Optional cover image |
+//! | `plugins/purchases.cfplugin` | The purchases addon, in games that sell for real money |
 //!
 //! Because `game.json` lists the hash of every file and the signature covers
 //! `game.json`, changing any byte of the package breaks the check. The hash
@@ -43,6 +44,8 @@ pub const FACES_FILE: &str = "content/faces.json";
 
 const MAX_TEXT: u64 = 20 * 1024 * 1024;
 const MAX_COVER: u64 = 20 * 1024 * 1024;
+pub const PLUGIN_FILE: &str = "plugins/purchases.cfplugin";
+const MAX_PLUGIN: u64 = 100 * 1024 * 1024;
 const MAX_ADDON: u64 = 1024 * 1024 * 1024;
 
 pub const MODIFIED: &str = "this game was modified after it was published";
@@ -113,6 +116,10 @@ pub struct GameManifest {
     /// The creator's terms, which players agree to before the game opens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub terms: Option<String>,
+    /// Where codes for goods sold for real money are used (see
+    /// `crate::purchases`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<crate::purchases::StoreAddress>,
     /// `sha256:<hex>` of every file except `game.json` and `game.sig`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
@@ -198,6 +205,8 @@ pub struct Contents {
     pub decks: DecksFile,
     pub faces: FacesFile,
     pub cover: Option<(FileType, Vec<u8>)>,
+    /// The purchases addon, as a signed package.
+    pub plugin: Option<Vec<u8>>,
 }
 
 /// A package whose signature, hashes and contents all passed.
@@ -231,6 +240,9 @@ pub fn write(mut c: Contents, signer: &key::PublisherKey) -> CoreResult<Vec<u8>>
         let path = format!("cover.{}", t.extension());
         c.manifest.cover = Some(path.clone());
         files.push((path, bytes, false));
+    }
+    if let Some(bytes) = c.plugin {
+        files.push((PLUGIN_FILE.into(), bytes, false));
     }
     c.manifest.publisher.public_key = signer.public_key();
     c.manifest.files = files
@@ -332,6 +344,7 @@ fn allowed(name: &str) -> Option<u64> {
     match name {
         MANIFEST_FILE | SIGNATURE_FILE | DECKS_FILE | FACES_FILE => Some(MAX_TEXT),
         ADDON_FILE => Some(MAX_ADDON),
+        PLUGIN_FILE => Some(MAX_PLUGIN),
         "cover.png" | "cover.jpg" | "cover.webp" => Some(MAX_COVER),
         _ => None,
     }
@@ -355,7 +368,7 @@ fn read_files<R: Read + Seek>(r: R) -> CoreResult<BTreeMap<String, Vec<u8>>> {
             .name()
             .map_err(|_| refuse("an entry name is not valid UTF-8"))?
             .to_string();
-        if e.is_dir() && name == "content/" {
+        if e.is_dir() && (name == "content/" || name == "plugins/") {
             continue;
         }
         if e.is_symlink() || e.enclosed_name().is_none() {
@@ -419,6 +432,27 @@ pub fn read_manifest(path: &Path) -> CoreResult<GameManifest> {
     let raw = part(MANIFEST_FILE)?;
     check_head(&raw)?;
     signed_manifest(&raw, &part(SIGNATURE_FILE)?)
+}
+
+/// The purchases addon inside a game's file, if it carries one. It is not
+/// trusted for being there: installing it checks its own signature.
+pub fn plugin_bytes(path: &Path) -> CoreResult<Option<Vec<u8>>> {
+    let manifest = read_manifest(path)?;
+    let Some(hash) = manifest.files.get(PLUGIN_FILE) else {
+        return Ok(None);
+    };
+    let damaged = |_| refuse(format!("{MODIFIED} (\"{PLUGIN_FILE}\" is missing)"));
+    let f = std::fs::File::open(path).at(path)?;
+    let mut zip = zip::ZipArchive::new(f).map_err(damaged)?;
+    let mut bytes = vec![];
+    (zip.by_name(PLUGIN_FILE).map_err(damaged)?)
+        .take(MAX_PLUGIN + 1)
+        .read_to_end(&mut bytes)
+        .at(path)?;
+    if !hash.eq_ignore_ascii_case(&hash_bytes(&bytes)) {
+        return Err(refuse(format!("{MODIFIED} (\"{PLUGIN_FILE}\" changed)")));
+    }
+    Ok(Some(bytes))
 }
 
 pub fn read_bytes(bytes: &[u8]) -> CoreResult<VerifiedGame> {

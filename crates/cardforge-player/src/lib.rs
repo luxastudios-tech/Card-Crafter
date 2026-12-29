@@ -7,6 +7,7 @@ mod online;
 mod preview;
 mod progress;
 mod protocol;
+mod purchases;
 mod state;
 mod updates;
 
@@ -90,6 +91,9 @@ pub fn run() {
             progress::take_gift,
             progress::redeem_code,
             progress::open_unlock_pack,
+            purchases::store_view,
+            purchases::open_store_page,
+            purchases::ask_about_purchases,
             preview::preview_set,
             commands::limited_event,
             commands::limited_start,
@@ -158,6 +162,7 @@ pub fn run() {
             // The other players hear that the match is closed, instead of
             // waiting for this computer to come back.
             if let tauri::RunEvent::Exit = event {
+                app.state::<PlayerState>().plugins.stop_all();
                 tauri::async_runtime::block_on(app.state::<online::Online>().leave());
             }
         });

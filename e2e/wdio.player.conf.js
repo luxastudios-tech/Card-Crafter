@@ -7,10 +7,12 @@
 // another) are made with the publish_demo example unless E2E_PLAYER_GAMES
 // names a folder that already has them.
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildAddon, STORE } from "./addon.js";
 import { config as base } from "./wdio.conf.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +43,7 @@ export const config = {
   specs: ["./specs/player/**/*.e2e.js"],
   exclude: [],
   capabilities: [{ maxInstances: 1, "tauri:options": { application } }],
-  onPrepare: () => {
+  onPrepare: (config) => {
     if (!fs.existsSync(application)) {
       throw new Error(`CardForge Player binary not found at ${application}. Run "npx tauri build --debug --no-bundle" in crates/cardforge-player first.`);
     }
@@ -57,6 +59,16 @@ export const config = {
     const online = path.join(playerRoot, "updates");
     publishDemo(path.join(online, "game"), "1.0.0", path.join(online, "key"), "--rewards", "--live", "--address", updatesAddress);
     publishDemo(path.join(online, "next"), "1.1.0", path.join(online, "key"), "--rewards", "--live", "--address", updatesAddress);
+    // A game that sells for real money, through a store on this computer.
+    const shop = path.join(playerRoot, "purchases");
+    const addon = buildAddon(path.join(shop, "addon"), config.specs.flat());
+    if (addon) {
+      const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+      const key = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
+      const store = { key, secret: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"), admin: "a test's own secret" };
+      fs.writeFileSync(path.join(shop, "store.json"), JSON.stringify(store));
+      publishDemo(path.join(shop, "game"), "1.0.0", path.join(shop, "key"), "--rewards", "--store", STORE, key, addon.file);
+    }
     fs.mkdirSync(bundle, { recursive: true });
     fs.copyFileSync(path.join(games, "five-realms-1.0.0.cfgame"), path.join(bundle, "five-realms-1.0.0.cfgame"));
     console.log(`Using isolated Player data root ${process.env.CARDFORGE_PLAYER_DATA_ROOT}`);
@@ -71,6 +83,10 @@ export const config = {
     if (specs.some((s) => s.includes("updates"))) {
       process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "updates");
       process.env.CARDFORGE_PLAYER_BUNDLE_DIR = path.join(playerRoot, "updates", "game");
+    }
+    if (specs.some((s) => s.includes("purchases"))) {
+      process.env.CARDFORGE_PLAYER_DATA_ROOT = path.join(playerRoot, "purchases");
+      process.env.CARDFORGE_PLAYER_BUNDLE_DIR = path.join(playerRoot, "purchases", "game");
     }
     base.beforeSession();
   },

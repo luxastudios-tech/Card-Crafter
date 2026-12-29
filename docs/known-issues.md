@@ -111,3 +111,7 @@
 | Terms | An older Homebrew Player ignores a creator's terms, and games published before have none | Players of those copies are not asked | None; publish a new version |
 | Live updates | Copies published before the game had a web address cannot find updates, and an older Homebrew Player ignores the address | Players need one more version by hand | None; the address has to be in the signed game |
 | Live updates | The checks before online matches cover the game's files and version, not a player's cards or coins | A changed collection file is not noticed | Needs a server that keeps collections |
+| Purchases | Setting up a store was tested against a stand-in for Cloudflare, not a real account | A difference would show as an error during setup | Try it once with a real account before a release |
+| Purchases | Paid content is inside the game's file, and the player's save can be edited | Someone determined gets it without paying | Encrypting paid content, or a server that keeps collections |
+| Purchases | There is no checkout in the game, and a cancelled sale can't be brought back | Players copy a code from the creator's page | A direct checkout as a second stage |
+| Purchases | Homebrew has no official plugin key yet, so the addon can't be installed outside development builds | Nobody can sell yet | The owner adds the key and signs the addon |

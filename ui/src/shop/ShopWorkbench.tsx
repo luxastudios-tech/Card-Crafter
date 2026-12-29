@@ -19,6 +19,7 @@ import { Check, MoveButtons, NumberInput, moveItem } from "../setup/controls";
 import { itemName } from "../live/model";
 import { sampleDeals } from "./Deals";
 import { BundleFields, ShopExtras } from "./Extras";
+import { firstPaid, PaidDetails, PaidField } from "../sales/PaidField";
 import { CardShelf } from "./CardShelf";
 import { MAX_BADGE, MAX_ITEMS, MAX_TABS, TAB_KINDS, canSell, itemsOf, newTab, readyShop, sampleStatus, tabKind, tabProblem, withoutTab } from "./model";
 
@@ -159,7 +160,7 @@ export function ShopWorkbench(p: WorkbenchProps) {
         {tab?.shows.type === "decks" && <DecksTab {...p} tab={tab} setTab={setTab} />}
         {shelfOpen && (
           <>
-            {!currencies(rules).length && <p className="small danger-text">The game has no currency, so players cannot pay. {p.onPacks ? "Turn it on above, or add one under Rewards." : "Add one under Rewards, or turn the shop on under Shop."}</p>}
+            {!currencies(rules).length && items.some((i) => !i.paid) && <p className="small danger-text">The game has no currency, so players cannot pay. {p.onPacks ? "Turn it on above, or add one under Rewards." : "Add one under Rewards, or turn the shop on under Shop."}</p>}
             <div className="row wrap">
               <button type="button" className="primary" disabled={disabled || !cards.length || items.length >= MAX_ITEMS} onClick={() => setShelf(true)}>
                 Add cards
@@ -231,7 +232,7 @@ function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs,
           <Prize reward={it.sells} snap={snap} cards={host.cards} />
         </button>
         <span className="spacer" />
-        <PriceField label="Price" value={it.price} rules={snap.rules} disabled={disabled} onChange={(price) => onEdit({ price })} />
+        {it.paid ? <PaidField label="Price" value={it.paid} disabled={disabled} onChange={(paid) => onEdit({ paid })} /> : <PriceField label="Price" value={it.price} rules={snap.rules} disabled={disabled} onChange={(price) => onEdit({ price })} />}
         <MoveButtons index={n} length={count} label={`item ${n + 1}`} disabled={disabled} onMove={onMove} />
         <button type="button" className="icon danger" aria-label={`Take ${name} out of the shop`} disabled={disabled} onClick={onRemove}>
           ×
@@ -250,8 +251,14 @@ function Row({ item: it, n, count, open, onOpen, onEdit, onRemove, onMove, tabs,
             onChange={(next) => (next[0] ? onEdit({ sells: next[0] }) : onRemove())}
             extra={(_, r) => r.type === "card" && <CardFate cardId={r.cardId} stays={!!it.stays} canStay={ownDeck} onStays={(on) => onEdit({ stays: on || undefined })} onlyCards={p.onlyCards} onOnlyCards={p.onOnlyCards} disabled={disabled} />}
           />
+          {!p.shop.campaign && (
+            <>
+              <Check label="Sell for real money" checked={!!it.paid} disabled={disabled} onChange={(on) => onEdit(on ? { paid: firstPaid(), limit: undefined, limitEvery: undefined } : { paid: undefined })} />
+              {it.paid && <PaidDetails value={it.paid} disabled={disabled} onChange={(paid) => onEdit({ paid })} />}
+            </>
+          )}
           <div className="row wrap">
-            <Check label="Limited" checked={it.limit !== undefined} disabled={disabled} onChange={(on) => onEdit({ limit: on ? 1 : undefined })} />
+            {!it.paid && <Check label="Limited" checked={it.limit !== undefined} disabled={disabled} onChange={(on) => onEdit({ limit: on ? 1 : undefined })} />}
             {it.limit !== undefined && <NumberInput label="Times one player can buy it" value={it.limit} min={1} max={9999} disabled={disabled} onChange={(v) => onEdit({ limit: Math.max(1, Math.min(9999, Math.round(v ?? 1))) })} />}
             {it.limit !== undefined && !p.shop.campaign && (
               <label>

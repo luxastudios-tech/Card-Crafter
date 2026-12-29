@@ -115,6 +115,9 @@ puzzles/<game id>.json           the puzzles the player solved, by their publish
 tutorials/<game id>.json         whether the tutorial was offered, and which ones the player finished, by published key
 replays/<game id>/               the last 20 matches and the ones the player keeps, as `.cfreplay` content with a favorite mark
 agreements/                      what the player agreed to, signed (see terms.md)
+purchases/<game id>.json         receipts for what the player bought, and when the store was last asked (see purchases.md)
+computer.json                    a random secret that this computer's names in stores are made from
+plugins/                         the purchases addon, brought by a game that sells something
 live/<game id>.json              live updates: the player's answer, the last file, news already read (see live-updates.md)
 profile.json                     the player's name, and per game their avatar, its outline, title and favorite card (see front-end.md)
 ```

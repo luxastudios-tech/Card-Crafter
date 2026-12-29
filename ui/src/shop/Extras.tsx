@@ -111,7 +111,7 @@ function Daily({ shop, snap, cards, disabled, onChange }: Props) {
   const edit = (id: string, patch: Partial<DailyPick>) => set({ picks: picks.map((p) => (p.item === id ? { ...p, ...patch } : p)) });
   return (
     <div className="stack tight shop-extra">
-      <Check label="Offer a few things cheaper every day" checked={!!d} disabled={disabled} onChange={(on) => onChange({ ...shop, daily: on ? { slots: 3, picks: items.slice(0, 20).map((i) => ({ item: i.id, off: 25 })) } : undefined })} />
+      <Check label="Offer a few things cheaper every day" checked={!!d} disabled={disabled} onChange={(on) => onChange({ ...shop, daily: on ? { slots: 3, picks: items.filter((i) => !i.paid).slice(0, 20).map((i) => ({ item: i.id, off: 25 })) } : undefined })} />
       {d && (
         <>
           <div className="row wrap">
@@ -123,7 +123,7 @@ function Daily({ shop, snap, cards, disabled, onChange }: Props) {
           </div>
           <p className="small muted">Each day the shop picks from the things you choose here. Every one gets its turn before any comes back, and a player can take each deal once a day.</p>
           <ul className="plain-list stack tight" aria-label="Things that can be a deal">
-            {items.map((i) => {
+            {items.filter((i) => !i.paid).map((i) => {
               const p = pick(i.id);
               const name = itemName(snap.rules, i, card);
               return (

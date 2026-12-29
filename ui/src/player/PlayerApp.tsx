@@ -30,13 +30,14 @@ import { FrontEndShell } from "../frontend/FrontEndShell";
 import type { Card, CardOwnership, PlayerProfile, SetupSnapshot, TermsView } from "../api/types";
 import { WhatsNewDialog, WhatsNewPage, useWhatsNew } from "../progression/WhatsNew";
 import type { ChangesView } from "../progression/types";
-import { NewsToasts } from "../progression/NewsToasts";
+import { NewsToasts, newsMayHaveCome } from "../progression/NewsToasts";
 import { frontFor, hasGoals, hasLooks, hasTournaments } from "../progression/goals";
 import type { ProgressView } from "../progression/goalTypes";
 import { PlayerRewards } from "./PlayerRewards";
 import { PlayerRuns } from "./PlayerRuns";
 import { GiftOffer, PlayerLive } from "./PlayerLive";
 import { PreviewBar } from "./PreviewBar";
+import { UndoneSales } from "./UndoneSales";
 import { ExtraSettings } from "../frontend/extraSettings";
 import { GameTerms, PlayerTermsGate, TermsButtons, termsToAsk, type GameToAgree } from "./Terms";
 import { LiveGate, LivePanel, useLivePanel } from "./LiveUpdates";
@@ -359,6 +360,7 @@ function DesignedGame({ opened, data, onBack, standalone, mayAsk, openOther }: {
       />
       {/* The ready-drawn Home shows the gift itself. */}
       {mayAsk && !hubOf(data.snap.rules.frontEnd).enabled && hasGifts(data.snap.rules) && <GiftOffer gameName={g.name} snap={data.snap} cards={cardMap} onChange={cardsMayHaveCome} />}
+      {mayAsk && <UndoneSales snap={data.snap} cards={cardMap} onChange={() => (cardsMayHaveCome(), newsMayHaveCome())} />}
       {(data.snap.rules.progression || data.snap.rules.campaigns || data.snap.rules.live) && <NewsToasts snap={data.snap} cards={cardMap} take={news} />}
     </PlayerFace.Provider>
   );
@@ -690,6 +692,7 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
         </>
       )}
       {news}
+      {rewards && mayAsk && <UndoneSales snap={rewards.snap} cards={rewards.cards} />}
       {rewards && mayAsk && hasGifts(rewards.snap.rules) && <GiftOffer gameName={g.name} snap={rewards.snap} cards={rewards.cards} />}
       {rewards && <NewsToasts snap={rewards.snap} cards={rewards.cards} take={takeNews} />}
     </div>

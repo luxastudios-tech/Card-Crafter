@@ -47,6 +47,7 @@ import { ProjectWorkspace } from "./routes/ProjectWorkspace";
 import { Popups } from "./routes/Popups";
 import { Projects } from "./routes/Projects";
 import { SetPlanner } from "./routes/SetPlanner";
+import { Sales } from "./routes/Sales";
 import { Settings } from "./routes/Settings";
 import { TemplateDesigner } from "./routes/TemplateDesigner";
 import { Templates } from "./routes/Templates";
@@ -249,6 +250,7 @@ function Shell() {
                 <Route path="/rulebook" element={<Rulebook />} />
                 <Route path="/publish" element={<Publish />} />
                 <Route path="/player-terms" element={<PlayerTerms />} />
+                <Route path="/sales" element={<Sales />} />
                 <Route path="/live-updates" element={<LiveUpdates />} />
                 <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/" replace />} />

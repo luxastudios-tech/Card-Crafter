@@ -185,6 +185,9 @@ pub fn take_gift(state: State<'_, PlayerState>) -> Cmd<ProgressView> {
 /// once, so this never holds the open game while it waits.
 #[tauri::command]
 pub async fn redeem_code(state: State<'_, PlayerState>, code: String) -> Cmd<Redeemed> {
+    if cardforge_core::codes::is_purchase_code(&code) {
+        return crate::purchases::redeem(&state, &code).await;
+    }
     state.with_game(|game, p| state.library.redeem_code(game, p, &code))
 }
 

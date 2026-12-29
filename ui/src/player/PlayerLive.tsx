@@ -55,6 +55,7 @@ export function PlayerLive({ page, run, onChange, gameName }: { gameName?: strin
           {...props}
           onRedeem={playerApi.redeemCode}
           onOpen={playerApi.openUnlockPack}
+          store={playerApi.store}
           onChange={(p) => {
             setProgress(p);
             newsMayHaveCome();

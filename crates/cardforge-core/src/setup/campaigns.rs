@@ -490,6 +490,38 @@ pub struct ShopItem {
     /// `limit` counts anew each day or week.
     #[serde(default, skip_serializing_if = "LimitEvery::is_never")]
     pub limit_every: LimitEvery,
+    /// Sold for real money instead of `price` (see [`crate::purchases`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paid: Option<Paid>,
+}
+
+/// A price in real money, to show. What is really paid is up to the place
+/// that sells the codes.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct Paid {
+    /// In the currency's smallest unit: 499 is $4.99, or 499 yen.
+    pub amount: u32,
+    /// Its three letters, such as `USD`.
+    pub currency: String,
+    /// The web page where just this is sold; empty: the store's page.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub page: String,
+}
+
+impl Paid {
+    fn check(&self, what: &str) -> Result<(), String> {
+        if self.currency.len() != 3 || !self.currency.bytes().all(|b| b.is_ascii_uppercase()) {
+            return Err(format!(
+                "{what}: a currency for real money has three letters, such as USD"
+            ));
+        }
+        if !(1..=100_000_000).contains(&self.amount) {
+            return Err(format!("{what}: a price in real money can't be zero"));
+        }
+        crate::purchases::check_page(&self.page).map_err(|e| format!("{what}: {e}"))?;
+        Ok(())
+    }
 }
 
 impl ShopItem {
@@ -977,7 +1009,15 @@ pub fn check(
             if i.decks.len() > 5 {
                 return Err(format!("{what}: a bundle has at most 5 decks"));
             }
-            check_price(r, &i.price, &what)?;
+            match &i.paid {
+                Some(_) if s.campaign.is_some() => {
+                    return Err(format!(
+                        "{what}: only the game's own shops sell for real money"
+                    ))
+                }
+                Some(p) => p.check(&what)?,
+                None => check_price(r, &i.price, &what)?,
+            }
             stays(i.stays, &i.sells, own, &what)?;
             if s.campaign.is_none() {
                 check_outside_campaigns(r, &goods, &what)?;

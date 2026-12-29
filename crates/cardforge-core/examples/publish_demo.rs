@@ -1,7 +1,7 @@
 //! Publish the demo game as a signed `.cfgame` into a folder (used by the
 //! CardForge Player end-to-end tests and handy for trying the Player).
 //!
-//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--ready] [--address <web address>] [--pack <player program>]`
+//! `cargo run -p cardforge-core --example publish_demo -- <output folder> [version] [key folder] [--rewards] [--live] [--tester] [--ready] [--address <web address>] [--store <address> <key> <addon file>] [--pack <player program>]`
 //!
 //! The game id is fixed and the publisher key is kept in the key folder
 //! (default: `<output folder>/demo-key`), so a later run with a new version
@@ -18,6 +18,8 @@
 //! `--address` turns live updates on with that address and also writes the
 //! folder to upload, `<output folder>/upload`, with a piece of news and, with
 //! `--live`, one shop item switched off.
+//! `--store` (with `--rewards`) sells Gems and a deck for real money, through
+//! that receipt service, and packs the purchases addon into the game.
 //! `--ready` publishes the complete demo game instead, with its front end
 //! (not together with `--rewards`).
 
@@ -26,6 +28,7 @@ use cardforge_core::engine::puzzle;
 use cardforge_core::extensions::{self, EffectSource, Registry};
 use cardforge_core::project::Project;
 use cardforge_core::publish::{self, game::DeckMode, key::KeyStore};
+use cardforge_core::purchases;
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::model::SetupKind;
 use cardforge_core::setup::refs::State;
@@ -241,6 +244,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(_) => return Err("--address needs a web address".into()),
         None => None,
     };
+    let store = match all.iter().position(|a| a == "--store") {
+        Some(i) if i + 3 < all.len() => {
+            all.remove(i);
+            let (address, key, addon) = (all.remove(i), all.remove(i), all.remove(i));
+            Some((address, key, std::fs::read(addon)?))
+        }
+        Some(_) => return Err("--store needs an address, a key and the addon's file".into()),
+        None => None,
+    };
     let ready = all.iter().any(|a| a == "--ready");
     all.retain(|a| a != "--ready");
     let mut args = all.into_iter();
@@ -309,6 +321,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if live {
         add_live(&project)?;
     }
+    let mut addon = None;
+    if let Some((address, key, file)) = store {
+        let mut rules = serde_json::to_value(setup::get_rules(project.db())?)?;
+        let deck = decks::list(project.db())?[0].id.clone();
+        let paid = |amount: u32| serde_json::json!({ "amount": amount, "currency": "USD" });
+        rules["campaigns"]["shops"]
+            .as_array_mut()
+            .ok_or("--store needs --rewards")?
+            .push(serde_json::json!({ "id": "royal", "name": "Royal store", "items": [
+                { "id": "gems", "name": "Bag of Gems", "sells": { "type": "currency", "currency": "gems", "amount": 500 }, "price": {}, "paid": paid(499) },
+                { "id": "deck", "sells": { "type": "deck", "deckId": deck }, "price": {}, "paid": paid(999) }] }));
+        setup::save_rules(&project, &serde_json::from_value(rules)?)?;
+        let page = "https://example.com/five-realms".into();
+        purchases::save(&project, &purchases::StoreAddress { address, key, page })?;
+        addon = Some(file);
+    }
     if let Some(address) = &address {
         let mut s = updates::settings(&project)?;
         s.enabled = true;
@@ -375,7 +403,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         law: "Kansas, United States".into(),
     });
     publish::player_terms::save(&project, &terms)?;
-    let res = publish::publish(&mut project, &reg, &sandbox, &key, &req, Some(&dest))?;
+    let res = publish::publish_with(&mut project, &reg, &sandbox, &key, &req, Some(&dest), addon)?;
     if address.is_some() {
         let made = updates::make(&project, &key)?;
         std::fs::create_dir(out.join("upload"))?;

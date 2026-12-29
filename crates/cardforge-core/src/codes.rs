@@ -7,6 +7,7 @@ use crate::fsutil::write_json_atomic;
 use crate::player::{refuse, CollectionStore, Library};
 use crate::progress::{self, Happening, ProgressView};
 use crate::project::Project;
+use crate::setup::campaigns::ShopItem;
 use crate::setup::goals::Reward;
 use crate::setup::refs::State;
 use crate::setup::unlocks::UnlockPack;
@@ -37,7 +38,7 @@ pub struct Unlocked {
 /// Codes for things that were bought, which are not bonus codes.
 pub fn is_purchase_code(typed: &str) -> bool {
     let t: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
-    t.to_uppercase().starts_with("HB.")
+    t.to_uppercase().starts_with(crate::purchases::CODE_PREFIX)
 }
 
 impl CollectionStore {
@@ -51,6 +52,16 @@ impl CollectionStore {
             Reward::Deck { .. } => self.already_has(state, r),
             _ => false,
         }
+    }
+
+    /// The same for a whole thing in a shop, bundled goods and decks included.
+    pub(crate) fn item_wasted(&self, state: &State, i: &ShopItem) -> bool {
+        let deck = |id: &String| {
+            (state.decks.iter().find(|d| &d.id == id))
+                .is_none_or(|d| self.bought_decks.contains(&d.name))
+        };
+        (i.goods()).all(|r| self.already_has(state, r) || self.wasted_on(state, r))
+            && i.decks.iter().all(deck)
     }
 
     /// Something that is worth nothing a second time.

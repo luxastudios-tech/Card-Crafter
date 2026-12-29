@@ -5,6 +5,7 @@ import { assetUrl } from "../api/client";
 import { PackArt } from "../packs/PackArt";
 import { LOOK_KINDS } from "../progression/goals";
 import type { LookKind } from "../progression/goalTypes";
+import { paidText } from "../sales/paid";
 import { timeLeft } from "../shop/dates";
 import { ArtBox, Coin, Cta, Go, GoodTile, num, Pills, PriceTag, sceneFor } from "./bits";
 import { useHub } from "./context";
@@ -113,8 +114,8 @@ function Featured() {
             <p className="hub-text">{hero.holds ? `${hero.holds.slice(0, 3).join(", ")}${hero.holds.length > 3 ? " and more" : ""}` : hero.line}</p>
           </div>
           <Go small label={`Buy ${hero.name}`} onClick={() => h.buy(hero)} style={{ width: 270, height: 88 }}>
-            {hero.price.amount > 0 && <Coin id={hero.price.currency} size={44} />}
-            {hero.price.amount ? num(hero.price.amount) : "Free"}
+            {!hero.paid && hero.price.amount > 0 && <Coin id={hero.price.currency} size={44} />}
+            {hero.paid ? paidText(hero.paid) : hero.price.amount ? num(hero.price.amount) : "Free"}
           </Go>
         </div>
       </section>

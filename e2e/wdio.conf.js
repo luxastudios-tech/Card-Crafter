@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startDriver } from "./driver.js";
+import { buildAddon } from "./addon.js";
 import { agree } from "./terms.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -31,10 +32,11 @@ export const config = {
   mochaOpts: { ui: "bdd", timeout: 120000 },
   waitforTimeout: 15000,
 
-  onPrepare: () => {
+  onPrepare: (config) => {
     if (!fs.existsSync(application)) {
       throw new Error(`CardForge binary not found at ${application}. Run "npx tauri build --debug --no-bundle" first.`);
     }
+    buildAddon(path.join(dataRoot, "addon"), config.specs.flat());
     console.log(`Using isolated data root ${dataRoot}`);
   },
   beforeSession: () => {

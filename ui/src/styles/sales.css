@@ -1,0 +1,31 @@
+.sales-steps { display: grid; gap: 14px; margin: 0; padding-left: 22px; }
+.sales-steps button { margin-top: 8px; }
+.sales-steps input { max-width: 460px; }
+.sales-page { flex: 1 1 360px; }
+.sales-products { display: grid; gap: 8px; }
+.sales-products > li { display: grid; grid-template-columns: 1fr auto auto; gap: 16px; align-items: center; }
+.sales-codes { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); }
+.sales-table { width: 100%; border-collapse: collapse; }
+.sales-table th, .sales-table td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); }
+.sales-table .sales-change { text-align: right; padding-right: 0; }
+.sales-change button + button { margin-left: 8px; }
+
+/* Buying for real money, in both kinds of shop. */
+.paid-steps { display: grid; gap: 14px; min-width: 0; }
+.paid-steps ol { display: grid; gap: 16px; margin: 0; padding-left: 1.3em; }
+.paid-steps form { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.paid-steps form label { flex: 1 1 260px; }
+.paid-steps input { width: 100%; box-sizing: border-box; text-transform: uppercase; }
+.paid-steps li > .paid-go { display: block; margin-top: 8px; }
+.paid-steps small { opacity: 0.8; }
+.paid-got { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 14px; }
+.paid-got .camp-prize-art { height: 96px; }
+.paid-got .camp-prize-art.coin { width: 64px; height: 64px; margin: 16px 0; font-size: 30px; }
+.paid-list ul { margin: 6px 0 0; padding-left: 20px; }
+.hub-box .paid-steps { font: 500 22px/1.3 var(--hub-text); color: #dfe8ee; margin-top: auto; }
+.hub-box .paid-steps strong { font: 600 30px/1.1 var(--hub-head); color: #fff3da; }
+.hub-box .paid-steps input { height: 56px; min-height: 0; margin-top: 6px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--night-15b); box-shadow: inset 0 0 0 2px var(--metal-55b); color: #fff8ea; font: 600 23px/1 var(--hub-text); }
+.hub-box .paid-steps .paid-go { height: 56px; padding: 0 22px; border: 0; border-radius: 9px; background: linear-gradient(var(--fire-76), var(--fire-57b)); box-shadow: 0 0 0 2px var(--metal-88); color: #fff8ea; font: 600 24px/1 var(--hub-head); }
+.hub-box .paid-steps .paid-go:disabled { filter: grayscale(0.8); opacity: 0.6; }
+.hub-box .paid-steps small { font-size: 17px; line-height: 1.3; }
+.hub-box .paid-steps .unlock-error { color: #ffb4a0; margin: 0; }
