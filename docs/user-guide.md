@@ -1558,22 +1558,24 @@ The sample is a starting point, not legal advice. If you sell anything, have a l
 
 ### Live updates
 
-**Live updates** (under Publish) sends new versions, news and events to players who already have your game. The files sit at a web address of your own, and the game looks there. A free web host is enough; **How do I set this up?** on the screen has the steps for Cloudflare Pages, Netlify and your own web site.
+**Live updates** (under Publish) sends new versions, news and events to players who already have your game. The files sit at a web address of your own, and the game looks there. A free web host is enough; **How do I set this up?** on the screen has the steps for Cloudflare Pages, Netlify, a git repository and your own web site.
 
 **Set it up once:**
 
 1. Choose a host and click **Make a starter folder**, because a host wants something to upload before it gives you an address.
-2. Enter the address, tick **New versions of my game look for updates at this address** and save.
+2. Enter the address and switch live updates on.
 3. Publish a new version and give it to your players by hand. Copies you gave out before do not know the address.
 
 **For every update:**
 
 1. Publish the new version as usual. News and switches alone need no new version.
 2. Click **Make the update files**, then **Open the folder**.
-3. Upload everything in `upload-this-folder`. `HOW TO UPLOAD.txt` beside it repeats the steps.
+3. Upload everything in `upload-this-folder`. `HOW TO UPLOAD.txt` beside it repeats the steps. If your site is a folder or git repository on this computer, click **Choose the folder** once instead: Homebrew then puts the files there each time, and you only commit and push.
 4. Click **Test my address**. Homebrew downloads the update the way a player's game does and says what is wrong, if anything.
 
-**News** is shown to each player once. **Switch events and shop items** turns one off, or on for certain days, without a new version. **When the game checks** decides whether the game shows "Connecting to server" when it opens, whether it checks again before online matches and when a shop opens, and whether online matches need the newest version. **Design the loading screen** opens how "Connecting to server" looks.
+**News** is shown to each player once. **Switch events and things for sale** turns an event, shop item, card pack or deck off, or on for certain days, without a new version. Players get news and switches with your next upload. **When the game checks** decides whether the game shows "Connecting to server" when it opens, whether it checks again before online matches and when a shop opens, and whether online matches need the newest version. **Design the loading screen** opens how "Connecting to server" looks.
+
+**To switch live updates off**, clear the tick at your address. New versions no longer look for updates. For players who already have your game, make the update files once more and upload them: their games then stop showing news and switches and no longer wait for your address.
 
 Each player is asked once before their game goes online and can say no. Without internet, or when your address is down, the game opens as always. To take back a bad version, publish the older content again with a higher version number.
 

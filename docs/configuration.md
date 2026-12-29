@@ -32,6 +32,7 @@ The exact paths are shown under **Settings, About**. Setting the environment var
 | `customEffectsDirectory` | Global folder for user-installed effects |
 | `addonLibraryDirectory` | The addon library: `.cfaddon` files to install from, and where missing dependencies are looked up ([addons.md](addons.md)) |
 | `framesDirectory` | The creator's saved card frames, `.cfframe` files ([templates.md](templates.md)) |
+| `liveSites` | By project id: the folder of the web site that gets a game's update files ([live-updates.md](live-updates.md)) |
 | `recentProjects` | Up to 15, newest first, de-duplicated by id |
 | `ui.theme` | `system`, `light`, `dark` or `homebrew` (earthy plant colors) |
 | `ui.guide` | The getting started guide: `status` is `new` (offered on Home), `active` (open), `skipped` or `finished`; `step` is the step it shows, from 0. Missing in older files, which then start at `new`. |

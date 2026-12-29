@@ -160,8 +160,9 @@ impl Switch {
     }
 }
 
-/// Events by id and shop items by `shop id/item id`, unlike how they were
-/// published.
+/// Events and card packs by id and shop items by `shop id/item id`, unlike
+/// how they were published. Decks for sale go by id in the project and by
+/// name in the live file: installed games give decks ids of their own.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Switches {
@@ -169,6 +170,13 @@ pub struct Switches {
     pub events: BTreeMap<String, Switch>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub items: BTreeMap<String, Switch>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub packs: BTreeMap<String, Switch>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub decks: BTreeMap<String, Switch>,
+    /// Looks with a price of their own: only off, they have no days.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub looks: BTreeMap<String, Switch>,
 }
 
 impl Switches {
@@ -178,7 +186,8 @@ impl Switches {
 
     /// Only days change, never cards or rules, so two players can still
     /// play each other. Switches for what this version lacks do nothing.
-    pub fn apply(&self, rules: &mut GameRules) {
+    /// `deck_name` tells the name of a deck for sale.
+    pub fn apply(&self, rules: &mut GameRules, deck_name: impl Fn(&str) -> Option<String>) {
         for e in &mut rules.live.events {
             if let Some(s) = self.events.get(&e.id) {
                 e.dates = s.dates();
@@ -186,17 +195,71 @@ impl Switches {
         }
         // Everything an event holds follows its days.
         crate::setup::live::stamp(rules);
+        let mut not_sold: HashSet<String> = (self.looks.iter())
+            .filter(|(_, s)| **s == Switch::Off)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let by_event: HashSet<String> = (rules.live.events.iter())
+            .filter(|e| self.events.contains_key(&e.id))
+            .flat_map(|e| e.items.iter().cloned())
+            .collect();
         for shop in &mut rules.campaigns.shops {
             for i in &mut shop.items {
-                if let Some(s) = self.items.get(&format!("{}/{}", shop.id, i.id)) {
+                let id = format!("{}/{}", shop.id, i.id);
+                let own = self.items.get(&id);
+                if let Some(s) = own {
                     i.dates = s.dates();
                 }
+                // A look with a price of its own would stay on sale.
+                let switched = own.is_some() || by_event.contains(&id);
+                if let (true, false, Some(look)) = (switched, i.dates.is_default(), i.only_look()) {
+                    not_sold.insert(look.into());
+                }
+            }
+        }
+        for l in &mut rules.progression.looks {
+            if not_sold.contains(&l.id) {
+                l.price = None;
+            }
+        }
+        for p in &mut rules.packs.packs {
+            if let Some(s) = self.packs.get(&p.id) {
+                p.dates = s.dates();
+            }
+        }
+        for d in &mut rules.packs.shop.decks {
+            let name = deck_name(&d.deck_id);
+            if let Some(s) = name.and_then(|n| self.decks.get(&n)) {
+                d.dates = s.dates();
             }
         }
     }
 
+    /// As the live file has them: decks by the name they have in `game`.
+    fn for_players(&self, game: &game::VerifiedGame, project: &Project) -> CoreResult<Switches> {
+        let mine = crate::decks::list(project.db())?;
+        let name = |id: &String| {
+            let published = game.decks.iter().find(|d| d.id.as_ref() == Some(id));
+            // Demo decks go by another id once published.
+            published
+                .map(|d| d.name.clone())
+                .or_else(|| mine.iter().find(|d| d.id == *id).map(|d| d.name.clone()))
+        };
+        Ok(Switches {
+            decks: (self.decks.iter())
+                .filter_map(|(id, s)| Some((name(id)?, s.clone())))
+                .collect(),
+            ..self.clone()
+        })
+    }
+
     fn check(&self) -> CoreResult<()> {
-        for (id, s) in self.events.iter().chain(&self.items) {
+        let all = (self.events.iter())
+            .chain(&self.items)
+            .chain(&self.packs)
+            .chain(&self.decks)
+            .chain(&self.looks);
+        for (id, s) in all {
             if id.is_empty() || id.len() > 200 {
                 return Err(refuse("a switch names nothing in the game"));
             }
@@ -500,7 +563,9 @@ pub struct LiveScreen {
 /// The newest published `.cfgame`, if players who have it will look at the
 /// address chosen now.
 fn newest_game(project: &Project, s: &LiveSettings) -> CoreResult<(Vec<u8>, game::VerifiedGame)> {
-    if !s.enabled {
+    // Switched off, there is still one file to make: the one that tells the
+    // copies players have.
+    if !s.enabled && (s.made_at.is_none() || s.address.is_empty()) {
         return Err(refuse("live updates are switched off"));
     }
     let (file, hash) = publish::last_published(project)
@@ -525,6 +590,8 @@ fn newest_game(project: &Project, s: &LiveSettings) -> CoreResult<(Vec<u8>, game
             "version {} still names your earlier web address; publish a new version, which will name the new one",
             g.manifest.version
         ))),
+        // Whoever gets this version stops looking, as they should.
+        None if !s.enabled => Ok((bytes, g)),
         None => Err(refuse(format!(
             "version {} was published before live updates were on, so it does not know where to look; publish a new version",
             g.manifest.version
@@ -532,7 +599,22 @@ fn newest_game(project: &Project, s: &LiveSettings) -> CoreResult<(Vec<u8>, game
     }
 }
 
+/// The settings as players are told them. Switched off, the game goes back to
+/// how it was published: no news, no switches, no waiting for the address.
+fn told(s: &LiveSettings) -> LiveSettings {
+    if s.enabled {
+        return s.clone();
+    }
+    LiveSettings {
+        news: vec![],
+        switches: Switches::default(),
+        checks: Checks::default(),
+        ..s.clone()
+    }
+}
+
 fn made_of(s: &LiveSettings, package_hash: &str) -> String {
+    let s = told(s);
     let all = serde_json::json!([s.address, s.news, s.switches, s.checks, package_hash]);
     hash_bytes(all.to_string().as_bytes())
 }
@@ -563,6 +645,9 @@ fn escape(s: &str) -> String {
         .replace('>', "&gt;")
         .replace('"', "&quot;")
 }
+
+const PAGE_SAYS: &str = "Updates for this game are kept here.";
+const STARTER_SAYS: &str = "This site is ready. Copy its address into Homebrew.";
 
 fn page(name: &str, text: &str) -> String {
     let (name, text) = (escape(name), escape(text));
@@ -603,8 +688,7 @@ pub fn make_starter(project: &Project) -> CoreResult<PathBuf> {
             "the update files are already made; upload those instead",
         ));
     }
-    let text = "This site is ready. Copy its address into Homebrew.";
-    let html = page(&project.manifest().name, text);
+    let html = page(&project.manifest().name, STARTER_SAYS);
     write_folder(project, &[("index.html".into(), html.into_bytes())])
 }
 
@@ -649,6 +733,7 @@ pub fn make(project: &Project, signer: &key::PublisherKey) -> CoreResult<MadeFol
     let notes = (m.whats_new.iter().flat_map(|w| &w.notes))
         .rfind(|n| n.version == m.version)
         .map(|n| n.text.clone());
+    let tell = told(&s);
     let live = LiveFile {
         format: LIVE_FORMAT.into(),
         format_version: LIVE_FORMAT_VERSION,
@@ -670,16 +755,16 @@ pub fn make(project: &Project, signer: &key::PublisherKey) -> CoreResult<MadeFol
                 })
                 .collect(),
         },
-        news: s.news.clone(),
-        switches: s.switches.clone(),
-        checks: s.checks.clone(),
+        news: tell.news,
+        switches: tell.switches.for_players(&g, project)?,
+        checks: tell.checks,
     };
     let sealed = seal(&live, signer)?;
     // Read it back exactly as players will.
     open_live_file(&sealed, &m.id, &signer.public_key())?;
     files.push((LIVE_FILE.into(), sealed));
     let text = format!(
-        "Updates for this game are kept here. Players get version {} through the game itself.",
+        "{PAGE_SAYS} Players get version {} through the game itself.",
         m.version
     );
     files.push(("index.html".into(), page(&m.name, &text).into_bytes()));
@@ -694,6 +779,84 @@ pub fn make(project: &Project, signer: &key::PublisherKey) -> CoreResult<MadeFol
         files: files.len(),
         size: files.iter().map(|(_, b)| b.len() as u64).sum(),
     })
+}
+
+/// The live file in `dir`, unchecked; none: there is no such file.
+fn live_file_in(dir: &Path) -> CoreResult<Option<LiveFile>> {
+    let p = dir.join(LIVE_FILE);
+    if !p.is_file() {
+        return Ok(None);
+    }
+    let bytes = std::fs::read(&p).at(&p)?;
+    let e: Option<Envelope> = serde_json::from_slice(&bytes).ok();
+    Ok(e.and_then(|e| serde_json::from_str(&e.content).ok()))
+}
+
+/// The folder of a web site kept on this computer that `address` shows, when
+/// `picked` is the top of its git repository.
+pub fn site_folder(picked: &Path, address: &str) -> PathBuf {
+    let path = address
+        .split_once("://")
+        .and_then(|(_, rest)| rest.split_once('/'))
+        .map_or("", |(_, p)| p.trim_matches('/'));
+    let inside = picked.join(path);
+    if !path.is_empty() && picked.join(".git").exists() && inside.is_dir() {
+        inside
+    } else {
+        picked.into()
+    }
+}
+
+/// Put the files made last into a web site's folder on this computer. Only
+/// Homebrew's own files there are replaced or removed.
+pub fn copy_to_site(project: &Project, site: &Path) -> CoreResult<()> {
+    let from = folder(project).join(UPLOAD_FOLDER);
+    let new = live_file_in(&from)?.ok_or_else(|| refuse("make the update files first"))?;
+    if !site.is_dir() {
+        return Err(refuse(format!(
+            "the folder of your site is no longer at {}; choose it again",
+            site.display()
+        )));
+    }
+    // Copying a folder onto itself would empty its files.
+    let (here, there) = (project.root().canonicalize(), site.canonicalize());
+    if let (Ok(here), Ok(there)) = (here, there) {
+        if there.starts_with(&here) {
+            return Err(refuse(
+                "choose the folder of your web site, not one inside this project",
+            ));
+        }
+    }
+    let old = live_file_in(site)?;
+    if old.as_ref().is_some_and(|o| o.game_id != new.game_id) {
+        return Err(refuse(format!(
+            "{} has the updates of another game; choose another folder",
+            site.display()
+        )));
+    }
+    let copy = |name: &str| -> CoreResult<()> {
+        let bytes = std::fs::read(from.join(name)).at(from.join(name))?;
+        crate::fsutil::atomic_write(&site.join(name), &bytes)
+    };
+    for p in &new.release.parts {
+        copy(&p.file)?;
+    }
+    let page = site.join("index.html");
+    let ours = !page.exists()
+        || std::fs::read_to_string(&page)
+            .is_ok_and(|t| t.contains(PAGE_SAYS) || t.contains(STARTER_SAYS));
+    if ours {
+        copy("index.html")?;
+    }
+    // Last, so it never names files that are not there yet.
+    copy(LIVE_FILE)?;
+    for p in old.iter().flat_map(|o| &o.release.parts) {
+        let still = new.release.parts.iter().any(|n| n.file == p.file);
+        if !still && part_name_ok(&p.file) && p.file.ends_with(".bin") {
+            let _ = std::fs::remove_file(site.join(&p.file));
+        }
+    }
+    Ok(())
 }
 
 /// The live file made last, to compare with the one that is online.
@@ -737,6 +900,9 @@ pub struct LiveView {
     pub update: Option<UpdateOffer>,
     pub news: Vec<SeenNews>,
     pub checks: Checks,
+    /// The look just now switched events or things for sale, so what is on
+    /// the screen may be old.
+    pub switched: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -794,7 +960,10 @@ pub(crate) fn switch_rules(
         now.clone()
     };
     let mut next = original;
-    switches.apply(&mut next);
+    let decks = crate::decks::list(project.db())?;
+    switches.apply(&mut next, |id| {
+        decks.iter().find(|d| d.id == id).map(|d| d.name.clone())
+    });
     if next == now {
         return Ok(false);
     }

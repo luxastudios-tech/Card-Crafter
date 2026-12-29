@@ -104,6 +104,18 @@ describe("live updates in the Player", () => {
     expect(mockPlayer.liveCheck).toHaveBeenCalledWith("me.g", false);
   });
 
+  it("offers to show what was switched while the game was open", async () => {
+    const user = userEvent.setup();
+    mockPlayer.live.mockResolvedValue(view({ checks: { atStart: false, again: false, newestOnly: false } }));
+    mockPlayer.liveCheck.mockResolvedValue(view({ switched: true }));
+    gate();
+    expect(await screen.findByText(/things for sale have changed/)).toBeInTheDocument();
+    expect(onChanged).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Show the changes" }));
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/things for sale have changed/)).not.toBeInTheDocument();
+  });
+
   it("shows news once and passes on what the creator switched", async () => {
     const user = userEvent.setup();
     mockPlayer.liveCheck.mockResolvedValue(view({ news: [{ id: "n", at: "2026-12-28T00:00:00Z", title: "Winter is here", unread: true }] }));

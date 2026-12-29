@@ -4,6 +4,7 @@ Finalized decisions, newest first. Changes to these need approval.
 
 | Date | Decision | Reason |
 | --- | --- | --- |
+| 2026-12-29 | Switching live updates off is told to installed copies by one last signed file without news, switches or checks; the file format stays the same | Reported by the project owner: the switch only changed future versions. Older Homebrew Players understand such a file too |
 | 2026-12-28 | A game can only be published with terms of its creator's own, which players accept before the game opens | Requested by the project owner. The agreement about a game is between its creator and its players, not with LUXA Studios |
 | 2026-12-28 | Agreements are signed and chained on the person's own computer (`agreements/`), in place of `terms.json`; nothing is sent | Requested by the project owner: an edit has to be noticed. More than that needs a server |
 | 2026-12-28 | The terms ask for no arbitration, and say that consumer laws such as the Kansas Consumer Protection Act come first | Filing fees of many small arbitrations can cost a small company more than a court. Kansas makes limits it does not allow void, and lets consumers claim a penalty |

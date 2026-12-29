@@ -128,6 +128,7 @@ pub fn run() {
             commands::restore_publisher_key,
             commands::publish_game,
             updates::live_screen,
+            updates::set_live_site,
             updates::save_live_settings,
             updates::make_live_starter,
             updates::make_live_files,

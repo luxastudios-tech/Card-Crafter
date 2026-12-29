@@ -4,25 +4,47 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
+import { dialogs } from "../api/dialogs";
 import type { SetupSnapshot } from "../api/types";
 import { Notice, PageHeader, Section, formatBytes, formatDate } from "../components/ui";
-import { candidates } from "../live/model";
+import { candidates, isBundle, type Member } from "../live/model";
 import { newId } from "../progression/goals";
 import { today } from "../shop/dates";
 import { useApp } from "../state/AppContext";
 import { useUnsaved } from "../studio/unsaved";
 import type { Checks, LiveScreen, LiveSettings, NewsItem, Switch, Switches } from "../updates/types";
 
-type Host = "cloudflare" | "netlify" | "own";
+type Host = "git" | "cloudflare" | "netlify" | "own";
 const HOSTS: [Host, string][] = [
   ["cloudflare", "Cloudflare Pages"],
   ["netlify", "Netlify"],
+  ["git", "A git repository"],
   ["own", "My own web site"],
 ];
 const FOLDER = <code>upload-this-folder</code>;
 
 /** What to do on the host's site: the first time, and with every update. */
 function HostSteps({ host }: { host: Host }) {
+  if (host === "git")
+    return (
+      <>
+        <p className="small muted">For a site that is updated by itself each time you push, such as Cloudflare Pages connected to GitHub.</p>
+        <h4>The first time</h4>
+        <ol className="live-steps">
+          <li>
+            Make a folder for the game in the repository, such as <code>updates</code>.
+          </li>
+          <li>
+            Enter your site's address with that folder at the end, such as <code>https://example.com/updates</code>.
+          </li>
+          <li>
+            Under <strong>Send an update</strong>, choose that folder on this computer. Homebrew then puts the update files there for you.
+          </li>
+        </ol>
+        <h4>With every update</h4>
+        <p>Make the update files, then commit and push. Your site has them a minute or so later.</p>
+      </>
+    );
   if (host === "cloudflare")
     return (
       <>
@@ -88,8 +110,8 @@ function HostSteps({ host }: { host: Host }) {
   );
 }
 
-function Guide({ disabled, starter, onStarter, onOpen }: { disabled: boolean; starter: boolean; onStarter: () => void; onOpen: () => void }) {
-  const [host, setHost] = useState<Host>("cloudflare");
+function Guide({ first, disabled, starter, onStarter, onOpen }: { first: Host; disabled: boolean; starter: boolean; onStarter: () => void; onOpen: () => void }) {
+  const [host, setHost] = useState<Host>(first);
   return (
     <div className="stack" role="group" aria-label="Setup instructions">
       <p>
@@ -103,20 +125,24 @@ function Guide({ disabled, starter, onStarter, onOpen }: { disabled: boolean; st
           </button>
         ))}
       </div>
-      <p>
-        {starter ? "The folder is ready to drag." : "A host wants something to upload before it gives you an address. Homebrew can make a folder with one page for that."}
-      </p>
-      <div className="row wrap">
-        {starter ? (
-          <button type="button" onClick={onOpen}>
-            Open the folder
-          </button>
-        ) : (
-          <button type="button" disabled={disabled} onClick={onStarter}>
-            Make a starter folder
-          </button>
-        )}
-      </div>
+      {host !== "git" && (
+        <>
+          <p>
+            {starter ? "The folder is ready to drag." : "A host wants something to upload before it gives you an address. Homebrew can make a folder with one page for that."}
+          </p>
+          <div className="row wrap">
+            {starter ? (
+              <button type="button" onClick={onOpen}>
+                Open the folder
+              </button>
+            ) : (
+              <button type="button" disabled={disabled} onClick={onStarter}>
+                Make a starter folder
+              </button>
+            )}
+          </div>
+        </>
+      )}
       <HostSteps host={host} />
     </div>
   );
@@ -154,11 +180,11 @@ function NewsEditor({ news, disabled, onChange }: { news: NewsItem[]; disabled: 
   );
 }
 
-/** One event or shop item: as published, off, or on for some days. */
-function SwitchRow({ name, value, disabled, onChange }: { name: string; value: Switch | undefined; disabled: boolean; onChange: (s: Switch | undefined) => void }) {
+/** One event or thing for sale: as published, off, or on for some days. */
+function SwitchRow({ name, value, offOnly, disabled, onChange }: { name: string; value: Switch | undefined; offOnly?: boolean; disabled: boolean; onChange: (s: Switch | undefined) => void }) {
   const on = value?.state === "on" ? value : null;
   return (
-    <div className="live-switch">
+    <div className={`live-switch${value ? " changed" : ""}`}>
       <span>{name}</span>
       <select
         aria-label={name}
@@ -168,7 +194,7 @@ function SwitchRow({ name, value, disabled, onChange }: { name: string; value: S
       >
         <option value="">As published</option>
         <option value="off">Switched off</option>
-        <option value="on">Switched on</option>
+        {!offOnly && <option value="on">Switched on</option>}
       </select>
       {on && (
         <span className="row wrap dates">
@@ -187,45 +213,65 @@ function SwitchRow({ name, value, disabled, onChange }: { name: string; value: S
   );
 }
 
+const KINDS: [keyof Switches, string][] = [
+  ["events", "Events"],
+  ["packs", "Card packs"],
+  ["decks", "Decks for sale"],
+  ["items", "Shop items"],
+  ["looks", "Cosmetics"],
+];
+/** With more than this, there is a box to find one. */
+const MANY = 10;
+
 function SwitchList({ snap, value, disabled, onChange }: { snap: SetupSnapshot; value: Switches; disabled: boolean; onChange: (s: Switches) => void }) {
-  const events = snap.rules.live?.events ?? [];
-  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const { rules } = snap;
+  const [names, setNames] = useState<{ cards: Map<string, string>; decks: Map<string, string> }>({ cards: new Map(), decks: new Map() });
+  const [find, setFind] = useState("");
+  const sellsDecks = !!rules.packs?.shop?.enabled && !!rules.packs.shop.decks?.length;
   useEffect(() => {
-    void api.listCards({}).then((cs) => setNames(new Map(cs.map((c) => [c.id, c.name]))), () => undefined);
-  }, []);
-  const items = candidates(snap.rules, "items", { card: (id) => names.get(id), deck: () => undefined });
-  if (!events.length && !items.length)
+    const byId = (list: { id: string; name: string }[]) => new Map(list.map((x) => [x.id, x.name]));
+    void Promise.all([api.listCards({}), sellsDecks ? api.listDecks() : []]).then(([c, d]) => setNames({ cards: byId(c), decks: byId(d) }), () => undefined);
+  }, [sellsDecks]);
+  const called = { card: (id: string) => names.cards.get(id), deck: (id: string) => names.decks.get(id) };
+  const selling = !!rules.packs?.enabled && !!rules.packs.shop?.enabled;
+  // A look that a shop item sells goes with that item.
+  const inShops = new Set((rules.campaigns?.shops ?? []).flatMap((s) => s.items ?? []).flatMap((i) => (i.sells.type === "look" && !isBundle(i) ? [i.sells.lookId] : [])));
+  const lists: Record<keyof Switches, Member[]> = {
+    events: rules.live?.events ?? [],
+    packs: rules.packs?.enabled ? candidates(rules, "packs", called) : [],
+    decks: selling ? candidates(rules, "decks", called) : [],
+    items: candidates(rules, "items", called),
+    looks: (rules.progression?.looks ?? []).filter((l) => l.price && !inShops.has(l.id)),
+  };
+  const all = Object.values(lists).flat().length;
+  if (!all)
     return (
       <p className="muted">
-        Your game has no events or shop items yet. Make them under <Link to="/events">Events</Link> and <Link to="/shop">Shop</Link>.
+        Your game has no events or things for sale yet. Make them under <Link to="/events">Events</Link> and <Link to="/shop">Shop</Link>.
       </p>
     );
-  const set = (kind: "events" | "items", id: string, s: Switch | undefined) => {
+  const set = (kind: keyof Switches, id: string, s: Switch | undefined) => {
     const { [id]: _old, ...rest } = value[kind] ?? {};
     onChange({ ...value, [kind]: s ? { ...rest, [id]: s } : rest });
   };
+  const wanted = find.trim().toLowerCase();
+  const shown = KINDS.map(([kind, title]) => ({ kind, title, list: lists[kind].filter((m) => m.name.toLowerCase().includes(wanted)) })).filter((g) => g.list.length);
   return (
     <div className="stack">
       <p className="small muted">
         Change these for players without a new version. Switching an event off ends it: its currency, quests and items end with it. Only things the
         player's version of the game already has can be switched.
       </p>
-      {events.length > 0 && (
-        <div role="group" aria-label="Events">
-          <h4>Events</h4>
-          {events.map((e) => (
-            <SwitchRow key={e.id} name={e.name} value={value.events?.[e.id]} disabled={disabled} onChange={(s) => set("events", e.id, s)} />
+      {all > MANY && <input type="search" aria-label="Find something to switch" placeholder="Find by name" value={find} onChange={(e) => setFind(e.target.value)} />}
+      {!shown.length && <p className="muted">Nothing here has that name.</p>}
+      {shown.map(({ kind, title, list }) => (
+        <div key={kind} role="group" aria-label={title}>
+          <h4>{title}</h4>
+          {list.map((m) => (
+            <SwitchRow key={m.id} name={m.name} value={value[kind]?.[m.id]} offOnly={kind === "looks"} disabled={disabled} onChange={(s) => set(kind, m.id, s)} />
           ))}
         </div>
-      )}
-      {items.length > 0 && (
-        <div role="group" aria-label="Shop items">
-          <h4>Shop items</h4>
-          {items.map((i) => (
-            <SwitchRow key={i.id} name={i.name} value={value.items?.[i.id]} disabled={disabled} onChange={(s) => set("items", i.id, s)} />
-          ))}
-        </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -293,7 +339,7 @@ export function LiveUpdates() {
       if (s.blocked) throw new Error(s.blocked);
       const m = await api.makeLiveFiles();
       show(await api.liveScreen());
-      return `The update files for version ${m.version} are ready: ${m.files} files, ${formatBytes(m.size)}. Upload the folder, then test your address.`;
+      return `The update files for version ${m.version} are ready: ${m.files} files, ${formatBytes(m.size)}. ${s.siteFolder ? "They are in your site's folder. Commit and push it" : "Upload the folder"}, then test your address.`;
     });
   const test = () =>
     run("test", async () => {
@@ -302,24 +348,36 @@ export function LiveUpdates() {
     });
   const open = () => run("open", () => api.openLiveFolder());
   const made = !!data.settings.madeAt && !!data.folder;
+  const site = data.siteFolder;
+  const send = site ? "commit and push your site's folder" : "upload the folder";
+  const live = data.settings.enabled;
+  /** The main switch works at once. Whatever else was typed waits for Save. */
+  const turn = (enabled: boolean) =>
+    run("turn", async () => {
+      const s = await api.saveLiveSettings({ ...data.settings, enabled, ...(enabled ? { address: draft.address } : {}) });
+      setData(s);
+      setDraft({ ...draft, enabled, address: enabled ? s.settings.address : draft.address });
+      if (enabled) return "Live updates are on. Publish a new version, so your game knows the address.";
+      return s.settings.madeAt && !s.upToDate
+        ? `Live updates are off for new versions. To switch them off for players who already have your game, make the update files once more, then ${send}.`
+        : "Live updates are off.";
+    });
+  const choose = async () => {
+    const f = await dialogs.pickFolder("Choose the folder of your web site for the update files", site ?? undefined);
+    if (f)
+      await run("site", async () => {
+        const s = await api.setLiveSite(f);
+        setData(s);
+        return `The update files go to ${s.siteFolder} from now on.`;
+      });
+  };
 
   return (
     <>
       <PageHeader
         title="Live updates"
         subtitle="Send new versions, news and events to players who already have your game. Your files stay at a web address of your own, and the game looks there when it opens."
-        actions={
-          <button type="button" className="primary" disabled={off || !dirty} onClick={() => void run("save", async () => (await save(), "Saved."))}>
-            Save
-          </button>
-        }
       />
-      {status && (
-        <Notice kind={status.kind} onDismiss={() => setStatus(null)}>
-          {status.text}
-        </Notice>
-      )}
-
       <Section
         title="1. Your web address"
         actions={
@@ -331,6 +389,7 @@ export function LiveUpdates() {
         <div className="stack">
           {guide && (
             <Guide
+              first={site ? "git" : "cloudflare"}
               disabled={off}
               starter={!!data.folder}
               onStarter={() =>
@@ -349,10 +408,15 @@ export function LiveUpdates() {
             <input value={draft.address} placeholder="https://my-game.pages.dev" disabled={off} onChange={(e) => change({ address: e.target.value })} />
           </label>
           <label className="check">
-            <input type="checkbox" checked={draft.enabled} disabled={off} onChange={(e) => change({ enabled: e.target.checked })} />
-            New versions of my game look for updates at this address
+            <input type="checkbox" checked={live} disabled={off || (!live && !draft.address.trim())} onChange={(e) => void turn(e.target.checked)} />
+            Live updates are {live ? "on" : "off"}
           </label>
           <p className="small muted">
+            {live
+              ? "Switching this off takes effect for new versions right away, and for players who already have your game with one last upload. "
+              : draft.address.trim()
+                ? ""
+                : "Enter your address to switch live updates on. "}
             The address becomes part of your game when you publish. Give players the first version that has it by hand; copies from before can't find updates.
             Each player is asked once before their game goes online, and can say no.
           </p>
@@ -361,18 +425,24 @@ export function LiveUpdates() {
 
       <Section title="2. Send an update">
         <div className="stack" role="group" aria-label="Send an update">
-          {data.settings.enabled && data.blocked ? (
+          {live && data.blocked ? (
             <Notice kind="warning">
               No update files can be made yet: {data.blocked}. <Link to="/publish">Go to Publish</Link>
             </Notice>
-          ) : !data.settings.enabled ? (
-            <p className="muted">Enter your address, turn live updates on and save. Then publish a version that carries the address.</p>
+          ) : !live && (data.blocked || !made) ? (
+            <p className="muted">Enter your address and switch live updates on. Then publish a version that carries the address.</p>
+          ) : !live ? (
+            <p>
+              {data.upToDate
+                ? "Live updates are off, and the update files say so. Players' games stop showing news and switches once the files are online."
+                : `Players who already have your game don't know yet that live updates are off. Make the update files once more, then ${send}.`}
+            </p>
           ) : made && data.upToDate && !dirty ? (
             <p>
-              The update files are current: version {data.version}, made on {formatDate(data.settings.madeAt!)}. Players get them once you upload the folder.
+              The update files are current: version {data.version}, made on {formatDate(data.settings.madeAt!)}. Players get them once you {send}.
             </p>
           ) : (
-            <p>{made ? "Something changed since you last made the update files. Make them again and upload the folder." : `Version ${data.version} is ready to send.`}</p>
+            <p>{made ? `Something changed since you last made the update files. Make them again, then ${send}.` : `Version ${data.version} is ready to send.`}</p>
           )}
           <div className="row wrap">
             <button type="button" className="primary" disabled={off || (!dirty && !!data.blocked)} onClick={() => void make()}>
@@ -385,8 +455,35 @@ export function LiveUpdates() {
               {busy === "test" ? "Testing…" : "Test my address"}
             </button>
           </div>
+          {site ? (
+            <div className="live-site">
+              <span>
+                The update files go into your site's folder: <code>{site}</code>
+              </span>
+              <span className="row wrap">
+                <button type="button" className="small" disabled={off} onClick={() => void choose()}>
+                  Change
+                </button>
+                <button
+                  type="button"
+                  className="small"
+                  disabled={off}
+                  onClick={() => void run("site", async () => (setData(await api.setLiveSite(null)), "Homebrew no longer puts files in that folder. The files there stay."))}
+                >
+                  Stop using it
+                </button>
+              </span>
+            </div>
+          ) : (
+            <div className="live-site">
+              <span>Is your site a folder or git repository on this computer? Homebrew can put the update files there for you.</span>
+              <button type="button" className="small" disabled={off} onClick={() => void choose()}>
+                Choose the folder
+              </button>
+            </div>
+          )}
           <p className="small muted">
-            Upload everything in {FOLDER} each time. To take back a bad version, publish the older content again with a higher version number.
+            {!site && <>Upload everything in {FOLDER} each time. </>}To take back a bad version, publish the older content again with a higher version number.
           </p>
         </div>
       </Section>
@@ -395,7 +492,7 @@ export function LiveUpdates() {
         <NewsEditor news={draft.news} disabled={off} onChange={(news) => change({ news })} />
       </Section>
 
-      <Section title="4. Switch events and shop items">
+      <Section title="4. Switch events and things for sale">
         <SwitchList snap={snap} value={draft.switches} disabled={off} onChange={(switches) => change({ switches })} />
       </Section>
 
@@ -416,6 +513,37 @@ export function LiveUpdates() {
           </p>
         </div>
       </Section>
+
+      {(dirty || status) && (
+        <div className="live-bar" role="region" aria-label="Save and send">
+          {status && (
+            <Notice kind={status.kind} onDismiss={() => setStatus(null)}>
+              {status.text}
+            </Notice>
+          )}
+          {dirty && (
+            <div className="row wrap">
+              <span className="live-bar-text">Not saved yet. {live ? `Players get your changes once you make the update files, then ${send}.` : ""}</span>
+              <button type="button" disabled={off} onClick={() => setDraft(data.settings)}>
+                Undo changes
+              </button>
+              <button
+                type="button"
+                className={live && !data.blocked ? undefined : "primary"}
+                disabled={off}
+                onClick={() => void run("save", async () => (await save()).settings.enabled && made ? "Saved. Players get this once you make the update files." : "Saved.")}
+              >
+                Save
+              </button>
+              {live && !data.blocked && (
+                <button type="button" className="primary" disabled={off} onClick={() => void make()}>
+                  Save and make the files
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }

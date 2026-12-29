@@ -12,9 +12,11 @@ const mockApi = vi.hoisted(() => ({
   currentProject: vi.fn(),
   getSetup: vi.fn(),
   listCards: vi.fn(),
+  listDecks: vi.fn(),
   listAssets: vi.fn(),
   liveScreen: vi.fn(),
   saveLiveSettings: vi.fn(),
+  setLiveSite: vi.fn(),
   makeLiveStarter: vi.fn(),
   makeLiveFiles: vi.fn(),
   openLiveFolder: vi.fn(),
@@ -22,6 +24,9 @@ const mockApi = vi.hoisted(() => ({
   logFrontendError: vi.fn(),
 }));
 vi.mock("./api/client", async (orig) => ({ ...(await orig<typeof import("./api/client")>()), api: mockApi }));
+
+const pickFolder = vi.hoisted(() => vi.fn());
+vi.mock("./api/dialogs", () => ({ dialogs: { pickFolder } }));
 
 import { App } from "./App";
 
@@ -97,6 +102,72 @@ describe("Live updates", () => {
     mockApi.testLiveAddress.mockResolvedValue({ version: "1.1.0", size: 2048 });
     await user.click(screen.getByRole("button", { name: "Test my address" }));
     expect(await screen.findByText(/It works. Version 1.1.0/)).toBeInTheDocument();
+  });
+
+  it("switches off at once, and says what is left to do", async () => {
+    const user = userEvent.setup();
+    mockApi.liveScreen.mockResolvedValue(ready({ settings: settings({ enabled: true, address: "https://g.pages.dev/", madeAt: "2026-12-28T00:00:00Z" }), folder: "/p/x", upToDate: true }));
+    mockApi.saveLiveSettings.mockImplementation((s: LiveSettings) => Promise.resolve(ready({ settings: s, folder: "/p/x", upToDate: false })));
+    render(<App />);
+    const main = await screen.findByRole("checkbox", { name: "Live updates are on" });
+    await user.click(screen.getByRole("button", { name: "Add news" }));
+    await user.click(main);
+    expect(await screen.findByRole("checkbox", { name: "Live updates are off" })).not.toBeChecked();
+    // The news that has no title yet is neither saved nor lost.
+    expect(mockApi.saveLiveSettings).toHaveBeenCalledWith(expect.objectContaining({ enabled: false, news: [] }));
+    expect(screen.getByRole("group", { name: "News 1" })).toBeInTheDocument();
+    expect(screen.getByText(/off for new versions. To switch them off for players/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Make the update files" })).toBeEnabled();
+  });
+
+  it("can't be switched on without an address", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const main = await screen.findByRole("checkbox", { name: "Live updates are off" });
+    expect(main).toBeDisabled();
+    await user.type(screen.getByLabelText("Web address"), "g.pages.dev");
+    await user.click(main);
+    expect(await screen.findByRole("checkbox", { name: "Live updates are on" })).toBeChecked();
+    expect(mockApi.saveLiveSettings).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, address: "g.pages.dev" }));
+  });
+
+  it("switches everything that is for sale, a look in a shop only once", async () => {
+    const user = userEvent.setup();
+    const snap = demoSnapshot();
+    const look = (id: string, name: string) => ({ id, name, kind: "sleeve", color: "#000000", price: { amount: 5 } });
+    snap.rules = {
+      ...snap.rules,
+      progression: { looks: [look("a", "Ember sleeves"), look("b", "Tide sleeves")] },
+      packs: { ...snap.rules.packs, enabled: true, packs: [{ id: "den", name: "The Den", price: 10 }], shop: { enabled: true, decks: [{ deckId: "d1", price: 5 }] } },
+      campaigns: { shops: [{ id: "s", name: "Emporium", items: [{ id: "i", sells: { type: "look", lookId: "a" }, price: { amount: 5 } }] }] },
+    } as never;
+    mockApi.getSetup.mockResolvedValue(snap);
+    mockApi.listDecks.mockResolvedValue([{ id: "d1", name: "First steps" }]);
+    mockApi.liveScreen.mockResolvedValue(ready());
+    render(<App />);
+    await user.selectOptions(await screen.findByLabelText("First steps"), "Switched off");
+    await user.selectOptions(screen.getByLabelText("The Den"), "Switched off");
+    await user.selectOptions(screen.getByLabelText("Tide sleeves"), "Switched off");
+    expect(within(screen.getByRole("group", { name: "Shop items" })).getAllByRole("combobox")).toHaveLength(1);
+    expect(within(screen.getByRole("group", { name: "Cosmetics" })).getAllByRole("combobox")).toHaveLength(1);
+    await user.click(within(screen.getByRole("region", { name: "Save and send" })).getByRole("button", { name: "Save" }));
+    const off = { state: "off" };
+    expect((mockApi.saveLiveSettings.mock.calls[0][0] as LiveSettings).switches).toEqual({ decks: { d1: off }, packs: { den: off }, looks: { b: off } });
+  });
+
+  it("puts the files into the folder of a site", async () => {
+    const user = userEvent.setup();
+    mockApi.liveScreen.mockResolvedValue(ready());
+    pickFolder.mockResolvedValue("/site");
+    mockApi.setLiveSite.mockResolvedValueOnce(ready({ siteFolder: "/site/updates" }));
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Choose the folder" }));
+    expect(mockApi.setLiveSite).toHaveBeenCalledWith("/site");
+    expect(await screen.findByText("/site/updates")).toBeInTheDocument();
+    mockApi.setLiveSite.mockResolvedValueOnce(ready());
+    await user.click(screen.getByRole("button", { name: "Stop using it" }));
+    expect(mockApi.setLiveSite).toHaveBeenLastCalledWith(null);
+    expect(await screen.findByRole("button", { name: "Choose the folder" })).toBeInTheDocument();
   });
 
   it("says why no files can be made", async () => {

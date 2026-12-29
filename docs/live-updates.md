@@ -50,8 +50,18 @@ signature over it by the publisher key that signs the game. The content holds:
 | `sequence` | Goes up with every file made; an older one is refused |
 | `release` | Version, package hash, size, lowest Homebrew Player version, what's new, and the hash of each piece |
 | `news` | Up to 20 entries |
-| `switches` | Per event or shop item: off, or on between two days |
+| `switches` | Per event, shop item, card pack or deck for sale (by name): off, or on between two days. Per look with a price of its own: off |
 | `checks` | Look when the game opens, look again before online matches and in shops, need the newest version online |
+
+Switched off, `news`, `switches` and `checks` are left out, so the copies
+players have stop waiting for the address and show the game as it was
+published. That takes one last upload. A version published meanwhile has no
+address and is still offered in that file.
+
+When the creator chose the folder of their site on this computer, the files
+are copied there too. Only Homebrew's own files in it are replaced or removed,
+and an `index.html` of the creator's own is kept. The choice is in
+`config.json` (`liveSites`), because it differs on every computer.
 
 A copy of the game ignores a file that is unsigned, signed by another key, for
 another game, changed on the way, or older than the last one it took.
@@ -76,10 +86,13 @@ internet address, as with any web site.
 
 ## Switches
 
-A switch changes only the days of an event or shop item, never cards or rules,
+A switch changes only when something is there or for sale, never cards or rules,
 so players with different switches can still play each other. The rules as
 published are kept in the installed game (`rules-as-published.json`), and the
-switches are applied to those each time. The player's answer, the last file and
+switches are applied to those each time. A look that a switched shop item sells
+loses its own price as well, or the shop would go on selling it. When the
+switches change while the game is open, it offers to show them. Homebrew
+Players from before December 29, 2026 ignore switches of packs, decks and looks. The player's answer, the last file and
 which news were read are in `live/<game id>.json` in the Player's data folder.
 
 ## What it cannot do

@@ -8,6 +8,7 @@ use crate::error::CoreResult;
 use crate::fsutil::{now_iso, now_stamp, write_json_atomic};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -120,6 +121,10 @@ pub struct AppConfig {
     pub recent_projects: Vec<RecentProject>,
     pub ui: UiSettings,
     pub backups: BackupSettings,
+    /// By project id: the folder of the web site its live updates go to.
+    /// Kept here because it differs on every computer.
+    #[serde(default)]
+    pub live_sites: BTreeMap<String, PathBuf>,
 }
 
 impl AppConfig {
@@ -135,6 +140,7 @@ impl AppConfig {
             recent_projects: Vec::new(),
             ui: UiSettings::default(),
             backups: BackupSettings::default(),
+            live_sites: BTreeMap::new(),
         }
     }
 
@@ -350,6 +356,7 @@ fn field_valid(key: &str, v: &Value) -> bool {
         "recentProjects" => fv::<Vec<RecentProject>>(v.clone()).is_ok(),
         "ui" => fv::<UiSettings>(v.clone()).is_ok(),
         "backups" => fv::<BackupSettings>(v.clone()).is_ok_and(|b| b.keep >= 1 && b.keep <= 1000),
+        "liveSites" => fv::<BTreeMap<String, PathBuf>>(v.clone()).is_ok(),
         _ => true,
     }
 }

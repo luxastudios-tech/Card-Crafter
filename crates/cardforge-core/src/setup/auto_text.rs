@@ -12,7 +12,6 @@ use super::back::CARD_BACK_KEY;
 use super::cards::load_all;
 use super::model::{Card, CardTypeData, FieldKind};
 use crate::error::{CoreError, CoreResult};
-use crate::fsutil::now_iso;
 use crate::project::Project;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -91,7 +90,6 @@ pub fn save(project: &Project, texts: &[NewText]) -> CoreResult<usize> {
         return Err(CoreError::Validation("a card's text is too long".into()));
     }
     project.db().with_transaction(|tx| {
-        let now = now_iso();
         let mut changed = std::collections::BTreeSet::new();
         for t in texts {
             let Some(mut card) = super::cards::get_tx(tx, &t.id)? else {
@@ -117,9 +115,10 @@ pub fn save(project: &Project, texts: &[NewText]) -> CoreResult<usize> {
             } else {
                 values.insert(t.field.clone(), Value::String(t.text.clone()));
             }
+            // `updated_at` stays, or the card's history would get an entry.
             tx.execute(
-                "UPDATE cards SET data = ?2, updated_at = ?3 WHERE id = ?1",
-                params![t.id, Value::Object(card.values).to_string(), now],
+                "UPDATE cards SET data = ?2 WHERE id = ?1",
+                params![t.id, Value::Object(card.values).to_string()],
             )?;
             changed.insert(t.id.clone());
         }

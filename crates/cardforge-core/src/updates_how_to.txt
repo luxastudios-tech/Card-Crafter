@@ -54,9 +54,17 @@ homebrew-live.json last, so players never see a version whose files are not
 there yet.
 
 
+WITH A SITE IN A GIT REPOSITORY
+
+Make a folder in the repository, such as "updates", and use your site's
+address with that folder at the end. Under Live updates, choose the folder on
+this computer: Homebrew then puts the files there each time, and you only
+commit and push.
+
+
 THEN, IN HOMEBREW
 
-  1. Paste the address under Live updates and turn them on.
+  1. Paste the address under Live updates and switch them on.
   2. Publish a new version of your game. It carries the address, so give
      this version to your players by hand. Copies you gave out earlier do
      not know the address and can't find updates.

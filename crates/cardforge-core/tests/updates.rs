@@ -352,3 +352,159 @@ fn a_starter_folder_opens_a_site_before_the_first_publish() {
     let html = std::fs::read_to_string(folder.join("index.html")).unwrap();
     assert!(html.contains("Five Realms"));
 }
+
+#[test]
+fn what_is_switched_off_is_not_sold_another_way() {
+    let mut a = Author::new();
+    let deck = decks::list(a.project.db()).unwrap()[0].clone();
+    let mut rules = serde_json::to_value(setup::get_rules(a.project.db()).unwrap()).unwrap();
+    let look = |id: &str| serde_json::json!({ "id": id, "name": id, "kind": "sleeve", "price": { "currency": "gems", "amount": 1 } });
+    rules["progression"]["looks"] = serde_json::json!([look("ember"), look("tide"), look("dusk")]);
+    let items = rules["campaigns"]["shops"][0]["items"]
+        .as_array_mut()
+        .unwrap();
+    for l in ["ember", "tide"] {
+        items.push(serde_json::json!({ "id": l, "sells": { "type": "look", "lookId": l }, "price": { "currency": "gems", "amount": 1 } }));
+    }
+    rules["packs"] = serde_json::json!({ "enabled": true,
+        "packs": [{ "id": "den", "name": "Den", "price": 10 }],
+        "shop": { "enabled": true, "currency": { "name": "Coins", "starting": 500 }, "decks": [{ "deckId": deck.id, "price": 5 }] } });
+    setup::save_rules(&a.project, &serde_json::from_value(rules).unwrap()).unwrap();
+    a.save(|s| {
+        s.enabled = true;
+        s.address = ADDRESS.into();
+        s.switches.items.insert("market/ember".into(), Switch::Off);
+        s.switches.looks.insert("dusk".into(), Switch::Off);
+        s.switches.packs.insert("den".into(), Switch::Off);
+        s.switches.decks.insert(deck.id.clone(), Switch::Off);
+    });
+    let file = a.publish("1.0.0");
+    let data = tempfile::tempdir().unwrap();
+    let lib = Library::new(data.path());
+    let id = lib.install(&file, &sandbox()).unwrap().id;
+    lib.live_allow(&id, true).unwrap();
+    let project = lib.open(&id).unwrap();
+    let there = setup::get_rules(project.db()).unwrap().packs.shop.decks[0].clone();
+    assert_ne!(
+        there.deck_id, deck.id,
+        "installed decks get ids of their own"
+    );
+    assert!(there.dates.now());
+    lib.live_found(&id, &live_bytes(&a.make())).unwrap();
+    assert!(lib.live_apply(&id, &project).unwrap());
+
+    let r = setup::get_rules(project.db()).unwrap();
+    let sold = |id: &str| r.progression.look(id).unwrap().price.is_some();
+    assert!(!sold("ember") && sold("tide") && !sold("dusk"));
+    assert!(!r.packs.packs[0].dates.now());
+    assert!(!r.packs.shop.decks[0].dates.now());
+    assert!(message(lib.buy_look(&id, &project, "ember")).contains("not for sale"));
+    lib.buy_look(&id, &project, "tide").unwrap();
+}
+
+#[test]
+fn switching_updates_off_reaches_the_copies_players_have() {
+    let (mut a, _data, lib, id) = setting();
+    a.save(|s| {
+        s.news.push(NewsItem {
+            title: "Hello".into(),
+            ..NewsItem::default()
+        });
+        s.switches.items.insert("market/hat".into(), Switch::Off);
+    });
+    let project = lib.open(&id).unwrap();
+    let published = setup::get_rules(project.db()).unwrap();
+    lib.live_found(&id, &live_bytes(&a.make())).unwrap();
+    lib.live_news_read(&id).unwrap();
+    assert!(lib.live_apply(&id, &project).unwrap());
+    assert!(lib.live(&id).unwrap().unwrap().checks.at_start);
+
+    a.save(|s| s.enabled = false);
+    let s = updates::screen(&a.project).unwrap();
+    assert_eq!((s.up_to_date, s.blocked), (false, None), "one more upload");
+    lib.live_found(&id, &live_bytes(&a.make())).unwrap();
+    assert!(updates::screen(&a.project).unwrap().up_to_date);
+    let v = lib.live(&id).unwrap().unwrap();
+    assert!(v.news.is_empty() && v.checks.is_default());
+    assert!(lib.live_apply(&id, &project).unwrap());
+    assert_eq!(setup::get_rules(project.db()).unwrap(), published);
+
+    // A version made meanwhile has no address, and can still be sent.
+    let file = a.publish("1.1.0");
+    lib.live_found(&id, &live_bytes(&a.make())).unwrap();
+    let offer = lib.live(&id).unwrap().unwrap().update.unwrap();
+    assert_eq!(offer.version, "1.1.0");
+    drop(project);
+    lib.install(&file, &sandbox()).unwrap();
+    assert_eq!(lib.live(&id).unwrap(), None);
+}
+
+#[test]
+fn news_that_was_read_stays_read_when_updates_are_back() {
+    let (a, _data, lib, id) = setting();
+    a.save(|s| {
+        s.news.push(NewsItem {
+            title: "Hello".into(),
+            ..NewsItem::default()
+        })
+    });
+    lib.live_found(&id, &live_bytes(&a.make())).unwrap();
+    lib.live_news_read(&id).unwrap();
+    for on in [false, true] {
+        a.save(|s| s.enabled = on);
+        lib.live_found(&id, &live_bytes(&a.make())).unwrap();
+    }
+    let news = lib.live(&id).unwrap().unwrap().news;
+    assert_eq!((news.len(), news[0].unread), (1, false));
+}
+
+#[test]
+fn the_files_can_go_into_the_folder_of_a_site() {
+    let (mut a, _data, lib, id) = setting();
+    let repo = tempfile::tempdir().unwrap();
+    let site = repo.path().join("updates");
+    std::fs::create_dir(&site).unwrap();
+    let find = |address| updates::site_folder(repo.path(), address);
+    assert_eq!(find("https://a.example/updates/"), repo.path());
+    std::fs::create_dir(repo.path().join(".git")).unwrap();
+    assert_eq!(find("https://a.example/updates/"), site);
+    assert_eq!(find("https://a.example/"), repo.path());
+    assert_eq!(find("https://a.example/other/"), repo.path());
+
+    std::fs::write(site.join("index.html"), "my own page").unwrap();
+    std::fs::write(site.join("mine.bin"), "my own file").unwrap();
+    assert!(message(updates::copy_to_site(&a.project, &site)).contains("make the update files"));
+    a.make();
+    updates::copy_to_site(&a.project, &site).unwrap();
+    a.publish("1.1.0");
+    a.make();
+    updates::copy_to_site(&a.project, &site).unwrap();
+    lib.live_found(&id, &live_bytes(&site)).unwrap();
+    let r = lib.live_release(&id).unwrap();
+    updates::check_release(&r, &download(&lib, &id, &site)).unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(&site)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    let part = r.parts[0].file.clone();
+    assert_eq!(names, [&part, LIVE_FILE, "index.html", "mine.bin"]);
+    let page = std::fs::read_to_string(site.join("index.html")).unwrap();
+    assert_eq!(page, "my own page");
+
+    let inside = updates::folder(&a.project).join(updates::UPLOAD_FOLDER);
+    assert!(message(updates::copy_to_site(&a.project, &inside)).contains("not one inside"));
+    let mut b = Author::new();
+    b.save(|s| {
+        s.enabled = true;
+        s.address = ADDRESS.into();
+    });
+    let mut req = publish::defaults(&b.project).unwrap().request;
+    req.game_id = "someone.other-realms".into();
+    req.deck_mode = DeckMode::Builder;
+    publish::player_terms::save(&b.project, "Be kind to each other.").unwrap();
+    let reg = extensions::discover(&[], &sandbox());
+    publish::publish(&mut b.project, &reg, &sandbox(), &b.key, &req, None).unwrap();
+    b.make();
+    assert!(message(updates::copy_to_site(&b.project, &site)).contains("another game"));
+}

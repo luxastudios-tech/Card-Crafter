@@ -67,13 +67,17 @@ function UpdateOffer({ game, update, later, laterLabel = "Not now", onUpdated }:
 }
 
 /** Everything about one game's updates: in the library, and in the game's settings. */
-export function LivePanel({ game, onUpdated }: { game: Game; onUpdated: () => void | Promise<void> }) {
-  const [live, setLive] = useState<LiveView | null>(null);
+export function LivePanel({ game, onUpdated, onView }: { game: Game; onUpdated: () => void | Promise<void>; /** Hears what changed here. */ onView?: (v: LiveView | null) => void }) {
+  const [live, show] = useState<LiveView | null>(null);
+  const setLive = (v: LiveView | null) => {
+    show(v);
+    onView?.(v);
+  };
   const [said, setSaid] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void playerApi.live(game.id).then(setLive, () => setLive(null));
+    void playerApi.live(game.id).then(show, () => show(null));
   }, [game.id, game.version]);
   if (!live) return null;
   const run = async (f: () => Promise<void>) => {
@@ -156,6 +160,8 @@ export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }
   const [stage, setStage] = useState<Stage>(game.liveAddress ? "loading" : "open");
   const [live, setLive] = useState<LiveView | null>(null);
   const [offline, setOffline] = useState(false);
+  /** The creator switched something while the game was already on the screen. */
+  const [stale, setStale] = useState(false);
   const scenery = useLoadingLook(!!game.liveAddress, game.id, gameCover);
   const others = useContext(ExtraSettings);
   /** The player went on without waiting. */
@@ -176,6 +182,7 @@ export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }
       await least;
       setLive(v);
       if (wait && !passed.current) setStage(v?.update ? "update" : "open");
+      else if (v?.switched) setStale(true);
     },
     [game.id, shown],
   );
@@ -254,7 +261,12 @@ export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }
     void playerApi.liveNewsRead(game.id).catch(() => undefined);
     setLive((v) => v && { ...v, news: v.news.map((n) => ({ ...n, unread: false })) });
   };
-  const panel = <LivePanel game={game} onUpdated={onUpdated} />;
+  const heard = (v: LiveView | null) => {
+    setLive(v);
+    if (v?.switched) setStale(true);
+    if (!v?.allowed) setOffline(false);
+  };
+  const panel = <LivePanel game={game} onUpdated={onUpdated} onView={heard} />;
   const settings = (
     <>
       {others}
@@ -265,8 +277,26 @@ export function LiveGate({ game, onUpdated, onChanged, shown = SHOWN, children }
     <Open.Provider value={panel}>
       <ExtraSettings.Provider value={settings}>
         {children}
-        {(offline || unread.length > 0) && (
+        {(offline || stale || unread.length > 0) && (
           <div className="live-corner">
+            {stale && (
+              <Notice onDismiss={() => setStale(false)}>
+                <div className="stack">
+                  Events or things for sale have changed.
+                  <div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStale(false);
+                        onChanged();
+                      }}
+                    >
+                      Show the changes
+                    </button>
+                  </div>
+                </div>
+              </Notice>
+            )}
             {offline && (
               <Notice kind="warning" onDismiss={() => setOffline(false)}>
                 The game's server did not answer. You can play as usual, and the game asks again next time.

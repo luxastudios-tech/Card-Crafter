@@ -98,8 +98,8 @@ pub async fn live_allow(
     on: bool,
 ) -> Cmd<Option<LiveView>> {
     state.library.live_allow(&id, on)?;
-    apply(&state, &id);
-    view(&state, &id)
+    let switched = apply(&state, &id);
+    Ok(view(&state, &id)?.map(|v| LiveView { switched, ..v }))
 }
 
 #[tauri::command]
@@ -109,10 +109,8 @@ pub async fn live_check(
     id: String,
     force: bool,
 ) -> Cmd<Option<LiveView>> {
-    if force || !looked.lately(&id) {
-        look(&state, &looked, &id).await?;
-    }
-    view(&state, &id)
+    let switched = (force || !looked.lately(&id)) && look(&state, &looked, &id).await?;
+    Ok(view(&state, &id)?.map(|v| LiveView { switched, ..v }))
 }
 
 /// A shop of the open game is shown. Returns whether it has to be drawn
