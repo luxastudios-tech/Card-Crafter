@@ -468,7 +468,7 @@ function SalesList({ name, say }: { name: (item: string) => string; say: Say }) 
                 <td>{s.note}</td>
                 <td>{formatDate(s.made)}</td>
                 <td>{s.cancelled ? "Cancelled" : `${s.used} of ${s.computers}`}</td>
-                <td className="row">
+                <td className="sales-change">
                   {!s.cancelled && s.used > 0 && (
                     <button type="button" className="small" onClick={() => setAsking({ sale: s, change: "free" })}>
                       Allow a new computer

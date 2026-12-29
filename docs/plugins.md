@@ -1,8 +1,9 @@
 # Official plugins
 
-A plugin adds a bigger feature to Homebrew without being part of it. The first
-is the **creator assistant** (`plugins/assistant`), which reads what a card
-says and suggests its abilities.
+A plugin adds a bigger feature to Homebrew without being part of it. There are
+two: the **creator assistant** (`plugins/assistant`), which reads what a card
+says and suggests its abilities, and **purchases** (`plugins/purchases`), which
+sells things in a game for real money ([purchases.md](purchases.md)).
 
 | | Addon | Custom effect | Plugin |
 | --- | --- | --- | --- |
@@ -22,7 +23,7 @@ fully without any plugin, and the installer contains none.
 | Running the program beside Homebrew, and starting it again after a crash | Works |
 | Reading card text into abilities | Works, with the limits below |
 | An official key in Homebrew | **Missing.** `official-keys.json` is empty, so Homebrew installs no plugin yet |
-| Plugins in Homebrew Player and inside published games | The manifest and the host allow for it (`runsIn`, `inGames`); no screens and no packing yet |
+| Plugins in Homebrew Player and inside published games | Works for a plugin with `inGames`, which purchases is the only one to use; the game carries the signed package |
 | Screens drawn by a plugin; internet requests through Homebrew | Not built. `hosts` is only shown to the user |
 | Sharing corrected examples to train a small model; the small model | Not built |
 
@@ -146,7 +147,8 @@ its own, so Homebrew builds and tests without them.
 
 ## Releasing a plugin
 
-1. The **Assistant plugin** workflow builds `assistant-unsigned.cfplugin`.
+1. The **Assistant plugin** or **Purchases plugin** workflow builds the unsigned
+   package, such as `assistant-unsigned.cfplugin`.
 2. The owner signs it in Homebrew, on the computer that has the official key:
    Settings, Plugins, **Sign…**. The row shows only there.
 3. The signed file is what people install.

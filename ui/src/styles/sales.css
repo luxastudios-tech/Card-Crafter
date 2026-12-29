@@ -7,6 +7,8 @@
 .sales-codes { width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); }
 .sales-table { width: 100%; border-collapse: collapse; }
 .sales-table th, .sales-table td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); }
+.sales-table .sales-change { text-align: right; padding-right: 0; }
+.sales-change button + button { margin-left: 8px; }
 
 /* Buying for real money, in both kinds of shop. */
 .paid-steps { display: grid; gap: 14px; min-width: 0; }

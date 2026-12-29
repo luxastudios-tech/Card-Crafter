@@ -1066,6 +1066,7 @@ The **Shop** page on the left builds the shops players browse, with the real sho
 - **Banners at the top** puts a large picture at the top of the shop, with a countdown while it has a last day. Its button buys one thing or opens a tab.
 - **Daily deals** offers a few things cheaper, different ones each day. Choose what can be a deal and how much is taken off; tick **Only as a deal** to sell something in no other way.
 - **Bundles**: open a thing for sale, then **Bundle, name and picture**, to put more things and whole decks into it for one price. Its limit can be for good, per day or per week.
+- **Sell for real money** on a thing for sale gives it a price in real money instead. See [Selling for real money](#selling-for-real-money).
 - **Design its screen** changes the background and everything around the shop.
 
 If no button in your front end leads to a shop yet, the page offers to add one. In a game without a front end, the shop stands next to Play and Decks.
@@ -1577,6 +1578,33 @@ The sample is a starting point, not legal advice. If you sell anything, have a l
 Each player is asked once before their game goes online and can say no. Without internet, or when your address is down, the game opens as always. To take back a bad version, publish the older content again with a higher version number.
 
 A web address cannot check what a player owns: collections and coins stay on the player's computer. More detail: [live-updates.md](live-updates.md).
+
+### Selling for real money
+
+**Sales** (under Publish) sells things in your game for real money. Players pay you on a page of your own, get a code, and enter it in the game. Homebrew takes no share and never sees the money. It needs the **Purchases** addon, which you install under Settings, Plugins.
+
+**You are the seller.** Taxes, refunds, and the rules on selling random items or selling to children are yours to look after, and only adults may sell. The page asks you to agree to that first.
+
+**Set it up once:**
+
+1. Make a free account at Cloudflare. Your store, a small service that checks codes, runs there.
+2. Click **Open the token page**, then **Continue to summary** and **Create Token** at Cloudflare, and copy the token.
+3. Paste it and click **Set up my store**. The token is used once and not saved.
+4. Click **Save a backup…** and keep the file safe. Without it you can't make codes from another computer.
+5. Enter the address of the page where players pay, such as your own shop.
+
+**Sell something:**
+
+1. In the **Shop**, open anything for sale, tick **Sell for real money** and enter the price. Anything can be sold: cards, decks, looks, currency, card packs and Unlock Packs.
+2. On **Sales**, click **Make codes…** next to it, choose how many, and save the list. The codes are shown only once.
+3. Put the codes into your shop so that it hands out one for each payment, or send them yourself.
+4. Publish the game. Players need no addon; it comes with the game.
+
+Keep the price the same as on your page: the game only shows it. Try one code yourself before you sell any.
+
+**After a sale.** Find a code by its last four letters or your note under **Codes you made**. **Cancel** after a refund: the code stops working, and the game takes the goods back within a day of being opened online. **Allow a new computer** helps a player who changed theirs.
+
+Players can look inside a game's file if they know how, so what you sell is not a secret. More detail: [purchases.md](purchases.md).
 
 ### A rulebook to print
 

@@ -107,6 +107,12 @@ game opens. See [terms.md](terms.md).
 A game can carry its creator's web address in the signed manifest (`live`) and
 look there for new versions and news. See [live-updates.md](live-updates.md).
 
+## Goods for real money
+
+A game that sells something for real money names its store in the signed
+manifest (`store`) and carries the purchases addon as
+`plugins/purchases.cfplugin`. See [purchases.md](purchases.md).
+
 ## Ids and versions
 
 - The game id looks like `author.game-name`. It can be chosen on the Publish

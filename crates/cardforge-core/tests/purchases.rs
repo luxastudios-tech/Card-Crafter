@@ -401,6 +401,4 @@ fn the_rules_and_the_store_are_checked() {
     };
     assert!(store(&|a| a.address = "http://example.com".into()).contains("https://"));
     assert!(store(&|a| a.key = "nonsense".into()).contains("key is damaged"));
-
-    let list = purchases::products(&State::load(&s.author.db().conn()).unwrap());
 }

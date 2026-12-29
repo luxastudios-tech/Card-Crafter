@@ -57,6 +57,13 @@ touch would need a server that keeps a copy.
 
 `terms.json` from version 1 of the terms is left where it is and no longer read.
 
+## Selling
+
+Who wants to sell for real money agrees to `SELLING-TERMS.txt` first, on the
+Sales page: they are 18 or older, they are the seller, and what they sell is
+their responsibility. It is recorded like the other agreements, and asked again
+when the text changes.
+
 ## The creator's terms
 
 **Player terms** (under Publish) edits `<project>/player-terms.json`. The
