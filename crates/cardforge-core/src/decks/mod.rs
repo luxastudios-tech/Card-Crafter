@@ -218,7 +218,10 @@ fn row_to_deck(r: &rusqlite::Row<'_>) -> rusqlite::Result<Deck> {
 
 /// Every deck of the project, by name.
 pub fn list(db: &Database) -> CoreResult<Vec<Deck>> {
-    let conn = db.conn();
+    list_on(&db.conn())
+}
+
+pub(crate) fn list_on(conn: &rusqlite::Connection) -> CoreResult<Vec<Deck>> {
     let mut stmt = conn.prepare(&format!(
         "SELECT {COLUMNS} FROM decks ORDER BY name COLLATE NOCASE"
     ))?;

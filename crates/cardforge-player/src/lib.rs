@@ -88,6 +88,8 @@ pub fn run() {
             progress::start_run_match,
             progress::single_shop,
             progress::take_gift,
+            progress::redeem_code,
+            progress::open_unlock_pack,
             preview::preview_set,
             commands::limited_event,
             commands::limited_start,

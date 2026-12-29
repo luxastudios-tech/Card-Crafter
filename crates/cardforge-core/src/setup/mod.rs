@@ -61,6 +61,7 @@ pub mod teams;
 pub mod templates;
 pub mod tournaments;
 pub mod tutorial;
+pub mod unlocks;
 pub(crate) mod validate;
 pub mod versions;
 pub mod visuals;
@@ -511,6 +512,9 @@ pub(crate) fn save_rules_tx(
     // Everything an event lists follows the event's days.
     let mut stamped = rules.clone();
     live::stamp(&mut stamped);
+    if !stamped.given_decks().is_empty() {
+        stamped.name_given_decks(&crate::decks::list_on(tx)?);
+    }
     let rules = &stamped;
     validate::rules(rules)?;
     let before = State::load(tx)?;
