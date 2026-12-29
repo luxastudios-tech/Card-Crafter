@@ -1,8 +1,9 @@
 //! From what the model read to ability data in Homebrew's own format.
 //! Anything that does not fit is refused in words instead of bent into shape.
 
+use crate::cut::{compares, Clause, Cond, Deck, Line, Link, Per, To};
 use crate::game::{find, Game, Named};
-use crate::reading::{says, Part, Pay, Step, Which, SAME};
+use crate::reading::{says, Part, Pay, Step, Test, Which, SAME};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -22,7 +23,7 @@ pub struct Outcome {
     pub notes: Vec<String>,
 }
 
-const NUMBERS: &[&str] = &[
+pub const NUMBERS: &[&str] = &[
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
 ];
 
@@ -45,8 +46,8 @@ pub fn numbers(text: &str) -> Vec<i64> {
     out
 }
 
-/// Words for things a reading has no way to say. A sentence with one of them
-/// is turned down even when the model thinks it understood.
+/// Words for things a line has no way to say (`cut.rs` has taken out what it
+/// knows). A sentence with one of them is turned down even when the model thinks it understood.
 const BEYOND: &[(&str, &str)] = &[
     ("if", "a condition"),
     ("unless", "a condition"),
@@ -63,7 +64,6 @@ const BEYOND: &[(&str, &str)] = &[
     ("equal to", "counting"),
     ("as many", "counting"),
     ("x", "an amount X"),
-    ("up to", "\"up to\" a number"),
     ("half", "halving"),
     ("double", "doubling"),
     ("search", "searching"),
@@ -187,7 +187,7 @@ fn all_changes(mut steps: Vec<Step>, text: &str, g: &Game) -> Vec<Step> {
 
 /// "Pay 1 Air and 2 Energy: …": the cost a text spells out. The model may
 /// not drop any of it.
-fn price(text: &str, g: &Game) -> Vec<Pay> {
+pub fn price(text: &str, g: &Game) -> Vec<Pay> {
     let Some((cost, _)) = text.split_once(':') else {
         return vec![];
     };
@@ -262,168 +262,495 @@ fn left_out(steps: &[Step], text: &str) -> Option<&'static str> {
         .map(|(verb, _)| *verb)
 }
 
+/// A name in the text ("your other Knights") that is nowhere in the steps.
+fn unheard(steps: &[Step], text: &str, g: &Game) -> Option<String> {
+    let does = text.get(text.len().checked_sub(doing(text).len())?..)?;
+    let known = [&g.elements, &g.resources, &g.keywords, &g.stats, &g.cards]
+        .into_iter()
+        .flatten()
+        .map(|x| x.name.as_str())
+        .chain(g.card_types.iter().map(|t| t.name.as_str()))
+        .chain(g.discard_name.as_deref())
+        .chain(g.play_name.as_deref())
+        .chain(
+            steps
+                .iter()
+                .flat_map(|s| [s.tribe.as_str(), s.name.as_str()]),
+        )
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase();
+    // The first word has a capital anyway.
+    does.split_whitespace()
+        .skip(1)
+        .map(|w| w.trim_matches(|c: char| !c.is_alphanumeric()))
+        .filter(|w| w.chars().next().is_some_and(char::is_uppercase) && *w != "I")
+        .find(|w| {
+            let one = crate::reading::singular(&w.to_lowercase()).to_lowercase();
+            !known.contains(&one)
+        })
+        .map(String::from)
+}
+
+/// Something that is done, read.
+#[derive(Clone)]
+struct Doing {
+    steps: Vec<Step>,
+    label: String,
+    per: Option<Value>,
+    with: Map<String, Value>,
+    up_to: bool,
+    /// The text says to what it is done.
+    aimed: bool,
+}
+
+impl Doing {
+    /// "Deal 4 damage instead" is done to what the sentence before said.
+    fn aim_like(&mut self, before: &[What]) {
+        let [What::Do(b)] = before else { return };
+        if self.aimed {
+            return;
+        }
+        for s in &mut self.steps {
+            if let Some(like) = b.steps.iter().find(|x| x.what == s.what) {
+                *s = Step {
+                    n: s.n,
+                    stat: s.stat.clone(),
+                    name: s.name.clone(),
+                    this_turn: s.this_turn,
+                    ..like.clone()
+                };
+                self.with = b.with.clone();
+                self.up_to = b.up_to;
+            }
+        }
+    }
+}
+
+/// What a sentence adds to an ability.
+#[derive(Clone)]
+enum What {
+    Do(Doing),
+    Choose(Vec<Doing>),
+    Deck(Deck, Map<String, Value>),
+}
+
+/// The steps of a sentence, and when they are done.
+struct Block {
+    what: Vec<What>,
+    only_if: Option<Value>,
+    /// The condition is about a card an earlier sentence picked.
+    about_that: bool,
+    /// What happens when the condition is false or the answer is no.
+    otherwise: Vec<What>,
+    /// "Instead": what happens when the condition is false was there first,
+    /// and both are done to the same card.
+    instead: bool,
+    /// A player picks cards for it.
+    picks: bool,
+}
+
 /// Sentences that happen at the same moment, as one ability.
 struct Group {
     text: String,
     part: Part,
     /// "You may": the player is asked first.
     may: bool,
+    price: Vec<Pay>,
+    blocks: Vec<Block>,
     notes: Vec<String>,
 }
 
-pub fn outcomes(parts: Vec<Part>, sentences: &[String], g: &Game) -> Vec<Outcome> {
-    let turned_down = |text: &str, why: String| Outcome {
+fn turned_down(text: &str, why: String) -> Outcome {
+    Outcome {
         text: text.into(),
         ability: None,
         problem: Some(why),
         skipped: false,
         notes: vec![],
+    }
+}
+
+/// Everything a clause says, with the model's answers filled in.
+struct Read {
+    part: Part,
+    block: Block,
+    notes: Vec<String>,
+    /// It speaks of a card without saying which: "it".
+    of_that: bool,
+}
+
+fn read(c: &Clause, lines: &[Line], parts: &[Part], g: &Game) -> Result<Read, Box<Outcome>> {
+    let missing = |what: String| {
+        let why = format!("The assistant can't make this yet: {what}.");
+        Box::new(turned_down("", why))
     };
-    let mut out: Vec<Result<Group, Outcome>> = vec![];
-    for (i, text) in sentences.iter().enumerate() {
-        let part = parts.get(i).cloned().unwrap_or_default();
-        let missing = part.cannot.clone().or_else(|| {
-            if part.skip {
-                None
-            } else {
-                beyond(text).map(String::from)
-            }
-        });
-        if let Some(what) = missing {
-            out.push(Err(turned_down(
-                text,
-                format!("The assistant can't make this yet: {what}."),
-            )));
-            continue;
+    if let Some(why) = &c.cannot {
+        return Err(missing(why.clone()));
+    }
+    let get = |line: usize| -> Result<(Part, &str), Box<Outcome>> {
+        let part = parts.get(line).cloned().unwrap_or_default();
+        match &part.cannot {
+            Some(why) => Err(missing(why.clone())),
+            None => Ok((part, lines[line].text.as_str())),
         }
-        let spelled = price(text, g);
-        let pay = if !spelled.is_empty() && part.when.starts_with("I use it") {
-            spelled
-        } else {
-            part.pay
+    };
+    let broken = |why: String| {
+        let why = format!("The assistant could not make this: {why}.");
+        Box::new(turned_down("", why))
+    };
+    let mut notes = vec![];
+    let mut part = Part::default();
+    if let Some(l) = c.when {
+        let (p, text) = get(l)?;
+        part = Part {
+            tap: p.tap || p.when.starts_with("I use it") && taps(text),
+            of: about(p.of.clone(), &p.when, text, g),
+            pay: paid(&p, text, g, &mut notes),
+            ..p
         };
-        let part = Part {
-            pay,
-            of: about(part.of, &part.when, text, g),
-            steps: all_changes(part.steps, text, g),
-            ..part
-        };
-        let notes: Vec<String> = left_out(&part.steps, text)
-            .map(|v| format!("The text says \"{v}\", and the ability does not."))
-            .into_iter()
-            .collect();
-        if part.skip {
-            // Something with a number or a colon is not flavor.
-            let doubtful = !numbers(text).is_empty() || text.contains(':');
-            out.push(Err(if doubtful {
-                turned_down(text, "The assistant did not understand this part.".into())
+    } else if c.acts.len() != 1 {
+        part.when = SAME.into();
+    }
+    let mut doing = vec![];
+    for a in &c.acts {
+        let (mut p, text) = get(a.line)?;
+        p.tap |= p.when.starts_with("I use it") && taps(text);
+        if p.skip {
+            // Something with a number or a colon is not flavor, and neither
+            // is what follows a condition.
+            let doubtful = !numbers(text).is_empty()
+                || text.contains(':')
+                || !c.only_if.is_empty()
+                || c.link != Link::None;
+            return Err(Box::new(if doubtful {
+                turned_down("", "The assistant did not understand this part.".into())
             } else {
                 Outcome {
                     skipped: true,
                     problem: None,
-                    ..turned_down(text, String::new())
+                    ..turned_down("", String::new())
                 }
             }));
-            continue;
         }
-        let may = text.to_lowercase().contains("you may ");
-        let same = part.when == SAME;
-        match out.last_mut() {
-            Some(Ok(last))
-                if !may
-                    && !last.may
-                    && (same
-                        || (part.when == last.part.when
-                            && part.of == last.part.of
-                            && part.pay.is_empty()
-                            && !part.tap
-                            && !part.when.starts_with("I use it"))) =>
-            {
-                last.text = format!("{} {text}", last.text);
-                last.part.steps.extend(part.steps);
-                last.notes.extend(notes);
-            }
-            // Its beginning was not understood, so neither is this.
-            Some(Err(e)) if same && !e.skipped => out.push(Err(turned_down(
-                text,
-                "This goes on with a part the assistant could not make.".into(),
-            ))),
-            _ if same && !may => {
-                // The first sentence, or after flavor: when it is played.
-                out.push(Ok(Group {
-                    text: text.clone(),
-                    part: Part {
-                        when: "this card is played".into(),
-                        ..part
-                    },
-                    may,
-                    notes,
-                }));
-            }
-            Some(Ok(last)) if same => {
-                let when = last.part.when.clone();
-                let of = last.part.of.clone();
-                out.push(Ok(Group {
-                    text: text.clone(),
-                    part: Part { when, of, ..part },
-                    may,
-                    notes,
-                }));
-            }
-            _ => out.push(Ok(Group {
-                text: text.clone(),
-                part,
-                may,
-                notes,
-            })),
+        let steps = all_changes(p.steps.clone(), text, g);
+        if let Some(v) = left_out(&steps, text) {
+            notes.push(format!("The text says \"{v}\", and the ability does not."));
+        }
+        if let Some(w) = unheard(&steps, text, g) {
+            notes.push(format!("The text says \"{w}\", and the ability does not."));
+        }
+        let pay = paid(&p, text, g, &mut notes);
+        let used: Vec<i64> = {
+            let steps = steps
+                .iter()
+                .flat_map(|s| [s.n.map(i64::abs), s.many.map(i64::from)])
+                .flatten();
+            let mut l: Vec<i64> = pay.iter().map(|c| c.n).chain(steps).collect();
+            l.retain(|n| *n > 1);
+            l.sort_unstable();
+            l.dedup();
+            l
+        };
+        if used != numbers(text) {
+            notes.push("The numbers in the ability and in the text are not the same.".into());
+        }
+        doing.push(Doing {
+            steps,
+            label: label(text),
+            per: match &a.per {
+                None => None,
+                Some(Per::Stat(field)) => Some(json!({"$field": field, "of": "this"})),
+                Some(Per::Cards(l)) => {
+                    let (p, _) = get(*l)?;
+                    let f =
+                        counted(&p.cards.unwrap_or_default(), &Map::new(), g).map_err(broken)?;
+                    Some(json!({ "$count": f }))
+                }
+            },
+            with: a.with.clone(),
+            up_to: a.up_to,
+            aimed: [" to ", " it", "this ", "enem", "your ", "each ", "oppo"]
+                .iter()
+                .any(|w| text.to_lowercase().contains(w)),
+        });
+        if c.acts.len() == 1 && c.when.is_none() {
+            part = Part {
+                pay,
+                of: about(p.of.clone(), &p.when, text, g),
+                ..p
+            };
         }
     }
+    let mut only_if = vec![];
+    let mut about_that = false;
+    for cond in &c.only_if {
+        let (p, text) = get(cond.line)?;
+        let t = p.test.unwrap_or_default();
+        about_that |= t.card == "that card";
+        only_if.push(condition(&t, text, cond, g).map_err(broken)?);
+    }
+    let of_that = doing
+        .iter()
+        .flat_map(|d| &d.steps)
+        .any(|s| s.to == "that card");
+    let picks = c.deck.is_some()
+        || doing.iter().flat_map(|d| &d.steps).any(|s| {
+            matches!(
+                s.to.as_str(),
+                "an enemy card"
+                    | "one of my cards"
+                    | "another of my cards"
+                    | "any one card"
+                    | "a card in my discard pile"
+            )
+        });
+    let what = if let Some(d) = &c.deck {
+        let which = match d.which {
+            None => Map::new(),
+            Some(l) => {
+                let t = get(l)?.0.cards.unwrap_or_default();
+                kind(&t.which(), g).map_err(broken)?
+            }
+        };
+        What::Deck(d.clone(), which)
+    } else if doing.len() == 1 {
+        What::Do(doing.remove(0))
+    } else {
+        What::Choose(doing)
+    };
+    Ok(Read {
+        part,
+        block: Block {
+            what: vec![what],
+            only_if: match only_if.len() {
+                0 => None,
+                1 => only_if.pop(),
+                _ => Some(json!({"type": "all", "conditions": only_if})),
+            },
+            about_that,
+            otherwise: vec![],
+            instead: false,
+            picks,
+        },
+        notes,
+        of_that,
+    })
+}
+
+/// "Tap, pay 2 Energy: …" has to be tapped, also when the model forgets it.
+fn taps(text: &str) -> bool {
+    text.split_once(':').is_some_and(|(cost, _)| {
+        let cost = cost.to_lowercase();
+        says(&cost, "tap") || says(&cost, "exhaust")
+    })
+}
+
+/// The cost of an ability, as the text spells it out.
+fn paid(p: &Part, text: &str, g: &Game, notes: &mut Vec<String>) -> Vec<Pay> {
+    if !p.when.starts_with("I use it") {
+        return p.pay.clone();
+    }
+    let spelled = price(text, g);
+    let pay = if spelled.is_empty() {
+        p.pay.clone()
+    } else {
+        spelled
+    };
+    let clause = text.split_once(':').map_or("", |(c, _)| c).to_lowercase();
+    let asks = says(&clause, "pay") && pay.is_empty();
+    if asks {
+        notes.push("The text has a cost that the ability does not.".into());
+    }
+    pay
+}
+
+/// The words on the button of a choice.
+fn label(text: &str) -> String {
+    let text = text.trim_end_matches('.');
+    let mut c = text.chars();
+    let whole: String = c
+        .next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default();
+    if whole.chars().count() <= 60 {
+        return whole;
+    }
+    whole.chars().take(59).chain(['\u{2026}']).collect()
+}
+
+/// `clauses` and `lines` are what `cut` made of the sentences, `parts` what
+/// the model said about the lines.
+pub fn outcomes(
+    parts: &[Part],
+    clauses: &[Clause],
+    lines: &[Line],
+    sentences: &[String],
+    g: &Game,
+) -> Vec<Outcome> {
+    let mut out: Vec<Result<Group, Outcome>> = vec![];
+    for c in clauses {
+        let text = sentences[c.from..c.until].join(" ");
+        let read = match read(c, lines, parts, g) {
+            Ok(r) => r,
+            Err(e) => {
+                out.push(Err(Outcome { text, ..*e }));
+                continue;
+            }
+        };
+        let may = text.to_lowercase().contains("you may ")
+            && !matches!(&read.block.what[0], What::Deck(..));
+        add(&mut out, c, read, text, may);
+    }
     out.into_iter()
-        .map(|o| o.map_or_else(|e| e, |p| outcome(&p, g)))
+        .map(|o| o.map_or_else(|e| e, |p| outcome(p, g)))
         .collect()
 }
 
-fn outcome(p: &Group, g: &Game) -> Outcome {
+/// Put a sentence into the ability it goes on with, or start a new one.
+fn add(out: &mut Vec<Result<Group, Outcome>>, c: &Clause, r: Read, text: String, may: bool) {
+    let Read {
+        part,
+        mut block,
+        notes,
+        of_that,
+    } = r;
+    let same = part.when == SAME;
+    let last = match out.last_mut() {
+        // Its beginning was not understood, so neither is this.
+        Some(Err(e)) if (same || c.link != Link::None) && !e.skipped => {
+            out.push(Err(turned_down(
+                &text,
+                "This goes on with a part the assistant could not make.".into(),
+            )));
+            return;
+        }
+        Some(Ok(g)) => Some(g),
+        _ => None,
+    };
+    if c.link != Link::None {
+        let nested = c.link != Link::Instead && block.only_if.is_some();
+        let put = |g: &mut Group| {
+            let last = g.blocks.last_mut()?;
+            match c.link {
+                Link::Then if g.may => last.what.append(&mut block.what),
+                Link::Otherwise if g.may || last.only_if.is_some() => {
+                    last.otherwise.append(&mut block.what);
+                }
+                Link::Instead if last.only_if.is_none() && !g.may => {
+                    let before = std::mem::take(&mut last.what);
+                    if let [What::Do(d)] = block.what.as_mut_slice() {
+                        d.aim_like(&before);
+                    }
+                    *last = Block {
+                        what: std::mem::take(&mut block.what),
+                        only_if: block.only_if.take(),
+                        about_that: block.about_that,
+                        otherwise: before,
+                        instead: true,
+                        picks: last.picks,
+                    };
+                }
+                _ => return None,
+            }
+            g.text = format!("{} {text}", g.text);
+            g.notes.extend(notes.clone());
+            Some(())
+        };
+        if nested || last.and_then(put).is_none() {
+            out.push(Err(turned_down(
+                &text,
+                "The assistant can't tell what this goes on with.".into(),
+            )));
+        }
+        return;
+    }
+    let price = c.price.clone();
+    let group = |part: Part, block: Block, notes: Vec<String>| Group {
+        text: text.clone(),
+        part,
+        may: may || !price.is_empty(),
+        price: price.clone(),
+        blocks: vec![block],
+        notes,
+    };
+    let Some(last) = last else {
+        let part = if same {
+            // The first sentence, or after flavor: when it is played.
+            Part {
+                when: "this card is played".into(),
+                ..part
+            }
+        } else {
+            part
+        };
+        out.push(Ok(group(part, block, notes)));
+        return;
+    };
+    let goes_on = same
+        || (part.when == last.part.when
+            && part.of == last.part.of
+            && part.pay.is_empty()
+            && !part.tap
+            && !part.when.starts_with("I use it"));
+    // Targets are picked before the first step, whether a condition will be
+    // true or not. As an ability of its own nobody has to pick for nothing.
+    // Not when it speaks of a card the sentence before picked, or belongs to
+    // a cost that is paid once.
+    let used = last.part.when.starts_with("I use it");
+    let alone = |b: &Block| b.only_if.is_some() && (b.picks || last.part.when == "always");
+    let before = last.blocks.last().is_some_and(alone);
+    let bound = of_that || block.about_that || used;
+    let apart = (before || alone(&block)) && !bound;
+    if goes_on && !may && price.is_empty() && !last.may && !apart {
+        last.text = format!("{} {text}", last.text);
+        last.notes.extend(notes);
+        match last.blocks.last_mut() {
+            // "If you control a Bird, destroy an enemy Unit. Then tap it."
+            Some(b) if block.only_if.is_none() && (of_that || b.only_if.is_none()) => {
+                b.picks |= block.picks;
+                b.what.append(&mut block.what);
+            }
+            _ => last.blocks.push(block),
+        }
+        return;
+    }
+    if goes_on && bound && last.may {
+        out.push(Err(turned_down(
+            &text,
+            "The assistant can't tell what this goes on with.".into(),
+        )));
+        return;
+    }
+    let part = if same {
+        Part {
+            when: last.part.when.clone(),
+            of: last.part.of.clone(),
+            ..part
+        }
+    } else {
+        part
+    };
+    out.push(Ok(group(part, block, notes)));
+}
+
+fn outcome(p: Group, g: &Game) -> Outcome {
     let mut notes = p.notes.clone();
-    let built = ability(&p.part, p.may, g, &mut notes);
-    if built.is_ok() {
-        let steps = p
-            .part
-            .steps
-            .iter()
-            .flat_map(|s| [s.n.map(i64::abs), s.many.map(i64::from)])
-            .flatten();
-        let mut used: Vec<i64> = p
-            .part
-            .pay
-            .iter()
-            .map(|c| c.n)
-            .chain(steps)
-            .filter(|n| *n > 1)
-            .collect();
-        used.sort_unstable();
-        used.dedup();
-        if used != numbers(&p.text) {
-            notes.push("The numbers in the ability and in the text are not the same.".into());
-        }
-    }
-    if built.is_ok() && p.part.when.starts_with("I use it") {
-        let clause = p.text.split_once(':').map_or("", |(c, _)| c).to_lowercase();
-        let asks = says(&clause, "pay") && p.part.pay.is_empty();
-        let taps = (says(&clause, "tap") || says(&clause, "exhaust")) && !p.part.tap;
-        if asks || taps {
-            notes.push("The text has a cost that the ability does not.".into());
-        }
-    }
-    let (ability, problem) = match built {
+    let (ability, problem) = match ability(&p, g, &mut notes) {
         Ok(a) => (Some(a), None),
         Err(e) => (
             None,
             Some(format!("The assistant could not make this: {e}.")),
         ),
     };
+    let mut seen = vec![];
+    notes.retain(|n| {
+        let new = !seen.contains(n);
+        seen.push(n.clone());
+        new
+    });
     Outcome {
-        text: p.text.clone(),
+        text: p.text,
         ability,
         problem,
         skipped: false,
@@ -477,6 +804,9 @@ fn kind(w: &Which, g: &Game) -> Result<Map<String, Value>, String> {
     } else if let Some(e) = g.elements.iter().find(|e| is(&e.name)) {
         f.insert("elementId".into(), json!(e.id));
         tribe.clear();
+    } else if let Some(c) = g.cards.iter().find(|c| is(&c.name)) {
+        f.insert("cardId".into(), json!(c.id));
+        tribe.clear();
     } else if matches!(
         tribe.to_lowercase().as_str(),
         "card" | "cards" | "creature" | "creatures"
@@ -488,6 +818,121 @@ fn kind(w: &Which, g: &Game) -> Result<Map<String, Value>, String> {
     }
     Ok(f)
 }
+
+impl Test {
+    fn which(&self) -> Which {
+        Which {
+            kind: self.kind.clone(),
+            element: self.element.clone(),
+            tribe: self.tribe.clone(),
+        }
+    }
+}
+
+/// The filter for cards that are counted.
+fn counted(t: &Test, with: &Map<String, Value>, g: &Game) -> Result<Value, String> {
+    let mut f = kind(&t.which(), g)?;
+    let play = || need(&g.play, "play zone");
+    let discard = || need(&g.discard, "discard pile");
+    let (owner, zone) = match t.cards.as_str() {
+        "my cards" => ("self", play()?),
+        "my other cards" => {
+            f.insert("excludeSelf".into(), json!(true));
+            ("self", play()?)
+        }
+        "enemy cards" => ("opponent", play()?),
+        "all cards" => ("any", play()?),
+        "cards in my hand" => ("self", need(&g.hand, "hand")?),
+        "cards in the enemy hand" => ("opponent", need(&g.hand, "hand")?),
+        "cards in my discard pile" => ("self", discard()?),
+        "cards in the enemy discard pile" => ("opponent", discard()?),
+        _ => return Err("it does not say which cards are counted".into()),
+    };
+    f.insert("owner".into(), json!(owner));
+    f.insert("zone".into(), json!(zone));
+    f.extend(with.clone());
+    Ok(Value::Object(f))
+}
+
+/// What has to be true, as a condition. How it compares comes from the text.
+fn condition(t: &Test, text: &str, c: &Cond, g: &Game) -> Result<Value, String> {
+    let (how, n) = compares(text);
+    let low = text.to_lowercase();
+    let mut not = c.not;
+    let turn_around = |v: Value| json!({"type": "not", "condition": v});
+    if t.cards.is_empty() && !c.with.is_empty() {
+        return Err("it tests a card it does not count".into());
+    }
+    let says_not = ["not", "isn't", "doesn't", "don't", "no"]
+        .iter()
+        .any(|w| says(&low, w));
+    let out = if !t.cards.is_empty() {
+        // "You control an Imp" and "three Imps" are about at least that many.
+        json!({"type": "matching", "filter": counted(t, &c.with, g)?, "comparison": how, "count": n})
+    } else if !t.have.is_empty() {
+        if ["opponent", "enemy", "their"]
+            .iter()
+            .any(|w| low.contains(w))
+        {
+            return Err("Homebrew can only check how much you have yourself".into());
+        }
+        let least = |n: i64| -> Result<Value, String> {
+            Ok(if let Some(r) = find(&g.resources, &t.have) {
+                json!({"type": "resourceAtLeast", "resourceId": r.id, "amount": n})
+            } else {
+                json!({"type": "poolAtLeast", "elementId": id(&g.elements, &t.have, "resource or element")?, "amount": n})
+            })
+        };
+        match how {
+            "atLeast" => least(n)?,
+            "atMost" => turn_around(least(n + 1)?),
+            _ => {
+                json!({"type": "all", "conditions": [least(n)?, turn_around(least(n + 1)?)]})
+            }
+        }
+    } else if !t.turn.is_empty() {
+        not ^= says_not;
+        json!({"type": "turnOf", "owner": if t.turn == "mine" { "self" } else { "opponent" }})
+    } else if !t.card.is_empty() {
+        let subject = if t.card == "this card" { "this" } else { THAT };
+        if !t.stat.is_empty() {
+            json!({"type": "valueCompare", "subject": subject, "field": id(&g.stats, &t.stat, "stat")?, "comparison": how, "value": n})
+        } else {
+            not ^= says_not;
+            if !t.keyword.is_empty() {
+                json!({"type": "hasKeyword", "subject": subject, "keywordId": id(&g.keywords, &t.keyword, "keyword")?})
+            } else if t.tapped {
+                json!({"type": "cardState", "subject": subject, "state": "tapped", "value": true})
+            } else {
+                let f = kind(&t.which(), g)?;
+                let mut all = vec![];
+                if f.contains_key("cardTypeId") {
+                    // No condition asks for the type alone.
+                    if f.len() == 1 {
+                        return Err("Homebrew can't check a card's type yet".into());
+                    }
+                }
+                if let Some(e) = f.get("elementId") {
+                    all.push(json!({"type": "hasElement", "subject": subject, "elementId": e}));
+                }
+                if let Some(tag) = f.get("tag") {
+                    all.push(json!({"type": "hasTag", "subject": subject, "tag": tag}));
+                }
+                match all.len() {
+                    0 => return Err("it does not say what the card has to be".into()),
+                    1 => all.remove(0),
+                    _ => json!({"type": "all", "conditions": all}),
+                }
+            }
+        }
+    } else {
+        return Err("it does not say what has to be true".into());
+    };
+    Ok(if not { turn_around(out) } else { out })
+}
+
+/// Stands for the card the text spoke of until it is known which that is.
+const THAT: &str = "$that";
 
 fn trigger(p: &Part, g: &Game) -> Result<Value, String> {
     let this = json!({"who": "this"});
@@ -517,10 +962,20 @@ fn trigger(p: &Part, g: &Game) -> Result<Value, String> {
     })
 }
 
+#[derive(Default)]
 struct Targets {
     list: Vec<Value>,
     /// What "that card" means.
     that: Option<String>,
+    /// What was taken out of the line that is being built.
+    with: Map<String, Value>,
+    /// `with` and "up to" have found their cards.
+    placed: usize,
+    up_to: bool,
+    /// Nothing has to be picked: it may never happen.
+    optional: bool,
+    /// The same cards as before are meant.
+    again: bool,
 }
 
 impl Targets {
@@ -583,18 +1038,25 @@ impl Targets {
             }
         }
         f.insert("owner".into(), json!(owner));
+        f.extend(self.with.clone());
         let n = s.many.unwrap_or(1);
         let count = if chooser == "all" {
             json!({"min": 0, "max": 20})
+        } else if self.up_to || self.optional {
+            json!({"min": 0, "max": n})
         } else {
             json!({"min": n, "max": n})
         };
         // "+1 Attack and +1 Health" is about the same cards.
         if let Some(same) = self.list.iter().find(|t| {
-            chooser == "all" && t["chooser"] == "all" && t["filter"] == Value::Object(f.clone())
+            (chooser == "all" || self.again)
+                && t["chooser"] == chooser
+                && t["filter"] == Value::Object(f.clone())
         }) {
+            // Counted once for a line that does two things to them.
             return Ok(same["key"].as_str().unwrap_or_default().into());
         }
+        self.placed += 1;
         Ok(self.add(
             json!({"kind": "card", "filter": f, "count": count, "chooser": chooser}),
             true,
@@ -611,7 +1073,7 @@ impl Targets {
     }
 }
 
-fn is_player(to: &str) -> bool {
+pub fn is_player(to: &str) -> bool {
     matches!(to, "me" | "the enemy player" | "each player")
 }
 
@@ -620,6 +1082,7 @@ fn step(
     g: &Game,
     t: &mut Targets,
     always: bool,
+    per: Option<&Value>,
     notes: &mut Vec<String>,
 ) -> Result<Value, String> {
     let n = s.n.unwrap_or(1);
@@ -628,15 +1091,17 @@ fn step(
         params.insert(k.into(), v);
     };
     let positive = || {
-        if n > 0 {
-            Ok(n)
+        if let Some(v) = per {
+            Ok(v.clone())
+        } else if n > 0 {
+            Ok(json!(n))
         } else {
             Err("it needs a number above 0".to_string())
         }
     };
     let (effect, target) = match s.what.as_str() {
         "damage" | "heal" => {
-            set("amount", json!(positive()?));
+            set("amount", positive()?);
             let target = if is_player(&s.to) {
                 set(
                     "resource",
@@ -650,11 +1115,11 @@ fn step(
             (if s.what == "heal" { "heal" } else { "damage" }, target)
         }
         "draw" => {
-            set("count", json!(positive()?));
+            set("count", positive()?);
             ("draw", t.players(s)?)
         }
         "discard" => {
-            set("count", json!(positive()?));
+            set("count", positive()?);
             notes.push(
                 "The cards are discarded at random. To let the player pick, change it to a choice."
                     .into(),
@@ -662,7 +1127,7 @@ fn step(
             ("discard", t.players(s)?)
         }
         "mill" => {
-            set("count", json!(positive()?));
+            set("count", positive()?);
             ("mill", t.players(s)?)
         }
         "destroy" => ("destroy", t.cards(s, g, always)?),
@@ -687,7 +1152,7 @@ fn step(
         "create" => {
             set("card", json!(id(&g.cards, &s.name, "card")?));
             set("zone", json!(need(&g.play, "play zone")?));
-            set("count", json!(positive()?));
+            set("count", positive()?);
             if !is_player(&s.to) && !s.to.is_empty() {
                 return Err("cards are created for a player".into());
             }
@@ -698,7 +1163,10 @@ fn step(
             if n == 0 {
                 return Err("it does not say by how much".into());
             }
-            set("amount", json!(n));
+            if n < 0 && per.is_some() {
+                return Err("Homebrew can't lower something by a counted number".into());
+            }
+            set("amount", per.cloned().unwrap_or(json!(n)));
             ("modify-value", t.cards(s, g, always)?)
         }
         "give keyword" => {
@@ -723,11 +1191,12 @@ fn step(
                 g,
                 t,
                 always,
+                per,
                 notes,
             );
         }
         "gain" | "lose" => {
-            set("amount", json!(positive()?));
+            set("amount", positive()?);
             if s.what == "lose" {
                 set("mode", json!("subtract"));
             }
@@ -761,11 +1230,11 @@ fn step(
                 return Err("it does not say which counter".into());
             }
             set("name", json!(s.name));
-            set("amount", json!(positive()?));
+            set("amount", positive()?);
             ("counter", t.cards(s, g, always)?)
         }
         "extra turn" => {
-            set("count", json!(positive()?));
+            set("count", positive()?);
             ("extra-turn", t.players(s)?)
         }
         other => return Err(format!("\"{other}\" is not something Homebrew can do")),
@@ -785,69 +1254,353 @@ fn step(
     )
 }
 
-fn ability(p: &Part, may: bool, g: &Game, notes: &mut Vec<String>) -> Result<Value, String> {
-    let trigger = trigger(p, g)?;
-    let always = p.when == "always";
-    let used = p.when.starts_with("I use it");
-    let mut t = Targets {
-        list: vec![],
-        that: Some(
-            if about_another(&p.when) {
-                "trigger"
-            } else {
-                "this"
+/// Everything one ability is built from while its steps are made.
+struct Builder<'a> {
+    g: &'a Game,
+    t: Targets,
+    always: bool,
+    /// Targets are picked before a player decides, so what only happens in
+    /// one case can't insist on them.
+    asked_early: bool,
+    choices: usize,
+    notes: Vec<String>,
+}
+
+impl Builder<'_> {
+    fn doing(&mut self, d: &Doing) -> Result<Vec<Value>, String> {
+        self.t.with = d.with.clone();
+        self.t.up_to = d.up_to;
+        self.t.placed = 0;
+        let mut out = vec![];
+        if d.per.is_some() {
+            let first = &d.steps.first().ok_or("it does not say what happens")?.what;
+            if d.steps.iter().any(|s| s.what != *first) {
+                return Err("it does not say which amount is counted".into());
             }
-            .into(),
-        ),
+        }
+        for s in &d.steps {
+            let listed = self.t.list.len();
+            let made = step(
+                s,
+                self.g,
+                &mut self.t,
+                self.always,
+                d.per.as_ref(),
+                &mut self.notes,
+            )?;
+            if self.t.optional {
+                for t in self.t.list[listed..]
+                    .iter_mut()
+                    .filter(|t| t["chooser"] == "controller")
+                {
+                    t["prompt"] = json!(d.label);
+                    self.asked_early = true;
+                }
+            }
+            // "2 for each" is 1 for each, twice.
+            let times = if d.per.is_some() { s.n.unwrap_or(1) } else { 1 };
+            if times > 1 {
+                if s.what == "damage" || times > 5 {
+                    return Err("Homebrew counts 1 for each card, not more".into());
+                }
+                if self.t.list.len() > listed && !matches!(s.what.as_str(), "change stat" | "heal")
+                {
+                    return Err("Homebrew counts 1 for each card, not more".into());
+                }
+            }
+            for _ in 0..times {
+                out.push(made.clone());
+            }
+        }
+        let counts = matches!(&d.per, Some(v) if v.get("$count").is_some());
+        let amounts = |s: &Step| {
+            !matches!(
+                s.what.as_str(),
+                "damage"
+                    | "heal"
+                    | "draw"
+                    | "discard"
+                    | "mill"
+                    | "create"
+                    | "change stat"
+                    | "gain"
+                    | "lose"
+                    | "add counter"
+                    | "extra turn"
+            )
+        };
+        if (counts || d.per.is_some()) && d.steps.iter().any(amounts) {
+            return Err("it counts something that has no amount".into());
+        }
+        if (!d.with.is_empty() || d.up_to) && self.t.placed != 1 {
+            return Err("it is not clear which cards are meant".into());
+        }
+        self.t.with.clear();
+        self.t.up_to = false;
+        Ok(out)
+    }
+
+    fn deck(&mut self, d: &Deck, which: &Map<String, Value>) -> Result<Vec<Value>, String> {
+        let g = self.g;
+        let deck = need(&g.deck, "deck")?;
+        let mut all = json!({"zone": deck, "owner": "self"});
+        if let Some(n) = d.top {
+            all["top"] = json!(n);
+        }
+        let to = |t: To, target: &str| -> Result<Value, String> {
+            let mut p = json!({});
+            let zone = match t {
+                To::Hand => need(&g.hand, "hand")?,
+                To::Discard => need(&g.discard, "discard pile")?,
+                To::Play => need(&g.play, "play zone")?,
+                To::Top => deck,
+                To::Bottom => {
+                    p["position"] = json!("bottom");
+                    deck
+                }
+            };
+            p["to"] = json!(zone);
+            let effect = if t == To::Play { "summon" } else { "move" };
+            Ok(
+                json!({"do": "effect", "effect": format!("cardforge.{effect}"), "target": target, "params": p}),
+            )
+        };
+        if d.take == 0 {
+            // All of them, back in any order.
+            let key = self.t.add(
+                json!({"kind": "card", "filter": all, "count": {"min": 0, "max": 20}, "chooser": "all"}),
+                true,
+            );
+            let mut back = to(To::Top, &key)?;
+            back["params"]["order"] = json!("chooser");
+            return Ok(vec![back]);
+        }
+        let mut f = all.clone();
+        for (k, v) in which.iter().chain(&d.with) {
+            f[k] = v.clone();
+        }
+        // A deck may not have it, and nobody has to say so.
+        let min = if d.up_to || d.top.is_none() || self.t.optional {
+            0
+        } else {
+            d.take
+        };
+        let found = self.t.add(
+            json!({"kind": "card", "filter": f, "count": {"min": min, "max": d.take}, "chooser": "controller", "see": true}),
+            true,
+        );
+        let shuffle = json!({"do": "effect", "effect": "cardforge.shuffle", "target": "controller", "params": {"zone": deck}});
+        let mut out = vec![];
+        if d.top.is_none() && d.to == To::Top {
+            out.push(shuffle);
+            out.push(to(d.to, &found)?);
+        } else {
+            out.push(to(d.to, &found)?);
+            if d.top.is_none() {
+                out.push(shuffle);
+            }
+        }
+        if d.top.is_none() && !d.shuffles {
+            self.notes
+                .push("The deck is shuffled after searching, which the text does not say.".into());
+        }
+        if let Some(rest) = d.rest {
+            all["exclude"] = json!([found]);
+            let key = self.t.add(
+                json!({"kind": "card", "filter": all, "count": {"min": 0, "max": 20}, "chooser": "all"}),
+                false,
+            );
+            out.push(to(rest, &key)?);
+        }
+        Ok(out)
+    }
+
+    fn what(&mut self, list: &[What]) -> Result<Vec<Value>, String> {
+        let mut out = vec![];
+        for w in list {
+            match w {
+                What::Do(d) => out.extend(self.doing(d)?),
+                What::Deck(d, which) => {
+                    if self.always {
+                        return Err("an ability that is always on can't look for cards".into());
+                    }
+                    out.extend(self.deck(d, which)?);
+                }
+                What::Choose(options) => {
+                    if self.always {
+                        return Err("an ability that is always on can't ask".into());
+                    }
+                    let before = std::mem::replace(&mut self.t.optional, true);
+                    let that = self.t.that.clone();
+                    let mut list = vec![];
+                    for d in options {
+                        self.t.that = that.clone();
+                        list.push(json!({"label": d.label, "steps": self.doing(d)?}));
+                    }
+                    self.t.optional = before;
+                    // After a choice nobody knows which card "it" is.
+                    self.t.that = None;
+                    self.choices += 1;
+                    let key = if self.choices == 1 {
+                        "mode".to_string()
+                    } else {
+                        format!("mode{}", self.choices)
+                    };
+                    out.push(json!({"do": "chooseOne", "key": key, "options": list}));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn block(&mut self, b: &Block) -> Result<Vec<Value>, String> {
+        let Some(c) = &b.only_if else {
+            return self.what(&b.what);
+        };
+        if b.instead {
+            // What was there first picks the cards; "deal 4 instead" is done
+            // to the same ones.
+            let otherwise = self.what(&b.otherwise)?;
+            let condition = self.about(c)?;
+            let known = self.t.list.len();
+            self.t.again = true;
+            let then = self.what(&b.what)?;
+            self.t.again = false;
+            if self.t.list.len() > known {
+                return Err("\"instead\" is done to other cards".into());
+            }
+            return Ok(vec![
+                json!({"do": "if", "condition": condition, "then": then, "else": otherwise}),
+            ]);
+        }
+        let condition = self.about(c)?;
+        let before = std::mem::replace(&mut self.t.optional, true);
+        let then = self.what(&b.what)?;
+        let otherwise = self.what(&b.otherwise)?;
+        self.t.optional = before;
+        let mut out = json!({"do": "if", "condition": condition, "then": then});
+        if !otherwise.is_empty() {
+            out["else"] = json!(otherwise);
+        }
+        Ok(vec![out])
+    }
+
+    /// Fill in which card a condition's "it" is.
+    fn about(&self, c: &Value) -> Result<Value, String> {
+        let text = c.to_string();
+        if !text.contains(THAT) {
+            return Ok(c.clone());
+        }
+        let that = self
+            .t
+            .that
+            .as_ref()
+            .ok_or("it does not say which card is meant")?;
+        serde_json::from_str(&text.replace(THAT, that)).map_err(|e| e.to_string())
+    }
+}
+
+/// What is paid, in the form costs have.
+fn cost(pay: &[Pay], g: &Game) -> Result<Map<String, Value>, String> {
+    let (mut resources, mut elements) = (Map::new(), Map::new());
+    for c in pay {
+        if let Some(r) = find(&g.resources, &c.name) {
+            resources.insert(r.id.clone(), json!(c.n));
+        } else {
+            elements.insert(
+                id(&g.elements, &c.name, "resource or element")?.into(),
+                json!(c.n),
+            );
+        }
+    }
+    let mut cost = Map::new();
+    for (k, v) in [("resources", resources), ("elements", elements)] {
+        if !v.is_empty() {
+            cost.insert(k.into(), Value::Object(v));
+        }
+    }
+    Ok(cost)
+}
+
+fn ability(p: &Group, g: &Game, notes: &mut Vec<String>) -> Result<Value, String> {
+    let trigger = trigger(&p.part, g)?;
+    let always = p.part.when == "always";
+    let that = if about_another(&p.part.when) {
+        "trigger"
+    } else {
+        "this"
     };
-    let steps = p
-        .steps
-        .iter()
-        .map(|s| step(s, g, &mut t, always, notes))
-        .collect::<Result<Vec<_>, _>>()?;
+    let mut b = Builder {
+        g,
+        t: Targets {
+            that: Some(that.into()),
+            ..Targets::default()
+        },
+        always,
+        asked_early: false,
+        choices: 0,
+        notes: vec![],
+    };
     let mut a = json!({"abilityVersion": 1, "name": "", "trigger": trigger});
-    if p.tap || !p.pay.is_empty() {
-        if !used {
+    if p.part.tap || !p.part.pay.is_empty() {
+        if !p.part.when.starts_with("I use it") {
             return Err("only an ability the player uses can have a cost".into());
         }
-        let (mut resources, mut elements) = (Map::new(), Map::new());
-        for c in &p.pay {
-            if let Some(r) = find(&g.resources, &c.name) {
-                resources.insert(r.id.clone(), json!(c.n));
-            } else {
-                elements.insert(
-                    id(&g.elements, &c.name, "resource or element")?.into(),
-                    json!(c.n),
-                );
-            }
-        }
-        let mut cost = Map::new();
-        for (k, v) in [("resources", resources), ("elements", elements)] {
-            if !v.is_empty() {
-                cost.insert(k.into(), Value::Object(v));
-            }
-        }
-        if p.tap {
+        let mut cost = cost(&p.part.pay, g)?;
+        if p.part.tap {
             cost.insert("tap".into(), json!(true));
         }
         a["cost"] = Value::Object(cost);
     }
-    if !t.list.is_empty() {
-        a["targets"] = json!(t.list);
+    let mut steps = vec![];
+    let mut otherwise = vec![];
+    match p.blocks.as_slice() {
+        // The whole ability depends on it.
+        [one] if !one.instead && (one.otherwise.is_empty() || p.may) => {
+            if let Some(c) = &one.only_if {
+                a["condition"] = b.about(c)?;
+            }
+            steps = b.what(&one.what)?;
+            if !one.otherwise.is_empty() {
+                b.t.optional = true;
+                otherwise = b.what(&one.otherwise)?;
+            }
+        }
+        list => {
+            if p.may && list.iter().any(|x| !x.otherwise.is_empty()) {
+                return Err("it does not say what \"otherwise\" is about".into());
+            }
+            for x in list {
+                steps.extend(b.block(x)?);
+            }
+        }
     }
-    if may && always {
+    if p.may && always {
         return Err("an ability that is always on can't ask".into());
     }
-    a["steps"] = if may {
-        json!([{"do": "may", "key": "agree", "steps": steps}])
-    } else {
-        json!(steps)
-    };
+    if p.may {
+        let mut may = json!({"do": "may", "key": "agree", "steps": steps});
+        if !p.price.is_empty() {
+            may["cost"] = Value::Object(cost(&p.price, g)?);
+        }
+        if !otherwise.is_empty() {
+            may["else"] = json!(otherwise);
+        }
+        steps = vec![may];
+    }
+    if !b.t.list.is_empty() {
+        a["targets"] = json!(b.t.list);
+    }
+    a["steps"] = json!(steps);
+    notes.append(&mut b.notes);
+    if b.asked_early {
+        notes.push("Homebrew asks for the target before it is known whether this part happens, so the player may leave it empty.".into());
+    }
     Ok(a)
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use crate::reading::Reading;
 
@@ -856,14 +1609,16 @@ mod tests {
             "cardTypes": [{"id": "unit", "name": "Unit", "fights": true}, {"id": "spell", "name": "Spell"}],
             "elements": [{"id": "fire", "name": "Fire"}], "resources": [{"id": "hp", "name": "Health"}, {"id": "en", "name": "Energy"}],
             "keywords": [{"id": "swift", "name": "Swift"}], "stats": [{"id": "attack", "name": "Attack"}, {"id": "health", "name": "Health"}],
-            "health": "health", "life": "hp", "hand": "hand", "discard": "discard", "play": "field", "cards": [{"id": "sk", "name": "Skeleton"}]
+            "health": "health", "life": "hp", "hand": "hand", "discard": "discard", "play": "field", "deck": "deck", "cards": [{"id": "sk", "name": "Skeleton"}]
         }))
         .unwrap()
     }
 
     fn read(text: &str, parts: Value) -> Vec<Outcome> {
         let r: Reading = serde_json::from_value(json!({ "parts": parts })).unwrap();
-        outcomes(r.parts, &crate::reading::sentences(text), &game())
+        let sentences = crate::reading::sentences(text);
+        let (clauses, lines) = crate::cut::cut(&sentences, &game());
+        outcomes(&r.parts, &clauses, &lines, &sentences, &game())
     }
 
     #[test]
@@ -922,7 +1677,7 @@ mod tests {
     fn a_cost_in_the_text_is_never_dropped() {
         let o = read(
             "Tap, pay two Energy and 1 Fire: draw a card.",
-            json!([{"when": "I use it", "tap": true, "steps": [{"do": "draw"}]}]),
+            json!([{"when": "I use it", "steps": [{"do": "draw"}]}]),
         );
         assert_eq!(
             o[0].ability.as_ref().unwrap()["cost"],
@@ -978,18 +1733,23 @@ mod tests {
                 "{o:?}"
             );
         }
+        // Homebrew would do this to every Unit.
+        let all = json!({"when": "always", "steps": [{"do": "change stat", "n": 1, "stat": "Attack", "to": "each of my cards", "type": "Unit"}]});
+        assert!(
+            read("Your brave Knights get +1 Attack.", json!([all]))[0].notes[0].contains("Knights")
+        );
         // However sure the model is.
         let draw = json!({"when": "this card is played", "steps": [{"do": "draw", "to": "me"}]});
         for text in [
-            "If you control a Unit, draw a card.",
-            "Draw a card for each Unit.",
+            "If you played a Unit this turn, draw a card.",
+            "Draw cards equal to your Health.",
             "Draw X cards.",
             "Flip a coin.",
         ] {
             assert!(read(text, json!([draw]))[0].ability.is_none(), "{text}");
         }
         let on = json!({"when": SAME, "steps": [{"do": "draw", "to": "me"}]});
-        assert!(read("Flip a coin. Then draw a card.", json!([draw, on]))
+        assert!(read("Flip a coin. Then draw a card.", json!([on]))
             .iter()
             .all(|o| o.ability.is_none()));
     }
@@ -1017,5 +1777,48 @@ mod tests {
             read("Draw a card.", json!([]))[0].ability.is_none(),
             "an answer that stops early"
         );
+    }
+
+    /// `check/shapes.json` has texts, what the model says about them and the
+    /// abilities they become. Homebrew's own tests check that it accepts and
+    /// can play every one of those. `SHAPES=write cargo test` writes the
+    /// abilities anew.
+    #[test]
+    fn texts_become_the_abilities_homebrew_tests() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/check/shapes.json");
+        let mut file: Value =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let game: Game = serde_json::from_value(file["game"].clone()).unwrap();
+        let write = std::env::var("SHAPES").is_ok();
+        for case in file["cases"].as_array_mut().unwrap() {
+            let text = case["text"].as_str().unwrap().to_string();
+            let sentences = crate::reading::sentences(&text);
+            let (clauses, lines) = crate::cut::cut(&sentences, &game);
+            let parts: Vec<Part> = serde_json::from_value(case["parts"].clone()).unwrap();
+            assert_eq!(parts.len(), lines.len(), "{text}: {lines:?}");
+            let made = outcomes(&parts, &clauses, &lines, &sentences, &game);
+            let abilities: Vec<Value> = made
+                .iter()
+                .map(|o| o.ability.clone().unwrap_or_else(|| panic!("{text}: {o:?}")))
+                .collect();
+            if write {
+                case["abilities"] = json!(abilities);
+            } else {
+                assert_eq!(case["abilities"], json!(abilities), "{text}");
+            }
+        }
+        if write {
+            let mut out = String::from("{\n\"game\": ");
+            out += &file["game"].to_string();
+            out += ",\n\"cases\": [\n";
+            let cases = file["cases"].as_array().unwrap();
+            out += &cases
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join(",\n");
+            out += "\n]\n}\n";
+            std::fs::write(path, out).unwrap();
+        }
     }
 }

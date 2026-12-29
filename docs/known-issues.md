@@ -5,7 +5,8 @@
 | Visual effects | Ongoing (passive) abilities and actions a Lua effect runs from inside its script don't send `effectApplied`, so they play no per-action animation | A Lua effect's own action still animates; passive buffs don't flash | Add events for these if wanted |
 | Visual effects | Animations play only on cards and players that are on screen; a card in a hidden or scrolled-away zone is skipped | Nothing about the match changes | None planned |
 | Plugins | No official key is listed yet, so Homebrew installs no plugin | The Plugins section says there are none | The owner adds the public key and signs the assistant |
-| Assistant | It can't make abilities with conditions, choices, amounts that count something, searching, copying or later turns | It says so for that sentence; the rest is still offered | More of the ability format, and a trained model |
+| Assistant | It can't make abilities about what happened earlier ("if a Unit was destroyed this turn"), that compare both players, change costs, copy, flip coins, reveal cards or do something in a later turn | It says so for that sentence; the rest is still offered | More of the ability format, and a trained model |
+| Assistant | A target that belongs to one choice of "choose one", or to an "otherwise", is asked for before the choice | The player may leave it empty; a note says so beside the ability | Ask for targets after the choice, in the engine |
 | Assistant | It discards at random, as Homebrew's discard effect does | A note says so beside the ability | Offer a choice instead |
 | Assistant | Runs on the processor only, and needs AVX2 | Several seconds to half a minute for a card | Use the graphics card if wanted |
 | Plugins | Plugins can't come with published games and have no screens of their own yet | Only features inside Homebrew | Needed for the purchases plugin |
