@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { DeckInput, DeckReport, PackOpening, PackPayment, PackStatus } from "../api/types";
 import type { CampaignView, ShopView } from "../campaigns/types";
 import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
+import type { Redeemed, Unlocked } from "../live/types";
 import type { PlayerDeck } from "../player/api";
 import type { DeckStyle, ProgressView } from "../progression/goalTypes";
 import type { TournamentsState } from "../progression/tournamentTypes";
@@ -67,6 +68,8 @@ export interface HubDriver {
   /** The shop is shown. */
   shopOpens?: () => void;
   takeGift: () => Promise<unknown>;
+  redeemCode: (code: string) => Promise<Redeemed>;
+  openUnlockPack: (pack: string) => Promise<Unlocked>;
   /** Opens the web page of a pop-up, by the pop-up's id. */
   openLink: (popup: string) => Promise<void>;
 }

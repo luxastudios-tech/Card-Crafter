@@ -124,6 +124,8 @@ pub struct State {
     pub rules: GameRules,
     pub cards: Vec<Card>,
     pub assets: HashSet<String>,
+    /// Every deck of the project, in games that give decks as rewards.
+    pub decks: Vec<crate::decks::Deck>,
     ids: HashMap<SetupKind, HashMap<String, String>>,
     /// Stored documents that could not be read.
     pub load_problems: Vec<super::Problem>,
@@ -209,9 +211,13 @@ impl State {
                     .collect::<Result<HashSet<_>, _>>()?;
                 ids
             },
+            decks: vec![],
             ids: HashMap::new(),
             load_problems: vec![],
         };
+        if with_cards && !s.rules.given_decks().is_empty() {
+            s.decks = crate::decks::list_on(conn)?;
+        }
         // Items that failed to parse still exist; keep their ids resolvable.
         for kind in SetupKind::ALL {
             let all = list_items(conn, kind)?;

@@ -6,6 +6,8 @@ import type { Dates, Card, FrontEnd, Screen, SetupSnapshot } from "../api/types"
 import { isOn, timeLeft, whenText } from "../shop/dates";
 import { FormattedText, FrontButton, FrontRoot, ScreenView, type CampaignBlock, type FrontHost } from "../frontend/ScreenRenderer";
 import { amount } from "../packs/ShopSettings";
+import { Inside } from "../live/Inside";
+import { PackArt } from "../packs/PackArt";
 import { LookArt } from "../progression/lookArt";
 import { currencies, priceText, rewardText } from "../progression/goals";
 import type { Money, Reward } from "../progression/goalTypes";
@@ -17,7 +19,8 @@ import type { Shop, ShopItem, Step, Stop, StopView } from "./types";
 
 /** One reward or thing for sale: the card itself, or its name on a tile. */
 export function Prize({ reward: r, snap, cards, quiet }: { /** Only the picture. */ quiet?: boolean; reward: Reward; snap: SetupSnapshot; cards: Map<string, Card> }) {
-  const card = r.type === "card" ? cards.get(r.cardId) : undefined;
+  const card = r.type === "card" ? cards.get(r.cardId) : r.type === "deck" && r.coverCardId ? cards.get(r.coverCardId) : undefined;
+  const unlock = r.type === "unlockPack" ? snap.rules.live?.unlockPacks?.find((p) => p.id === r.packId) : undefined;
   const look = r.type === "look" ? snap.rules.progression?.looks?.find((l) => l.id === r.lookId) : undefined;
   const icon = r.type === "currency" ? currencies(snap.rules).find((c) => c.id === (r.currency ?? ""))?.icon : undefined;
   return (
@@ -30,9 +33,13 @@ export function Prize({ reward: r, snap, cards, quiet }: { /** Only the picture.
         <span className="camp-prize-art">
           <LookArt look={look} defaultBack={snap.rules.table?.cardBackAssetId} />
         </span>
+      ) : unlock ? (
+        <span className="camp-prize-art unlock">
+          <PackArt look={{ ...unlock.look, foil: false }} name={unlock.name} imageUrl={unlock.look.imageAssetId ? assetUrl(unlock.look.imageAssetId) : null} width={80} style={{ width: "auto", height: "100%" }} />
+        </span>
       ) : (
         <span className="camp-prize-art coin" aria-hidden>
-          {icon || { currency: "●", points: "★", packs: "▣", title: "❝", card: "?", look: "?" }[r.type]}
+          {icon || { currency: "●", points: "★", packs: "▣", title: "❝", card: "?", look: "?", deck: "▤", unlockPack: "▣" }[r.type]}
         </span>
       )}
       {!quiet && <span>{rewardText(snap.rules, r, (id) => cards.get(id)?.name)}</span>}
@@ -44,6 +51,7 @@ export function Prize({ reward: r, snap, cards, quiet }: { /** Only the picture.
 export function ItemArt({ item: i, snap, cards, decks }: { item: ShopItem; snap: SetupSnapshot; cards: Map<string, Card>; /** Names of decks, by id. */ decks?: Record<string, string> }) {
   const card = (id: string) => cards.get(id)?.name;
   const goods = [i.sells, ...(i.with ?? [])].map((r) => rewardText(snap.rules, r, card));
+  const packs = (snap.rules.live?.unlockPacks ?? []).filter((p) => [i.sells, ...(i.with ?? [])].some((r) => r.type === "unlockPack" && r.packId === p.id));
   const all = [...goods, ...(i.decks ?? []).flatMap((d) => (decks?.[d] ? [`The deck ${decks[d]}`] : []))];
   return (
     <>
@@ -68,6 +76,9 @@ export function ItemArt({ item: i, snap, cards, decks }: { item: ShopItem; snap:
           ))}
         </ul>
       )}
+      {packs.map((p) => (
+        <Inside key={p.id} pack={p} snap={snap} cards={cards} />
+      ))}
     </>
   );
 }

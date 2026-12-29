@@ -50,6 +50,8 @@ export function studioHub(projectId: string, snap: SetupSnapshot): HubDriver {
     buyLook: no,
     buyItem: no,
     takeGift: no,
+    redeemCode: no,
+    openUnlockPack: no,
     openLink: no,
   };
 }

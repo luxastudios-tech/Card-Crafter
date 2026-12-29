@@ -2299,7 +2299,7 @@ impl Library {
         shop.enabled &= packs.enabled;
         let bundled: std::collections::HashSet<&str> =
             state.rules.campaigns.bundled_decks().collect();
-        let bought = if shop.enabled || !bundled.is_empty() {
+        let bought = if shop.enabled || !bundled.is_empty() || !state.decks.is_empty() {
             self.load_collection(game_id)?.bought_decks
         } else {
             vec![]
@@ -2310,7 +2310,13 @@ impl Library {
                 && !bought.contains(&d.name)
         };
         // A deck only bundles give is there once one was bought.
+        // One that is a reward, too.
+        let rewards = state.rules.given_decks();
+        let locked = |d: &Deck| rewards.contains(d.id.as_str()) && !bought.contains(&d.name);
         let there = |d: &Deck| {
+            if rewards.contains(d.id.as_str()) {
+                return !locked(d);
+            }
             let given = bundled.contains(d.id.as_str()) && bought.contains(&d.name);
             (given || !battle_decks.contains(&d.id)) && !for_sale(d)
         };
@@ -2325,7 +2331,8 @@ impl Library {
                     return there(d);
                 }
                 let mains: Vec<&Deck> = mains.collect();
-                mains.iter().any(|m| there(m)) || there(d) && !mains.iter().all(|m| for_sale(m))
+                mains.iter().any(|m| there(m))
+                    || there(d) && !mains.iter().all(|m| for_sale(m) || locked(m))
             })
             .cloned()
             .map(|deck| PlayerDeck {

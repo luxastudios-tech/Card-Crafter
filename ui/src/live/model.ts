@@ -5,6 +5,7 @@ import type { Shop, ShopItem } from "../campaigns/types";
 import { newCurrency, newId, rewardText, tidyGoal } from "../progression/goals";
 import type { GameCurrency, Goal, Reward } from "../progression/goalTypes";
 import { addDays, isOn, running, today } from "../shop/dates";
+import { tidyUnlocks } from "./unlocks";
 import type { Banner, LiveEvent, LiveRules, Track, TrackStep } from "./types";
 
 /** Same as the core. */
@@ -19,7 +20,12 @@ export const MAX_BUNDLE_DECKS = 5;
 export const hasEvents = (r: GameRules) => (r.live?.events?.length ?? 0) > 0;
 export const hasGifts = (r: GameRules) => !!r.live?.login?.enabled && (r.live.login.days?.length ?? 0) > 0;
 export const hasTracks = (r: GameRules) => (r.live?.tracks?.length ?? 0) > 0;
-export const hasLive = (r: GameRules) => hasEvents(r) || hasGifts(r) || hasTracks(r);
+/** There is something a player could type in. */
+export const hasCodes = (r: GameRules) => (r.live?.codes ?? []).some((c) => !c.off);
+export const hasUnlockPacks = (r: GameRules) => (r.live?.unlockPacks?.length ?? 0) > 0;
+/** The page with the box for codes and the Unlock Packs. */
+export const hasUnlocks = (r: GameRules) => hasCodes(r) || hasUnlockPacks(r);
+export const hasLive = (r: GameRules) => hasEvents(r) || hasGifts(r) || hasTracks(r) || hasUnlocks(r);
 
 // ---------------------------------------------------- what belongs to an event
 
@@ -230,7 +236,8 @@ export function tidyLive(l: LiveRules | undefined): LiveRules | undefined {
   const login = l.login && drop({ ...l.login, name: l.login.name?.trim(), days: l.login.days?.map((d) => drop({ ...d }, "rewards")) }, "name", "days", "again", "inARow");
   if (login && (login.enabled || login.days)) out.login = login;
   else delete out.login;
-  drop(out, "events", "tracks");
+  Object.assign(out, tidyUnlocks(l));
+  drop(out, "events", "tracks", "codes", "unlockPacks");
   return Object.keys(out).length ? out : undefined;
 }
 

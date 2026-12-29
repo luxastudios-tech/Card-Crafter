@@ -669,6 +669,8 @@ pub enum Action {
     Gifts,
     /// The reward tracks.
     Tracks,
+    /// Where codes are typed in and Unlock Packs are opened.
+    Unlocks,
     /// Looks the player has and can get, and their decks' looks.
     Looks,
     /// Tournaments against computer rivals.

@@ -1,5 +1,6 @@
 // "Buy this?": what it is, what the player has, and what is left after.
 import { useState } from "react";
+import { Inside } from "../live/Inside";
 import { currencies } from "../progression/goals";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { ArtBox, Coin, Cta, num, sceneFor } from "./bits";
@@ -24,7 +25,7 @@ export function BuyDialog({ good: g, count, onClose }: { good: Good; count: numb
     void h
       .act(
         () => (buy.type === "pack" ? d.buyPacks(buy.pack, n) : buy.type === "deck" ? d.buyDeck(buy.deck) : buy.type === "look" ? d.buyLook(buy.look) : d.buyItem(buy.shop, buy.item, buy.deal)),
-        packs ? `${what} ${n > 1 ? "are" : "is"} waiting in Packs.` : `${what} is yours.`,
+        g.unlocks ? `${what} ${n > 1 ? "are" : "is"} yours. Open it under Events.` : packs ? `${what} ${n > 1 ? "are" : "is"} waiting in Packs.` : `${what} is yours.`,
       )
       .then((ok) => ok && newsMayHaveCome());
   };
@@ -45,6 +46,7 @@ export function BuyDialog({ good: g, count, onClose }: { good: Good; count: numb
               ))}
             </ul>
           )}
+          {h.snap.rules.live?.unlockPacks?.filter((p) => g.unlocks?.includes(p.id)).map((p) => <Inside key={p.id} pack={p} snap={h.snap} cards={h.cards} />)}
           {g.many && (
             <div className="hub-qty" role="group" aria-label="How many">
               {HOW_MANY.map((q) => (

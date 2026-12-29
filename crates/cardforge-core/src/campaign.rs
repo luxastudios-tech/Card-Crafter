@@ -1171,6 +1171,11 @@ impl Library {
             write_json_atomic(&self.collection_file(game)?, &store)?;
         }
         if let Some(item) = item {
+            let alone = (shop.items.iter())
+                .find(|i| i.id == item && i.decks.is_empty() && i.with.is_empty());
+            if alone.is_some_and(|i| store.wasted_on(&state, &i.sells)) {
+                return Err(refuse("you already have everything in this"));
+            }
             let (_, keys) = Self::card_maps(project, game)?;
             let mut purse = StorePurse {
                 store: &mut store,

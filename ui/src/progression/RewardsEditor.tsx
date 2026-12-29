@@ -1,12 +1,13 @@
 // The studio's list of rewards, for anything that gives some: achievements,
 // quests, prizes.
-import type { ReactNode } from "react";
-import type { Card, SetupSnapshot } from "../api/types";
+import { useEffect, useState, type ReactNode } from "react";
+import { api } from "../api/client";
+import type { Card, Deck, SetupSnapshot } from "../api/types";
 import { NumberInput } from "../setup/controls";
 import { MAX_REWARDS, currencies, lookKind, rewardProblem } from "./goals";
 import type { Reward } from "./goalTypes";
 
-const LABELS: Record<Reward["type"], string> = { currency: "Currency", points: "Pack points", packs: "Packs", card: "A card", title: "A title", look: "A look" };
+const LABELS: Record<Reward["type"], string> = { currency: "Currency", points: "Pack points", packs: "Packs", card: "A card", title: "A title", look: "A look", deck: "A deck", unlockPack: "An Unlock Pack" };
 const whole = (v: number | null, max: number) => Math.max(1, Math.min(max, Math.round(v ?? 1)));
 
 export function CardSelect({ label, value, cards, onChange, disabled }: { label: string; value: string; cards: Card[]; onChange: (id: string) => void; disabled?: boolean }) {
@@ -26,13 +27,35 @@ export function CardSelect({ label, value, cards, onChange, disabled }: { label:
   );
 }
 
-export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, quiet, single, campaign, addLabel = "Add a reward" }: { /** Inside a campaign. */ campaign?: boolean; /** Exactly one: nothing can be added. */ single?: boolean; addLabel?: string; /** More about one reward, on its row. */ extra?: (i: number, r: Reward) => ReactNode; /** Rewards that work here although they would not elsewhere. */ quiet?: (r: Reward) => boolean; value: Reward[] | undefined; snap: SetupSnapshot; cards: Card[]; onChange: (r: Reward[]) => void; disabled?: boolean }) {
+/** The game's decks; none until they are read. */
+function useDecks(): Deck[] | null {
+  const [decks, setDecks] = useState<Deck[] | null>(null);
+  useEffect(() => {
+    let there = true;
+    void Promise.resolve()
+      .then(() => api.listDecks())
+      .catch(() => [])
+      .then((d) => there && setDecks(d ?? []));
+    return () => {
+      there = false;
+    };
+  }, []);
+  return decks;
+}
+const giveDeck = (d: Deck): Reward => {
+  const cover = d.leaderId || d.cards[0]?.cardId;
+  return { type: "deck", deckId: d.id, name: d.name, ...(cover ? { coverCardId: cover } : {}) };
+};
+
+export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, quiet, single, campaign, addLabel = "Add a reward", max = MAX_REWARDS, label = "Rewards", noUnlockPacks }: { max?: number; /** For screen readers. */ label?: string; /** Inside an Unlock Pack, which cannot hold another. */ noUnlockPacks?: boolean; /** Inside a campaign. */ campaign?: boolean; /** Exactly one: nothing can be added. */ single?: boolean; addLabel?: string; /** More about one reward, on its row. */ extra?: (i: number, r: Reward) => ReactNode; /** Rewards that work here although they would not elsewhere. */ quiet?: (r: Reward) => boolean; value: Reward[] | undefined; snap: SetupSnapshot; cards: Card[]; onChange: (r: Reward[]) => void; disabled?: boolean }) {
   const list = value ?? [];
   const rules = snap.rules;
   const money = currencies(rules);
   // A pack kept for campaigns can be given only there.
   const packs = (rules.packs?.packs ?? []).filter((p) => campaign || !p.campaignOnly);
   const looks = rules.progression?.looks ?? [];
+  const unlocks = rules.live?.unlockPacks ?? [];
+  const decks = useDecks();
   const make: Record<Reward["type"], (() => Reward) | null> = {
     currency: money.length ? () => ({ type: "currency", ...(money[0].id ? { currency: money[0].id } : {}), amount: 50 }) : null,
     points: rules.packs?.enabled && rules.packs.earning?.enabled ? () => ({ type: "points", amount: 1 }) : null,
@@ -40,10 +63,13 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, q
     card: cards.length ? () => ({ type: "card", cardId: cards[0].id, count: 1 }) : null,
     title: () => ({ type: "title", title: "Champion" }),
     look: looks.length ? () => ({ type: "look", lookId: looks[0].id }) : null,
+    deck: decks?.length ? () => giveDeck(decks[0]) : null,
+    unlockPack: unlocks.length ? () => ({ type: "unlockPack", packId: unlocks[0].id, count: 1 }) : null,
   };
+  const kinds = (Object.keys(LABELS) as Reward["type"][]).filter((t) => t !== "unlockPack" || !noUnlockPacks);
   const edit = (i: number, r: Reward) => onChange(list.map((x, j) => (j === i ? r : x)));
   return (
-    <div className="stack tight" role="group" aria-label="Rewards">
+    <div className="stack tight" role="group" aria-label={label}>
       {list.map((r, i) => {
         const problem = quiet?.(r) ? null : rewardProblem(rules, r);
         return (
@@ -111,12 +137,49 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, q
                   </select>
                 </label>
               )}
+              {r.type === "deck" && (
+                <label>
+                  Deck
+                  <select
+                    value={r.deckId}
+                    disabled={disabled}
+                    onChange={(e) => {
+                      const d = decks?.find((x) => x.id === e.target.value);
+                      if (d) edit(i, giveDeck(d));
+                    }}
+                  >
+                    {!decks?.some((d) => d.id === r.deckId) && <option value={r.deckId}>{decks ? "A missing deck" : r.name || "A deck"}</option>}
+                    {decks?.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {r.type === "unlockPack" && (
+                <>
+                  <NumberInput label="Packs" value={r.count} min={1} max={100} disabled={disabled} onChange={(v) => edit(i, { ...r, count: whole(v, 100) })} />
+                  <label>
+                    Unlock Pack
+                    <select value={r.packId} disabled={disabled} onChange={(e) => edit(i, { ...r, packId: e.target.value })}>
+                      {!unlocks.some((p) => p.id === r.packId) && <option value={r.packId}>A missing Unlock Pack</option>}
+                      {unlocks.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
               {extra?.(i, r)}
               <button type="button" className="danger small" disabled={disabled} aria-label={`Remove reward ${i + 1}`} onClick={() => onChange(list.filter((_, j) => j !== i))}>
                 Remove
               </button>
             </div>
             {problem && <p className="small danger-text">{problem}</p>}
+            {r.type === "deck" && <p className="small muted">Players have this deck only once they get it.</p>}
           </div>
         );
       })}
@@ -124,14 +187,14 @@ export function RewardsEditor({ value, snap, cards, onChange, disabled, extra, q
         {addLabel}
         <select
           value=""
-          disabled={disabled || list.length >= MAX_REWARDS}
+          disabled={disabled || list.length >= max}
           onChange={(e) => {
             const f = make[e.target.value as Reward["type"]];
             if (f) onChange([...list, f()]);
           }}
         >
           <option value="">Choose what to give…</option>
-          {(Object.keys(LABELS) as Reward["type"][]).map((t) => (
+          {kinds.map((t) => (
             <option key={t} value={t} disabled={!make[t]}>
               {LABELS[t]}
               {make[t] ? "" : " (none in this game yet)"}

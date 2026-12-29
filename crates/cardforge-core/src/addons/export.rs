@@ -28,6 +28,7 @@ use crate::project::{Project, APP_VERSION};
 use crate::scripting::{Sandbox, API_VERSION};
 use crate::setup::model::SetupKind;
 use crate::setup::refs::{self, kind_code, State, Target};
+use crate::setup::unlocks::BonusCode;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -84,6 +85,9 @@ pub struct ExportRequest {
     pub cards: Vec<String>,
     /// Copy items that came from other installed addons instead of depending on them.
     pub copy_dependencies: bool,
+    /// A game for players: its bonus codes cannot be read in the file.
+    #[serde(skip)]
+    pub for_players: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -375,6 +379,7 @@ pub fn defaults(project: &Project) -> CoreResult<ExportDefaults> {
                     items,
                     cards,
                     copy_dependencies: false,
+                    for_players: false,
                 },
                 exported_before: true,
                 previous_version: Some(prev.version),
@@ -404,6 +409,7 @@ pub fn defaults(project: &Project) -> CoreResult<ExportDefaults> {
                     include_rules: rules_configured,
                     cards: vec![],
                     copy_dependencies: false,
+                    for_players: false,
                 },
                 exported_before: false,
                 previous_version: None,
@@ -1122,7 +1128,11 @@ fn build(
     }
     content_items.sort_by_key(|i| kind_order(i.kind));
     let rules = if req.include_rules {
-        let mut v = serde_json::to_value(&state.rules).unwrap_or_default();
+        let mut own = state.rules.clone();
+        if req.for_players {
+            own.live.codes.iter_mut().for_each(BonusCode::seal);
+        }
+        let mut v = serde_json::to_value(&own).unwrap_or_default();
         if let Some(by) = v
             .pointer_mut("/deck/maxCopiesByRarity")
             .and_then(Value::as_object_mut)

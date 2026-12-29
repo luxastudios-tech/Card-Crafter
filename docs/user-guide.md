@@ -1123,7 +1123,7 @@ The **Rewards** tab gives players of your published game something to reach for.
 
 - **Achievements**: goals a player reaches once. Choose what to do (win, finish or win matches in a row, play certain cards, deal damage, open packs, collect or craft cards) and how many. Under **Only some matches** you can ask for a deck with only certain cards, such as "win with only Water cards", a certain opponent, or a quick win. Homebrew writes the goal out as a sentence so you can check it. Tick **Secret until reached** to keep one as a surprise.
 - **Quests**: goals that come and go. Fill a daily and a weekly list, choose how many come up at a time, and tick **Players get quests**. They change by the player's own clock, without the internet.
-- **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, or a look. They are given at once.
+- **Rewards for both**: a currency, pack points, packs, cards, a title for the profile, a look, a deck, or an Unlock Pack. They are given at once.
 - **Tournaments**: brackets or leagues against computer rivals; see below.
 - **Looks**: avatars, outlines around avatars, deck boxes, sleeves, card backs, playmats and table designs. Give a look to everyone, sell it, or make it a reward. Under **Premade decks**, dress the decks you publish.
 - **Outlines** go around the player's profile picture. Pick a shape (a metal ring, beads, rope, sun rays, flames, a laurel, gems and more), two colors, a thickness, and whether it glows or moves. Or choose your own picture with a see-through middle. Players put one on in their profile.
@@ -1140,7 +1140,11 @@ The **Events** page on the left gives players reasons to come back. Use only the
 - **What is left when it ends**: the event's currency can be gone, stay for the next time, or turn into another currency at the rate you choose.
 - **Daily gifts**: a calendar with one gift for each day a player opens the game. It can start over after the last gift, and missing a day can cost nothing or go back to the first gift. **Design the page players see** opens its page in Front End.
 - **Reward tracks**: points from matches and quests unlock one prize after another. Tick **Only for a season** to give a track its own days.
+- **Bonus codes**: click **Add a bonus code**, type a word or click **Make one up**, and choose what it gives: currency, cards, packs, a whole deck, a look, a title or an Unlock Pack. Players type it under **Enter a code** and get it once. You can write what they read, let it work only on some days, or switch it off with **Works**. Homebrew can't limit how many players use a code, because games work offline.
+- **Unlock Packs**: packs that hold rewards rather than cards. Give one a name and a look, choose what is **Always in it**, and add things **By chance** with how likely each is. **Try opening it** shows how it feels. Under **Sell it**, tick a shop and set a price, or choose the pack as a reward of a code, a quest, a gift or a prize. Players see what can be inside, and how likely it is, before they buy.
 - **As a player** shows the pages the way players see them.
+
+A deck you give as a reward or put into an Unlock Pack is hidden from players until they get it.
 
 Days go by the player's own clock, without the internet. If no button in your front end leads to these pages yet, the page offers to add one. More detail: [events.md](events.md).
 

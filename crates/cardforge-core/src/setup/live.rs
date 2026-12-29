@@ -11,6 +11,7 @@ use super::goals::{
 };
 use super::hub::{check_backing, Backing};
 use super::model::{GameRules, SetupKind, MAX_PRICE};
+use super::unlocks::{self, BonusCode, UnlockPack};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -30,6 +31,12 @@ pub struct LiveRules {
     pub login: LoginRules,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<Track>,
+    /// Words that give something when players type them in.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub codes: Vec<BonusCode>,
+    /// Packs of rewards.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unlock_packs: Vec<UnlockPack>,
 }
 
 /// A stretch of days with things of its own. What it lists gets its days
@@ -185,6 +192,11 @@ impl LiveRules {
                     .chain(quests)
                     .filter_map(|a| Some((what.clone(), a.as_deref()?))),
             );
+        }
+        for p in &self.unlock_packs {
+            if let Some(a) = &p.look.image_asset_id {
+                out.push((format!("Unlock Pack \"{}\"", p.name), a));
+            }
         }
         out
     }
@@ -378,5 +390,5 @@ pub fn check(rules: &GameRules) -> Result<(), String> {
             check_outside_campaigns(rules, &s.rewards, &what)?;
         }
     }
-    Ok(())
+    unlocks::check(rules)
 }

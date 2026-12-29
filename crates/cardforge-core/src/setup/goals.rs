@@ -115,6 +115,20 @@ pub enum Reward {
     Look {
         look_id: String,
     },
+    /// A premade deck with everything in it. `name` and `cover_card_id` are
+    /// written whenever rules are saved.
+    Deck {
+        deck_id: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        name: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        cover_card_id: String,
+    },
+    /// Unlock Packs to open (`rules.live.unlockPacks`).
+    UnlockPack {
+        pack_id: String,
+        count: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -557,6 +571,19 @@ pub fn check_rewards(rules: &GameRules, list: &[Reward], what: &str) -> Result<(
             Reward::Look { look_id } => {
                 if rules.progression.look(look_id).is_none() {
                     return Err(format!("{what}: choose which look it gives"));
+                }
+            }
+            Reward::Deck { deck_id, .. } => {
+                if deck_id.is_empty() {
+                    return Err(format!("{what}: choose which deck it gives"));
+                }
+            }
+            Reward::UnlockPack { pack_id, count } => {
+                if !rules.live.unlock_packs.iter().any(|p| &p.id == pack_id) {
+                    return Err(format!("{what}: choose which Unlock Pack it gives"));
+                }
+                if !(1..=100).contains(count) {
+                    return Err(format!("{what}: a reward is 1 to 100 packs"));
                 }
             }
         }

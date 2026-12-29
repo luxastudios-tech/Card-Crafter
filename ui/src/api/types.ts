@@ -1123,6 +1123,7 @@ export type FrontAction =
   | { type: "events" }
   | { type: "gifts" }
   | { type: "tracks" }
+  | { type: "unlocks" }
   | { type: "whatsNew" }
   | { type: "settings" }
   | { type: "credits" }

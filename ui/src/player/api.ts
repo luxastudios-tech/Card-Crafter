@@ -2,6 +2,7 @@
 // shared `api` client, whose command names the Player also implements.
 import type { RunStep, RunsView } from "../runs/types";
 import type { CampaignView, Opened, ShopView, Step, Stepped } from "../campaigns/types";
+import type { Redeemed, Unlocked } from "../live/types";
 import type { TournamentsState } from "../progression/tournamentTypes";
 import type { LiveView } from "../updates/types";
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -235,6 +236,8 @@ export const playerApi = {
   /** `item`: buy it; null: only look. */
   singleShop: (shop: string, item: string | null, deal = false) => call<ShopView>("single_shop", { shop, item, deal }),
   takeGift: () => call<ProgressView>("take_gift"),
+  redeemCode: (code: string) => call<Redeemed>("redeem_code", { code }),
+  openUnlockPack: (packId: string) => call<Unlocked>("open_unlock_pack", { packId }),
   previewSet: (change: { day?: string; persona?: Persona }) => call<PreviewInfo>("preview_set", change),
   clearStats: () => call<void>("clear_player_stats"),
   matchReward: () => call<MatchReward | null>("table_match_reward"),

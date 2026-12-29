@@ -72,6 +72,39 @@ describe("Trying a game as a player", () => {
     assert.match(view.message, /all there is/);
   });
 
+  it("takes a bonus code and opens the Unlock Pack it gives", async () => {
+    const gems = await amount("gems");
+    await tab("Events");
+    const box = await $('div[aria-label="Codes and Unlock Packs"]');
+    await box.waitForExist();
+    const use = async (code) => {
+      await browser.execute(
+        (el, value) => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set.call(el, value);
+          el.dispatchEvent(new Event("input", { bubbles: true }));
+        },
+        await box.$("input"),
+        code,
+      );
+      await press(await box.$("button=Use code"));
+    };
+    await use("snow day 2026");
+    await browser.waitUntil(async () => /Thank you for playing/.test(await box.getText()));
+    assert.equal(await amount("gems"), gems + 25);
+    await snap("92-code");
+    await use("SNOW-DAY-2026");
+    await browser.waitUntil(async () => /used this code already/.test(await box.getText()));
+    await press(await box.$('button[aria-label="Open Frost chest"]'));
+    const opening = await $('div[aria-label="Opening Frost chest"]');
+    await press(await opening.$("button=Tear open"));
+    await press(await opening.$("button=Reveal all"));
+    await browser.pause(700);
+    await snap("92-unlock-pack");
+    assert.equal(await amount("gems"), gems + 75);
+    await press(await opening.$("button=Done"));
+    await browser.waitUntil(async () => /You have no Unlock Packs/.test(await box.getText()));
+  });
+
   it("is over on a later day, and what is left became Gems", async () => {
     const gems = await amount("gems");
     const day = await $('aside[aria-label="Preview"] input[type="date"]');

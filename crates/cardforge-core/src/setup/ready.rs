@@ -1713,6 +1713,9 @@ fn visit(r: &mut GameRules, v: &mut impl Visit) {
         if let Reward::Card { card_id, .. } = x {
             v.card(part, place, card_id);
         }
+        if let Reward::Deck { deck_id, .. } = x {
+            v.deck(part, place, deck_id);
+        }
     }
     for c in &mut r.campaigns.list {
         let what = format!("campaign \"{}\"", c.name);
@@ -1802,6 +1805,18 @@ fn visit(r: &mut GameRules, v: &mut impl Visit) {
     for t in &mut r.live.tracks {
         let place = format!("reward track \"{}\"", t.name);
         for x in t.steps.iter_mut().flat_map(|s| &mut s.rewards) {
+            reward(v, Part::Events, &place, x);
+        }
+    }
+    for c in &mut r.live.codes {
+        let place = format!("bonus code \"{}\"", c.code);
+        for x in &mut c.rewards {
+            reward(v, Part::Events, &place, x);
+        }
+    }
+    for p in &mut r.live.unlock_packs {
+        let place = format!("Unlock Pack \"{}\"", p.name);
+        for x in (p.rewards.iter_mut()).chain(p.chances.iter_mut().map(|c| &mut c.reward)) {
             reward(v, Part::Events, &place, x);
         }
     }

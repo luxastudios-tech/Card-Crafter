@@ -11,6 +11,8 @@ import { PAGE_TITLES, type BuiltInPage, type PlayerPage, type ShellProps } from 
 import { motionOn } from "../frontend/motion";
 import { actionAvailable } from "../frontend/model";
 import { ScreenView } from "../frontend/ScreenRenderer";
+import { hasUnlocks } from "../live/model";
+import { waitingPacks } from "../live/unlocks";
 import { cardRarity } from "../packs/model";
 import { currencies } from "../progression/goals";
 import { onNews } from "../progression/NewsToasts";
@@ -53,7 +55,7 @@ type View = { type: "tab"; tab: HubTab; place?: HubPlace } | { type: "page"; pag
 export function tabsOf(p: Pick<ShellProps, "front" | "snap">): HubTab[] {
   const r = p.snap.rules;
   const hidden = new Set(hubOf(p.front).hidden);
-  const live = (r.live?.events?.length ?? 0) + (r.live?.tracks?.length ?? 0) + (r.live?.login?.enabled ? 1 : 0) + (r.progression?.tournaments?.length ?? 0) + (r.campaigns?.runs?.length ?? 0);
+  const live = (r.live?.events?.length ?? 0) + (r.live?.tracks?.length ?? 0) + (r.live?.login?.enabled ? 1 : 0) + (hasUnlocks(r) ? 1 : 0) + (r.progression?.tournaments?.length ?? 0) + (r.campaigns?.runs?.length ?? 0);
   const there: Partial<Record<HubTab, boolean>> = {
     packs: !!r.packs?.enabled && (r.packs.packs ?? []).some((x) => !x.campaignOnly),
     shop: (!!r.packs?.enabled && !!r.packs.shop?.enabled) || (r.campaigns?.shops ?? []).some((s) => !s.campaign) || (r.progression?.looks ?? []).some((l) => l.price),
@@ -82,6 +84,8 @@ export function placeOf(a: FrontAction, tabs: HubTab[]): { tab: HubTab; place?: 
       return to("events", "tracks");
     case "gifts":
       return to("events", "gifts");
+    case "unlocks":
+      return to("events", "unlocks");
     case "tournaments":
       return to("events", "tournaments");
     case "run":
@@ -426,7 +430,7 @@ function Level() {
 /** Something waits behind a tab. */
 function hasNews(tab: HubTab, h: Hub): boolean {
   if (tab === "packs") return Object.values(h.data.packs?.granted ?? {}).some((n) => n > 0);
-  if (tab === "events") return !!h.data.progress?.live?.login?.ready;
+  if (tab === "events") return !!h.data.progress?.live?.login?.ready || waitingPacks(h.snap.rules, h.data.progress).length > 0;
   return false;
 }
 
