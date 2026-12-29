@@ -37,7 +37,7 @@ pub struct Unlocked {
 /// Codes for things that were bought, which are not bonus codes.
 pub fn is_purchase_code(typed: &str) -> bool {
     let t: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
-    t.to_uppercase().starts_with("HB.")
+    t.to_uppercase().starts_with(crate::purchases::CODE_PREFIX)
 }
 
 impl CollectionStore {

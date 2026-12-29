@@ -88,7 +88,11 @@ pub struct TermsView {
 
 #[tauri::command]
 pub fn terms_of_use(state: State<'_, AppState>) -> TermsView {
-    let terms = Terms::homebrew();
+    agreed_view(&state, Terms::homebrew())
+}
+
+/// A text with whether it was agreed to.
+pub(crate) fn agreed_view(state: &AppState, terms: Terms) -> TermsView {
     TermsView {
         text_sha256: terms.text_sha256(),
         agreement: state.agreements.current(&terms),
@@ -1949,8 +1953,18 @@ pub fn publish_game(
         .ok_or_else(|| CoreError::Validation("make a publisher key first".into()))?;
     let reg = registry(&state)?;
     let sandbox = addon_sandbox()?;
-    state
-        .with_project(|p| publish::publish(p, &reg, &sandbox, &key, &request, dest_file.as_deref()))
+    let addon = crate::sales_commands::addon_for_publish(&state)?;
+    state.with_project(|p| {
+        publish::publish_with(
+            p,
+            &reg,
+            &sandbox,
+            &key,
+            &request,
+            dest_file.as_deref(),
+            addon,
+        )
+    })
 }
 
 /// Where CardForge Player is: `CARDFORGE_PLAYER_EXE`, then the copy installed

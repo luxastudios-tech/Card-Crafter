@@ -7,7 +7,7 @@ use cardforge_core::terms::Terms;
 use std::fs;
 use std::path::Path;
 
-/// When this fails, the text of TERMS.txt or PLAYER-TERMS.txt changed. Raise
+/// When this fails, one of the texts beside README.md changed. Raise
 /// its version in `terms.rs` and in the text, so that everyone is asked
 /// again, and only then put the new pair here.
 #[test]
@@ -22,6 +22,11 @@ fn a_changed_text_needs_a_new_version() {
             Terms::player(),
             "1",
             "c6d929f08c4eecad11db6dc793413468f79783bd28f487ed53c9170473913310",
+        ),
+        (
+            Terms::selling(),
+            "1",
+            "2571be837f18b4ecce82e58ecca3fc18059e0437552740d615b87f12a6f63541",
         ),
     ] {
         assert_eq!(

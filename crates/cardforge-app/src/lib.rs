@@ -11,6 +11,7 @@ mod preview;
 mod progress;
 mod protocol;
 mod ready_commands;
+mod sales_commands;
 mod state;
 mod updates;
 mod windows;
@@ -59,6 +60,17 @@ pub fn run() {
             commands::terms_of_use,
             commands::agree_to_terms,
             commands::quit_app,
+            sales_commands::sales_view,
+            sales_commands::agree_to_selling,
+            sales_commands::save_store_page,
+            sales_commands::set_up_store,
+            sales_commands::check_store,
+            sales_commands::back_up_store,
+            sales_commands::restore_store,
+            sales_commands::make_codes,
+            sales_commands::write_codes,
+            sales_commands::list_sales,
+            sales_commands::change_sale,
             look_commands::set_asset_credit,
             look_commands::list_frames,
             look_commands::template_families,

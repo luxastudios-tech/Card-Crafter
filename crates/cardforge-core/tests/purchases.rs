@@ -5,7 +5,7 @@ use cardforge_core::player::Library;
 use cardforge_core::project::Project;
 use cardforge_core::publish::key::PublisherKey;
 use cardforge_core::publish::{self, game::DeckMode};
-use cardforge_core::purchases::{self, tidy_code, Signed, StoreAddress};
+use cardforge_core::purchases::{self, tidy_code, Signed, StoreAddress, StoreBook, StoreKeys};
 use cardforge_core::scripting::{Limits, Sandbox};
 use cardforge_core::setup::refs::State;
 use cardforge_core::setup::{self, demo};
@@ -90,7 +90,8 @@ impl Setting {
         let mut bundle = paid("bundle", look.clone());
         bundle["with"] = json!([{ "type": "currency", "currency": "gems", "amount": 50 }, { "type": "card", "cardId": card, "count": 3 }]);
         bundle["decks"] = json!([deck]);
-        rules["campaigns"] = json!({ "shops": [{ "id": "market", "name": "Market", "items": [paid("ember", look), bundle, paid("gems", json!({ "type": "currency", "currency": "gems", "amount": 500 }))] }] });
+        rules["campaigns"] = json!({ "shops": [{ "id": "market", "name": "Market", "items": [paid("ember", look), bundle, paid("gems", json!({ "type": "currency", "currency": "gems", "amount": 500 })), paid("crate", json!({ "type": "unlockPack", "packId": "crate", "count": 2 })), paid("deck", json!({ "type": "deck", "deckId": deck }))] }] });
+        rules["live"] = json!({ "unlockPacks": [{ "id": "crate", "name": "Gem crate", "look": {}, "rewards": [{ "type": "currency", "currency": "gems", "amount": 5 }] }] });
         setup::save_rules(&author, &serde_json::from_value(rules).unwrap()).unwrap();
         let key = PublisherKey::generate("Test Studio").unwrap();
         let service = Service {
@@ -172,7 +173,9 @@ fn codes_are_read_however_they_are_typed() {
         assert_eq!(tidy_code(t), None, "{t}");
     }
     assert!(
-        purchases::is_code("hb.oops") && !purchases::is_code("HBO") && !purchases::is_code("é")
+        cardforge_core::codes::is_purchase_code("hb.oops")
+            && !cardforge_core::codes::is_purchase_code("HBO")
+            && !cardforge_core::codes::is_purchase_code("é")
     );
 }
 
@@ -301,6 +304,72 @@ fn an_undone_sale_takes_its_goods_back() {
 }
 
 #[test]
+fn unlock_packs_and_decks_can_be_sold_and_undone() {
+    let s = Setting::new();
+    s.take("o1", "market/crate").unwrap();
+    s.take("o2", "market/deck").unwrap();
+    assert!(s.cards() > 3);
+    let open = || s.lib.open_unlock_pack(&s.game, &s.open(), "crate");
+    assert_eq!(open().unwrap().progress.unlocks["crate"], 1);
+    let device = s.lib.device(&s.game).unwrap();
+    let signed = s.service.status(&s.game, &device, &["o1", "o2"]);
+    s.lib.take_status(&s.game, &s.open(), &signed).unwrap();
+    assert!(message(open()).contains("you have no"));
+    // What came out of the opened one stays.
+    assert_eq!((s.cards(), s.gems()), (0, 15));
+    let sold = purchases::products(&State::load(&s.author.db().conn()).unwrap());
+    let facts: Vec<_> = (sold.iter().map(|p| (p.id.as_str(), p.spends, p.chance))).collect();
+    assert_eq!(
+        facts,
+        [
+            ("market/ember", false, false),
+            ("market/bundle", true, true),
+            ("market/gems", true, true),
+            ("market/crate", true, true),
+            ("market/deck", true, false)
+        ]
+    );
+}
+
+#[test]
+fn the_creators_keys_stay_out_of_the_project_and_can_be_backed_up() {
+    let s = Setting::new();
+    let here = tempfile::tempdir().unwrap();
+    let book = StoreBook::new(here.path());
+    let id = s.author.manifest().id.clone();
+    let file = here.path().join("backup.json");
+    assert!(message(book.back_up(&s.author, &file)).contains("no keys"));
+    let keys = StoreKeys {
+        key: s.service.key.public_key(),
+        secret: "private".into(),
+        admin: "admin".into(),
+    };
+    book.save(&id, &keys).unwrap();
+    book.back_up(&s.author, &file).unwrap();
+    let project = std::fs::read_to_string(s.author.root().join(purchases::FILE)).unwrap();
+    assert!(!project.contains("private"));
+
+    // On another computer, where the project says nothing about it yet.
+    let there = tempfile::tempdir().unwrap();
+    let other = StoreBook::new(there.path());
+    let page = purchases::load(&s.author).unwrap().page;
+    purchases::save(
+        &s.author,
+        &StoreAddress {
+            page: page.clone(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let back = other.restore(&s.author, &file).unwrap();
+    assert!(back.ready() && back.page == page && back.key == keys.key);
+    assert_eq!(other.load(&id).unwrap(), Some(keys));
+    std::fs::write(&file, "{}").unwrap();
+    assert!(message(other.restore(&s.author, &file)).contains("not the backup"));
+    assert!(other.load("../x").is_err());
+}
+
+#[test]
 fn purchases_survive_an_update() {
     let mut s = Setting::new();
     s.take("o1", "market/bundle").unwrap();
@@ -334,16 +403,4 @@ fn the_rules_and_the_store_are_checked() {
     assert!(store(&|a| a.key = "nonsense".into()).contains("key is damaged"));
 
     let list = purchases::products(&State::load(&s.author.db().conn()).unwrap());
-    let kinds: Vec<_> = list
-        .iter()
-        .map(|p| (p.id.as_str(), p.spends, p.chance))
-        .collect();
-    assert_eq!(
-        kinds,
-        [
-            ("market/ember", false, false),
-            ("market/bundle", true, true),
-            ("market/gems", true, true)
-        ]
-    );
 }

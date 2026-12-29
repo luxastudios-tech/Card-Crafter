@@ -421,6 +421,18 @@ pub(crate) fn take_back(
             Reward::Look { look_id } => {
                 store.progress.looks.remove(look_id);
             }
+            Reward::Deck { deck_id, .. } => {
+                if let Some(d) = state.decks.iter().find(|d| &d.id == deck_id) {
+                    take_deck_back(store, card_keys, d, &state.decks);
+                }
+            }
+            // What came out of one that was opened stays.
+            Reward::UnlockPack { pack_id, count } => {
+                if let Some(n) = store.progress.unlocks.get_mut(pack_id) {
+                    *n = n.saturating_sub(*count);
+                }
+                store.progress.unlocks.retain(|_, n| *n > 0);
+            }
         }
     }
 }
@@ -446,12 +458,14 @@ fn take_cards(store: &mut CollectionStore, key: &str, count: u32) {
     }
 }
 
-/// Undo a deck that came with a bundle.
+/// Undo a deck that was given, with the second one it is played with.
 pub(crate) fn take_deck_back(
     store: &mut CollectionStore,
     card_keys: &HashMap<String, String>,
     deck: &crate::decks::Deck,
+    every: &[crate::decks::Deck],
 ) {
+    let deck = crate::decks::with_pair(deck, every);
     let leader = (deck.leader_id.iter())
         .filter(|l| !deck.cards.iter().any(|e| &&e.card_id == l))
         .map(|l| (l, 1));

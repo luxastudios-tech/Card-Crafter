@@ -146,7 +146,10 @@ pub fn products(state: &State) -> Vec<Product> {
                 chance: i.goods().any(|r| {
                     matches!(
                         r,
-                        Reward::Packs { .. } | Reward::Points { .. } | Reward::Currency { .. }
+                        Reward::Packs { .. }
+                            | Reward::Points { .. }
+                            | Reward::Currency { .. }
+                            | Reward::UnlockPack { .. }
                     )
                 }),
             })
@@ -171,6 +174,94 @@ pub fn for_publish(project: &Project) -> CoreResult<Option<StoreAddress>> {
     }
     let s = load(project)?.checked().map_err(refuse)?;
     Ok(s.ready().then_some(s))
+}
+
+// ------------------------------------------------------- the creator's keys
+
+/// What only the creator has: the store signs with `secret`, and answers
+/// Homebrew because of `admin`. Kept in the app's own folder, by project,
+/// never in the project, which people share.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreKeys {
+    pub key: String,
+    pub secret: String,
+    pub admin: String,
+}
+
+/// The file a creator keeps somewhere safe.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Backup {
+    format: String,
+    about: String,
+    address: String,
+    keys: StoreKeys,
+}
+
+const BACKUP_FORMAT: &str = "homebrew.store-backup";
+
+/// The stores set up on this computer.
+#[derive(Debug, Clone)]
+pub struct StoreBook {
+    dir: PathBuf,
+}
+
+impl StoreBook {
+    pub fn new(data_dir: &Path) -> Self {
+        Self {
+            dir: data_dir.join("stores"),
+        }
+    }
+
+    fn path(&self, project: &str) -> CoreResult<PathBuf> {
+        let ok = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        if project.is_empty() || project.len() > 80 || !project.chars().all(ok) {
+            return Err(refuse("the project has no usable id"));
+        }
+        Ok(self.dir.join(format!("{project}.json")))
+    }
+
+    pub fn load(&self, project: &str) -> CoreResult<Option<StoreKeys>> {
+        let p = self.path(project)?;
+        p.exists().then(|| read_json(&p)).transpose()
+    }
+
+    pub fn save(&self, project: &str, k: &StoreKeys) -> CoreResult<()> {
+        if !valid_key(&k.key) || k.secret.is_empty() || k.admin.is_empty() {
+            return Err(refuse("the store's keys are damaged"));
+        }
+        let p = self.path(project)?;
+        std::fs::create_dir_all(&self.dir).at(&self.dir)?;
+        write_json_atomic(&p, k)
+    }
+
+    /// Write everything needed to run this store from another computer.
+    pub fn back_up(&self, project: &Project, to: &Path) -> CoreResult<()> {
+        let keys = (self.load(&project.manifest().id)?)
+            .ok_or_else(|| refuse("this computer has no keys for this game's store"))?;
+        let b = Backup {
+            format: BACKUP_FORMAT.into(),
+            about: "The keys of a Homebrew store. Whoever has this file can make codes for the game, so keep it to yourself.".into(),
+            address: load(project)?.address,
+            keys,
+        };
+        write_json_atomic(to, &b)
+    }
+
+    /// Bring a backup back, for this project.
+    pub fn restore(&self, project: &Project, from: &Path) -> CoreResult<StoreAddress> {
+        let bad = || refuse("this is not the backup of a store");
+        let b: Backup = read_json(from).map_err(|_| bad())?;
+        if b.format != BACKUP_FORMAT {
+            return Err(bad());
+        }
+        let mut s = load(project)?;
+        s.address = b.address;
+        s.key.clone_from(&b.keys.key);
+        self.save(&project.manifest().id, &b.keys)?;
+        save(project, &s)
+    }
 }
 
 // ---------------------------------------------------------------- the codes
@@ -199,13 +290,6 @@ pub fn tidy_code(text: &str) -> Option<String> {
         .map(|i| &rest[i..i + 4])
         .collect();
     Some(format!("{CODE_PREFIX}{}", parts.join("-")))
-}
-
-/// Whether someone means one of these codes, even with a typing mistake.
-pub fn is_code(text: &str) -> bool {
-    text.trim_start()
-        .get(..CODE_PREFIX.len())
-        .is_some_and(|p| p.eq_ignore_ascii_case(CODE_PREFIX))
 }
 
 // ------------------------------------------------------------- the receipts
@@ -300,8 +384,8 @@ pub struct Purchase {
 pub struct Received {
     pub item: String,
     pub rewards: Vec<Reward>,
-    /// Decks that came with it, by name.
-    pub decks: Vec<String>,
+    /// Decks that came with it.
+    pub decks: Vec<Reward>,
     /// It was used on this computer before; only what was missing came back.
     pub again: bool,
 }
@@ -435,6 +519,23 @@ impl Library {
         }))
     }
 
+    /// Where to buy something of the open game, by [`Product::id`].
+    pub fn page_for(&self, game: &str, project: &Project, item: &str) -> CoreResult<String> {
+        let store = self.need_store(game)?;
+        let state = State::load(&project.db().conn())?;
+        let own = product(&state, item)
+            .and_then(|i| i.paid.as_ref())
+            .map(|p| p.page.trim())
+            .filter(|p| !p.is_empty());
+        let page = check_page(own.unwrap_or(&store.page)).map_err(refuse)?;
+        if page.is_empty() {
+            return Err(refuse(
+                "the creator of this game did not say where codes are sold",
+            ));
+        }
+        Ok(page)
+    }
+
     /// What the addon needs to use a code: the store and this computer.
     pub fn store_question(&self, game: &str) -> CoreResult<(StoreAddress, String)> {
         Ok((self.need_store(game)?, self.device(game)?))
@@ -523,7 +624,13 @@ impl Library {
             item: r.item,
             rewards,
             decks: (every.iter().filter(|d| item.decks.contains(&d.id)))
-                .map(|d| d.name.clone())
+                .map(|d| Reward::Deck {
+                    deck_id: d.id.clone(),
+                    name: d.name.clone(),
+                    cover_card_id: (d.leader_id.clone())
+                        .or_else(|| d.cards.first().map(|e| e.card_id.clone()))
+                        .unwrap_or_default(),
+                })
                 .collect(),
             again,
         })
@@ -591,7 +698,7 @@ impl Library {
                         .iter()
                         .filter_map(|id| every.iter().find(|d| &d.id == id))
                     {
-                        progress::take_deck_back(c, &keys, &decks::with_pair(d, &every));
+                        progress::take_deck_back(c, &keys, d, &every);
                     }
                 }
                 out.push(Purchase {

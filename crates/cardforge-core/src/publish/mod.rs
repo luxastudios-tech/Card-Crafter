@@ -111,6 +111,18 @@ fn load_settings(project: &Project) -> PublishSettings {
     }
 }
 
+/// The id players' computers know this game by, settled for good: codes that
+/// were sold name it.
+pub fn settle_game_id(project: &Project) -> CoreResult<String> {
+    let mut s = load_settings(project);
+    if s.game_id.is_empty() {
+        s.game_id = defaults(project)?.game_id;
+        project.ensure_writable()?;
+        write_json_atomic(&settings_path(project), &s)?;
+    }
+    Ok(s.game_id)
+}
+
 /// The game this project was last published as (id and name), if it was
 /// ever published. Deck files name it so the Player can match cards by key.
 pub(crate) fn published_game(project: &Project) -> Option<(String, String)> {
