@@ -135,9 +135,13 @@ describe("Homebrew events and themes", () => {
     assert.equal(r.frontEnd.theme.accentColor, "#ff8a3d");
     assert.equal(r.table.theme.accentColor, "#ff8a3d");
     // Undo brings the old look back, and the screen notices.
-    await $("button=As it is: Ember").waitForExist();
+    // Undo redraws the screen, so look for the button inside the page: a
+    // handle taken during the redraw is stale.
+    const button = (text) =>
+      browser.waitUntil(() => browser.execute((t) => [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === t), text), { timeoutMsg: `a button says ${text}` });
+    await button("As it is: Ember");
     await press(await $('button[aria-label^="Undo"]'));
-    await $("button=As it is").waitForExist();
+    await button("As it is");
     assert.equal((await rules()).table.theme?.accentColor, undefined);
   });
 
