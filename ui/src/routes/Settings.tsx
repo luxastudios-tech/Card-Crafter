@@ -7,6 +7,7 @@ import { Notice, PageHeader, Section } from "../components/ui";
 import { useApp } from "../state/AppContext";
 import { TermsDialog } from "../terms/Terms";
 import { GuideSettingsSection } from "../guide/GuideInvite";
+import { PluginsPanel } from "../plugins/PluginsPanel";
 import { SoundSettingsPanel } from "../audio/SoundSettingsPanel";
 
 export function Settings() {
@@ -134,6 +135,8 @@ export function Settings() {
           />
         </label>
       </Section>
+
+      <PluginsPanel />
 
       <ExtensionsPanel />
 

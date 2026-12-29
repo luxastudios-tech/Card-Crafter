@@ -1,4 +1,5 @@
 /target
+/plugins/assistant/target
 node_modules/
 ui/dist/
 *.log

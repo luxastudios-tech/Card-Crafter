@@ -88,6 +88,9 @@ function KeyPanel({ keyInfo, onChange, readOnly }: { keyInfo: PublisherKeyInfo |
         Key <code>{keyInfo.fingerprint}</code>, made {formatDate(keyInfo.createdAt)}.
         {keyInfo.backedUpAt && ` Backed up ${formatDate(keyInfo.backedUpAt)}.`}
       </p>
+      <p className="small muted">
+        Public key, safe to share: <code>{keyInfo.publicKey}</code>
+      </p>
       {!keyInfo.backedUpAt && (
         <Notice kind="warning">
           Back up your publisher key. If this computer is lost or reset without a backup, you can never publish updates to your games under the same

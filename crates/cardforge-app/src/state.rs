@@ -1,11 +1,13 @@
 //! Application state: configuration, the open project, and well-known paths.
 
 use cardforge_core::config::{AppConfig, ConfigNotice, ConfigStore};
+use cardforge_core::plugins::host::Host;
+use cardforge_core::plugins::manifest::RunsIn;
 use cardforge_core::project::Project;
 use cardforge_core::terms::TermsStore;
 use cardforge_core::{CoreError, CoreResult};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use tauri::{AppHandle, Manager, Runtime, Window};
 
 pub struct Paths {
@@ -26,6 +28,10 @@ pub struct AppState {
     pub table: Mutex<Option<cardforge_core::engine::bench::Bench>>,
     /// The recorded match being watched, apart from the running ones.
     pub theater: Mutex<Option<cardforge_core::engine::theater::Theater>>,
+    /// Official plugins, installed and running.
+    pub plugins: Arc<Host>,
+    /// Downloads and other work of plugins that can be cancelled.
+    pub jobs: Arc<crate::plugin_commands::Jobs>,
     pub startup_notices: Vec<ConfigNotice>,
     _log_guard: tracing_appender::non_blocking::WorkerGuard,
 }
@@ -35,21 +41,25 @@ impl AppState {
         let path = app.path();
         // CARDFORGE_DATA_ROOT puts every user folder under one directory.
         // Used by automated tests to run against an isolated, throwaway profile.
-        let (config_dir, log_dir, documents) = match std::env::var_os("CARDFORGE_DATA_ROOT") {
-            Some(root) if !root.is_empty() => {
-                let root = PathBuf::from(root);
-                (
-                    root.join("config"),
-                    root.join("logs"),
-                    root.join("Documents"),
-                )
-            }
-            _ => (
-                path.app_config_dir()?,
-                path.app_log_dir()?,
-                path.document_dir().or_else(|_| path.home_dir())?,
-            ),
-        };
+        let (config_dir, log_dir, documents, plugins_dir) =
+            match std::env::var_os("CARDFORGE_DATA_ROOT") {
+                Some(root) if !root.is_empty() => {
+                    let root = PathBuf::from(root);
+                    (
+                        root.join("config"),
+                        root.join("logs"),
+                        root.join("Documents"),
+                        root.join("plugins"),
+                    )
+                }
+                _ => (
+                    path.app_config_dir()?,
+                    path.app_log_dir()?,
+                    path.document_dir().or_else(|_| path.home_dir())?,
+                    // Not the roaming folder: language models are gigabytes.
+                    path.app_local_data_dir()?.join("plugins"),
+                ),
+            };
         let official_effects = path
             .resource_dir()
             .map(|d| d.join("builtin").join("effects"))
@@ -106,6 +116,8 @@ impl AppState {
             bench: Mutex::new(None),
             table: Mutex::new(None),
             theater: Mutex::new(None),
+            plugins: Arc::new(plugin_host(plugins_dir)),
+            jobs: Arc::default(),
             startup_notices: notices,
             _log_guard: guard,
         })
@@ -173,6 +185,20 @@ impl AppState {
         if let Some(p) = self.project().take() {
             tracing::info!(id = p.id(), "closing project on shutdown");
         }
+        self.jobs.cancel_all();
+        self.plugins.stop_all();
         tracing::info!("CardForge shutting down");
     }
+}
+
+/// Development builds also run plugins signed with the key named in
+/// CARDFORGE_PLUGIN_KEY; the Homebrew people download never does.
+fn plugin_host(dir: PathBuf) -> Host {
+    #[cfg(debug_assertions)]
+    if let Ok(key) = std::env::var("CARDFORGE_PLUGIN_KEY") {
+        let mut keys = cardforge_core::plugins::official_keys();
+        keys.push(key);
+        return Host::trusting(dir, RunsIn::Studio, keys);
+    }
+    Host::new(dir, RunsIn::Studio)
 }

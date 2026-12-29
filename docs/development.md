@@ -52,6 +52,8 @@ On Windows, also set `NATIVE_DRIVER` to an `msedgedriver.exe` that matches your 
 - **Linux:** all Rust tests, Clippy, the UI type check and tests, debug builds of Homebrew and Homebrew Player, and the end-to-end tests of both under Xvfb.
 - **Windows:** core tests, UI tests, the release Player and the installer with the Player inside, the install check script, the standalone game check (its demo zip is uploaded as **FiveRealms-standalone-windows**), and the end-to-end tests with Edge WebDriver (non-blocking for now, and stopped after the first one when it cannot start; the run then shows a "NOT TESTED" step, see known issues). The installer is uploaded as the **CardForge-windows-installer** artifact, and attached to a GitHub release for `v*` tags.
 
+`.github/workflows/assistant.yml` builds and tests the assistant plugin on Windows when it or the plugin host changes, and uploads it unsigned as **assistant-plugin-windows-unsigned** (see [plugins.md](plugins.md)).
+
 ## Packaging
 
 - Installer: NSIS, per-user (`installMode: currentUser`), installing to `%LOCALAPPDATA%\CardForge`. No admin rights needed.

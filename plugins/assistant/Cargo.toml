@@ -1,0 +1,19 @@
+# The program inside the official assistant plugin. It is not part of
+# Homebrew's workspace: Homebrew is built, tested and shipped without it.
+[workspace]
+
+[package]
+name = "cardforge-assistant"
+description = "Homebrew's offline creator assistant (an official plugin)."
+version = "0.1.0"
+edition = "2021"
+license-file = "../../LICENSE"
+publish = false
+
+[dependencies]
+llama-cpp-2 = { version = "=0.1.161", default-features = false, features = ["common", "sampler"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+strip = true

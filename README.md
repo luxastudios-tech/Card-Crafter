@@ -30,6 +30,7 @@ See [docs/development.md](docs/development.md) for end-to-end tests and the inst
 ```
 crates/cardforge-core   headless Rust core: projects, database, assets, config, extensions, Lua
 crates/cardforge-app    Tauri desktop shell: window, commands, asset protocol
+plugins/assistant       the creator assistant, an official plugin built apart from Homebrew
 ui/                     React + TypeScript interface
 builtin/effects/        official effects shipped with the app
 e2e/                    WebdriverIO tests against the real app
@@ -55,6 +56,7 @@ docs/                   documentation (start with docs/architecture.md)
 | Assets | [docs/assets.md](docs/assets.md) |
 | Configuration | [docs/configuration.md](docs/configuration.md) |
 | Extensions (custom effects) | [docs/extensions.md](docs/extensions.md) |
+| Official plugins (signed programs; the creator assistant) | [docs/plugins.md](docs/plugins.md) |
 | Addons (shareable `.cfaddon` game packages) | [docs/addons.md](docs/addons.md) |
 | Publishing (signed `.cfgame` games, publisher key) | [docs/publishing.md](docs/publishing.md) |
 | Live updates (new versions and news from a creator's web address) | [docs/live-updates.md](docs/live-updates.md) |

@@ -25,6 +25,7 @@ pub mod limited;
 pub mod live;
 pub mod packs;
 pub mod player;
+pub mod plugins;
 pub mod preview;
 pub mod progress;
 pub mod project;

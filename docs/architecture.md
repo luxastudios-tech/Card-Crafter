@@ -41,6 +41,7 @@ goes online; see [live-updates.md](live-updates.md).
 | Module | Responsibility | Docs |
 | --- | --- | --- |
 | `addons` | `.cfaddon` packages: manifest, safe reader, checks, install with conflict choices and preview, export with stable keys, three-way updates and removal, dependencies and the addon library, provenance, the demo as an official addon | [addons.md](addons.md) |
+| `plugins` | Official plugins: signed `.cfplugin` packages, installing and downloads, running their programs, checking what they answer | [plugins.md](plugins.md) |
 | `publish` | Signed `.cfgame` packages: publisher key (Ed25519) with backup and restore, pre-publish checks, the signed package format and its reader, installing a published game into a fresh project, update rules, standalone zips with Homebrew Player | [publishing.md](publishing.md) |
 | `player` | Homebrew Player's library: install, update and remove published games, players' decks by card key, finding a game bundled next to the program | [player.md](player.md) |
 | `updates` | Live updates: the signed live file, the folder a creator uploads, what an installed game accepts from it | [live-updates.md](live-updates.md) |
