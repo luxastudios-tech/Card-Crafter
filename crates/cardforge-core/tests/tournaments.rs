@@ -74,6 +74,7 @@ impl World {
             .take(3)
             .map(|d| d.id)
             .collect();
+        publish::player_terms::save(&self.author, "Be kind to each other.").unwrap();
         publish::publish(
             &mut self.author,
             &registry(),

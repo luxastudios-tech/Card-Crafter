@@ -8,6 +8,7 @@ import { presetFrontEnd } from "./frontend/model";
 const mockPlayer = vi.hoisted(() => ({
   changes: vi.fn(),
   info: vi.fn(),
+  terms: vi.fn(async () => null),
   games: vi.fn(),
   open: vi.fn(),
   current: vi.fn(),

@@ -59,6 +59,7 @@ describe("Live updates", () => {
     fs.mkdirSync(empty, { recursive: true });
     site = await serveFolder(empty);
     await invoke("create_publisher_key", { name: "Test Studio" });
+    await invoke("save_player_terms", { text: "Be kind to each other." });
   });
   after(() => site?.stop());
 

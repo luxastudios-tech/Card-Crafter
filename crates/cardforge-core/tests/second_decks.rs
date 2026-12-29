@@ -105,6 +105,7 @@ fn install(s: &mut Studio, lib: &Library) -> (String, Project) {
     req.deck_mode = DeckMode::Builder;
     req.decks = vec![s.hero.id.clone(), s.sold.id.clone()];
     let key = PublisherKey::generate("Test Studio").unwrap();
+    publish::player_terms::save(&s.p, "Be kind to each other.").unwrap();
     let done = publish::publish(&mut s.p, &registry(), &sandbox(), &key, &req, None).unwrap();
     let game = lib.install(&done.path, &sandbox()).unwrap().id;
     let gp = lib.open(&game).unwrap();

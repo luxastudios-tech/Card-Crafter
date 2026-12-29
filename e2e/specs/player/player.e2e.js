@@ -182,7 +182,8 @@ describe("Homebrew Player", () => {
     await press(await offer.$("button=Start the tutorial"));
     const bar = await $('section[aria-label="Tutorial"]');
     await bar.waitForDisplayed();
-    const says = (text) => $('[role="dialog"][aria-label="Tutorial message"]').$(`p*=${text}`).waitForDisplayed({ timeout: 30000 });
+    const said = () => browser.execute(() => document.querySelector('[role="dialog"][aria-label="Tutorial message"]')?.textContent ?? "");
+    const says = (text) => browser.waitUntil(async () => (await said()).includes(text), { timeout: 30000, timeoutMsg: `the tutorial says ${text}` });
     await says("These are the cards in your hand");
     await snap("player-tutorial");
     assert.equal(await (await $("button=End turn")).isEnabled(), false);

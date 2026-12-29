@@ -84,7 +84,9 @@ fn play(author: &mut Project) -> Played {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("trial.cfgame");
     let reg = registry(author);
+    // Nothing was written for players yet; trying the game out goes ahead.
     publish::publish_trial(author, &reg, &sandbox(), &file).unwrap();
+    assert_eq!(publish::game::read_manifest(&file).unwrap().terms, None);
     let lib = Library::new(&dir.path().join("data"));
     let id = lib.install(&file, &sandbox()).unwrap().id;
     Played {

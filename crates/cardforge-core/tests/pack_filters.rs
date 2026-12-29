@@ -272,6 +272,7 @@ fn a_published_game_opens_filtered_packs() {
         &[(EffectSource::Project, p.root().join("effects"))],
         &sandbox(),
     );
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;

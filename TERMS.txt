@@ -1,28 +1,63 @@
 HOMEBREW TERMS OF USE
 
-Version 1, 28 December 2026
+Version 2, 28 December 2026
 
-These terms are an agreement between you and LUXA Studios ("we", "us"), the maker of Homebrew. "Homebrew" means the Homebrew studio, Homebrew Player and the official addons and plugins we make for them. Some files still use Homebrew's earlier name, CardForge.
+These terms are an agreement between you and LUXA Studios ("we", "us"), the maker of Homebrew. "Homebrew" means the Homebrew studio, Homebrew Player and the official addons and plugins we make for them. Some files still use Homebrew's earlier name, CardForge. A "creator" is anyone who makes a game with Homebrew. A "player" is anyone who plays one.
+
+PLEASE READ ALL OF IT. SECTIONS 12 TO 15 LIMIT WHAT YOU CAN CLAIM FROM US, AND SECTION 14 ASKS YOU TO COVER CERTAIN COSTS.
 
 By choosing "I agree", you accept these terms. If you do not accept them, do not install or use Homebrew.
 
 1. Who can agree
 
-You must be old enough to enter into a binding agreement where you live. If you are not, a parent or guardian must read these terms and agree to them for you. If you use Homebrew for a company or other organization, you confirm that you may agree on its behalf.
+You must be at least 18 years old and old enough to enter into a binding agreement where you live. If you are not, you may use Homebrew only if a parent or guardian reads these terms and chooses "I agree" for you. Do not choose "I agree" yourself.
+
+By choosing "I agree", you confirm that you are at least 18 years old, and we rely on that.
+
+If you agree as the parent or guardian of someone under 18, or let someone under 18 use your copy of Homebrew, you accept these terms for yourself too. To the fullest extent the law allows, you are responsible for what that person does with Homebrew, including the games and other content they make, share or sell, as if you had done it yourself. Section 14 then covers claims caused by them.
+
+If we learn that someone under 18 agreed without a parent or guardian, their permission to use Homebrew ends until a parent or guardian agrees.
+
+If you use Homebrew for a company or other organization, you confirm that you may agree on its behalf, and "you" includes it.
 
 2. Your games belong to you
 
-The games, cards, artwork, rules and other content you make with Homebrew are yours. We claim no ownership of them and no share of what you earn from them. You may give them away or sell them. When you export a standalone game, you may distribute the unmodified copy of Homebrew Player that comes inside it, free or for a price, as part of that game. The LICENSE file that comes with Homebrew's source code sets out what you may do with the software itself.
+The games, cards, artwork, rules and other content you make with Homebrew are yours. We claim no ownership of them and no share of what you earn from them. You may give them away or sell them. When you export a standalone game, you may distribute the unmodified copy of Homebrew Player that comes inside it, free or for a price, as part of that game. The LICENSE file that comes with Homebrew's source code sets out what you may do with the software itself. Homebrew's own name and logos stay ours; do not suggest that we made, reviewed or endorse your game.
 
 3. You are responsible for what you make and share
 
-Homebrew is a tool. We do not review, approve or endorse the games made with it. You are responsible for your content and for having the rights to everything in it, including artwork, names, music, fonts and characters. Do not use Homebrew to break the law, to infringe other people's rights, or to deceive or harm players.
+Homebrew is a tool that runs on your computer. We do not see, review, approve or endorse the games made with it, and we have no duty to monitor them. You alone are responsible for your content, and for having the rights to everything in it, including artwork, names, music, fonts and characters. This includes content that a tool, a script or an artificial intelligence made for you.
 
-4. Selling to your players
+You must not use Homebrew to:
 
-If you sell your game, or anything inside it, you do so as an independent seller. The sale is between you, your players and the payment provider you choose. We are not the seller, an agent, a partner or a payment processor, and we do not receive or hold the money.
+- break the law, or help someone else break it;
+- copy or use other people's work, names or trademarks without the right to do so;
+- deceive, defraud, harass or endanger anyone;
+- make or share sexual content that involves minors, or content that incites violence;
+- spread harmful software, or get around the protections of Homebrew or of another person's game;
+- offer gambling where that is not allowed.
 
-As the seller, you are responsible for:
+Once a game has been shared, copies of it are on other people's computers. We cannot remove or change those copies.
+
+4. Your own terms for your players
+
+If you share or sell a game, you must have terms of use of your own for it, and your players must accept them before they play. Homebrew gives you a place to write them, puts them in the published game, and shows them to players. Any sample text in Homebrew is only a starting point. It is not legal advice, and we do not promise that it is complete, enforceable or right for your game.
+
+Your terms must be lawful and must say at least that:
+
+- the game is made and offered by you, and the agreement about it is between you and the player;
+- LUXA Studios is not a party to that agreement and is not responsible for the game;
+- players can reach you at an address you give there.
+
+Your terms may not contradict these terms, and they may not promise anything on our behalf. If they conflict with these terms, these terms decide what applies between you and us. You are responsible for your terms, for keeping them up to date, and for doing what they say.
+
+5. Selling to your players
+
+If you sell your game, or anything inside it, you do so as an independent seller. The sale is between you, your players and the payment provider you choose. We are not the seller, an agent, a partner, an employer, a payment processor or a party to the sale, and we do not receive, hold or refund the money.
+
+Only a person who is at least 18 years old may sell, or turn on sales in a game. If someone under 18 made the game, a parent or guardian may sell it, in their own name and with a payment account of their own, and is then the seller.
+
+As the seller, you alone are responsible for:
 
 - following the laws that apply to your sales, wherever your players are, including laws on consumer protection, age limits, random items, gambling, advertising, privacy and children;
 - describing what you sell honestly, showing the full price, and delivering what players paid for;
@@ -32,42 +67,74 @@ As the seller, you are responsible for:
 
 Homebrew may include settings, checks and guidance to help you with this. They are there for convenience. They are not legal, tax or financial advice, and using them does not guarantee that your game follows the law. If you are unsure, ask a qualified professional.
 
-5. Buying from a creator
+6. Games and purchases from creators
 
-Games made with Homebrew are made, offered and sold by their creators, not by us. If you buy something in a creator's game, your agreement is with that creator. Questions about a purchase, a refund or missing content go to the creator or the payment provider.
+Games made with Homebrew are made, offered and sold by their creators, not by us. If you play or buy something in a creator's game, your agreement about it is with that creator. Questions about a game, a purchase, a refund or missing content go to the creator or the payment provider. We do not promise that a creator is who they say they are, that a game is safe, lawful or suitable for you or your children, or that a purchase will be delivered.
 
-6. Your files and keys
+7. Addons, plugins, scripts and artificial intelligence
 
-Your projects and your publisher key are stored on your own computer. You are responsible for keeping backups of them. We cannot recover a lost project or key.
+You can add effects, scripts, addons and plugins that other people made. You install them at your own risk, and we are not responsible for them, even when Homebrew checks or limits what they can do. What an artificial intelligence feature suggests can be wrong, incomplete or similar to someone else's work. Check it before you use it.
 
-7. Services on the internet
+8. Your files and keys
 
-Some features may use the internet, such as online matches, updates to games or purchases. Some of them rely on services run by others. We do not promise that these features will always be available, and we may change or end them.
+Your projects and your publisher key are stored on your own computer. You are responsible for keeping them safe, for keeping backups of them, and for everything that is published with your key. We have no copy and cannot recover a lost project or key.
 
-8. No warranty
+9. Services on the internet
 
-HOMEBREW IS PROVIDED "AS IS" AND "AS AVAILABLE". TO THE FULLEST EXTENT THE LAW ALLOWS, WE GIVE NO WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. WE DO NOT PROMISE THAT HOMEBREW WILL BE FREE OF ERRORS OR INTERRUPTIONS, OR THAT DATA WILL NEVER BE LOST.
+Some features may use the internet, such as online matches, updates to games or purchases. They rely on services run by others, on web addresses that creators choose, or on the computers of other players. We do not control these, are not responsible for them, and do not promise that these features will always be available. We may change or end them.
 
-9. Limit of our liability
+10. Your own risk
 
-TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL OR CONSEQUENTIAL LOSSES, OR FOR LOST PROFITS, REVENUE, DATA OR GOODWILL. THIS INCLUDES LOSSES FROM PAYMENTS, REFUNDS, CHARGEBACKS, FAILED OR MISTAKEN DELIVERY OF PURCHASED ITEMS, AND A CREATOR'S FAILURE TO FOLLOW THE LAW.
+You decide whether Homebrew, a game or an addon is right for you, and you use them at your own risk to the fullest extent the law allows. Do not rely on Homebrew where a fault or a loss of data could cause injury or serious damage.
+
+11. The basis of this agreement
+
+We offer Homebrew at the price we do, or for free, because these terms divide the risk between us in this way. The limits in sections 12 to 15 are an essential part of the agreement, and they apply even if a remedy fails to do what it is meant to do.
+
+12. No warranty
+
+HOMEBREW IS PROVIDED "AS IS" AND "AS AVAILABLE", WITH ALL FAULTS. TO THE FULLEST EXTENT THE LAW ALLOWS, WE GIVE NO WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT. WE DO NOT PROMISE THAT HOMEBREW WILL BE FREE OF ERRORS, INTERRUPTIONS OR SECURITY FAULTS, OR THAT DATA WILL NEVER BE LOST.
+
+13. Limit of our liability
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE OR CONSEQUENTIAL LOSSES, OR FOR LOST PROFITS, REVENUE, DATA OR GOODWILL. THIS INCLUDES LOSSES FROM A CREATOR'S GAME OR CONDUCT, FROM PAYMENTS, REFUNDS, CHARGEBACKS, OR FAILED OR MISTAKEN DELIVERY OF PURCHASED ITEMS, AND FROM A CREATOR'S FAILURE TO FOLLOW THE LAW.
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR WHAT A PERSON UNDER 18 DOES WITH HOMEBREW, OR FOR LOSSES THAT ARISE BECAUSE SOMEONE GAVE A FALSE AGE OR AGREED TO THESE TERMS WITHOUT THE PARENT OR GUARDIAN THEY NEEDED.
 
 TO THE FULLEST EXTENT THE LAW ALLOWS, OUR TOTAL LIABILITY FOR ALL CLAIMS ABOUT HOMEBREW IS LIMITED TO THE GREATER OF THE AMOUNT YOU PAID US FOR HOMEBREW IN THE 12 MONTHS BEFORE THE CLAIM AROSE AND 50 US DOLLARS.
 
-10. Claims about your games
+THESE LIMITS APPLY TO EVERY KIND OF CLAIM, INCLUDING CONTRACT, WARRANTY, STRICT LIABILITY AND OUR OWN NEGLIGENCE, AND EVEN IF WE KNEW THAT THE LOSS WAS POSSIBLE. THEY DO NOT APPLY TO GROSS NEGLIGENCE, OR TO WILLFUL OR FRAUDULENT CONDUCT.
 
-To the extent the law allows, if someone makes a claim against us because of a game you made, something you sold, or your breach of these terms or of the law, you agree to cover the losses and reasonable legal costs that the claim causes us. This does not apply to the extent that we caused the claim.
+In sections 12 to 15, "we" and "us" also mean the owners, members, employees and contractors of LUXA Studios and the people who contribute to Homebrew. They may rely on those sections themselves.
 
-11. Rights that cannot be taken away
+14. Claims by other people
 
-Some laws give people, consumers in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud, or for death or personal injury caused by negligence.
+To the extent the law allows, if someone makes a claim against us because of a game or other content you made or shared, something you sold or failed to deliver, your terms for players, or your breach of these terms or of the law, you agree to defend us against it and to cover the losses, settlements and reasonable legal costs it causes us. We will tell you about the claim, and you may not settle it in a way that binds us without our agreement. This does not apply to the extent that we caused the claim. If you only play games and do not make, share or sell anything, this section applies only to claims caused by your own breach of the law.
 
-12. Changes and ending
+15. Disputes
 
-We may update these terms, for example when Homebrew gains new features or the law changes. Homebrew will show you the new version and ask you to agree before you go on using it. You may stop using Homebrew at any time. If you seriously break these terms, your permission to use Homebrew ends. Your content stays yours, and sections 2 to 6 and 8 to 13 continue to apply.
+Disputes between creators and players: these are between them alone. To the extent the law allows, you release us from claims that arise from a dispute between you and a creator, a player or a payment provider. You do not give up claims you do not know about where the law says that you cannot.
 
-13. General
+Talk to us first: before you start a court case against us, write to ContactUs@Luxastudios.tech, say what happened and what you are asking for, and give us 30 days to resolve it. We will do the same if we have your address. This does not stop anyone from asking a court for urgent protection, and the time limit for a claim pauses during those 30 days.
 
-These terms are governed by the laws of the State of Kansas, United States, where LUXA Studios is established, without taking away the protection of mandatory consumer laws where you live. If part of these terms turns out to be unenforceable, the rest still applies. If we do not enforce a part right away, we may still do so later.
+Which law and which courts: these terms are governed by the laws of the State of Kansas, United States, where LUXA Studios is established, without its rules on choosing another law. To the extent the law allows, disputes are decided only by the state and federal courts in Kansas.
+
+To the extent the law allows, a claim about Homebrew must be started within one year after it arose, each of us brings claims only in our own name and not as part of a class or group, and each of us gives up the right to a trial by jury.
+
+16. Rights that cannot be taken away
+
+Some laws give people, consumers and people under 18 in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. If you are a consumer protected by the Kansas Consumer Protection Act, or by a similar law where you live, then the parts of sections 10 to 15 that such a law does not allow, including limits on implied warranties and on the remedies for them, do not apply to you. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud.
+
+17. The record of your agreement
+
+Agreeing on screen counts the same as signing on paper. When you agree, Homebrew writes down which text you agreed to, what you confirmed, and when. This record stays on your computer and is signed so that changes to it can be noticed. It is not sent to us. Do not change or delete it. If there is a dispute, either of us may ask for it. If the record is changed or damaged, Homebrew asks you to agree again.
+
+18. Changes and ending
+
+We may update these terms, for example when Homebrew gains new features or the law changes. Homebrew will show you the new version and ask you to agree before you go on using it. A new version does not change what applied to events before you agreed to it. You may stop using Homebrew at any time. If you break these terms in a serious way, your permission to use Homebrew ends. Your content stays yours, and sections 1 to 8 and 10 to 19 continue to apply.
+
+19. General
+
+These terms are the whole agreement between you and us about Homebrew, and replace earlier versions for the time after you agree. They do not make us partners, or either of us the agent of the other. You may not hand your rights and duties under them to someone else without our agreement; we may hand ours to whoever takes over Homebrew. We are not responsible for delays or failures caused by events outside our reasonable control. Except for the people named in section 13, nobody else gains rights from these terms. If a part of these terms cannot be enforced, it applies as far as the law allows, and the rest still applies. If we do not enforce a part right away, we may still do so later.
 
 Questions about these terms can be sent to ContactUs@Luxastudios.tech.

@@ -110,6 +110,7 @@ fn publish(p: &mut Project, key: &PublisherKey, version: &str) -> PathBuf {
     req.deck_mode = DeckMode::Builder;
     // The run's decks come along whether or not players can pick them.
     req.decks = vec![decks::list(p.db()).unwrap()[0].id.clone()];
+    publish::player_terms::save(p, "Be kind to each other.").unwrap();
     publish::publish(p, &registry(), &sandbox(), key, &req, None)
         .unwrap()
         .path

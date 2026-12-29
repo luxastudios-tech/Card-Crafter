@@ -231,6 +231,7 @@ fn publish_with_packs(mode: CollectionMode) -> Published {
         .map(|d| d.id)
         .collect();
     let reg = registry(&p);
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;
@@ -316,6 +317,7 @@ fn a_published_game_unlocks_cards_from_packs() {
         .map(|d| d.id)
         .collect();
     let reg = registry(&author);
+    publish::player_terms::save(&author, "Be kind to each other.").unwrap();
     let v2 = publish::publish(&mut author, &reg, &sandbox(), &pubd.key, &req, None)
         .unwrap()
         .path;
@@ -438,6 +440,7 @@ fn publish_earning() -> Published {
     req.version = "1.0.0".into();
     req.deck_mode = DeckMode::Builder;
     let reg = registry(&p);
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;
@@ -722,6 +725,7 @@ fn a_published_game_keeps_foil_copies_for_the_player() {
     req.version = "1.0.0".into();
     req.deck_mode = DeckMode::Builder;
     let reg = registry(&p);
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;
@@ -886,8 +890,10 @@ fn the_shop_sells_packs_and_premade_decks_for_a_currency_earned_by_playing() {
     }
     let mut without = req.clone();
     without.decks.retain(|d| d != &sold.id);
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let err = publish::publish(&mut p, &reg, &sandbox(), &key, &without, None).unwrap_err();
     assert!(message(err).contains("not one of the premade decks"));
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;

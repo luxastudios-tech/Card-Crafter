@@ -1,0 +1,77 @@
+HOMEBREW PLAYER TERMS OF USE
+
+Version 1, 28 December 2026
+
+These terms are an agreement between you and LUXA Studios ("we", "us"), the maker of Homebrew Player. Homebrew Player is the program that opens games made with Homebrew. It also comes inside games that are shared as a program of their own. Some files still use Homebrew's earlier name, CardForge.
+
+THE GAMES ARE NOT OURS. EACH GAME IS MADE AND OFFERED BY ITS CREATOR, WHO HAS TERMS OF THEIR OWN. PLEASE READ ALL OF THIS TEXT. SECTIONS 6 TO 9 LIMIT WHAT YOU CAN CLAIM FROM US.
+
+By choosing "I agree", you accept these terms. If you do not accept them, do not use Homebrew Player.
+
+1. Who can agree
+
+You must be at least 18 years old and old enough to enter into a binding agreement where you live. If you are not, you may use Homebrew Player only if a parent or guardian reads these terms and chooses "I agree" for you. Do not choose "I agree" yourself.
+
+By choosing "I agree", you confirm that you are at least 18 years old, and we rely on that.
+
+If you agree as the parent or guardian of someone under 18, or let someone under 18 use your copy of Homebrew Player, you accept these terms for yourself too. To the fullest extent the law allows, you are responsible for what that person does with Homebrew Player, including anything they buy in a game.
+
+2. Games come from their creators
+
+Games are made, offered and sold by their creators, not by us. We do not see, review, approve or endorse them, and we have no duty to monitor them. Before you play a game, its creator may ask you to accept their terms. That agreement is between you and the creator. We are not a party to it and not responsible for it.
+
+We do not promise that a creator is who they say they are, that a game is safe, lawful or suitable for you or your children, or that it will go on being available. Only open games from people you trust.
+
+3. Buying in a game
+
+If you buy a game or something inside it, you buy it from the creator, through the payment provider the creator chose. We are not the seller, an agent or a payment processor, and we do not receive, hold or refund the money. Questions about prices, refunds, missing items or your payment go to the creator or the payment provider.
+
+4. Playing online and updates
+
+Some games can connect you to other players, or look for updates and news at a web address their creator chose. Those players and that address can see your internet address. We do not run those connections and are not responsible for them, for what other players do, or for what a creator puts online. Homebrew Player asks before a game first looks for updates.
+
+5. Using Homebrew Player fairly
+
+Do not use Homebrew Player to break the law, to harm or cheat other people, to spread harmful software, or to get around the protections of a game. Your decks, progress and settings are kept on your own computer. We have no copy and cannot restore them.
+
+6. No warranty
+
+HOMEBREW PLAYER IS PROVIDED "AS IS" AND "AS AVAILABLE", WITH ALL FAULTS, AND YOU USE IT AT YOUR OWN RISK. TO THE FULLEST EXTENT THE LAW ALLOWS, WE GIVE NO WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE AND NON-INFRINGEMENT, AND WE GIVE NONE FOR ANY GAME.
+
+7. Limit of our liability
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE OR CONSEQUENTIAL LOSSES, OR FOR LOST DATA, PROGRESS, ITEMS OR PURCHASES. THIS INCLUDES LOSSES FROM A GAME, FROM WHAT A CREATOR OR ANOTHER PLAYER DOES OR FAILS TO DO, AND FROM PAYMENTS, REFUNDS OR CHARGEBACKS.
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR WHAT A PERSON UNDER 18 DOES WITH HOMEBREW PLAYER, OR FOR LOSSES THAT ARISE BECAUSE SOMEONE GAVE A FALSE AGE OR AGREED TO THESE TERMS WITHOUT THE PARENT OR GUARDIAN THEY NEEDED.
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, OUR TOTAL LIABILITY FOR ALL CLAIMS ABOUT HOMEBREW PLAYER IS LIMITED TO THE GREATER OF THE AMOUNT YOU PAID US FOR IT IN THE 12 MONTHS BEFORE THE CLAIM AROSE AND 50 US DOLLARS.
+
+THESE LIMITS APPLY TO EVERY KIND OF CLAIM, INCLUDING CONTRACT, WARRANTY, STRICT LIABILITY AND OUR OWN NEGLIGENCE. THEY DO NOT APPLY TO GROSS NEGLIGENCE, OR TO WILLFUL OR FRAUDULENT CONDUCT.
+
+We offer Homebrew Player for free because of these limits. In sections 6 to 9, "we" and "us" also mean the owners, members, employees and contractors of LUXA Studios and the people who contribute to Homebrew. They may rely on those sections themselves.
+
+8. Disputes with a creator or another player
+
+These are between you and them. To the extent the law allows, you release us from claims that arise from them.
+
+9. Disputes with us
+
+Before you start a court case against us, write to ContactUs@Luxastudios.tech, say what happened and what you are asking for, and give us 30 days to resolve it. The time limit for a claim pauses during those 30 days.
+
+These terms are governed by the laws of the State of Kansas, United States, where LUXA Studios is established, without its rules on choosing another law. To the extent the law allows, disputes are decided only by the state and federal courts in Kansas, a claim about Homebrew Player must be started within one year after it arose, each of us brings claims only in our own name and not as part of a class or group, and each of us gives up the right to a trial by jury.
+
+10. Rights that cannot be taken away
+
+Some laws give people, consumers and people under 18 in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights. If you are a consumer protected by the Kansas Consumer Protection Act, or by a similar law where you live, then the parts of sections 6 to 9 that such a law does not allow, including limits on implied warranties and on the remedies for them, do not apply to you. Nothing in these terms excludes liability that cannot lawfully be excluded, such as liability for fraud.
+
+11. The record of your agreement
+
+Agreeing on screen counts the same as signing on paper. When you agree to these terms, or to the terms of a creator, Homebrew Player writes down which text you agreed to, what you confirmed, and when. This record stays on your computer and is signed so that changes to it can be noticed. It is not sent to us or to the creator. Do not change or delete it. If there is a dispute, you may be asked for it. If the record is changed or damaged, Homebrew Player asks you to agree again.
+
+12. Changes and general
+
+We may update these terms. Homebrew Player will show you the new version and ask you to agree before you go on using it. A new version does not change what applied to events before you agreed to it. You may stop using Homebrew Player at any time. If you break these terms in a serious way, your permission to use it ends. Sections 1 to 3 and 5 to 12 continue to apply.
+
+These terms are the whole agreement between you and us about Homebrew Player. We may hand our rights and duties under them to whoever takes over Homebrew. We are not responsible for delays or failures caused by events outside our reasonable control. If a part of these terms cannot be enforced, it applies as far as the law allows, and the rest still applies. If we do not enforce a part right away, we may still do so later.
+
+Questions about these terms can be sent to ContactUs@Luxastudios.tech. Questions about a game go to its creator.

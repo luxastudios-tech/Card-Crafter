@@ -74,4 +74,4 @@ Homebrew's source code is **all rights reserved** (source-available). You can re
 
 Anything you make with Homebrew, such as games, cards, templates, artwork, decks, addons and custom Lua effects, belongs to you. The license makes no claim on it.
 
-Using Homebrew means agreeing to the [terms of use](TERMS.txt), which Homebrew shows before the first start.
+Using Homebrew means agreeing to the [terms of use](TERMS.txt), which Homebrew shows before the first start. Homebrew Player has [terms of its own](PLAYER-TERMS.txt), and each game asks its players to accept the terms of its creator. How that works: [docs/terms.md](docs/terms.md).

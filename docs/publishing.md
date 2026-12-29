@@ -96,6 +96,12 @@ each other ([online.md](online.md)).
 `publish::check_update` decides whether a newer package may replace an
 installed game: same game id, same publisher key, and a newer version.
 
+## Terms for players
+
+Every game needs terms of its creator's own, written under **Player terms**.
+They are in the signed manifest (`terms`), and players accept them before the
+game opens. See [terms.md](terms.md).
+
 ## Live updates
 
 A game can carry its creator's web address in the signed manifest (`live`) and

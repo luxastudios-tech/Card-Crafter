@@ -105,5 +105,7 @@
 | Cards | Print sheets, Tabletop Simulator export, the deck picture and card images draw the main card, not a deck's foils and versions | The printed or exported deck looks plain; its cards are right | Draw a deck's prints there too |
 | Cards | Living artwork drifts with a pointer; on a touch screen and with a gamepad the enlarged card stands still | The layers are drawn, only without movement | Let them drift by themselves there if wanted |
 | Templates | The design checker looks at text and boxes only: it does not judge icons near the edge, text covered by a layer above it, or colors under blended layers | Such mistakes are not listed | Draw the card and look at the pixels for those |
+| Terms | The record of agreements shows edits but cannot prevent them, and it is only on the person's own computer | Someone who takes the program apart could write a new one | Needs a server that keeps a copy |
+| Terms | An older Homebrew Player ignores a creator's terms, and games published before have none | Players of those copies are not asked | None; publish a new version |
 | Live updates | Copies published before the game had a web address cannot find updates, and an older Homebrew Player ignores the address | Players need one more version by hand | None; the address has to be in the signed game |
 | Live updates | The checks before online matches cover the game's files and version, not a player's cards or coins | A changed collection file is not noticed | Needs a server that keeps collections |

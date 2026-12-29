@@ -44,6 +44,7 @@ goes online; see [live-updates.md](live-updates.md).
 | `plugins` | Official plugins: signed `.cfplugin` packages, installing and downloads, running their programs, checking what they answer | [plugins.md](plugins.md) |
 | `publish` | Signed `.cfgame` packages: publisher key (Ed25519) with backup and restore, pre-publish checks, the signed package format and its reader, installing a published game into a fresh project, update rules, standalone zips with Homebrew Player | [publishing.md](publishing.md) |
 | `player` | Homebrew Player's library: install, update and remove published games, players' decks by card key, finding a game bundled next to the program | [player.md](player.md) |
+| `terms`, `agreements` | The texts people agree to, and the signed record of who agreed to what | [terms.md](terms.md) |
 | `updates` | Live updates: the signed live file, the folder a creator uploads, what an installed game accepts from it | [live-updates.md](live-updates.md) |
 | `limited` | Sealed and draft events from the game's packs: sealed pools, pick-and-pass drafting against computer drafters, deck checks against the pool, rival decks and matches | [limited.md](limited.md) |
 | `config` | External `config.json`: load, per-field recovery, atomic save, backup copy | [configuration.md](configuration.md) |

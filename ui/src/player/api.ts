@@ -8,7 +8,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { DeckStyle, News, ProgressView } from "../progression/goalTypes";
 import type { ChangesView, CraftAction, CraftOutcome, PlayerStats } from "../progression/types";
-import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile, Viewer } from "../api/types";
+import type { AiLevel, BenchView, Deck, DeckEntry, DeckInput, PrintCounts, DeckPurchase, LimitedMode, LimitedView, PackOpening, PackPayment, PackStatus, PlayerProfile, TermsAgreement, TermsView, Viewer } from "../api/types";
 import type { FinishPlan, FinishRequest } from "../decks/FinishDeckDialog";
 
 export type { CardOwnership, PackOpening, PackStatus } from "../api/types";
@@ -178,6 +178,9 @@ export const playerApi = {
   /** Returns the file written. */
   shareReplay: (file: string, dest: string) => call<string>("share_replay", { file, dest }),
   info: () => call<PlayerInfo>("player_info"),
+  /** Our terms, or those of a game; null when its creator wrote none. */
+  terms: (game?: string) => call<TermsView | null>("terms_of_use", { game: game ?? null }),
+  agreeToTerms: (textSha256: string, game?: string) => call<TermsAgreement>("agree_to_terms", { textSha256, game: game ?? null }),
   games: () => call<InstalledGame[]>("library_games"),
   checkFile: (path: string) => call<InstallCheck>("check_game_file", { path }),
   install: (path: string) => call<InstalledGame>("install_game_file", { path }),

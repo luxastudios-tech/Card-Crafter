@@ -110,6 +110,9 @@ pub struct GameManifest {
     /// Where the game looks for updates and news (see `crate::updates`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<crate::updates::LiveAddress>,
+    /// The creator's terms, which players agree to before the game opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<String>,
     /// `sha256:<hex>` of every file except `game.json` and `game.sig`.
     #[serde(default)]
     pub files: BTreeMap<String, String>,
@@ -395,8 +398,48 @@ pub fn read(path: &Path) -> CoreResult<VerifiedGame> {
     read_from(f)
 }
 
+/// Only who made the game and what it says about itself, with the signature
+/// checked: quick, also for a large game.
+pub fn read_manifest(path: &Path) -> CoreResult<GameManifest> {
+    let f = std::fs::File::open(path).at(path)?;
+    let mut zip = zip::ZipArchive::new(f)
+        .map_err(|_| refuse("this file is not a Homebrew game (it is not a zip file)"))?;
+    let mut part = |name: &str| -> CoreResult<Vec<u8>> {
+        let e = (zip.by_name(name))
+            .map_err(|_| refuse(format!("the game file is damaged (no \"{name}\")")))?;
+        let mut bytes = vec![];
+        e.take(MAX_TEXT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|x| refuse(format!("\"{name}\" could not be read: {x}")))?;
+        if bytes.len() as u64 > MAX_TEXT {
+            return Err(refuse(format!("\"{name}\" is too large")));
+        }
+        Ok(bytes)
+    };
+    let raw = part(MANIFEST_FILE)?;
+    check_head(&raw)?;
+    signed_manifest(&raw, &part(SIGNATURE_FILE)?)
+}
+
 pub fn read_bytes(bytes: &[u8]) -> CoreResult<VerifiedGame> {
     read_from(std::io::Cursor::new(bytes))
+}
+
+fn signed_manifest(raw: &[u8], sig_raw: &[u8]) -> CoreResult<GameManifest> {
+    let sig: SignatureFile = serde_json::from_slice(sig_raw)
+        .map_err(|_| refuse(format!("{MODIFIED} (damaged signature)")))?;
+    let manifest: GameManifest =
+        serde_json::from_slice(raw).map_err(|e| refuse(format!("game.json is not valid: {e}")))?;
+    if sig.algorithm != "ed25519"
+        || sig.public_key != manifest.publisher.public_key
+        || !key::verify(&manifest.publisher.public_key, raw, &sig.signature)
+    {
+        return Err(refuse(format!("{MODIFIED} (its signature does not match)")));
+    }
+    if let Some(t) = &manifest.terms {
+        super::player_terms::check_text(&crate::terms::plain(t)).map_err(refuse)?;
+    }
+    Ok(manifest)
 }
 
 fn read_from<R: Read + Seek>(r: R) -> CoreResult<VerifiedGame> {
@@ -409,16 +452,7 @@ fn read_from<R: Read + Seek>(r: R) -> CoreResult<VerifiedGame> {
     let sig_raw = files
         .remove(SIGNATURE_FILE)
         .ok_or_else(|| refuse(format!("{MODIFIED} (it is not signed)")))?;
-    let sig: SignatureFile = serde_json::from_slice(&sig_raw)
-        .map_err(|_| refuse(format!("{MODIFIED} (damaged signature)")))?;
-    let manifest: GameManifest =
-        serde_json::from_slice(&raw).map_err(|e| refuse(format!("game.json is not valid: {e}")))?;
-    if sig.algorithm != "ed25519"
-        || sig.public_key != manifest.publisher.public_key
-        || !key::verify(&manifest.publisher.public_key, &raw, &sig.signature)
-    {
-        return Err(refuse(format!("{MODIFIED} (its signature does not match)")));
-    }
+    let manifest = signed_manifest(&raw, &sig_raw)?;
 
     // Every file is listed with its hash, and every listed file is present.
     for (name, bytes) in &files {

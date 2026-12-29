@@ -75,6 +75,7 @@ describe("Homebrew tester reports", () => {
     project = (await invoke("current_project", {})).ok.summary.path;
     if (!(await invoke("publish_defaults", {})).ok) assert.fail("no publish defaults");
     await invoke("create_publisher_key", { name: "E2E Maker" });
+    await invoke("save_player_terms", { text: "Be kind to each other." });
     await nav("Publish");
     await heading("Publish game");
     await press(await (await $("label*=This is a version for testers")).$("input"));

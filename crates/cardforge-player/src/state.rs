@@ -1,9 +1,11 @@
 //! Player state: its own data folder, the library, and the open game.
 
+use cardforge_core::agreements::AgreementLog;
 use cardforge_core::engine::bench::Bench;
 use cardforge_core::engine::theater::Theater;
 use cardforge_core::player::Library;
 use cardforge_core::project::Project;
+use cardforge_core::terms::Terms;
 use cardforge_core::{CoreError, CoreResult};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -21,6 +23,8 @@ pub struct PlayerState {
     /// The folder the program runs from; a standalone export keeps its game there.
     pub exe_dir: Option<PathBuf>,
     pub library: Library,
+    /// The terms agreed to: ours, and those of the games.
+    pub agreements: AgreementLog,
     game: Mutex<Option<OpenGame>>,
     pub table: Mutex<Option<Bench>>,
     /// The replay being watched, apart from the match on the table.
@@ -73,6 +77,7 @@ impl PlayerState {
             });
         Ok(Self {
             library: Library::new(&data_dir),
+            agreements: AgreementLog::new(&data_dir),
             data_dir,
             log_dir,
             official_effects,
@@ -82,6 +87,26 @@ impl PlayerState {
             theater: Mutex::new(None),
             _log_guard: guard,
         })
+    }
+
+    /// Refuses until the player agreed to our terms. Homebrew's own preview
+    /// of a game asks for nothing.
+    pub fn require_terms(&self) -> CoreResult<()> {
+        if crate::preview::info().is_some() {
+            return Ok(());
+        }
+        self.agreements.require(&Terms::player())
+    }
+
+    /// The same for the terms of a game's creator.
+    pub fn require_game_terms(&self, id: &str) -> CoreResult<()> {
+        if crate::preview::info().is_some() {
+            return Ok(());
+        }
+        match self.library.terms(id)? {
+            Some(t) => self.agreements.require(&t),
+            None => Ok(()),
+        }
     }
 
     pub fn game(&self) -> MutexGuard<'_, Option<OpenGame>> {

@@ -67,18 +67,35 @@ export interface AppInfo {
   termsAccepted: boolean;
 }
 
-/** One "I agree" to the terms of use. */
+/** One "I agree". */
 export interface TermsAgreement {
-  version: number;
+  version: string;
   textSha256: string;
   agreedAt: string;
   appVersion: string;
 }
 
+/** A text to agree to: Homebrew's terms, or those of a game's creator. */
 export interface TermsView {
+  title: string;
+  version: string;
   text: string;
-  /** The agreement to the version in force, if there is one. */
+  textSha256: string;
+  /** What the person confirms, one box each. */
+  statements: string[];
+  /** Only a creator's terms have one. */
+  publisherKey?: string;
+  /** The agreement to this text, if there is one. */
   agreement: TermsAgreement | null;
+  /** The record of agreements was edited or damaged. */
+  recordChanged: boolean;
+}
+
+/** The terms a creator wrote for players. */
+export interface PlayerTermsView {
+  text: string;
+  /** Why the game can't be published with them. */
+  problem: string | null;
 }
 
 export interface ProjectSummary {

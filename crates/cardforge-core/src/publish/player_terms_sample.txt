@@ -1,0 +1,43 @@
+These terms are an agreement between you, the player, and {name} ("we", "us"), the creator of {game}. By choosing "I agree", you accept them. If you do not accept them, do not play the game.
+
+1. Who can agree
+
+You must be old enough to enter into a binding agreement where you live. If you are not, a parent or guardian must read these terms, agree to them for you, and take responsibility for your use of the game and for anything you buy in it.
+
+2. This agreement is with us
+
+{game} is made and offered by {name}. It was made with Homebrew, a tool by LUXA Studios. LUXA Studios is not a party to this agreement, did not review the game, and is not responsible for it, for anything sold in it, or for support.
+
+3. What you may do
+
+You may install the game and play it for your own enjoyment. The game, its cards, artwork, names and rules belong to us or to the people who let us use them. Do not copy, change, sell or share them without our permission, except where the law allows it.
+
+4. Playing fairly
+
+Do not cheat, disturb other players' matches, or use the game to harass or deceive anyone.
+
+5. Buying in the game
+
+If the game sells anything, you buy it from us. We show what you get and the full price before you pay. For questions about a purchase or a refund, contact us. You keep every right to a refund that the law gives you.
+
+6. Updates
+
+We may change the game with updates, for example to fix problems or to balance cards. We do not promise that the game, its online features or its updates will always be available.
+
+7. No warranty
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, THE GAME IS PROVIDED "AS IS", WITHOUT WARRANTIES OF ANY KIND.
+
+8. Limit of liability
+
+TO THE FULLEST EXTENT THE LAW ALLOWS, WE ARE NOT LIABLE FOR INDIRECT OR CONSEQUENTIAL LOSSES, OR FOR LOST DATA OR PROGRESS, AND OUR TOTAL LIABILITY IS LIMITED TO WHAT YOU PAID US FOR THE GAME IN THE 12 MONTHS BEFORE THE CLAIM AROSE.
+
+9. Your rights
+
+Some laws give people, consumers in particular, rights that an agreement cannot remove. Nothing in these terms limits those rights.
+
+10. Law and changes
+
+These terms follow the law of {law}, without taking away the protection of consumer laws where you live. If we change these terms, the game asks you to agree to the new ones.
+
+Questions about the game or these terms: {contact}

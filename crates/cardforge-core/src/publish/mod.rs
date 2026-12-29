@@ -14,6 +14,7 @@
 
 pub mod game;
 pub mod key;
+pub mod player_terms;
 pub mod standalone;
 
 use crate::addons::export::{self, ExportDetails, ExportRequest, ItemRef};
@@ -320,6 +321,20 @@ fn lacks_button(rules: &crate::setup::model::GameRules, action: &str) -> bool {
 
 /// Check a publish without writing anything.
 pub fn check(
+    project: &Project,
+    registry: &Registry,
+    key: Option<&PublisherKey>,
+    req: &PublishRequest,
+) -> CoreResult<PublishCheck> {
+    let mut c = check_game(project, registry, key, req)?;
+    c.errors
+        .extend(player_terms::problem(&player_terms::load(project)?));
+    Ok(c)
+}
+
+/// Everything but the terms for players, which a game that is only tried out
+/// does without.
+fn check_game(
     project: &Project,
     registry: &Registry,
     key: Option<&PublisherKey>,
@@ -661,7 +676,11 @@ fn build(
     dest: Option<&Path>,
     trial: bool,
 ) -> CoreResult<PublishResult> {
-    let check = check(project, registry, Some(key), req)?;
+    let check = if trial {
+        check_game(project, registry, Some(key), req)?
+    } else {
+        check(project, registry, Some(key), req)?
+    };
     if !check.ok() {
         return Err(refuse(format!(
             "the game was not published: {}",
@@ -819,11 +838,14 @@ fn build(
         hide_cards: req.hide_changes,
         notes: notes.clone(),
     };
-    // Trying the game out never looks for updates.
-    let live = if trial {
-        None
+    // Trying the game out never looks for updates, and asks for nothing.
+    let (live, terms) = if trial {
+        (None, None)
     } else {
-        crate::updates::address_for_publish(project)?
+        (
+            crate::updates::address_for_publish(project)?,
+            Some(player_terms::load(project)?.text),
+        )
     };
     let has_effects = !built.plan.effects.iter().all(|e| !e.bundled);
     let manifest = GameManifest {
@@ -850,6 +872,7 @@ fn build(
         cover: None,
         whats_new: (!news.is_empty()).then_some(news),
         live,
+        terms,
         files: BTreeMap::new(),
         extra: Map::new(),
     };

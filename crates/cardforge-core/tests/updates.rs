@@ -64,6 +64,7 @@ impl Author {
         req.deck_mode = DeckMode::Builder;
         req.notes = format!("Notes of {version}");
         let reg = extensions::discover(&[], &sandbox());
+        publish::player_terms::save(&self.project, "Be kind to each other.").unwrap();
         publish::publish(&mut self.project, &reg, &sandbox(), &self.key, &req, None)
             .unwrap()
             .path

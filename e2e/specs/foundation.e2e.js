@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { agree } from "../terms.js";
 
 
 // Rules sections start collapsed: open one by its id.
@@ -66,11 +67,26 @@ describe("Homebrew foundation", () => {
   });
 
   it("remembers that the terms of use were agreed to", async () => {
-    const { agreements } = JSON.parse(fs.readFileSync(path.join(dataRoot, "config", "terms.json"), "utf8"));
-    assert.equal(agreements.length, 1);
-    assert.ok(!Number.isNaN(Date.parse(agreements[0].agreedAt)));
+    const file = path.join(dataRoot, "config", "agreements", "agreements.json");
+    const kept = fs.readFileSync(file, "utf8");
+    const { entries } = JSON.parse(kept);
+    assert.equal(entries.length, 1);
+    const entry = JSON.parse(entries[0].content);
+    assert.equal(entry.document, "homebrew");
+    assert.equal(entry.statements.length, 3);
+    assert.ok(!Number.isNaN(Date.parse(entry.agreedAt)));
+    assert.ok(fs.existsSync(path.join(path.dirname(file), "texts", `${entry.textSha256}.txt`)));
     await browser.reloadSession();
     await heading("Welcome to Homebrew");
+
+    // An agreement that was edited does not count: Homebrew asks again.
+    fs.writeFileSync(file, kept.replace(entry.agreedAt, "2020-01-01T00:00:00Z"));
+    await browser.reloadSession();
+    await heading("Before you start");
+    assert.match(await $("main").getText(), /was changed or damaged/);
+    await agree(browser);
+    await heading("Welcome to Homebrew");
+    assert.equal(JSON.parse(fs.readFileSync(file, "utf8")).entries.length, 1);
   });
 
   it("navigates between Home, Projects and Settings", async () => {

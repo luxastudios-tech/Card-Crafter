@@ -327,6 +327,7 @@ fn players_solve_a_published_games_puzzles_in_order() {
     );
     assert!(!c.errors.iter().any(|e| e.contains("First")));
     f.check(&two);
+    publish::player_terms::save(&f.project, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut f.project, &f.registry, &sandbox, &key, &req, None)
         .unwrap()
         .path;

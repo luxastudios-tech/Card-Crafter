@@ -316,6 +316,7 @@ fn a_published_game_has_its_formats_and_players_build_for_them() {
     req.decks = vec![quick.id];
     let key = PublisherKey::generate("Test Studio").unwrap();
     let reg = registry(&p);
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let path = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;

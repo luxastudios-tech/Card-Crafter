@@ -408,6 +408,7 @@ fn publish(p: &mut Project, key: &PublisherKey, version: &str) -> PathBuf {
         .map(|d| d.id)
         .collect();
     let reg = registry(p);
+    publish::player_terms::save(p, "Be kind to each other.").unwrap();
     publish::publish(p, &reg, &sandbox(), key, &req, None)
         .unwrap()
         .path

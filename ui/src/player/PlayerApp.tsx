@@ -27,7 +27,7 @@ import { hasPuzzles } from "../puzzles/model";
 import { hasTutorials } from "../tutorials/model";
 import { CreditsView, hasCredits } from "../frontend/CreditsView";
 import { FrontEndShell } from "../frontend/FrontEndShell";
-import type { Card, CardOwnership, PlayerProfile, SetupSnapshot } from "../api/types";
+import type { Card, CardOwnership, PlayerProfile, SetupSnapshot, TermsView } from "../api/types";
 import { WhatsNewDialog, WhatsNewPage, useWhatsNew } from "../progression/WhatsNew";
 import type { ChangesView } from "../progression/types";
 import { NewsToasts } from "../progression/NewsToasts";
@@ -37,6 +37,8 @@ import { PlayerRewards } from "./PlayerRewards";
 import { PlayerRuns } from "./PlayerRuns";
 import { GiftOffer, PlayerLive } from "./PlayerLive";
 import { PreviewBar } from "./PreviewBar";
+import { ExtraSettings } from "../frontend/extraSettings";
+import { GameTerms, PlayerTermsGate, TermsButtons, termsToAsk, type GameToAgree } from "./Terms";
 import { LiveGate, LivePanel, useLivePanel } from "./LiveUpdates";
 import { PlayerCampaigns, PlayerShop } from "./PlayerCampaigns";
 import { cardsCanBeLocked } from "../campaigns/model";
@@ -216,6 +218,7 @@ function Library({ onOpen, onJoin }: { onOpen: (id: string) => void; onJoin: (id
           ))}
         </ul>
       )}
+      <TermsButtons />
       {removing && (
         <ConfirmDialog
           title="Remove game"
@@ -442,7 +445,7 @@ async function loadCredits(snap: SetupSnapshot) {
 }
 
 function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id: string, code: string) => void; opened: OpenedGame; onBack: () => void; standalone: boolean }) {
-  const [tab, setTab] = useState<"play" | "online" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits" | "updates">("play");
+  const [tab, setTab] = useState<"play" | "online" | "decks" | "collection" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "stats" | "goals" | "looks" | "tournaments" | "campaigns" | "runs" | "shop" | "events" | "whatsNew" | "credits" | "updates" | "terms">("play");
   const updates = useLivePanel();
   // What the updates of this game brought; shown by itself once after each.
   const [changes, setChanges] = useState<ChangesView | null>(null);
@@ -616,6 +619,9 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
             Updates
           </button>
         )}
+        <button type="button" aria-pressed={tab === "terms"} onClick={() => setTab("terms")}>
+          Terms
+        </button>
         {credits && (
           <button type="button" aria-pressed={tab === "credits"} onClick={() => setTab("credits")}>
             Credits
@@ -666,6 +672,8 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
             <WhatsNewPage load={playerApi.changes} />
           ) : tab === "updates" ? (
             updates
+          ) : tab === "terms" ? (
+            <TermsButtons game={g} />
           ) : tab === "credits" && credits ? (
             <CreditsView snap={credits.snap} cards={credits.cards} />
           ) : tab === "replays" ? (
@@ -688,7 +696,16 @@ function GameScreen({ opened, onBack, standalone, openOther }: { openOther: (id:
   );
 }
 
+/** Homebrew Player's own terms come before everything, also in a standalone game. */
 export function PlayerApp() {
+  return (
+    <PlayerTermsGate>
+      <Games />
+    </PlayerTermsGate>
+  );
+}
+
+function Games() {
   const [info, setInfo] = useState<PlayerInfo | null>(null);
   const [opened, setOpened] = useState<OpenedGame | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -696,6 +713,19 @@ export function PlayerApp() {
   const [preview, setPreview] = useState<PreviewInfo | null>(null);
   /** Another day or another player: every screen starts anew. */
   const [round, setRound] = useState(0);
+  /** A game whose creator's terms the player has to agree to first. */
+  const [asking, setAsking] = useState<{ game: GameToAgree; view: TermsView } | null>(null);
+  /** Opens the game, or asks for its terms. */
+  const enter = useCallback(async (id: string) => {
+    const view = await termsToAsk(id);
+    if (view) {
+      const game = (await playerApi.games()).find((g) => g.id === id);
+      setAsking({ game: game ?? { id, name: view.title, publisher: "the creator of the game" }, view });
+      return;
+    }
+    setOpened(await playerApi.open(id));
+    setAsking(null);
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -711,10 +741,12 @@ export function PlayerApp() {
           // Refused because this copy is older than the installed game: play the newer one.
           const mine = c.action.action !== "refused" || (await playerApi.games()).some((g) => g.id === c.manifest.id && g.publisherKey === c.manifest.publisher.publicKey);
           if (mine) {
-            const game = await playerApi.open(c.manifest.id);
-            if (trial?.persona === "rich") await playerApi.previewSet({ persona: "rich" });
-            setPreview(trial);
-            setOpened(game);
+            if (trial) {
+              const game = await playerApi.open(c.manifest.id);
+              if (trial.persona === "rich") await playerApi.previewSet({ persona: "rich" });
+              setPreview(trial);
+              setOpened(game);
+            } else await enter(c.manifest.id);
           }
           else if (c.action.action === "refused") setError(c.action.reason);
         } else {
@@ -726,7 +758,7 @@ export function PlayerApp() {
         setReady(true);
       }
     })();
-  }, []);
+  }, [enter]);
 
   const again = useCallback(() => setRound((n) => n + 1), []);
   const online = useOnline();
@@ -740,17 +772,22 @@ export function PlayerApp() {
   const open = async (id: string) => {
     setError(null);
     try {
-      setOpened(await playerApi.open(id));
+      await enter(id);
     } catch (e) {
       setError(errorMessage(e));
     }
   };
   const back = async () => {
     setInvited(null);
+    setAsking(null);
     await playerApi.close().catch(() => {});
     setOpened(null);
   };
 
+  if (asking) {
+    const standalone = !!info?.bundledGame;
+    return <GameTerms key={asking.view.textSha256} game={asking.game} view={asking.view} standalone={standalone} onDone={() => enter(asking.game.id)} onDecline={() => void (standalone ? playerApi.quit() : back())} />;
+  }
   return (
     <main className="content player-content">
       <ErrorBoundary>
@@ -765,6 +802,7 @@ export function PlayerApp() {
           (!opened ? (
             <Library onOpen={(id) => void open(id)} onJoin={(id, code) => void join(id, code)} />
           ) : (
+            <ExtraSettings.Provider value={<TermsButtons game={opened.game} />}>
             <LiveGate key={`${opened.game.id}-${opened.game.version}`} game={opened.game} onUpdated={() => open(opened.game.id)} onChanged={again}>
               {online && onMatch(online) ? (
                 <OnlineMatch
@@ -796,6 +834,7 @@ export function PlayerApp() {
                 <GameScreen key={round} opened={opened} onBack={() => void back()} standalone={!!info?.bundledGame} openOther={(id, code) => void join(id, code)} />
               )}
             </LiveGate>
+            </ExtraSettings.Provider>
           ))}
         {preview && opened && (
           <PreviewBar

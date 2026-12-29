@@ -361,6 +361,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map(|d| d.id)
         .collect();
     let dest = out.join(format!("five-realms-{version}.cfgame"));
+    let terms = publish::player_terms::sample(&publish::player_terms::SampleFor {
+        game: req.name.clone(),
+        name: key.name().into(),
+        contact: "hello@example.com".into(),
+        law: "Kansas, United States".into(),
+    });
+    publish::player_terms::save(&project, &terms)?;
     let res = publish::publish(&mut project, &reg, &sandbox, &key, &req, Some(&dest))?;
     if address.is_some() {
         let made = updates::make(&project, &key)?;

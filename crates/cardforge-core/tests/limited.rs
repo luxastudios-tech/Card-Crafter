@@ -408,6 +408,7 @@ fn player_events_are_kept_by_card_key_and_played() {
         .map(|d| d.id)
         .collect();
     let reg = registry(&p);
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path;

@@ -43,6 +43,7 @@ fn published(dir: &Path) -> (Project, Library, String) {
         .map(|d| d.id)
         .collect();
     req.tester = true;
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let file = publish::publish(&mut p, &none(), &sandbox, &key, &req, None)
         .unwrap()
         .path;

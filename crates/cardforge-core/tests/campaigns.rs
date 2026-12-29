@@ -100,6 +100,7 @@ fn publish(p: &mut Project, key: &PublisherKey, version: &str) -> PathBuf {
         .take(2)
         .map(|d| d.id)
         .collect();
+    publish::player_terms::save(p, "Be kind to each other.").unwrap();
     let done = publish::publish(p, &registry(), &sandbox(), key, &req, None).unwrap();
     done.path
 }

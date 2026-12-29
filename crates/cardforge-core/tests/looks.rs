@@ -135,6 +135,7 @@ fn credits_travel_with_a_published_game() {
     let mut req = publish::defaults(&p).unwrap().request;
     req.decks.clear();
     req.deck_mode = game::DeckMode::Builder;
+    publish::player_terms::save(&p, "Be kind to each other.").unwrap();
     let out = publish::publish(&mut p, &registry, &sandbox, &key, &req, None).unwrap();
 
     let target = tempfile::tempdir().unwrap();

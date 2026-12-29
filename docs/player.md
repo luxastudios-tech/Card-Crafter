@@ -114,6 +114,7 @@ limited/<game id>.json           the current sealed or draft event, by card key 
 puzzles/<game id>.json           the puzzles the player solved, by their published key
 tutorials/<game id>.json         whether the tutorial was offered, and which ones the player finished, by published key
 replays/<game id>/               the last 20 matches and the ones the player keeps, as `.cfreplay` content with a favorite mark
+agreements/                      what the player agreed to, signed (see terms.md)
 live/<game id>.json              live updates: the player's answer, the last file, news already read (see live-updates.md)
 profile.json                     the player's name, and per game their avatar, its outline, title and favorite card (see front-end.md)
 ```
@@ -192,6 +193,7 @@ file, so a damaged game or a missing Player never leaves a zip behind.
 | `npm run build:player` | Release Player at `target/release/cardforge-player(.exe)` |
 | `npm run build:installer` | Release Player, then the Homebrew installer with the Player inside |
 | `cargo run -p cardforge-core --example publish_demo -- <folder> [version] [key folder] [--rewards] [--pack <player>]` | Publishes the demo game (fixed id `demo.five-realms`, key kept in the key folder) and optionally packs a standalone zip; `--rewards` adds a currency, looks, an achievement, quests, tournaments and a changed card |
+| `cargo run -p cardforge-core --example agree_for_check -- <profile data folder> <game.cfgame>` | Writes the agreements an automated check needs into its own Player profile; the Player itself has no way around the terms |
 
 Build the Player with the Tauri CLI (`tauri build`), not plain `cargo
 build`: a plain cargo build loads the UI from the dev server and shows a

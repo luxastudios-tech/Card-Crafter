@@ -377,6 +377,7 @@ fn publish_game(p: &mut Project) -> PathBuf {
         .collect();
     let key = PublisherKey::generate("Test Studio").unwrap();
     let reg = registry(p);
+    publish::player_terms::save(p, "Be kind to each other.").unwrap();
     publish::publish(p, &reg, &sandbox(), &key, &req, None)
         .unwrap()
         .path

@@ -1,9 +1,15 @@
 .terms-page { min-height: 100vh; box-sizing: border-box; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .terms-card { width: min(760px, 100%); max-height: calc(100vh - 48px); box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; margin: 0; }
-.terms-card h1, .terms-card > p { margin: 0; }
+.terms-card h1, .terms-card p { margin: 0; }
+.terms-head { display: flex; gap: 18px; align-items: center; }
+.terms-head > div { display: grid; gap: 8px; }
+.terms-head img { width: 132px; max-height: 96px; object-fit: cover; border-radius: var(--radius); }
 .terms-text { flex: 1 1 auto; min-height: 160px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); padding: 4px 18px; line-height: 1.55; }
 .terms-text h2 { font-size: 1rem; margin: 20px 0 6px; }
-.terms-text p { margin: 10px 0; }
+.terms-card .terms-text p, .terms-text p { margin: 10px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .modal .terms-text { max-height: 55vh; }
-.terms-card .terms-check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 600; }
+.panel .terms-text { max-height: 60vh; }
+.terms-card .terms-text { max-height: none; }
+.terms-edit { width: 100%; box-sizing: border-box; font: inherit; line-height: 1.5; }
+.terms-card .terms-check { flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 600; font-size: 0.95rem; }
 .terms-card .terms-check input { width: auto; margin-top: 3px; }

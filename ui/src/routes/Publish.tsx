@@ -417,6 +417,12 @@ export function Publish() {
         <WhatsNewPanel key={defaults.lastPublishedAt ?? ""} req={req} first={!defaults.previousVersion} onChange={update} />
       </Section>
 
+      <Section title="Terms for players">
+        <p>
+          Players accept your own terms before they play. <Link to="/player-terms">Write or change them under Player terms</Link>.
+        </p>
+      </Section>
+
       <Section title="Check">
         {!check ? (
           <p className="muted">Checking…</p>
