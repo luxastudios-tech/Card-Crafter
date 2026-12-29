@@ -9,6 +9,7 @@ use crate::engine::ai::AiProfile;
 use crate::engine::GameDef;
 use crate::error::CoreResult;
 use crate::project::Project;
+use crate::setup::cards::kept_out;
 use crate::setup::model::*;
 use crate::setup::refs::State;
 use serde::{Deserialize, Serialize};
@@ -171,6 +172,7 @@ pub fn finish(
     let mut open: Vec<&str> = all
         .keys()
         .copied()
+        .filter(|id| !kept_out(state, all[id].facts.card))
         .filter(|id| Some(*id) != leader && !req.exclude.iter().any(|x| x == id))
         .collect();
     // In a fixed order, so equal cards are always taken the same way.

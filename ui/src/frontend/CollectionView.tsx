@@ -10,6 +10,7 @@ import { livePrints, printLook, printName } from "../render/versions";
 import { elementIds } from "../render/resolve";
 import { cardRarity } from "../packs/model";
 import { collectionEntries, completion } from "./model";
+import { keptOut } from "../cards/keptOut";
 
 export function CollectionView({
   snap,
@@ -41,7 +42,7 @@ export function CollectionView({
 
   const all = useMemo(() => {
     const secret = notFoundYet(snap.rules, ownership);
-    return [...cards.values()].filter((c) => !c.deletedAt && !secret.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
+    return [...cards.values()].filter((c) => !c.deletedAt && !keptOut(c, snap) && !secret.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
   }, [cards, snap, ownership]);
   const entries = useMemo(() => collectionEntries(all.map((c) => c.id), ownership), [all, ownership]);
   const owned = new Map(entries.map((e) => [e.cardId, e]));

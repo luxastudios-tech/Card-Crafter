@@ -624,6 +624,19 @@ pub fn check_values(
     check_values_opts(state, ty, input, apply_defaults, true)
 }
 
+/// Reserved value key: `true` keeps this card out of decks and the
+/// collection, for cards that only come up during a match.
+pub const CARD_KEPT_OUT_KEY: &str = "$keptOut";
+
+/// Whether players may neither put a card in a deck nor collect it: its
+/// card type says so, or the card itself.
+pub fn kept_out(state: &State, card: &Card) -> bool {
+    card.values.get(CARD_KEPT_OUT_KEY) == Some(&Value::Bool(true))
+        || state
+            .card_type(&card.card_type_id)
+            .is_some_and(|t| t.restrictions.kept_out)
+}
+
 /// [`check_values`], optionally without requiring required fields (the
 /// back side of a "more information" back shows the front's values).
 fn check_values_opts(
@@ -642,6 +655,7 @@ fn check_values_opts(
             && key != CARD_VERSIONS_KEY
             && key != CARD_AUTO_TEXT_KEY
             && key != CARD_LIVING_KEY
+            && key != CARD_KEPT_OUT_KEY
             && !ty.fields.iter().any(|f| &f.id == key)
         {
             problems.push(format!("\"{key}\" is not a field of this card type"));
@@ -670,6 +684,13 @@ fn check_values_opts(
             }
             Err(e) => problems.push(e),
         }
+    }
+    match input.get(CARD_KEPT_OUT_KEY) {
+        None | Some(Value::Null | Value::Bool(false)) => {}
+        Some(Value::Bool(true)) => {
+            values.insert(CARD_KEPT_OUT_KEY.into(), Value::Bool(true));
+        }
+        Some(_) => problems.push("\"kept out of decks\" must be true or false".into()),
     }
     if let Some(v) = input.get(CARD_AUTO_TEXT_KEY).filter(|v| !v.is_null()) {
         match super::auto_text::check(ty, v) {
@@ -1114,6 +1135,7 @@ fn save_inner(
                 || k == CARD_VERSIONS_KEY
                 || k == CARD_AUTO_TEXT_KEY
                 || k == CARD_LIVING_KEY
+                || k == CARD_KEPT_OUT_KEY
                 || is_empty_value(Some(v))
             {
                 continue;

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { config, info, projectView } from "./test/fixtures";
 import { demoCards, demoSnapshot } from "./test/demoSnapshot";
 import type { CardQuery, SetupSnapshot, TemplateData } from "./api/types";
-import { componentText, costEntries, isVisible, keywordSegments, resolvePaint, templateForCard } from "./render/resolve";
+import { componentText, costEntries, isVisible, keywordSegments, resolvePaint, scanKeywords, templateForCard } from "./render/resolve";
 import { estimate, layoutText } from "./render/textLayout";
 import { baseComponent, normalizeTemplate, sampleCard, starterLayout } from "./templates/model";
 import { CardSvg } from "./render/CardSvg";
@@ -99,6 +99,8 @@ describe("card rendering rules", () => {
   });
 
   it("finds {Keyword} in text, case-insensitively, and leaves other braces alone", () => {
+    expect(keywordSegments("{rally 2}.", snap)).toEqual([{ text: "Rally 2", bold: true }, { text: "." }]);
+    expect(scanKeywords("{Rally 2} {Rallying}", snap)).toEqual({ found: [snap.keywords.find((k) => k.name === "Rally")!.id], unknown: ["Rallying"] });
     expect(keywordSegments("Has {ranged} and {Burrowing}.", snap)).toEqual([
       { text: "Has " },
       { text: "Ranged", bold: true },

@@ -1,9 +1,9 @@
 // Create or edit one card. The form is built from the card type's fields.
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, errorMessage } from "../api/client";
 import type { Asset, Card, CardTypeData, CardVisuals, FieldDef, FieldKind, GeneratedNotes, LayoutOverride, ParkedValue, SetupItem, SetupSnapshot } from "../api/types";
-import { CARD_AUTO_TEXT_KEY, CARD_BACK_KEY, CARD_LEADER_KEY, CARD_LIVING_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
+import { CARD_AUTO_TEXT_KEY, CARD_BACK_KEY, CARD_KEPT_OUT_KEY, CARD_LEADER_KEY, CARD_LIVING_KEY, CARD_VERSIONS_KEY, CARD_VISUALS_KEY, type CardBackSide, type CardVersion, type LeaderStats } from "../api/types";
 import { BackSideSection, backProblems } from "../cards/BackSideSection";
 import { backDefaultTemplate, backOf, backSideCard } from "../render/back";
 import { livingOf } from "../render/living";
@@ -52,14 +52,16 @@ function defaults(ty: SetupItem<CardTypeData> | undefined): Values {
   return out;
 }
 
+/** What belongs to a card whatever its type: visual effects, leader stats, versions, the back side and being kept out of decks. */
+const ANY_TYPE_KEYS = new Set<string>([CARD_VISUALS_KEY, CARD_LEADER_KEY, CARD_BACK_KEY, CARD_VERSIONS_KEY, CARD_KEPT_OUT_KEY]);
+
 /** Values that survive a type change: same key, same kind and multiplicity. */
 function carryOver(values: Values, from: SetupItem<CardTypeData> | undefined, to: SetupItem<CardTypeData>) {
   const kept: Values = {};
   const dropped: string[] = [];
   for (const [k, v] of Object.entries(values)) {
     if (isEmpty(v)) continue;
-    // Visual effects, leader stats, versions and the back side belong to the card, whatever its type.
-    if (k === CARD_VISUALS_KEY || k === CARD_LEADER_KEY || k === CARD_BACK_KEY || k === CARD_VERSIONS_KEY) {
+    if (ANY_TYPE_KEYS.has(k)) {
       kept[k] = v;
       continue;
     }
@@ -179,6 +181,8 @@ export function CardEditor() {
     };
   }, [project, id, search, reload, given]);
 
+  /** The values while the card still had its saved type (see `changeType`). */
+  const ownFields = useRef<Values>({});
   const type = snap?.cardTypes.find((t) => t.id === typeId);
   /** The card's values, with a text that follows the abilities written anew. */
   const write = useAutoText(snap);
@@ -213,7 +217,11 @@ export function CardEditor() {
     const to = snap.cardTypes.find((t) => t.id === next);
     if (!to) return;
     const from = snap.cardTypes.find((t) => t.id === (card?.cardTypeId ?? typeId));
-    const base = card ? card.values : values;
+    // Going through other types and back brings the fields of the card's own type back, unsaved changes included.
+    if (card && typeId === card.cardTypeId) ownFields.current = values;
+    const base = card
+      ? Object.fromEntries([...Object.entries(ownFields.current).filter(([k]) => !ANY_TYPE_KEYS.has(k)), ...Object.entries(values).filter(([k]) => ANY_TYPE_KEYS.has(k))])
+      : values;
     const { kept, dropped } = carryOver(base, from, to);
     setTypeId(next);
     setValues(card ? kept : { ...defaults(to), ...kept });
@@ -224,6 +232,7 @@ export function CardEditor() {
   const packsOn = !!snap.rules.packs?.enabled;
   const leaderRule = snap.rules.deck.leader;
   const leaderStatsShown = !!leaderRule?.leaderStats;
+  const keptOutByType = !!type?.data.restrictions?.keptOut;
   const leaderStats = values[CARD_LEADER_KEY] as LeaderStats | undefined;
 
   // The back side (double-sided cards): stored in the values under $back.
@@ -610,6 +619,21 @@ export function CardEditor() {
             onChange={(v) => (setValues({ ...values, [CARD_LEADER_KEY]: v }), setTouched(true))}
           />
         )}
+        <label className="check" title="For cards that only come up during a match, such as tokens. Abilities can still create them.">
+          <input
+            type="checkbox"
+            checked={keptOutByType || values[CARD_KEPT_OUT_KEY] === true}
+            disabled={readOnly || keptOutByType}
+            onChange={(e) => {
+              const next = { ...values, [CARD_KEPT_OUT_KEY]: true };
+              if (!e.target.checked) delete (next as Values)[CARD_KEPT_OUT_KEY];
+              setValues(next);
+              setTouched(true);
+            }}
+          />
+          Keep this card out of decks and the collection
+          {keptOutByType && <span className="muted small"> (set for every {type?.name})</span>}
+        </label>
         {type && type.data.requirementIds.length > 0 && (
           <p className="muted small">Every {type.name} must also meet: {type.data.requirementIds.map((r) => nameOf(snap.requirements, r)).join(", ")}.</p>
         )}

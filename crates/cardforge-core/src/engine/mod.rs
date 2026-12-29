@@ -209,6 +209,22 @@ pub(crate) fn is_boon(s: &MatchState, inst: &CardInstance) -> bool {
     s.zones.get(inst.zone).is_some_and(|z| z.zone_id == BOONS)
 }
 
+/// Whether an ability that works in `zone` (`None`: wherever cards are
+/// played to) works where the card is now.
+pub(crate) fn works_in(
+    def: &GameDef,
+    s: &MatchState,
+    inst: &CardInstance,
+    zone: &Option<String>,
+) -> bool {
+    let at = &s.zones[inst.zone].zone_id;
+    is_boon(s, inst)
+        || match zone {
+            Some(z) => at == z,
+            None => def.zone(at).is_some_and(|z| z.role == ZoneRole::Play),
+        }
+}
+
 /// Whether `index` is the phase in which the turn's cards are drawn.
 pub(crate) fn is_draw_phase(def: &GameDef, index: usize) -> bool {
     let p = &def.rules.turn.draw_phase;

@@ -1,5 +1,5 @@
 // Filters of the Deck Builder's collection. Pure, no React.
-import type { Card, CardTypeData, DeckReport, FieldKind, SetupItem, SetupSnapshot } from "../api/types";
+import type { Card, CardTypeData, DeckCardFilter, DeckReport, DeckRule, FieldKind, SetupItem, SetupSnapshot } from "../api/types";
 import { scanKeywords } from "../render/resolve";
 import { costOf } from "../routes/DeckStats";
 import { cardIdentity } from "./identity";
@@ -68,6 +68,18 @@ export function keywordsOf(card: Card, type: Type, snap: SetupSnapshot): string[
     if ((f.kind === "text" || f.kind === "longText") && typeof v === "string" && v.includes("{")) scanKeywords(v, snap).found.forEach((k) => ids.add(k));
   }
   return [...ids];
+}
+
+/** Whether a deck rule counts the card, as the deck check does: its filter or one of its "or" filters matches. */
+export function countsFor(rule: DeckRule, card: Card, snap: SetupSnapshot): boolean {
+  const type = snap.cardTypes.find((t) => t.id === card.cardTypeId);
+  const matches = (f: DeckCardFilter) =>
+    (!f.cardTypeId || card.cardTypeId === f.cardTypeId) &&
+    (!f.elementId || idsOf(card, type, "element").includes(f.elementId)) &&
+    (!f.keywordId || keywordsOf(card, type, snap).includes(f.keywordId)) &&
+    (!f.rarityId || idsOf(card, type, "rarity").includes(f.rarityId)) &&
+    (!f.tag || cardTags(card, snap).some((t) => t.toLowerCase() === f.tag!.trim().toLowerCase()));
+  return [rule.filter, ...(rule.orFilters ?? [])].some(matches);
 }
 
 const num = (s: string) => (s.trim() === "" || Number.isNaN(Number(s)) ? null : Number(s));

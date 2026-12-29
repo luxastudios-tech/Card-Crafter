@@ -26,6 +26,8 @@ vi.mock("./api/client", async (orig) => {
 import { App } from "./App";
 
 const cards = demoCards();
+// The demo's Skeleton is made by abilities only: no collection counts it.
+const shown = cards.filter((c) => !c.values.$keptOut);
 const id = (n: string) => cards.find((c) => c.name === n)!.id;
 const LOCKED = () => [id("Ember Scout"), id("Fireball")];
 
@@ -89,7 +91,7 @@ describe("pack test (studio)", () => {
     expect(screen.getByRole("link", { name: "Pack test" })).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Open Embers" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open Tides" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 2} of ${cards.length} cards unlocked · 0 packs opened`);
+    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${shown.length - 2} of ${shown.length} cards unlocked · 0 packs opened`);
     expect(mockApi.testPackStatus).toHaveBeenCalledWith({ cards: {}, packsOpened: 0 });
     expect(screen.getByRole("button", { name: "Start over" })).toBeDisabled();
   });
@@ -110,7 +112,7 @@ describe("pack test (studio)", () => {
     await user.click(within(contents).getByRole("button", { name: "Flip card 1" }));
     expect(within(contents).getByText("New!")).toBeInTheDocument();
     await user.click(within(contents).getByRole("button", { name: "Done" }));
-    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 1} of ${cards.length} cards unlocked · 1 pack opened`);
+    expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${shown.length - 1} of ${shown.length} cards unlocked · 1 pack opened`);
     expect(JSON.parse(localStorage.getItem(`pack-test:${projectView.summary.id}`)!)).toEqual(after);
 
     // The next pack is opened against what was pulled so far.
@@ -128,11 +130,11 @@ describe("pack test (studio)", () => {
     const kept: TestCollection = { cards: { [id("Ember Scout")]: 2 }, packsOpened: 2 };
     localStorage.setItem(`pack-test:${projectView.summary.id}`, JSON.stringify(kept));
     go("#/pack-test");
-    expect(await screen.findByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 1} of ${cards.length} cards unlocked · 2 packs opened`);
+    expect(await screen.findByLabelText("Collection summary")).toHaveTextContent(`${shown.length - 1} of ${shown.length} cards unlocked · 2 packs opened`);
     expect(mockApi.testPackStatus).toHaveBeenLastCalledWith(kept);
 
     await user.click(screen.getByRole("button", { name: "Start over" }));
-    await waitFor(() => expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${cards.length - 2} of ${cards.length} cards unlocked · 0 packs opened`));
+    await waitFor(() => expect(screen.getByLabelText("Collection summary")).toHaveTextContent(`${shown.length - 2} of ${shown.length} cards unlocked · 0 packs opened`));
     expect(JSON.parse(localStorage.getItem(`pack-test:${projectView.summary.id}`)!)).toEqual({ cards: {}, packsOpened: 0 });
     expect(mockApi.saveRules).not.toHaveBeenCalled();
   });
@@ -160,7 +162,7 @@ describe("pack test (studio)", () => {
     await user.click(within(contents).getByRole("button", { name: "Done" }));
     expect(JSON.parse(localStorage.getItem(`pack-test:${projectView.summary.id}`)!)).toEqual(after);
     // Completion shows the foil kind's count, and the Foils filter shows only foil cards.
-    expect(screen.getByLabelText("Collection completion")).toHaveTextContent(`Holo: 1 of ${cards.length}`);
+    expect(screen.getByLabelText("Collection completion")).toHaveTextContent(`Holo: 1 of ${shown.length}`);
     await user.click(screen.getByRole("button", { name: "Foils" }));
     const grid = screen.getByRole("list", { name: "Collection" });
     expect(within(grid).getAllByRole("listitem")).toHaveLength(1);

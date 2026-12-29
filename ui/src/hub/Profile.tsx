@@ -12,6 +12,7 @@ import { Bar, Cta, cx, Me, Medal, num, Panel, Pills } from "./bits";
 import { useHub } from "./context";
 import { backingUrl } from "./scenes";
 import { cardPicture, onTrack } from "./ways";
+import { keptOut } from "../cards/keptOut";
 
 type Part = "icon" | "outline" | "table" | "title" | "goals" | "settings";
 
@@ -93,7 +94,7 @@ function You() {
   const v = h.data.progress?.live?.tracks[0];
   const track = v && h.snap.rules.live?.tracks?.find((x) => x.id === v.id);
   const now = track && onTrack(track, v.points);
-  const entries = collectionEntries([...h.cards.keys()], h.data.packs?.cards ?? null);
+  const entries = collectionEntries([...h.cards.values()].filter((c) => !keptOut(c, h.snap)).map((c) => c.id), h.data.packs?.cards ?? null);
   const facts: [string, string][] = [
     [num(played), played === 1 ? "match" : "matches"],
     [num(t?.won ?? 0), "won"],
@@ -140,7 +141,7 @@ function Icons({ mine }: { mine: string[] }) {
   const free = mine.filter((a) => !looks.some((l) => l.assetId === a));
   const have = new Set(mine);
   const allowed = new Map((h.data.packs?.cards ?? []).map((o) => [o.cardId, o.allowed]));
-  const cards = h.front.profile?.cardAvatars === false ? [] : [...h.cards.values()].filter((c) => allowed.get(c.id) !== 0 && cardPicture(c, h.snap)).sort((a, b) => a.name.localeCompare(b.name));
+  const cards = h.front.profile?.cardAvatars === false ? [] : [...h.cards.values()].filter((c) => !keptOut(c, h.snap) && allowed.get(c.id) !== 0 && cardPicture(c, h.snap)).sort((a, b) => a.name.localeCompare(b.name));
   // Cards that share a painting are one choice.
   const faces = [...new Map(cards.map((c) => [cardPicture(c, h.snap), c])).values()];
   const p = me(h.profile);

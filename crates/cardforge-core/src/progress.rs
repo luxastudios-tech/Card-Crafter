@@ -8,7 +8,7 @@ use crate::error::CoreResult;
 use crate::fsutil::{now_iso, write_json_atomic};
 use crate::player::{refuse, CollectionStore, Library, PlayerDeck};
 use crate::project::Project;
-use crate::setup::cards::refs_of_kind;
+use crate::setup::cards::{kept_out, refs_of_kind};
 use crate::setup::dates::{day_text, today, Dates, NO_END};
 use crate::setup::goals::{
     CardPick, DeckStyle, GameCurrency, Goal, GoalKind, Look, LookKind, ProgressionRules, Reward,
@@ -478,6 +478,7 @@ fn step(
                 .iter()
                 .filter(|c| {
                     c.deleted_at.is_none()
+                        && !kept_out(state, c)
                         && collected.contains(c.id.as_str())
                         && fits(state, c, &g.cards, false)
                 })

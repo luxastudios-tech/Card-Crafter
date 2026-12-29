@@ -375,7 +375,7 @@ function DesignedLimited({ gameId, playerName }: { gameId: string; playerName: s
             ← Sealed &amp; draft
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} onLeave={() => setPlaying(false)} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} onLeave={() => setPlaying(false)} staged />
       </div>
     );
   return <PlayerLimited playerName={playerName} onPlay={() => setPlaying(true)} />;
@@ -392,7 +392,7 @@ function TournamentSection({ gameId, playerName }: { gameId: string; playerName?
             ← Tournament
           </button>
         </div>
-        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} onLeave={() => setPlaying(false)} />
+        <PlayTable projectId={gameId} player header={<span />} afterMatch={rewardText} defaultName={playerName} onLeave={() => setPlaying(false)} staged />
       </div>
     );
   return <PlayerTournaments playerName={playerName} onPlay={() => setPlaying(true)} />;

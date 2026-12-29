@@ -389,6 +389,10 @@ pub struct ActivatedView {
     /// "Pay X": the player picks X when using it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub x_cost: Option<crate::setup::ability::XCost>,
+    /// It cannot be used from the zone the card is in, only from this one
+    /// (`play` for any zone cards are played to).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub only_in: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -527,7 +531,7 @@ fn build_with(def: &GameDef, s: &MatchState, viewer: Viewer, with_log: bool) -> 
                         if i.face_down && !knows_face_down(def, viewer, Some(i.controller)) {
                             hidden_view(i)
                         } else {
-                            let mut v = card_view(def, i);
+                            let mut v = card_view(def, s, i);
                             v.price = super::markets::price(def, s, i);
                             v.leader = s.leaders.contains(&Some(i.id));
                             if with_log {
@@ -818,7 +822,7 @@ fn hidden_view(i: &CardInstance) -> CardView {
     }
 }
 
-fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
+fn card_view(def: &GameDef, s: &MatchState, i: &CardInstance) -> CardView {
     let card = def.cards.get(&i.card_id);
     let printed = card.map(|c| c.values.clone()).unwrap_or_default();
     let mut keys: std::collections::BTreeSet<String> = printed.keys().cloned().collect();
@@ -852,10 +856,14 @@ fn card_view(def: &GameDef, i: &CardInstance) -> CardView {
         .filter_map(|h| match &h.ability.trigger {
             crate::setup::ability::Trigger::Activated {
                 once_per_turn,
+                zone,
                 speed,
                 from_face_down,
-                ..
             } => Some(ActivatedView {
+                only_in: (!super::works_in(def, s, i, zone)).then(|| match zone {
+                    Some(z) => def.zone_name(z),
+                    None => "play".into(),
+                }),
                 name: if h.ability.name.is_empty() {
                     "Activate".into()
                 } else {

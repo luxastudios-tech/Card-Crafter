@@ -7,7 +7,7 @@ Cards live in **Cards** in the sidebar. The core code is in `crates/cardforge-co
 The editor has four tabs (the `?tab=` part of the address opens one directly):
 
 - **Overview** (the default) shows the name, type and the simple fields, plus a short summary: abilities, keywords, the type's innate keywords and whether this card has its own visual effects.
-- **Card configuration** shows every field of the card's type, including abilities and summoning requirements, and any kept-aside values.
+- **Card configuration** shows every field of the card's type, including abilities and summoning requirements, any kept-aside values, and **Keep this card out of decks and the collection** for cards that only appear during a match.
 - **Designer** shows the larger preview with the template picker, version updates, **Adjust this card** and **Save as PNG**.
 - **Effects** picks the animations for this card: when it is played, when it is destroyed, per ability and per action (see [visual-effects.md](visual-effects.md)).
 
@@ -103,7 +103,7 @@ Cards also carry `templateId` (null when following the type default) and `layout
 
 ### CSV
 
-Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader`, `$back`, `$versions` and `$living` (JSON) when a card has them. In `$versions`, templates, rarities and pictures are written by name. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
+Columns: `id`, `name`, `type`, then one column per field key, plus `$visuals`, `$leader`, `$back`, `$versions` and `$living` (JSON) when a card has them, and `$keptOut` (`true` for a card kept out of decks and the collection). In `$versions`, templates, rarities and pictures are written by name. The `$back` column names the back's card type, template, elements, keywords and other setup items by name. Element costs are written like `2 Fire; 1 Any`, and several elements are joined with `; ` in their order. References are written as names, lists are joined with `; `, costs are written like `2 Energy; 1 Health`, and the file starts with a UTF-8 byte order mark so Excel opens it correctly. Keywords with values are written like `Rally 2` (the values in the keyword's parameter order), and abilities as their JSON. On import, cells are read according to the field's kind; `id` may be empty.
 
 ### Other spreadsheets
 

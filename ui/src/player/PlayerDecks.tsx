@@ -19,7 +19,9 @@ import { allPrints, livePrints, printLook, printName } from "../render/versions"
 import { FinishDeckDialog } from "../decks/FinishDeckDialog";
 import { DeckBadge } from "../decks/DeckBadge";
 import { copiedPair, PairSection, pairForLeader, savedPairOf, type PairDraft } from "../decks/PairSection";
+import { chosenOnly } from "./chosenLooks";
 import { playerApi, type PackStatus, type PlayerDeck } from "./api";
+import { keptOut } from "../cards/keptOut";
 
 interface Draft {
   id: string | null;
@@ -35,12 +37,6 @@ interface Draft {
   /** The format it is built for (missing: the main one). */
   formatId?: string | null;
 }
-
-/** The looks to give a copy of a deck: the player's choices, or a premade deck's own. */
-const chosenOnly = (d: PlayerDeck): { prints?: Prints } => {
-  const list = Object.entries(d.prints ?? {}).filter(([id]) => d.premade || d.chosenPrints?.includes(id));
-  return list.length ? { prints: Object.fromEntries(list) } : {};
-};
 
 const size = (cards: DeckEntry[]) => cards.reduce((n, e) => n + e.count, 0);
 
@@ -119,11 +115,12 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
         (!q || c.name.toLowerCase().includes(q)) &&
         (!typeId || c.cardTypeId === typeId) &&
         (!elementId || !snap || elementIds(c, snap).includes(elementId)) &&
+        (!snap || !keptOut(c, snap)) &&
         allowedOf(c.id) > 0,
     );
   }, [cards, search, typeId, elementId, snap, allowedOf]);
   const secret = snap ? notFoundYet(snap.rules, owned?.cards) : null;
-  const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0 && !secret?.has(c.id)).length : 0;
+  const lockedCount = owned ? cards.filter((c) => allowedOf(c.id) === 0 && !(snap && keptOut(c, snap)) && !secret?.has(c.id)).length : 0;
 
   if (!game || !snap) return <p className="muted">{error ?? "Loading…"}</p>;
 
@@ -476,7 +473,7 @@ export function PlayerDecks({ canBuild, gameId }: { canBuild: boolean; /** Keeps
                 <DeckBadge report={reports[d.id]} />
                 <span className="spacer" />
                 {canBuild && (
-                  <button type="button" onClick={() => edit({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId, ...chosenOnly(d) }, copiedPair(savedPairOf(d, decks)))}>
+                  <button type="button" onClick={() => edit({ id: null, name: `${d.name} (copy)`.slice(0, 80), description: d.description, cards: d.cards, leaderId: d.leaderId ?? null, kind: d.kind, formatId: d.formatId, ...chosenOnly(d) }, copiedPair(savedPairOf(d, decks), chosenOnly(decks.find((x) => x.id === d.secondaryId)).prints))}>
                     Copy
                   </button>
                 )}

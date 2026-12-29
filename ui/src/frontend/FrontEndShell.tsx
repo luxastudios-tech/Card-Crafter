@@ -22,6 +22,7 @@ import { motionOn } from "./motion";
 import type { HubDriver } from "../hub/driver";
 import { HubShell } from "../hub/HubShell";
 import { Avatar, FrontButton, FrontRoot, MenuBarView, ScreenView, type FrontHost } from "./ScreenRenderer";
+import { keptOut } from "../cards/keptOut";
 
 export type BuiltInPage = "play" | "decks" | "packs" | "limited" | "puzzles" | "tutorial" | "replays" | "collection" | "profile" | "stats" | "goals" | "looks" | "tournaments" | "campaign" | "run" | "shop" | "events" | "gifts" | "tracks" | "whatsNew" | "settings" | "credits";
 
@@ -260,10 +261,10 @@ export function ProfileEditor({
   const [draft, setDraft] = useState<PlayerProfile>(profile ?? { name: "" });
   const [status, setStatus] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const owned = useMemo(() => {
-    const ids = [...cards.values()].filter((c) => !c.deletedAt).map((c) => c.id);
+    const ids = [...cards.values()].filter((c) => !c.deletedAt && !keptOut(c, snap)).map((c) => c.id);
     const have = new Set(collectionEntries(ids, ownership).filter((e) => e.owned).map((e) => e.cardId));
     return [...cards.values()].filter((c) => have.has(c.id)).sort((a, b) => a.name.localeCompare(b.name));
-  }, [cards, ownership]);
+  }, [cards, ownership, snap]);
   const set = (patch: Partial<PlayerProfile>) => {
     setDraft({ ...draft, ...patch });
     setStatus(null);

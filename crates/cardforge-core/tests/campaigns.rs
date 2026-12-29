@@ -283,6 +283,51 @@ fn the_studio_tries_any_stop() {
 }
 
 #[test]
+fn a_side_way_does_not_finish_the_campaign() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (p, _) = studio(tmp.path());
+    let mut r = setup::get_rules(p.db()).unwrap();
+    let talk = json!({"type": "conversation", "lines": [{"speaker": "Sailor", "text": "Ahoy"}]});
+    let stop = |id: &str, after: serde_json::Value| json!({"id": id, "name": id, "after": after, "does": talk});
+    r.campaigns.list[0].stops = serde_json::from_value(json!([
+        stop("start", json!([])),
+        stop("chest", json!([{"stop": "start"}])),
+        {"id": "fork", "name": "Fork", "after": [{"stop": "start"}],
+         "does": {"type": "choice", "options": [
+            {"id": "sea", "label": "By sea"}, {"id": "land", "label": "By land"}]}},
+        stop("harbor", json!([{"stop": "fork", "option": "sea"}])),
+        stop("hill", json!([{"stop": "fork", "option": "land"}])),
+        stop("castle", json!([{"stop": "hill"}])),
+    ]))
+    .unwrap();
+    setup::save_rules(&p, &r).unwrap();
+    let walk = |way: &str, stops: &[&str]| {
+        let mut j = Journey::default();
+        for s in stops {
+            let step = match *s {
+                "fork" => Step::Choose {
+                    stop: "fork".into(),
+                    option: way.into(),
+                },
+                s => go(s),
+            };
+            j = campaign::test_step(&p, "tide", j, Some(step))
+                .unwrap()
+                .journey;
+        }
+        let t = campaign::test_step(&p, "tide", j, None).unwrap();
+        t.view.finished
+    };
+    assert!(!walk("land", &["start", "chest"]));
+    assert!(!walk("land", &["start", "chest", "fork", "hill"]));
+    assert!(walk("land", &["start", "chest", "fork", "hill", "castle"]));
+    // The chest was left behind.
+    assert!(walk("land", &["start", "fork", "hill", "castle"]));
+    // The shorter way ends sooner; the other one is closed.
+    assert!(walk("sea", &["start", "fork", "harbor"]));
+}
+
+#[test]
 fn a_battle_is_played_in_the_format_of_its_deck() {
     let tmp = tempfile::tempdir().unwrap();
     let (p, _) = studio(tmp.path());

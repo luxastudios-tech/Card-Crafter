@@ -191,7 +191,7 @@ pub struct StopView {
 pub struct CampaignView {
     pub id: String,
     pub started: bool,
-    /// A stop that nothing follows was done.
+    /// A stop that nothing follows was done, and no longer way is open.
     pub finished: bool,
     pub stops: Vec<StopView>,
     /// The battle left in the middle.
@@ -238,6 +238,43 @@ fn is_open(s: &Stop, j: &Journey) -> bool {
         (_, true) => s.after.iter().all(met),
         (_, false) => s.after.iter().any(met),
     }
+}
+
+/// Whether the player came to an end of the campaign. The end of a short side
+/// way, like a chest, does not count while a longer way can still be gone.
+fn is_finished(c: &Campaign, j: &Journey) -> bool {
+    // How many stops come before each one that can be reached from here. A
+    // choice that was made closes its other ways.
+    let mut before: HashMap<&str, usize> = HashMap::new();
+    for _ in 0..c.stops.len() {
+        for s in &c.stops {
+            let ways = s.after.iter().map(|a| {
+                let chosen = j.choices.get(&a.stop);
+                let closed = a.option.is_some() && chosen.is_some() && chosen != a.option.as_ref();
+                before.get(a.stop.as_str()).filter(|_| !closed).copied()
+            });
+            let n = match (s.after.is_empty(), s.needs_all) {
+                (true, _) => Some(0),
+                (_, true) => (ways.collect::<Option<Vec<_>>>())
+                    .and_then(|w| w.into_iter().max())
+                    .map(|n| n + 1),
+                (_, false) => ways.flatten().min().map(|n| n + 1),
+            };
+            if let Some(n) = n {
+                before.insert(&s.id, n);
+            }
+        }
+    }
+    let leads_on: HashSet<&str> = (c.stops.iter())
+        .flat_map(|s| s.after.iter().map(|a| a.stop.as_str()))
+        .collect();
+    let (done, left): (Vec<_>, Vec<_>) = (c.stops.iter())
+        .filter(|s| !leads_on.contains(s.id.as_str()))
+        .partition(|s| j.done.contains_key(&s.id));
+    // A stop done before the campaign was changed may not be reached any more.
+    let far = |s: &&Stop| before.get(s.id.as_str()).copied();
+    let longest = left.iter().filter_map(far).max();
+    done.iter().any(|s| far(s) >= longest)
 }
 
 /// An open stop, or why the player cannot be there. `free`: the studio
@@ -314,14 +351,10 @@ pub fn view(
     money: Vec<Money>,
     packs: BTreeMap<String, u32>,
 ) -> CampaignView {
-    let leads_on: HashSet<&str> = (c.stops.iter())
-        .flat_map(|s| s.after.iter().map(|a| a.stop.as_str()))
-        .collect();
     CampaignView {
         id: c.id.clone(),
         started: !j.done.is_empty() || j.fight.is_some() || !j.lost.is_empty(),
-        finished: (c.stops.iter())
-            .any(|s| j.done.contains_key(&s.id) && !leads_on.contains(s.id.as_str())),
+        finished: is_finished(c, j),
         stops: (c.stops.iter())
             .map(|s| {
                 let state = if j.done.contains_key(&s.id) {
