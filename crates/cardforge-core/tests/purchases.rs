@@ -218,6 +218,11 @@ fn a_receipt_gives_everything_once() {
     let got = s.take("o1", "market/bundle").unwrap();
     assert!(got.again && got.rewards.len() == 1 && got.decks.is_empty());
     assert_eq!((s.gems(), s.cards()), (60, cards));
+    // Nobody is sent to pay for what they have, or kept from more of the rest.
+    let page = |item| s.lib.page_for(&s.game, &s.open(), item);
+    assert!(message(page("market/ember")).contains("already have everything"));
+    assert!(message(page("market/deck")).contains("already have everything"));
+    assert!(page("market/bundle").is_ok() && page("market/gems").is_ok());
     // Another sale of the same thing counts.
     s.take("o2", "market/gems").unwrap();
     assert_eq!(s.gems(), 560);

@@ -523,6 +523,15 @@ impl Library {
     pub fn page_for(&self, game: &str, project: &Project, item: &str) -> CoreResult<String> {
         let store = self.need_store(game)?;
         let state = State::load(&project.db().conn())?;
+        let settled = {
+            let mut c = self.load_collection(game)?;
+            c.settle(&state.rules);
+            c
+        };
+        if product(&state, item).is_some_and(|i| settled.item_wasted(&state, i)) {
+            // Before they pay for nothing.
+            return Err(refuse("you already have everything in this"));
+        }
         let own = product(&state, item)
             .and_then(|i| i.paid.as_ref())
             .map(|p| p.page.trim())

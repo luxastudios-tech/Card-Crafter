@@ -61,6 +61,9 @@ A code is `HB.` and 16 characters, 80 random bits, so guessing one is hopeless.
 The box for [bonus codes](events.md#bonus-codes) takes them too; `HB.` tells them
 apart, and a bonus code can't begin with it.
 
+The button to the creator's page is refused when the player already has
+everything in the item, so nobody pays for nothing.
+
 1. The game sends the code, the game's id and a random name for this computer,
    another one in every game.
 2. The service counts the computer and answers with a receipt: game, sale, item,
