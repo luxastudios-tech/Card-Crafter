@@ -1501,6 +1501,10 @@ plugin…**. The creator assistant also needs its language model: click
 
 Open a card, and under Abilities click **From text…**. The assistant reads what
 the card says and shows each sentence with the ability it suggests in words.
+It knows moments and effects, and also conditions ("if you control three
+Elves", "while", "unless", "otherwise", "instead"), choices ("choose one", "you
+may pay 2 Fire to…"), searching or looking at the top of your deck, and amounts
+that count something ("for each Bird you control").
 Tick the ones that are right and click **Add ability**. A warning under one
 means: compare it with your text first. What it can't make it says, and you
 build that one yourself. It works offline, and your cards are not sent anywhere.
