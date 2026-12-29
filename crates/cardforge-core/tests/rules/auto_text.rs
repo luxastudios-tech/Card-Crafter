@@ -49,6 +49,11 @@ fn texts_are_stored_only_where_a_card_asks_for_them() {
         .collect();
     assert_eq!(asked, vec![id.clone()]);
 
+    // The card was saved a while ago, not within this second.
+    w.p.db()
+        .conn()
+        .execute("UPDATE cards SET updated_at = '2026-01-01T00:00:00Z'", [])
+        .unwrap();
     let before = history::list(w.p.db(), &id).unwrap().len();
     let all = [
         text(&id, false, "Front."),
