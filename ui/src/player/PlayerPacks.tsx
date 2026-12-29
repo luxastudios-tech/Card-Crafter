@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorMessage } from "../api/client";
 import type { Card, SetupSnapshot } from "../api/types";
 import { Notice } from "../components/ui";
+import { useHubMaybe } from "../hub/HubPage";
 import { PacksScreen } from "../packs/PacksScreen";
 import { newsMayHaveCome } from "../progression/NewsToasts";
 import { playerApi, type PackStatus } from "./api";
@@ -14,6 +15,7 @@ export function PlayerPacks({ onChange, only }: { onChange?: (s: PackStatus) => 
   const [cards, setCards] = useState<Card[]>([]);
   const [status, setStatus] = useState<PackStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hub = useHubMaybe();
 
   const load = useCallback(async () => {
     try {
@@ -42,6 +44,7 @@ export function PlayerPacks({ onChange, only }: { onChange?: (s: PackStatus) => 
         cards={cards}
         status={status}
         only={only}
+        craftOnly={hub?.pageAt === "craft"}
         openPacks={async (packId, count, pay) => {
           const o = await playerApi.openPack(packId, count, pay);
           setStatus(o.status);

@@ -737,6 +737,17 @@ export function CardTypeEditor({ data, onChange, snap, disabled }: EditorProps<C
             onChange({ ...data, restrictions });
           }}
         />
+        <Check
+          label="Keep these cards out of decks and the collection"
+          checked={!!data.restrictions.keptOut}
+          disabled={disabled}
+          onChange={(on) => {
+            const restrictions: CardTypeData["restrictions"] = { ...data.restrictions, keptOut: true };
+            if (!on) delete restrictions.keptOut;
+            onChange({ ...data, restrictions });
+          }}
+        />
+        <p className="muted small">For cards that only come up during a match, such as tokens. Players can&apos;t add them to a deck, collect them or get them from packs. Abilities can still create them.</p>
         <p className="small">Can be played to {data.restrictions.playZones.length === 0 && <span className="muted">(any zone)</span>}</p>
         <div className="row wrap">
           {snap.rules.zones.map((z) => (

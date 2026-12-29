@@ -184,6 +184,8 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
     );
 
   const show = (v: View) => {
+    // A page or a match may have changed what the player has.
+    if (view.type !== "tab" && v.type === "tab") void load();
     if (v.type === "tab") from.current = v;
     setView(v);
     setVisit((n) => n + 1);
@@ -209,10 +211,7 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
     }
   };
   /** Back to the tab a page was opened from. */
-  const back = () => {
-    void load();
-    show(from.current);
-  };
+  const back = () => show(from.current);
   const run: Hub["run"] = (a) => {
     if (a.type === "back") return home();
     if (a.type === "quit") return props.onQuit?.();
@@ -260,10 +259,7 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
   };
 
   const tab = view.type === "tab" ? view.tab : null;
-  const leaveTable = () => {
-    void load();
-    show({ type: "tab", tab: "play" });
-  };
+  const leaveTable = () => show({ type: "tab", tab: "play" });
   const place = view.type === "tab" ? view.place : undefined;
   const screens: Record<HubTab, () => ReactNode> = {
     home: () => <Home />,
@@ -340,7 +336,7 @@ export function HubShell(props: ShellProps & { hub: HubDriver }) {
                 <button type="button" className="hub-back" aria-label="Back" onClick={view.type === "table" ? leaveTable : back}>
                   <Arrow left />
                 </button>
-                <h1>{view.type === "page" ? (view.page === "gifts" && snap.rules.live?.login?.name) || PAGE_TITLES[view.page] : view.type === "table" ? "Match" : front.screens?.find((s) => s.id === view.id)?.name}</h1>
+                <h1>{view.type === "page" ? (view.page === "gifts" && snap.rules.live?.login?.name) || (view.at === "craft" && "Craft cards") || PAGE_TITLES[view.page] : view.type === "table" ? "Match" : front.screens?.find((s) => s.id === view.id)?.name}</h1>
               </div>
               {view.type === "screen" ? (
                 <div className="hub-frame-screen">

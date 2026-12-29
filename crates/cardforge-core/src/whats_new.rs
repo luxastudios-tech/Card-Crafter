@@ -273,6 +273,7 @@ fn facts(c: &Card, state: &State, stable: &impl Fn(&str) -> Option<String>) -> V
                     crate::setup::back::CARD_BACK_KEY => "Back side",
                     crate::setup::leader::CARD_LEADER_KEY => "Leader stats",
                     crate::setup::living::CARD_LIVING_KEY => "Living artwork",
+                    crate::setup::cards::CARD_KEPT_OUT_KEY => "Kept out of decks",
                     _ => "Other details",
                 }
                 .into(),

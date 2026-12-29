@@ -69,7 +69,7 @@ export function PopupBanner({ popup: p, snap, cards, onGo, edit }: { popup: Popu
       )}
       <div className="pop-words">
         {p.label && <div className="pop-label">{p.label}</div>}
-        <h2 className={(p.title.length > 22 || p.title.split(/\s+/).some((w) => w.length > 11)) ? "long" : undefined}>{p.title}</h2>
+        <h2 className={(p.title.length > 22 || p.title.split(/\s+/).some((w) => w.length > 9)) ? "long" : undefined}>{p.title}</h2>
         {p.text && <p>{p.text}</p>}
         {p.button && (
           <button type="button" className="hub-cta" tabIndex={edit ? -1 : undefined} onClick={onGo}>

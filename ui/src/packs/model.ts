@@ -2,6 +2,7 @@
 import { versionsOf } from "../render/versions";
 import { fitsFilter } from "./filter";
 import type { Card, CardPack, CardVersion, FoilKind, PackRules, SetupSnapshot } from "../api/types";
+import { keptOut } from "../cards/keptOut";
 
 /** Weight of a rarity that has none set (same as the engine). */
 export const DEFAULT_RARITY_WEIGHT = 10;
@@ -51,8 +52,8 @@ export function cardSetId(card: Card, snap: SetupSnapshot): string | undefined {
 
 /** Card ids a pack can hold: every card that fits its filter or is in its set, or its own list (same as the engine). */
 export function packCardIds(pack: CardPack, cards: Card[], snap: SetupSnapshot): string[] {
-  if (pack.filter) return cards.filter((c) => fitsFilter(c, snap, pack.filter!)).map((c) => c.id);
-  if (pack.setId) return cards.filter((c) => cardSetId(c, snap) === pack.setId).map((c) => c.id);
+  if (pack.filter) return cards.filter((c) => !keptOut(c, snap) && fitsFilter(c, snap, pack.filter!)).map((c) => c.id);
+  if (pack.setId) return cards.filter((c) => !keptOut(c, snap) && cardSetId(c, snap) === pack.setId).map((c) => c.id);
   return pack.cards;
 }
 
@@ -68,7 +69,7 @@ export function packOdds(pack: CardPack, cards: Card[], snap: SetupSnapshot): Pa
   const byId = new Map(cards.map((c) => [c.id, c]));
   const seen = new Set<string>();
   const rows = packCardIds(pack, cards, snap)
-    .filter((id) => !seen.has(id) && seen.add(id) && byId.has(id))
+    .filter((id) => !seen.has(id) && seen.add(id) && byId.has(id) && !keptOut(byId.get(id)!, snap))
     .map((id) => {
       const r = cardRarity(byId.get(id)!, snap);
       const w = r !== undefined ? (pack.rarityWeights?.[r] ?? DEFAULT_RARITY_WEIGHT) : DEFAULT_RARITY_WEIGHT;

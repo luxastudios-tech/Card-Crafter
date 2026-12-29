@@ -5,6 +5,7 @@
 use crate::decks::{card_rarities, copy_limit};
 use crate::error::{CoreError, CoreResult};
 use crate::packs::{self, Holdings, PackStatus, TestCollection};
+use crate::setup::cards::kept_out;
 use crate::setup::model::{Card, CollectionMode};
 use crate::setup::progression::{CraftRules, CraftValue};
 use crate::setup::refs::State;
@@ -70,7 +71,7 @@ fn live_card<'a>(state: &'a State, id: &str) -> CoreResult<&'a Card> {
     state
         .cards
         .iter()
-        .find(|c| c.id == id && c.deleted_at.is_none())
+        .find(|c| c.id == id && c.deleted_at.is_none() && !kept_out(state, c))
         .ok_or_else(|| refuse("that card is not in this game"))
 }
 
@@ -152,7 +153,7 @@ pub fn status(state: &State, h: &Holdings) -> Option<CraftStatus> {
         cards: state
             .cards
             .iter()
-            .filter(|x| x.deleted_at.is_none())
+            .filter(|x| x.deleted_at.is_none() && !kept_out(state, x))
             .map(|x| option(state, c, h, x))
             .collect(),
     })

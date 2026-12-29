@@ -4,6 +4,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Card, FrontEnd, GameRules, PlayerProfile, SetupSnapshot } from "./api/types";
+import { idsOf } from "./decks/filters";
 import type { Shop } from "./campaigns/types";
 import type { HubData, HubDriver } from "./hub/driver";
 import type { PlayerDeck } from "./player/api";
@@ -237,6 +238,18 @@ describe("the screens", () => {
     expect(await screen.findByText(/Table: computer/)).toBeInTheDocument();
   });
 
+  it("looks again at what the player has after a page, also when another tab is pressed", async () => {
+    const user = userEvent.setup();
+    const hub = driver({}, { match: "saved" });
+    show(hub);
+    await user.click(await screen.findByRole("button", { name: "Decks" }));
+    await user.click(screen.getByRole("button", { name: "Import, export and print" }));
+    vi.mocked(hub.load).mockResolvedValue(data());
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await user.click(await screen.findByRole("button", { name: "Play" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Continue your match" })).not.toBeInTheDocument());
+  });
+
   it("connects to nobody online in the preview", async () => {
     const user = userEvent.setup();
     const hub = driver();
@@ -425,6 +438,41 @@ describe("the screens, in games out of the ordinary", () => {
       expect(screen.queryByRole("button", { name: /^Add Moss Golem/ })).toBeNull();
       await user.click(only);
       expect(screen.getByRole("button", { name: /^Add Moss Golem/ })).toBeInTheDocument();
+    });
+
+    it("offers only cards that the leader allows in the second deck", async () => {
+      const user = userEvent.setup();
+      const type = base.cardTypes.find((t) => t.id === fireball.cardTypeId);
+      const elements = (c: Card) => idsOf(c, type, "element");
+      const [fire] = elements(fireball);
+      const other = cards.find((c) => c.cardTypeId === fireball.cardTypeId && !elements(c).includes(fire))!;
+      // "Fire cards, or cards with a keyword nobody has."
+      const secondaryDeckRules = [{ name: "Solaron's Chest", everyCard: true, filter: { keywordId: "none" }, orFilters: [{ elementId: fire }] }];
+      const at = cards.indexOf(solara);
+      cards[at] = { ...solara, values: { ...solara.values, $leader: { secondaryDeckRules } } };
+      try {
+        show(hub({}, { decks: [mine, chest] }), rules);
+        await user.click(await tab("Decks"));
+        await user.click(await screen.findByRole("button", { name: "Edit cards" }));
+        await user.click(screen.getByRole("button", { name: "Chest 2" }));
+        expect(screen.getByRole("button", { name: /^Add Fireball/ })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: `Add ${other.name}, 0 in the Chest` })).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Only cards that fit the Captain" }));
+        expect(screen.getByRole("button", { name: `Add ${other.name}, 0 in the Chest` })).toBeInTheDocument();
+      } finally {
+        cards[at] = solara;
+      }
+    });
+
+    it("keeps the foils and versions chosen for a ready-made deck when it is copied", async () => {
+      const user = userEvent.setup();
+      const prints = { [scout.id]: { foil: 1 } } as never;
+      show(hub({ saveDeckPair }, { decks: [{ ...mine, premade: true, prints }, { ...chest, premade: true }] }), rules);
+      await user.click(await tab("Decks"));
+      await user.click(await screen.findByRole("button", { name: "Copy and edit" }));
+      await user.click(screen.getByRole("button", { name: "Save deck" }));
+      await waitFor(() => expect(saveDeckPair).toHaveBeenCalled());
+      expect(pairOf()[0]).toMatchObject({ id: null, prints });
     });
 
     it("says what the second deck lacks, and deletes it with its main deck", async () => {

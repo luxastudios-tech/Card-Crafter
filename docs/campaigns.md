@@ -108,6 +108,9 @@ the studio, where the pulls are kept in the test journey only.
 studio's **Test** tab uses the same code with a journey that is kept only on the
 screen, where any stop can be entered and everything can be paid.
 
+- **A campaign is finished** when an end stop is done and no end stop that can
+  still be reached lies further along. A chest or a shop on a side road is an
+  end stop too, but does not finish the campaign.
 - **Battles** have a fixed seed until they are finished. Leaving one deals the
   same cards again and costs nothing more. A finished match counts only if it
   has that seed, and only once. Trying again after a draw is free.
@@ -120,6 +123,11 @@ screen, where any stop can be entered and everything can be paid.
 Player data is in `campaigns/<game id>.json`: stops by id and cards by card key,
 so progress survives an update. A stop that an update takes away is forgotten,
 and a new one opens by the usual rule.
+
+A battle left "to go on later" goes on from there (`Bench::start_or_go_on`).
+Starting another one while a match is not over is refused with `match_waiting`,
+and the screen asks before it ends that match. Runs, tournaments, sealed and
+draft, puzzles and tutorials start the same way.
 
 Player commands: `campaigns`, `campaign_step`, `campaign_open`, `start_campaign_match`,
 `single_shop`. Studio commands: `test_campaign`, `test_campaign_battle`,

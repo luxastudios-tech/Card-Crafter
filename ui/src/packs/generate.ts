@@ -8,6 +8,7 @@ import { plainColor } from "../render/gameStyle";
 import { cardTags, tagInfo } from "../setup/tags";
 import { filterText, fitsFilter, tidyFilter } from "./filter";
 import { cardRarity, newPack } from "./model";
+import { keptOut } from "../cards/keptOut";
 
 /** What a pack can be built around. */
 export type ThemeKind = "element" | "tag" | "cardType" | "keyword" | "set";
@@ -257,7 +258,7 @@ export function generatePacks(recipe: PackRecipe, cards: Card[], snap: SetupSnap
   // Without duplicates a pack needs at least as many cards as it gives.
   const need = Math.max(1, recipe.minCards, recipe.noDuplicates ? recipe.cardsPerPack : 1);
   const campaign = new Set(snap.rules.campaigns?.onlyCards ?? []);
-  const allowed = cards.filter((c) => !c.deletedAt && !campaign.has(c.id) && fitsFilter(c, snap, recipe.only));
+  const allowed = cards.filter((c) => !c.deletedAt && !campaign.has(c.id) && !keptOut(c, snap) && fitsFilter(c, snap, recipe.only));
   const names = new Set(avoid.map((a) => lower(a.name)));
   const pools = new Set(avoid.map((a) => fingerprint(a.cardIds.filter((id) => !campaign.has(id)))));
   const left = candidates(recipe, allowed, snap, need);

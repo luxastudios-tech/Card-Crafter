@@ -5,6 +5,7 @@ import { errorMessage } from "../api/client";
 import { Notice } from "../components/ui";
 import type { PuzzleHost } from "../puzzles/model";
 import { playerApi, type PlayerPuzzle } from "./api";
+import { useNewMatch } from "./useNewMatch";
 
 /** The table's side of puzzles in Homebrew Player. */
 export const playerPuzzleHost = (playerName: string, leave: () => void): PuzzleHost => ({
@@ -20,6 +21,7 @@ export const playerPuzzleHost = (playerName: string, leave: () => void): PuzzleH
 
 /** `onPlay`: a puzzle started; show the table. */
 export function PlayerPuzzles({ onPlay, playerName = "" }: { onPlay: () => void; playerName?: string }) {
+  const { begin, question } = useNewMatch();
   const [list, setList] = useState<PlayerPuzzle[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -35,7 +37,7 @@ export function PlayerPuzzles({ onPlay, playerName = "" }: { onPlay: () => void;
   const play = async (id: string) => {
     setError(null);
     try {
-      await playerApi.startPuzzle(id, playerName);
+      if (!(await begin(() => playerApi.startPuzzle(id, playerName)))) return;
       onPlay();
     } catch (e) {
       setError(errorMessage(e));
@@ -45,6 +47,7 @@ export function PlayerPuzzles({ onPlay, playerName = "" }: { onPlay: () => void;
   const solved = list.filter((p) => p.solved).length;
   return (
     <div className="stack">
+      {question}
       {error && (
         <Notice kind="error" onDismiss={() => setError(null)}>
           {error}
