@@ -7,35 +7,75 @@ use cardforge_core::updates::{self, LiveScreen, LiveSettings, MadeFolder};
 use cardforge_core::CoreError;
 use cardforge_web::WebError;
 use serde::Serialize;
+use std::path::PathBuf;
 use tauri::State;
 
 fn refuse(msg: impl Into<String>) -> CoreError {
     CoreError::Validation(msg.into())
 }
 
-#[tauri::command]
-pub async fn live_screen(state: State<'_, AppState>) -> Cmd<LiveScreen> {
-    state.with_project(|p| updates::screen(p))
+/// The screen, and the folder of the creator's site on this computer.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Screen {
+    #[serde(flatten)]
+    screen: LiveScreen,
+    site_folder: Option<PathBuf>,
+}
+
+fn site_of(state: &AppState) -> Cmd<Option<PathBuf>> {
+    let id = state.with_project(|p| Ok(p.id().to_string()))?;
+    Ok(state.config().live_sites.get(&id).cloned())
+}
+
+fn screen(state: &AppState) -> Cmd<Screen> {
+    Ok(Screen {
+        screen: state.with_project(|p| updates::screen(p))?,
+        site_folder: site_of(state)?,
+    })
 }
 
 #[tauri::command]
-pub async fn save_live_settings(
-    state: State<'_, AppState>,
-    settings: LiveSettings,
-) -> Cmd<LiveScreen> {
-    state.with_project(|p| {
-        updates::save_settings(p, settings)?;
-        updates::screen(p)
-    })
+pub async fn live_screen(state: State<'_, AppState>) -> Cmd<Screen> {
+    screen(&state)
+}
+
+/// The folder of the creator's site on this computer, which gets the update
+/// files from now on; none: they are uploaded by hand.
+#[tauri::command]
+pub async fn set_live_site(state: State<'_, AppState>, folder: Option<PathBuf>) -> Cmd<Screen> {
+    let id = state.with_project(|p| Ok(p.id().to_string()))?;
+    let folder = match folder {
+        Some(f) => Some(state.with_project(|p| {
+            let f = updates::site_folder(&f, &updates::settings(p)?.address);
+            // What is ready to send goes there right away.
+            if updates::screen(p)?.up_to_date {
+                updates::copy_to_site(p, &f)?;
+            }
+            Ok(f)
+        })?),
+        None => None,
+    };
+    state.update_config(|c| {
+        match folder {
+            Some(f) => c.live_sites.insert(id, f),
+            None => c.live_sites.remove(&id),
+        };
+    })?;
+    screen(&state)
+}
+
+#[tauri::command]
+pub async fn save_live_settings(state: State<'_, AppState>, settings: LiveSettings) -> Cmd<Screen> {
+    state.with_project(|p| updates::save_settings(p, settings))?;
+    screen(&state)
 }
 
 /// A folder with one page, to open a site before the first publish.
 #[tauri::command]
-pub async fn make_live_starter(state: State<'_, AppState>) -> Cmd<LiveScreen> {
-    state.with_project(|p| {
-        updates::make_starter(p)?;
-        updates::screen(p)
-    })
+pub async fn make_live_starter(state: State<'_, AppState>) -> Cmd<Screen> {
+    state.with_project(|p| updates::make_starter(p))?;
+    screen(&state)
 }
 
 #[tauri::command]
@@ -43,16 +83,27 @@ pub async fn make_live_files(state: State<'_, AppState>) -> Cmd<MadeFolder> {
     let key = key_store(&state)
         .load()?
         .ok_or_else(|| refuse("make a publisher key first, on the Publish screen"))?;
-    state.with_project(|p| updates::make(p, &key))
+    let site = site_of(&state)?;
+    state.with_project(|p| {
+        let made = updates::make(p, &key)?;
+        if let Some(site) = &site {
+            updates::copy_to_site(p, site)?;
+        }
+        Ok(made)
+    })
 }
 
-/// Show the folder to upload in the file manager, ready to be dragged.
+/// Show the folder to upload in the file manager, ready to be dragged, or
+/// the folder of the site when the files go there.
 #[tauri::command]
 pub async fn open_live_folder(app: tauri::AppHandle, state: State<'_, AppState>) -> Cmd<()> {
     use tauri_plugin_opener::OpenerExt;
-    let dir = state.with_project(|p| Ok(updates::folder(p)))?;
+    let dir = match site_of(&state)? {
+        Some(site) => site,
+        None => state.with_project(|p| Ok(updates::folder(p)))?,
+    };
     if !dir.is_dir() {
-        return Err(refuse("the folder was not made yet"));
+        return Err(refuse("the folder is not there"));
     }
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
@@ -100,7 +151,7 @@ pub async fn test_live_address(state: State<'_, AppState>) -> Cmd<TestedAddress>
     let there = updates::open_live_file(&bytes, &made.game_id, &key.public_key())?;
     if there.sequence < made.sequence {
         return Err(refuse(
-            "The site still has older files. Upload the folder again; some hosts then take up to ten minutes to show it. With Cloudflare, pick \"Production\".",
+            "The site still has older files. Upload the new ones, or push them if your site is a git repository. Some hosts then take a few minutes. With Cloudflare, pick \"Production\".",
         ));
     }
     if there.sequence > made.sequence {

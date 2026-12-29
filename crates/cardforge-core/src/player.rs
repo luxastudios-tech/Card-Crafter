@@ -1009,6 +1009,7 @@ impl Library {
             update,
             news,
             checks,
+            switched: false,
         }))
     }
 
@@ -1071,7 +1072,10 @@ impl Library {
                 "the update file at the game's web address is older than the last one",
             ));
         }
-        s.read.retain(|r| f.news.iter().any(|n| n.id == *r));
+        // A file without news may only mean that updates are off for now.
+        if !f.news.is_empty() {
+            s.read.retain(|r| f.news.iter().any(|n| n.id == *r));
+        }
         s.checked_at = Some(now_iso());
         s.file = Some(f);
         self.save_live(id, &s)

@@ -497,6 +497,16 @@ impl ShopItem {
     pub fn goods(&self) -> impl Iterator<Item = &Reward> {
         std::iter::once(&self.sells).chain(&self.with)
     }
+
+    /// The look it sells, when it sells nothing else.
+    pub fn only_look(&self) -> Option<&str> {
+        match &self.sells {
+            Reward::Look { look_id } if self.with.is_empty() && self.decks.is_empty() => {
+                Some(look_id)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl CampaignRules {

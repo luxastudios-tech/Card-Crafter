@@ -10,6 +10,11 @@ export interface Switches {
   events?: Record<string, Switch>;
   /** By "shop id/item id". */
   items?: Record<string, Switch>;
+  packs?: Record<string, Switch>;
+  /** Decks for sale, by id in the project. */
+  decks?: Record<string, Switch>;
+  /** Looks with a price of their own: only off. */
+  looks?: Record<string, Switch>;
 }
 export interface Checks {
   /** "Connecting to server" when the game opens. */
@@ -38,6 +43,8 @@ export interface LiveScreen {
   blocked: string | null;
   upToDate: boolean;
   folder: string | null;
+  /** The folder of the creator's site on this computer, which gets the files too. */
+  siteFolder?: string | null;
 }
 export interface MadeFolder {
   folder: string;
@@ -58,5 +65,7 @@ export interface LiveView {
   checkedAt: string | null;
   update: { version: string; notes: string; size: number; needsNewerPlayer: boolean; unfinishedMatch: boolean } | null;
   news: (NewsItem & { unread: boolean })[];
+  /** The look just now switched something the open game may still show. */
+  switched?: boolean;
   checks: Checks;
 }

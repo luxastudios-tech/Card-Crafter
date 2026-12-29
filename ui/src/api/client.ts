@@ -379,6 +379,7 @@ export const api = {
   publishGame: (request: PublishRequest, destFile: string | null) => call<PublishResult>("publish_game", { request, destFile }),
   liveScreen: () => call<LiveScreen>("live_screen"),
   saveLiveSettings: (settings: LiveSettings) => call<LiveScreen>("save_live_settings", { settings }),
+  setLiveSite: (folder: string | null) => call<LiveScreen>("set_live_site", { folder }),
   makeLiveStarter: () => call<LiveScreen>("make_live_starter"),
   makeLiveFiles: () => call<MadeFolder>("make_live_files"),
   openLiveFolder: () => call<void>("open_live_folder"),

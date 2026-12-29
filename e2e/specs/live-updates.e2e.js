@@ -68,8 +68,8 @@ describe("Live updates", () => {
     await says(/Drag and drop your files/);
     await snap("live-updates-setup");
     await setValue(await $('input[placeholder="https://my-game.pages.dev"]'), site.address);
-    await press(await $("label*=look for updates at this address").$("input"));
-    await press(await $("button=Save"));
+    await press(await $("label*=Live updates are off").$("input"));
+    await says(/Live updates are on/);
     await says(/publish your game once/);
   });
 
@@ -120,5 +120,34 @@ describe("Live updates", () => {
     fs.cpSync(path.join(upload, "homebrew-live.json"), path.join(online, "homebrew-live.json"));
     await press(await $("button=Test my address"));
     await says(/the game is not complete/);
+  });
+
+  it("puts the files into the folder of the site, and switches off", async () => {
+    const online = site.folder;
+    const r = await invoke("set_live_site", { folder: path.join(root, "exports") });
+    assert.match(JSON.stringify(r.err), /not one inside this project/);
+    const repo = path.join(root, "..", "my-site");
+    fs.mkdirSync(repo, { recursive: true });
+    assert.ok((await invoke("set_live_site", { folder: repo })).ok.siteFolder);
+    // What was ready went there at once.
+    site.folder = repo;
+    await nav("Publish");
+    await nav("Live updates");
+    await says(/The update files go into your site's folder/);
+    await press(await $("button=Test my address"));
+    await says(/It works\. Version 1\.1\.0/);
+    await press(await $("button=Add news"));
+    await snap("live-updates-site-folder");
+    await press(await $("button=Undo changes"));
+    await press(await $("label*=Live updates are on").$("input"));
+    await says(/off for new versions\. To switch them off for players/);
+    await snap("live-updates-off");
+    const before = fs.readFileSync(path.join(repo, "homebrew-live.json"), "utf8");
+    await press(await $("button=Make the update files"));
+    await says(/the update files say so/);
+    const after = JSON.parse(JSON.parse(fs.readFileSync(path.join(repo, "homebrew-live.json"), "utf8")).content);
+    assert.ok(JSON.parse(JSON.parse(before).content).checks.atStart);
+    assert.equal(after.checks, undefined, "players' games no longer wait for the address");
+    site.folder = online;
   });
 });
