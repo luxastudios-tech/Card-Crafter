@@ -21,6 +21,8 @@ export interface GameFacts {
   discard: string | null;
   discardName: string | null;
   play: string | null;
+  playName: string | null;
+  deck: string | null;
   cards: Named[];
 }
 export interface CardTextAsk {
@@ -51,6 +53,8 @@ export function gameFacts(snap: SetupSnapshot, cards: Option[], text: string): G
     discard: zone("discard")?.id ?? null,
     discardName: zone("discard")?.name ?? null,
     play: zone("play")?.id ?? null,
+    playName: zone("play")?.name ?? null,
+    deck: zone("deck")?.id ?? null,
     cards: cards
       .filter((c) => c.label.length > 2 && low.includes(c.label.toLowerCase()))
       .slice(0, 20)

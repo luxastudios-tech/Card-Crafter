@@ -5,6 +5,7 @@
 //! uses no internet. It ends when its input closes.
 
 mod build;
+mod cut;
 mod game;
 mod model;
 mod reading;
@@ -206,11 +207,16 @@ fn text_to_abilities(
         .iter()
         .map(|s| reading::named_this(s, &ask.card_name))
         .collect();
-    let schema = reading::schema(&ask.game, &ask.card_type, &asked).to_string();
+    let (clauses, lines) = cut::cut(&asked, &ask.game);
+    if lines.is_empty() {
+        // Nothing is left that has to be read.
+        return Ok(json!({"parts": build::outcomes(&[], &clauses, &lines, &sentences, &ask.game)}));
+    }
+    let schema = reading::schema(&ask.game, &ask.card_type, &lines).to_string();
     let grammar = llama_cpp_2::json_schema_to_grammar(&schema).map_err(|e| e.to_string())?;
     let answer = session.answer(
         &reading::instructions(&ask.game),
-        &reading::question(&ask.card_type, &asked),
+        &reading::question(&ask.card_type, &lines),
         &grammar,
         go,
     )?;
@@ -219,5 +225,5 @@ fn text_to_abilities(
     }
     let r: reading::Reading = serde_json::from_str(&answer)
         .map_err(|e| format!("the assistant's answer made no sense: {e}"))?;
-    Ok(json!({"parts": build::outcomes(r.parts, &sentences, &ask.game)}))
+    Ok(json!({"parts": build::outcomes(&r.parts, &clauses, &lines, &sentences, &ask.game)}))
 }

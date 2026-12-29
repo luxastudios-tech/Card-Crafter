@@ -194,5 +194,6 @@ describe("abilities from text", () => {
     expect(facts.cards).toEqual([{ id: "sk", name: "Skeleton" }]);
     expect(facts.stats).toContainEqual({ id: "health", name: "Health" });
     expect(facts.cardTypes.some((t) => t.fights)).toBe(true);
+    expect([facts.deck, facts.play]).toEqual(["deck", "field"]);
   });
 });
